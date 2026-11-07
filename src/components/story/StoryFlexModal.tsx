@@ -19,6 +19,7 @@ import { GlassAppleCard } from './GlassAppleCard';
 import { BrutalistSwissCard } from './BrutalistSwissCard';
 import { VinylReceiptCard } from './VinylReceiptCard';
 import { calculateStoryCardDimensions, compactQuote } from './cardUtils';
+import { playSuccessChime, playMechanicalClick } from '@/lib/soundFx';
 
 export type StoryCardLayout = 'glass' | 'swiss' | 'receipt';
 
@@ -195,6 +196,7 @@ export function StoryFlexModal({ isOpen, onClose }: StoryFlexModalProps) {
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
+        playSuccessChime();
       } catch (dlErr) {
         // Fallback for sandboxed environments (T2.F29.4)
         console.warn('Virtual anchor blocked, falling back to window.open', dlErr);
@@ -240,6 +242,7 @@ export function StoryFlexModal({ isOpen, onClose }: StoryFlexModalProps) {
         new ClipboardItem({ 'image/png': blob }),
       ]);
       setIsCopied(true);
+      playSuccessChime();
       setTimeout(() => setIsCopied(false), 2200);
     } catch (err) {
       console.warn('Clipboard copy failed, triggering direct download fallback:', err);
@@ -338,7 +341,10 @@ export function StoryFlexModal({ isOpen, onClose }: StoryFlexModalProps) {
               <div className="grid grid-cols-3 gap-1.5 bg-black/40 p-1 rounded-xl border border-white/10">
                 <button
                   type="button"
-                  onClick={() => setSelectedLayout('glass')}
+                  onClick={() => {
+                    playMechanicalClick();
+                    setSelectedLayout('glass');
+                  }}
                   className={`py-1.5 px-2 rounded-lg text-xs font-medium transition-all ${
                     selectedLayout === 'glass'
                       ? 'bg-violet-600 text-white shadow-md'
@@ -349,7 +355,10 @@ export function StoryFlexModal({ isOpen, onClose }: StoryFlexModalProps) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setSelectedLayout('swiss')}
+                  onClick={() => {
+                    playMechanicalClick();
+                    setSelectedLayout('swiss');
+                  }}
                   className={`py-1.5 px-2 rounded-lg text-xs font-medium transition-all ${
                     selectedLayout === 'swiss'
                       ? 'bg-neutral-100 text-black shadow-md font-bold'
@@ -360,7 +369,10 @@ export function StoryFlexModal({ isOpen, onClose }: StoryFlexModalProps) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setSelectedLayout('receipt')}
+                  onClick={() => {
+                    playMechanicalClick();
+                    setSelectedLayout('receipt');
+                  }}
                   className={`py-1.5 px-2 rounded-lg text-xs font-medium transition-all ${
                     selectedLayout === 'receipt'
                       ? 'bg-[#F8F6F0] text-black shadow-md font-mono'

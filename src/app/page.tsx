@@ -22,6 +22,7 @@ import {
   Timer,
   HelpCircle,
 } from 'lucide-react';
+import { playMechanicalClick, playModeWhoosh } from '@/lib/soundFx';
 
 export default function HomePage() {
   const [isCommandBarOpen, setIsCommandBarOpen] = useState(false);
@@ -75,12 +76,15 @@ export default function HomePage() {
         setIsCommandBarOpen((prev) => !prev);
       } else if (e.key.toLowerCase() === 's' && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
+        playModeWhoosh();
         toggleStudyMode();
       } else if (e.key.toLowerCase() === 'v' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat) {
         e.preventDefault();
+        playModeWhoosh();
         cycleVisualizerMode();
       } else if (e.key.toLowerCase() === 'f' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat) {
         e.preventDefault();
+        playMechanicalClick();
         if (typeof document !== 'undefined') {
           if (!document.fullscreenElement) {
             document.documentElement.requestFullscreen?.().catch(() => {});
@@ -90,6 +94,7 @@ export default function HomePage() {
         }
       } else if (e.key === '[') {
         e.preventDefault();
+        playMechanicalClick();
         const next = Math.max(-500, syncOffsetMs - 100);
         setSyncOffsetMs(next);
         setOffsetToast(`Lyric Sync: ${next > 0 ? `+${next}` : next}ms`);
@@ -97,6 +102,7 @@ export default function HomePage() {
         offsetTimerRef.current = setTimeout(() => setOffsetToast(null), 1500);
       } else if (e.key === ']') {
         e.preventDefault();
+        playMechanicalClick();
         const next = Math.min(500, syncOffsetMs + 100);
         setSyncOffsetMs(next);
         setOffsetToast(`Lyric Sync: ${next > 0 ? `+${next}` : next}ms`);
