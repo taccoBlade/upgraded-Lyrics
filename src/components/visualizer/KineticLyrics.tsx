@@ -255,10 +255,10 @@ export function KineticLyrics({
 
       {/* Floating Mode Switcher Bar */}
       {showModeSwitcher && (
-        <div className="absolute -top-1 sm:-top-2 right-1 sm:right-4 z-40 flex items-center space-x-1 p-1 rounded-2xl bg-black/60 backdrop-blur-2xl border border-white/15 shadow-xl select-none ring-1 ring-white/5">
+        <div className="absolute -top-1 sm:-top-2 right-1 sm:right-4 z-40 flex items-center space-x-1 p-1 rounded-none bg-black/60 backdrop-blur-2xl border border-white/15 shadow-xl select-none ring-1 ring-white/5">
           <button
             onClick={() => setVisualizerMode('video-edit')}
-            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-none text-xs font-semibold transition-all cursor-pointer ${
               activeMode === 'video-edit'
                 ? 'bg-gradient-to-r from-violet-600 via-fuchsia-600 to-cyan-500 text-white shadow-lg shadow-violet-500/25 ring-1 ring-white/20'
                 : 'text-neutral-400 hover:text-white hover:bg-white/5'
@@ -271,7 +271,7 @@ export function KineticLyrics({
 
           <button
             onClick={() => setVisualizerMode('apple-spatial')}
-            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-none text-xs font-semibold transition-all cursor-pointer ${
               activeMode === 'apple-spatial'
                 ? 'bg-white/20 text-white shadow-md ring-1 ring-white/20'
                 : 'text-neutral-400 hover:text-white hover:bg-white/5'
@@ -284,7 +284,7 @@ export function KineticLyrics({
 
           <button
             onClick={() => setVisualizerMode('cyberpunk')}
-            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-none text-xs font-semibold transition-all cursor-pointer ${
               activeMode === 'cyberpunk'
                 ? 'bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 shadow-lg shadow-emerald-500/20 ring-1 ring-emerald-400/30'
                 : 'text-neutral-400 hover:text-white hover:bg-white/5'
@@ -295,7 +295,7 @@ export function KineticLyrics({
             <span>Cyber</span>
           </button>
 
-          <span className="hidden sm:inline-block font-mono text-[9px] text-neutral-400 px-1.5 py-0.5 rounded bg-white/10 border border-white/10">
+          <span className="hidden sm:inline-block font-mono text-[9px] text-neutral-400 px-1.5 py-0.5 rounded-none bg-white/10 border border-white/10">
             V
           </span>
         </div>
@@ -365,7 +365,7 @@ export function KineticLyrics({
                 exit={{ opacity: 0, y: 16, scale: 0.92 }}
                 transition={{ duration: 0.2 }}
                 onClick={handleSyncToPlayhead}
-                className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 flex items-center space-x-2 px-4 py-2 rounded-full bg-white/15 hover:bg-white/25 active:scale-95 backdrop-blur-xl border border-white/20 text-white text-xs font-semibold shadow-2xl transition-all cursor-pointer"
+                className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 flex items-center space-x-2 px-4 py-2 rounded-none bg-black/80 hover:bg-black/95 active:scale-95 backdrop-blur-xl border border-white/20 text-white text-xs font-mono font-semibold shadow-2xl transition-all cursor-pointer"
               >
                 <RefreshCw size={12} className="animate-spin text-cyan-300" />
                 <span>Sync to Playhead</span>

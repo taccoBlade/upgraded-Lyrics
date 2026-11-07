@@ -91,7 +91,7 @@ export const WORD_3D_VARIANTS: Variants = {
 export function ViewfinderTimecode() {
   const currentTimeMs = usePlayerStore((s) => s.currentTimeMs);
   return (
-    <span className="bg-black/50 px-2 py-0.5 rounded border border-white/10 text-[11px] sm:text-xs font-mono font-semibold tracking-widest text-white/90 tabular-nums">
+    <span className="bg-black/50 px-2 py-0.5 rounded-none border border-white/10 text-[11px] sm:text-xs font-mono font-semibold tracking-widest text-white/90 tabular-nums">
       {formatTimecode(currentTimeMs, 30)}
     </span>
   );
@@ -155,7 +155,7 @@ export function VideoEditLyrics({
   // Camera recoil & simulated After Effects camera whip/zoom-punch controls
   const cameraControls = useAnimation();
   const cameraRigControls = useAnimation();
-  const prevIndexRef = useRef(activeLineIndex);
+  const prevIndexRef = useRef(-1);
 
   const activeLine =
     lyrics && activeLineIndex >= 0 && activeLineIndex < lyrics.length
@@ -280,15 +280,18 @@ export function VideoEditLyrics({
       className={`fixed inset-0 w-screen h-screen overflow-hidden flex flex-col items-center justify-center select-none z-10 ${className}`}
       style={{
         transform: isImpactFrame ? 'scaleX(1.08)' : 'scaleX(1)',
-        filter: isImpactFrame ? 'blur(4px)' : 'blur(0px)',
+        filter: isImpactFrame ? 'invert(1) contrast(250%) blur(4px)' : 'blur(0px)',
         transition: isImpactFrame ? 'none' : 'transform 0.12s ease-out, filter 0.12s ease-out',
       }}
     >
       {/* 55ms Full-Viewport Impact Frame (Strobe Inversion & Halftone Flash) */}
       {isImpactFrame && (
         <div
-          className="fixed inset-0 pointer-events-none z-50 bg-white mix-blend-difference"
-          style={{ filter: 'invert(1) contrast(250%)' }}
+          className="fixed inset-0 pointer-events-none z-50 bg-white/20"
+          style={{
+            backdropFilter: 'invert(1) contrast(250%)',
+            WebkitBackdropFilter: 'invert(1) contrast(250%)',
+          }}
         />
       )}
 
@@ -347,19 +350,19 @@ export function VideoEditLyrics({
       {/* Overlay Toggle Button */}
       <button
         onClick={() => setShowOverlays(!showOverlays)}
-        className="fixed top-4 left-1/2 -translate-x-1/2 z-30 p-1 rounded-none bg-black/60 hover:bg-black/90 text-neutral-400 hover:text-white border border-white/15 text-[10px] font-mono flex items-center space-x-1 px-2.5 transition-colors cursor-pointer"
+        className="pointer-events-auto fixed top-4 left-1/2 -translate-x-1/2 z-30 p-1 rounded-none bg-black/60 hover:bg-black/90 text-neutral-400 hover:text-white border border-white/15 text-[10px] font-mono flex items-center space-x-1 px-2.5 transition-colors cursor-pointer"
         title="Toggle Viewfinder Overlays"
       >
         {showOverlays ? <EyeOff size={11} /> : <Eye size={11} />}
         <span>{showOverlays ? 'HUD OFF' : 'HUD ON'}</span>
       </button>
 
-      {/* 2. Decaying Z-Space Background Words (Drifting backward in 3D for 1.5s) */}
+      {/* 2. Decaying Z-Space Background Words (Drifting backward in 3D for 1.5s with subtle vertical motion blur) */}
       {decayingContext && (
         <motion.div
           key={decayingContext.id}
-          initial={{ opacity: 0.35, scale: 0.9, z: -50, filter: 'blur(1px)' }}
-          animate={{ opacity: 0.15, scale: 0.6, z: -400, filter: 'blur(5px)' }}
+          initial={{ opacity: 0.35, scale: 0.9, z: -50, scaleY: 1.08, filter: 'blur(1px)' }}
+          animate={{ opacity: 0.15, scale: 0.6, z: -400, scaleY: 1.04, filter: 'blur(5px)' }}
           transition={{ duration: 1.5, ease: 'easeOut' }}
           className="absolute inset-0 flex items-center justify-center pointer-events-none text-center px-6 [perspective:1200px]"
           style={{ perspective: '1200px' }}

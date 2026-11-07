@@ -149,7 +149,7 @@ export function CyberpunkLyrics({
   // 400ms Ghosting after-image of previous lyric line burned into background at 12% opacity
   const [ghostLine, setGhostLine] = useState<{ text: string; id: string } | null>(null);
   const ghostTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const prevLineIndexRef = useRef(activeLineIndex);
+  const prevLineIndexRef = useRef(-1);
 
   // Trigger glitch burst & VHS tracking tear spike whenever activeLineIndex changes
   useEffect(() => {
@@ -243,6 +243,22 @@ export function CyberpunkLyrics({
       {/* 1. Global Inline SVG VHS Tracking Tear & Displacement Map */}
       <svg className="hidden" aria-hidden="true">
         <defs>
+          <filter id="crt-tear">
+            <feTurbulence
+              type="fractalNoise"
+              baseFrequency="0.03 0.88"
+              numOctaves="2"
+              result="vhsNoise"
+            />
+            <feDisplacementMap
+              id="crt-tear"
+              in="SourceGraphic"
+              in2="vhsNoise"
+              scale={tearScale}
+              xChannelSelector="R"
+              yChannelSelector="G"
+            />
+          </filter>
           <filter id="crt-vhs-tear">
             <feTurbulence
               type="fractalNoise"
@@ -291,8 +307,13 @@ export function CyberpunkLyrics({
         }}
       />
 
-      {/* 5. High-contrast monochrome dithered album cover slowly warping behind scanlines */}
-      <div className="fixed inset-0 overflow-hidden pointer-events-none -z-10 opacity-25">
+      {/* 5. High-contrast monochrome dithered album cover slowly warping behind scanlines with VHS tracking tear */}
+      <div
+        className="fixed inset-0 overflow-hidden pointer-events-none -z-10 opacity-25"
+        style={{
+          filter: tearScale > 2 ? 'url(#crt-tear)' : 'none',
+        }}
+      >
         <motion.img
           src={currentTrack.albumArt}
           alt=""
@@ -327,7 +348,7 @@ export function CyberpunkLyrics({
       <div
         className="relative w-full h-full flex flex-col items-center justify-between p-4 sm:p-8 z-10"
         style={{
-          filter: tearScale > 2 ? 'url(#crt-vhs-tear)' : 'none',
+          filter: tearScale > 2 ? 'url(#crt-tear)' : 'none',
         }}
       >
         {/* Top Minimalist Tactical Telemetry Bar */}
@@ -394,7 +415,7 @@ export function CyberpunkLyrics({
                       className="absolute inset-0 text-rose-500 opacity-60 pointer-events-none select-none -translate-x-[2.5px] translate-y-[0.5px] blur-[0.5px] font-black text-2xl sm:text-4xl md:text-5xl uppercase tracking-wider leading-tight"
                       aria-hidden="true"
                     >
-                      {activeLine.text}
+                      {decodedActiveText}
                     </span>
                   )}
 
@@ -404,7 +425,7 @@ export function CyberpunkLyrics({
                       className="absolute inset-0 text-cyan-400 opacity-60 pointer-events-none select-none translate-x-[2.5px] -translate-y-[0.5px] blur-[0.5px] font-black text-2xl sm:text-4xl md:text-5xl uppercase tracking-wider leading-tight"
                       aria-hidden="true"
                     >
-                      {activeLine.text}
+                      {decodedActiveText}
                     </span>
                   )}
 
@@ -450,7 +471,7 @@ export function CyberpunkLyrics({
                 <button
                   key={`${line.timeMs}-${line.originalIndex}`}
                   onClick={() => handleSeek(line.timeMs)}
-                  className={`w-full text-center sm:text-left flex items-center justify-center sm:justify-start space-x-2 text-xs truncate transition-all cursor-pointer ${opacityClass}`}
+                  className={`pointer-events-auto w-full text-center sm:text-left flex items-center justify-center sm:justify-start space-x-2 text-xs truncate transition-all cursor-pointer ${opacityClass}`}
                   title={`Seek to ${formatTerminalTime(line.timeMs)}`}
                 >
                   <span className="text-[10px] text-cyan-600 font-mono">

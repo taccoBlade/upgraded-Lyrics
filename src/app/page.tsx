@@ -72,10 +72,16 @@ export default function HomePage() {
 
   useEffect(() => {
     resetTopHideTimer();
-    const handleMouseMove = () => resetTopHideTimer();
-    window.addEventListener('mousemove', handleMouseMove);
+    const handleActivity = () => resetTopHideTimer();
+    window.addEventListener('mousemove', handleActivity);
+    window.addEventListener('mousedown', handleActivity);
+    window.addEventListener('keydown', handleActivity);
+    window.addEventListener('touchstart', handleActivity, { passive: true });
     return () => {
-      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mousemove', handleActivity);
+      window.removeEventListener('mousedown', handleActivity);
+      window.removeEventListener('keydown', handleActivity);
+      window.removeEventListener('touchstart', handleActivity);
       if (topHideTimerRef.current) clearTimeout(topHideTimerRef.current);
     };
   }, [resetTopHideTimer]);
@@ -83,7 +89,7 @@ export default function HomePage() {
   // Reactive Album Art backdrop scale pulse (1.25 -> 1.35) on active lyric transition
   const [isLinePulsing, setIsLinePulsing] = useState(false);
   const pulseTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const prevLineIndexRef = useRef(activeLineIndex);
+  const prevLineIndexRef = useRef(-1);
 
   useEffect(() => {
     if (prevLineIndexRef.current !== activeLineIndex && activeLineIndex >= 0) {
@@ -224,12 +230,14 @@ export default function HomePage() {
       </div>
 
       {/* M3 WebGL Ambient Fluid Shader Background & Dust */}
-      <AmbientShader />
-      <ParticleDust />
+      <div className={visualizerMode === 'cyberpunk' ? 'opacity-20 transition-opacity duration-700' : 'opacity-100 transition-opacity duration-700'}>
+        <AmbientShader />
+      </div>
+      {visualizerMode !== 'cyberpunk' && <ParticleDust />}
 
       {/* Auto-Hiding Top Header HUD (fades out after 2200ms idle) */}
       <header
-        className={`fixed top-0 left-0 right-0 z-40 px-3.5 sm:px-6 py-3 sm:py-4 flex items-center justify-between max-w-7xl mx-auto select-none ${
+        className={`fixed top-0 left-0 right-0 z-40 px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between w-full select-none ${
           isTopHudVisible
             ? 'opacity-100 transition-opacity duration-200'
             : 'opacity-0 pointer-events-none transition-opacity duration-500'

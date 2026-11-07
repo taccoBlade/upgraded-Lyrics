@@ -8,7 +8,6 @@ import { useDocumentPip } from '@/hooks/useDocumentPip';
 import { BATHROOM_VIBES_TRACKS } from '@/data/demoTracks';
 import { formatTime } from '@/lib/utils';
 import { playMechanicalClick, playModeWhoosh } from '@/lib/soundFx';
-import { Sparkles } from 'lucide-react';
 
 interface FloatingPlayerBarProps {
   onOpenCommandBar?: () => void;
@@ -26,6 +25,7 @@ export function FloatingPlayerBar({
   onOpenCustomAudio,
 }: FloatingPlayerBarProps) {
   const mode = usePlayerStore((s) => s.mode);
+  const isStudyMode = useStudyStore((s) => s.isStudyMode);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const currentTimeMs = usePlayerStore((s) => s.currentTimeMs);
   const durationMs = usePlayerStore((s) => s.durationMs);
@@ -68,13 +68,19 @@ export function FloatingPlayerBar({
   useEffect(() => {
     resetHideTimer();
 
-    const handleMouseMove = () => {
+    const handleActivity = () => {
       resetHideTimer();
     };
 
-    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mousemove', handleActivity);
+    window.addEventListener('mousedown', handleActivity);
+    window.addEventListener('keydown', handleActivity);
+    window.addEventListener('touchstart', handleActivity, { passive: true });
     return () => {
-      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mousemove', handleActivity);
+      window.removeEventListener('mousedown', handleActivity);
+      window.removeEventListener('keydown', handleActivity);
+      window.removeEventListener('touchstart', handleActivity);
       if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
     };
   }, [resetHideTimer]);
@@ -207,6 +213,23 @@ export function FloatingPlayerBar({
     setSyncOffsetMs(0);
   };
 
+  // Handle Scrub bar touch for mobile devices
+  const handleTouchStart = useCallback(
+    (e: React.TouchEvent<HTMLDivElement>) => {
+      if (!progressBarRef.current || durationMs <= 0) return;
+      const touch = e.touches[0];
+      const rect = progressBarRef.current.getBoundingClientRect();
+      const clickX = Math.max(0, Math.min(rect.width, touch.clientX - rect.left));
+      const ratio = clickX / rect.width;
+      const targetTimeMs = Math.round(ratio * durationMs);
+      seekTo(targetTimeMs);
+      if (mode === 'spotify' && isAuthenticated) {
+        executePlaybackCommand('seek', targetTimeMs);
+      }
+    },
+    [durationMs, seekTo, mode, isAuthenticated, executePlaybackCommand]
+  );
+
   const hudFadeClass =
     isHudVisible || isScrubbing || showOffsetControls
       ? 'opacity-100 transition-opacity duration-200'
@@ -218,6 +241,7 @@ export function FloatingPlayerBar({
       <div
         ref={progressBarRef}
         onMouseDown={handleMouseDown}
+        onTouchStart={handleTouchStart}
         className={`fixed bottom-0 left-0 right-0 h-1 bg-white/10 hover:h-2 transition-all cursor-pointer z-50 rounded-none ${hudFadeClass}`}
         title={`Timeline: ${formatTime(displayTime)} / ${formatTime(durationMs)}`}
       >
@@ -255,7 +279,7 @@ export function FloatingPlayerBar({
           <span className="text-[11px] font-mono font-bold uppercase tracking-[0.2em] text-white truncate max-w-[180px] sm:max-w-xs">
             {currentTrack.title}
           </span>
-          <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-neutral-400 truncate max-w-[180px] sm:max-w-xs">
+          <span className="text-[11px] font-mono uppercase tracking-[0.2em] text-neutral-400 truncate max-w-[180px] sm:max-w-xs">
             {currentTrack.artist}
           </span>
           <span className="text-[9px] font-mono text-neutral-500 tracking-widest tabular-nums">
@@ -306,7 +330,7 @@ export function FloatingPlayerBar({
             }`}
             title="Adjust Lyric Sync Offset"
           >
-            <span>[ {syncOffsetMs > 0 ? `+${syncOffsetMs}` : syncOffsetMs}MS ]</span>
+            <span>[ {syncOffsetMs === 0 ? '-0MS+' : `${syncOffsetMs > 0 ? `+${syncOffsetMs}` : syncOffsetMs}MS`} ]</span>
           </button>
 
           {showOffsetControls && (
@@ -374,11 +398,10 @@ export function FloatingPlayerBar({
             playMechanicalClick();
             if (onOpenStoryFlex) onOpenStoryFlex();
           }}
-          className="border border-white/15 bg-black/60 backdrop-blur-md px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-widest text-violet-300 hover:bg-white hover:text-black transition-colors rounded-none cursor-pointer flex items-center space-x-1"
+          className="border border-white/15 bg-black/60 backdrop-blur-md px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-widest text-violet-300 hover:bg-white hover:text-black transition-colors rounded-none cursor-pointer"
           title="Export 9:16 Story Card (Story Flex)"
         >
-          <Sparkles size={16} className="text-violet-300 inline" />
-          <span>[ 9:16 FLEX ]</span>
+          [ 9:16 FLEX ]
         </button>
 
         {/* [ STUDY ] */}
@@ -387,7 +410,11 @@ export function FloatingPlayerBar({
             playModeWhoosh();
             if (onOpenStudyHud) onOpenStudyHud();
           }}
-          className="border border-white/15 bg-black/60 backdrop-blur-md px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-widest text-cyan-300 hover:bg-white hover:text-black transition-colors rounded-none cursor-pointer"
+          className={`border px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-widest transition-colors rounded-none cursor-pointer ${
+            isStudyMode
+              ? 'border-cyan-400/40 bg-cyan-950/60 text-cyan-200'
+              : 'border-white/15 bg-black/60 backdrop-blur-md text-cyan-300 hover:bg-white hover:text-black'
+          }`}
           title="Toggle Zen Study HUD (Shortcut: 'S')"
         >
           [ STUDY ]
