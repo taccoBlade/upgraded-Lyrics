@@ -1,6 +1,16 @@
 'use client';
 
 import React, { useState, useRef, useCallback, useEffect } from 'react';
+import {
+  SkipBack,
+  SkipForward,
+  Play,
+  Pause,
+  Smartphone,
+  PictureInPicture2,
+  Headphones,
+  Sparkles,
+} from 'lucide-react';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
 import { useStudyStore } from '@/stores/useStudyStore';
@@ -29,8 +39,6 @@ export function FloatingPlayerBar({
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const currentTimeMs = usePlayerStore((s) => s.currentTimeMs);
   const durationMs = usePlayerStore((s) => s.durationMs);
-  const volume = usePlayerStore((s) => s.volume);
-  const isMuted = usePlayerStore((s) => s.isMuted);
   const syncOffsetMs = usePlayerStore((s) => s.syncOffsetMs);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const visualizerMode = usePlayerStore((s) => s.visualizerMode);
@@ -236,218 +244,222 @@ export function FloatingPlayerBar({
       : 'opacity-0 pointer-events-none transition-opacity duration-500';
 
   return (
-    <>
-      {/* 1. Bottom Edge Razor Scrubber */}
+    <div
+      onMouseEnter={resetHideTimer}
+      className={`fixed bottom-6 left-1/2 -translate-x-1/2 w-[92vw] max-w-5xl bg-black/60 backdrop-blur-2xl border border-white/10 rounded-2xl px-5 py-3 shadow-2xl flex items-center justify-between z-40 select-none ${hudFadeClass}`}
+    >
+      {/* 2. Integrated Scrubber Rail (Top Edge) */}
       <div
         ref={progressBarRef}
         onMouseDown={handleMouseDown}
         onTouchStart={handleTouchStart}
-        className={`fixed bottom-0 left-0 right-0 h-1 bg-white/10 hover:h-2 transition-all cursor-pointer z-50 rounded-none ${hudFadeClass}`}
+        className="absolute top-0 left-4 right-4 h-[2px] bg-white/10 group hover:h-1 transition-all cursor-pointer overflow-visible"
         title={`Timeline: ${formatTime(displayTime)} / ${formatTime(durationMs)}`}
       >
         <div
-          className="h-full bg-[#FF1E1E] rounded-none transition-none"
+          className="h-full bg-white relative transition-none"
           style={{ width: `${progressPercent}%` }}
-        />
+        >
+          {/* Micro glow dot at the playhead */}
+          <div className="absolute right-0 top-1/2 -translate-y-1/2 translate-x-1/2 w-2 h-2 rounded-full bg-white shadow-[0_0_8px_rgba(255,255,255,0.9)] opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none" />
+        </div>
       </div>
 
-      {/* 2. Bottom-Left Vinyl/Cover Stamp */}
-      <div
-        className={`fixed bottom-6 left-6 z-40 flex items-center space-x-3 select-none ${hudFadeClass}`}
-      >
+      {/* 3. Zone Left: Track Metadata (Compact & Sharp) */}
+      <div className="flex items-center gap-3 min-w-0 flex-1 max-w-[280px] sm:max-w-xs">
         <div
           onClick={onOpenPlaylist || onOpenCommandBar}
-          className="w-12 h-12 rounded-none border border-white/20 relative overflow-hidden bg-black flex-shrink-0 cursor-pointer group shadow-2xl"
+          className="w-[42px] h-[42px] rounded-lg overflow-hidden border border-white/10 flex-shrink-0 cursor-pointer hover:opacity-90 transition group shadow-md"
           title="Click to view playlist"
         >
           <img
             src={currentTrack.albumArt}
             alt={currentTrack.title}
             crossOrigin="anonymous"
-            className="w-full h-full object-cover rounded-none transition-transform group-hover:scale-105 duration-300"
+            className="w-full h-full object-cover rounded-lg group-hover:scale-105 transition-transform duration-300"
           />
-          {/* 1px crosshair overlay */}
-          <div className="absolute inset-0 pointer-events-none opacity-40 group-hover:opacity-80 transition-opacity">
-            <div className="absolute top-0 left-0 w-2 h-2 border-t border-l border-white" />
-            <div className="absolute top-0 right-0 w-2 h-2 border-t border-r border-white" />
-            <div className="absolute bottom-0 left-0 w-2 h-2 border-b border-l border-white" />
-            <div className="absolute bottom-0 right-0 w-2 h-2 border-b border-r border-white" />
-          </div>
         </div>
 
         <div className="flex flex-col min-w-0">
-          <span className="text-[11px] font-mono font-bold uppercase tracking-[0.2em] text-white truncate max-w-[180px] sm:max-w-xs">
+          <span
+            className="text-sm font-semibold tracking-tight text-white truncate max-w-[160px] sm:max-w-[200px]"
+            title={currentTrack.title}
+          >
             {currentTrack.title}
           </span>
-          <span className="text-[11px] font-mono uppercase tracking-[0.2em] text-neutral-400 truncate max-w-[180px] sm:max-w-xs">
-            {currentTrack.artist}
-          </span>
-          <span className="text-[9px] font-mono text-neutral-500 tracking-widest tabular-nums">
-            {formatTime(displayTime)} / {formatTime(durationMs)}
-          </span>
+          <div className="text-xs font-mono text-neutral-400 flex items-center gap-2 truncate">
+            <span className="truncate max-w-[90px] sm:max-w-[120px]" title={currentTrack.artist}>
+              {currentTrack.artist}
+            </span>
+            <span className="text-neutral-600 font-sans">•</span>
+            <span className="text-neutral-400 font-mono text-[11px] tabular-nums flex-shrink-0">
+              {formatTime(displayTime)} / {formatTime(durationMs)}
+            </span>
+          </div>
         </div>
       </div>
 
-      {/* 3. Bottom-Right Tactical Control Strip */}
-      <div
-        className={`fixed bottom-6 right-6 z-40 flex flex-wrap items-center gap-1.5 sm:gap-2 select-none ${hudFadeClass}`}
-      >
-        {/* [ PREV ] */}
+      {/* 4. Zone Center: Clean Icon Transport */}
+      <div className="flex items-center gap-3 sm:gap-4 justify-center flex-shrink-0">
         <button
           onClick={handlePrevTrack}
-          className="border border-white/15 bg-black/60 backdrop-blur-md px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-widest text-neutral-300 hover:bg-white hover:text-black transition-colors rounded-none cursor-pointer"
+          className="text-neutral-400 hover:text-white transition p-1 cursor-pointer focus:outline-none"
           title="Previous Track"
+          aria-label="Previous Track"
         >
-          [ PREV ]
+          <SkipBack size={18} />
         </button>
 
-        {/* [ PLAY / PAUSE ] */}
         <button
           onClick={handlePlayPause}
-          className="border border-white/25 bg-black/80 backdrop-blur-md px-3 py-1.5 font-mono text-[10px] font-bold uppercase tracking-widest text-white hover:bg-white hover:text-black transition-colors rounded-none cursor-pointer"
+          className="w-10 h-10 rounded-full bg-white text-black flex items-center justify-center hover:scale-105 active:scale-95 transition shadow-lg cursor-pointer focus:outline-none"
           title={isPlaying ? 'Pause' : 'Play'}
+          aria-label={isPlaying ? 'Pause' : 'Play'}
         >
-          [ {isPlaying ? 'PAUSE' : 'PLAY'} ]
+          {isPlaying ? (
+            <Pause size={20} className="fill-black" />
+          ) : (
+            <Play size={20} className="fill-black ml-0.5" />
+          )}
         </button>
 
-        {/* [ NEXT ] */}
         <button
           onClick={handleNextTrack}
-          className="border border-white/15 bg-black/60 backdrop-blur-md px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-widest text-neutral-300 hover:bg-white hover:text-black transition-colors rounded-none cursor-pointer"
+          className="text-neutral-400 hover:text-white transition p-1 cursor-pointer focus:outline-none"
           title="Next Track"
+          aria-label="Next Track"
         >
-          [ NEXT ]
+          <SkipForward size={18} />
         </button>
+      </div>
 
-        {/* [ -0MS+ ] Offset Pill */}
-        <div className="relative">
-          <button
-            onClick={() => setShowOffsetControls(!showOffsetControls)}
-            className={`border border-white/15 bg-black/60 backdrop-blur-md px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-widest transition-colors rounded-none cursor-pointer flex items-center space-x-1 ${
-              syncOffsetMs !== 0
-                ? 'text-cyan-300 border-cyan-400/40 bg-cyan-950/40'
-                : 'text-neutral-300 hover:bg-white hover:text-black'
-            }`}
-            title="Adjust Lyric Sync Offset"
-          >
-            <span>[ {syncOffsetMs === 0 ? '-0MS+' : `${syncOffsetMs > 0 ? `+${syncOffsetMs}` : syncOffsetMs}MS`} ]</span>
-          </button>
-
-          {showOffsetControls && (
-            <div className="absolute bottom-full mb-2 right-0 rounded-none backdrop-blur-xl bg-black/90 border border-white/20 p-2 shadow-2xl flex items-center space-x-1.5 z-50">
-              <button
-                onClick={() => adjustOffset(-50)}
-                disabled={syncOffsetMs <= -500}
-                className="px-2 py-1 rounded-none border border-white/15 bg-black/80 hover:bg-white hover:text-black text-[10px] font-mono text-white disabled:opacity-30 transition-colors"
-              >
-                -50MS
-              </button>
-              <button
-                onClick={resetOffset}
-                className="px-2 py-1 rounded-none border border-white/15 bg-black/80 hover:bg-white hover:text-black text-[10px] font-mono text-neutral-300 transition-colors"
-                title="Reset to 0ms"
-              >
-                0MS
-              </button>
-              <button
-                onClick={() => adjustOffset(50)}
-                disabled={syncOffsetMs >= 500}
-                className="px-2 py-1 rounded-none border border-white/15 bg-black/80 hover:bg-white hover:text-black text-[10px] font-mono text-white disabled:opacity-30 transition-colors"
-              >
-                +50MS
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* [ MODE: EDIT / CRT ] */}
+      {/* 5. Zone Right: Minimal Tool Badges & Icon Strip */}
+      <div className="flex items-center gap-1.5 sm:gap-2 justify-end flex-1">
+        {/* Theme Mode Toggle Pill */}
         <button
           onClick={() => {
             playModeWhoosh();
             cycleVisualizerMode();
           }}
-          className="border border-white/15 bg-black/60 backdrop-blur-md px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-widest text-neutral-200 hover:bg-white hover:text-black transition-colors rounded-none cursor-pointer"
+          className="border border-white/15 px-2.5 py-1 rounded-md text-[11px] font-mono tracking-wider text-neutral-300 hover:border-white/40 hover:text-white transition cursor-pointer"
           title="Cycle Visualizer Mode (Shortcut: 'V')"
         >
-          [ MODE: {visualizerMode === 'video-edit' ? 'EDIT' : visualizerMode === 'cyberpunk' ? 'CRT' : 'SPATIAL'} ]
+          {visualizerMode === 'video-edit' ? 'VELOCITY' : visualizerMode === 'cyberpunk' ? 'CRT' : 'SPATIAL'}
         </button>
 
-        {/* [ PIP ] */}
-        <button
-          onClick={() => {
-            playMechanicalClick();
-            if (pipWindow) {
-              closePip();
-            } else {
-              openPip(400, 260);
-            }
-          }}
-          className={`border border-white/15 bg-black/60 backdrop-blur-md px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-widest transition-colors rounded-none cursor-pointer ${
-            pipWindow
-              ? 'bg-cyan-500 text-black border-cyan-400'
-              : 'text-neutral-300 hover:bg-white hover:text-black'
-          }`}
-          title="Toggle Picture-in-Picture Floating Window"
-        >
-          [ PIP ]
-        </button>
+        {/* Sync Offset Pill & Popover */}
+        <div className="relative">
+          <button
+            onClick={() => setShowOffsetControls(!showOffsetControls)}
+            className={`border px-2.5 py-1 rounded-md text-[11px] font-mono tracking-wider transition cursor-pointer ${
+              syncOffsetMs !== 0
+                ? 'text-cyan-300 border-cyan-400/40 bg-cyan-950/40'
+                : 'border-white/15 text-neutral-300 hover:border-white/40 hover:text-white'
+            }`}
+            title="Adjust Lyric Sync Offset"
+          >
+            {syncOffsetMs === 0 ? '0ms' : `${syncOffsetMs > 0 ? `+${syncOffsetMs}` : syncOffsetMs}ms`}
+          </button>
 
-        {/* [ 9:16 FLEX ] */}
-        <button
-          onClick={() => {
-            playMechanicalClick();
-            if (onOpenStoryFlex) onOpenStoryFlex();
-          }}
-          className="border border-white/15 bg-black/60 backdrop-blur-md px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-widest text-violet-300 hover:bg-white hover:text-black transition-colors rounded-none cursor-pointer"
-          title="Export 9:16 Story Card (Story Flex)"
-        >
-          [ 9:16 FLEX ]
-        </button>
+          {showOffsetControls && (
+            <div className="absolute bottom-full mb-3 right-0 rounded-xl backdrop-blur-2xl bg-black/90 border border-white/15 p-2 shadow-2xl flex items-center space-x-1.5 z-50">
+              <button
+                onClick={() => adjustOffset(-50)}
+                disabled={syncOffsetMs <= -500}
+                className="px-2 py-1 rounded-md border border-white/10 bg-white/5 hover:bg-white hover:text-black text-[10px] font-mono text-white disabled:opacity-30 transition cursor-pointer"
+              >
+                -50ms
+              </button>
+              <button
+                onClick={resetOffset}
+                className="px-2 py-1 rounded-md border border-white/10 bg-white/5 hover:bg-white hover:text-black text-[10px] font-mono text-neutral-300 transition cursor-pointer"
+                title="Reset to 0ms"
+              >
+                0ms
+              </button>
+              <button
+                onClick={() => adjustOffset(50)}
+                disabled={syncOffsetMs >= 500}
+                className="px-2 py-1 rounded-md border border-white/10 bg-white/5 hover:bg-white hover:text-black text-[10px] font-mono text-white disabled:opacity-30 transition cursor-pointer"
+              >
+                +50ms
+              </button>
+            </div>
+          )}
+        </div>
 
-        {/* [ STUDY ] */}
+        {/* Story Export: Smartphone / Share2 */}
+        {onOpenStoryFlex && (
+          <button
+            onClick={() => {
+              playMechanicalClick();
+              onOpenStoryFlex();
+            }}
+            className="text-neutral-400 hover:text-white transition p-2 hover:bg-white/5 rounded-lg cursor-pointer"
+            title="Export 9:16 Story Card (Story Flex)"
+            aria-label="Story Flex"
+          >
+            <Smartphone size={17} />
+            <Sparkles size={16} className="hidden" />
+          </button>
+        )}
+
+        {/* Picture-in-Picture: PictureInPicture2 */}
+        {isPipSupported && (
+          <button
+            onClick={() => {
+              playMechanicalClick();
+              if (pipWindow) {
+                closePip();
+              } else {
+                openPip(400, 260);
+              }
+            }}
+            className={`transition p-2 rounded-lg cursor-pointer ${
+              pipWindow
+                ? 'text-cyan-300 bg-cyan-950/40 border border-cyan-400/30'
+                : 'text-neutral-400 hover:text-white hover:bg-white/5'
+            }`}
+            title="Toggle Picture-in-Picture"
+            aria-label="Picture-in-Picture"
+          >
+            <PictureInPicture2 size={17} />
+          </button>
+        )}
+
+        {/* Study Mode: Headphones */}
         <button
           onClick={() => {
             playModeWhoosh();
             if (onOpenStudyHud) onOpenStudyHud();
           }}
-          className={`border px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-widest transition-colors rounded-none cursor-pointer ${
+          className={`transition p-2 rounded-lg cursor-pointer ${
             isStudyMode
-              ? 'border-cyan-400/40 bg-cyan-950/60 text-cyan-200'
-              : 'border-white/15 bg-black/60 backdrop-blur-md text-cyan-300 hover:bg-white hover:text-black'
+              ? 'text-cyan-300 bg-cyan-950/40 border border-cyan-400/30'
+              : 'text-neutral-400 hover:text-white hover:bg-white/5'
           }`}
-          title="Toggle Zen Study HUD (Shortcut: 'S')"
+          title="Toggle Zen Study Mode (Shortcut: 'S')"
+          aria-label="Study Mode"
         >
-          [ STUDY ]
+          <Headphones size={17} />
         </button>
 
-        {/* Optional Tactical Micro-Buttons */}
-        {onOpenCustomAudio && (
-          <button
-            onClick={() => {
-              playMechanicalClick();
-              onOpenCustomAudio();
-            }}
-            className="hidden lg:inline-flex border border-white/15 bg-black/60 backdrop-blur-md px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-widest text-neutral-400 hover:bg-white hover:text-black transition-colors rounded-none cursor-pointer"
-            title="Upload Custom Audio & LRC"
-          >
-            [ AUDIO ]
-          </button>
-        )}
-
+        {/* Search / Command: ⌘K micro badge */}
         {onOpenCommandBar && (
           <button
             onClick={() => {
               playMechanicalClick();
               onOpenCommandBar();
             }}
-            className="hidden lg:inline-flex border border-white/15 bg-black/60 backdrop-blur-md px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-widest text-neutral-400 hover:bg-white hover:text-black transition-colors rounded-none cursor-pointer"
-            title="Command Bar (Cmd+K)"
+            className="px-1.5 py-0.5 rounded border border-white/20 text-[10px] font-mono text-neutral-400 hover:text-white hover:border-white/40 transition cursor-pointer flex items-center gap-1"
+            title="Command Palette (Cmd+K)"
+            aria-label="Command Palette"
           >
-            [ ⌘K ]
+            ⌘K
           </button>
         )}
       </div>
-    </>
+    </div>
   );
 }
 
