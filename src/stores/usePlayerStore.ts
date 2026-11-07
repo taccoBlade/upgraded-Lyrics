@@ -3,7 +3,23 @@ import { DEMO_TRACKS, DemoTrack } from '@/data/demoTracks';
 import { LyricLine } from '@/lib/lrclib';
 
 export type PlaybackMode = 'demo' | 'spotify';
-export type VisualizerMode = 'video-edit' | 'apple-spatial' | 'cyberpunk';
+export type VisualizerMode =
+  | 'video-edit'
+  | 'apple-spatial'
+  | 'cyberpunk'
+  | 'xerox-89'
+  | 'thermal-flir'
+  | 'acid-chrome'
+  | 'radar-atc';
+
+export const THEME_MODES: VisualizerMode[] = [
+  'video-edit',
+  'cyberpunk',
+  'xerox-89',
+  'thermal-flir',
+  'acid-chrome',
+  'radar-atc',
+];
 
 export interface CurrentTrack {
   id: string;
@@ -95,6 +111,7 @@ export interface PlayerState {
   clearSeekTarget: () => void;
   setVisualizerMode: (mode: VisualizerMode) => void;
   cycleVisualizerMode: () => void;
+  cycleTheme: () => void;
 }
 
 const initialDemo = DEMO_TRACKS[0];
@@ -224,7 +241,23 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   cycleVisualizerMode: () => {
     const modes: VisualizerMode[] = ['video-edit', 'apple-spatial', 'cyberpunk'];
     const current = get().visualizerMode;
-    const next = modes[(modes.indexOf(current) + 1) % modes.length];
+    const idx = modes.indexOf(current);
+    const next = idx !== -1 ? modes[(idx + 1) % modes.length] : 'video-edit';
+    set({ visualizerMode: next });
+  },
+
+  cycleTheme: () => {
+    const themes: VisualizerMode[] = [
+      'video-edit',
+      'cyberpunk',
+      'xerox-89',
+      'thermal-flir',
+      'acid-chrome',
+      'radar-atc',
+    ];
+    const current = get().visualizerMode;
+    const idx = themes.indexOf(current);
+    const next = idx !== -1 ? themes[(idx + 1) % themes.length] : themes[0];
     set({ visualizerMode: next });
   },
 }));

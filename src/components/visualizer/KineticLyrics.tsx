@@ -7,6 +7,10 @@ import { LyricLine } from '@/lib/lrclib';
 import { RefreshCw, Music2, Sparkles, Layers, Terminal } from 'lucide-react';
 import { VideoEditLyrics } from '@/components/visualizer/VideoEditLyrics';
 import { CyberpunkLyrics } from '@/components/visualizer/CyberpunkLyrics';
+import { Xerox89Lyrics } from '@/components/visualizer/Xerox89Lyrics';
+import { ThermalFlirLyrics } from '@/components/visualizer/ThermalFlirLyrics';
+import { AcidChromeLyrics } from '@/components/visualizer/AcidChromeLyrics';
+import { RadarAtcLyrics } from '@/components/visualizer/RadarAtcLyrics';
 
 export { type VisualizerMode };
 
@@ -137,9 +141,17 @@ export function KineticLyrics({
       const label =
         activeMode === 'video-edit'
           ? 'Reel FX (Crazy 3D)'
-          : activeMode === 'apple-spatial'
-          ? 'Apple Music Spatial'
-          : 'Cyberpunk Glitch';
+          : activeMode === 'cyberpunk'
+          ? 'Cyberpunk Glitch'
+          : activeMode === 'xerox-89'
+          ? 'XEROX_89'
+          : activeMode === 'thermal-flir'
+          ? 'THERMAL_FLIR'
+          : activeMode === 'acid-chrome'
+          ? 'ACID_CHROME'
+          : activeMode === 'radar-atc'
+          ? 'RADAR_ATC'
+          : 'Apple Music Spatial';
       triggerToast(`Visualizer: ${label}`);
       if (typeof window !== 'undefined') {
         try {
@@ -308,6 +320,22 @@ export function KineticLyrics({
 
       {activeMode === 'cyberpunk' && (
         <CyberpunkLyrics customLyrics={lyrics} onLineClick={handleLineClick} />
+      )}
+
+      {activeMode === 'xerox-89' && (
+        <Xerox89Lyrics customLyrics={lyrics} onLineClick={handleLineClick} />
+      )}
+
+      {activeMode === 'thermal-flir' && (
+        <ThermalFlirLyrics customLyrics={lyrics} onLineClick={handleLineClick} />
+      )}
+
+      {activeMode === 'acid-chrome' && (
+        <AcidChromeLyrics customLyrics={lyrics} onLineClick={handleLineClick} />
+      )}
+
+      {activeMode === 'radar-atc' && (
+        <RadarAtcLyrics customLyrics={lyrics} onLineClick={handleLineClick} />
       )}
 
       {activeMode === 'apple-spatial' && (

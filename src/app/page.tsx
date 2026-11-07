@@ -325,6 +325,62 @@ export default function HomePage() {
             >
               CRT
             </button>
+            <button
+              onClick={() => {
+                playModeWhoosh();
+                setVisualizerMode('xerox-89');
+              }}
+              className={`px-2 py-0.5 rounded-none transition-all cursor-pointer ${
+                visualizerMode === 'xerox-89'
+                  ? 'bg-neutral-200 text-black font-bold'
+                  : 'text-neutral-400 hover:text-white'
+              }`}
+              title="1989 Photocopy Dither Mode"
+            >
+              Xerox
+            </button>
+            <button
+              onClick={() => {
+                playModeWhoosh();
+                setVisualizerMode('thermal-flir');
+              }}
+              className={`px-2 py-0.5 rounded-none transition-all cursor-pointer ${
+                visualizerMode === 'thermal-flir'
+                  ? 'bg-gradient-to-r from-red-600 to-amber-500 text-white font-bold'
+                  : 'text-neutral-400 hover:text-white'
+              }`}
+              title="FLIR Infrared Ironbow Thermal Mode"
+            >
+              Thermal
+            </button>
+            <button
+              onClick={() => {
+                playModeWhoosh();
+                setVisualizerMode('acid-chrome');
+              }}
+              className={`px-2 py-0.5 rounded-none transition-all cursor-pointer ${
+                visualizerMode === 'acid-chrome'
+                  ? 'bg-cyan-300 text-black font-bold'
+                  : 'text-neutral-400 hover:text-white'
+              }`}
+              title="Liquid Mercury Acid Chrome Mode"
+            >
+              Chrome
+            </button>
+            <button
+              onClick={() => {
+                playModeWhoosh();
+                setVisualizerMode('radar-atc');
+              }}
+              className={`px-2 py-0.5 rounded-none transition-all cursor-pointer ${
+                visualizerMode === 'radar-atc'
+                  ? 'bg-[#FFB000] text-black font-bold'
+                  : 'text-neutral-400 hover:text-white'
+              }`}
+              title="Cockpit Vector Radar ATC Mode"
+            >
+              Radar
+            </button>
           </div>
 
           <button

@@ -43,6 +43,8 @@ export function FloatingPlayerBar({
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const visualizerMode = usePlayerStore((s) => s.visualizerMode);
   const cycleVisualizerMode = usePlayerStore((s) => s.cycleVisualizerMode);
+  const cycleTheme = usePlayerStore((s) => s.cycleTheme);
+  const setVisualizerMode = usePlayerStore((s) => s.setVisualizerMode);
 
   const togglePlay = usePlayerStore((s) => s.togglePlay);
   const nextTrack = usePlayerStore((s) => s.nextTrack);
@@ -59,6 +61,7 @@ export function FloatingPlayerBar({
   const [isScrubbing, setIsScrubbing] = useState(false);
   const [scrubTime, setScrubTime] = useState(0);
   const [showOffsetControls, setShowOffsetControls] = useState(false);
+  const [showThemePicker, setShowThemePicker] = useState(false);
   const progressBarRef = useRef<HTMLDivElement | null>(null);
 
   // Auto-hide HUD on 2200ms idle
@@ -239,7 +242,7 @@ export function FloatingPlayerBar({
   );
 
   const hudFadeClass =
-    isHudVisible || isScrubbing || showOffsetControls
+    isHudVisible || isScrubbing || showOffsetControls || showThemePicker
       ? 'opacity-100 transition-opacity duration-200'
       : 'opacity-0 pointer-events-none transition-opacity duration-500';
 
@@ -335,17 +338,93 @@ export function FloatingPlayerBar({
 
       {/* 5. Zone Right: Minimal Tool Badges & Icon Strip */}
       <div className="flex items-center gap-1.5 sm:gap-2 justify-end flex-1">
-        {/* Theme Mode Toggle Pill */}
-        <button
-          onClick={() => {
-            playModeWhoosh();
-            cycleVisualizerMode();
-          }}
-          className="border border-white/15 px-2.5 py-1 rounded-md text-[11px] font-mono tracking-wider text-neutral-300 hover:border-white/40 hover:text-white transition cursor-pointer"
-          title="Cycle Visualizer Mode (Shortcut: 'V')"
-        >
-          {visualizerMode === 'video-edit' ? 'VELOCITY' : visualizerMode === 'cyberpunk' ? 'CRT' : 'SPATIAL'}
-        </button>
+        {/* Theme Mode Toggle Pill & Theme Switcher Popover */}
+        <div className="relative">
+          <button
+            onClick={() => {
+              playModeWhoosh();
+              setShowThemePicker(!showThemePicker);
+            }}
+            className="border border-white/15 px-2.5 py-1 rounded-md text-[11px] font-mono tracking-wider text-neutral-300 hover:border-white/40 hover:text-white transition cursor-pointer flex items-center gap-1.5"
+            title="Switch Visualizer Theme Engine (Click for Menu, Shortcut: 'V')"
+          >
+            <span>
+              {visualizerMode === 'video-edit'
+                ? 'VELOCITY'
+                : visualizerMode === 'cyberpunk'
+                ? 'CRT'
+                : visualizerMode === 'xerox-89'
+                ? 'XEROX_89'
+                : visualizerMode === 'thermal-flir'
+                ? 'THERMAL_FLIR'
+                : visualizerMode === 'acid-chrome'
+                ? 'ACID_CHROME'
+                : visualizerMode === 'radar-atc'
+                ? 'RADAR_ATC'
+                : 'SPATIAL'}
+            </span>
+            <span className="text-[8px] text-neutral-500">▼</span>
+          </button>
+
+          {showThemePicker && (
+            <div className="absolute bottom-full mb-3 right-0 w-64 sm:w-72 rounded-xl backdrop-blur-2xl bg-black/95 border border-white/20 p-2 shadow-2xl flex flex-col gap-1 z-50">
+              <div className="px-2 py-1 flex items-center justify-between border-b border-white/10 mb-1">
+                <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400">
+                  Visual Engine Switcher
+                </span>
+                <button
+                  onClick={() => {
+                    playModeWhoosh();
+                    cycleTheme();
+                  }}
+                  className="text-[9px] font-mono text-cyan-400 hover:text-white underline cursor-pointer"
+                >
+                  Quick Cycle (V)
+                </button>
+              </div>
+
+              {[
+                { id: 'video-edit', name: 'VELOCITY', desc: '3D Kinetic Camera Rig & Mixed Type' },
+                { id: 'cyberpunk', name: 'CRT', desc: 'Analog VHS Tear & Phosphor Halation' },
+                { id: 'xerox-89', name: 'XEROX_89', desc: '1-Bit Floyd-Steinberg & Ransom Note' },
+                { id: 'thermal-flir', name: 'THERMAL_FLIR', desc: 'Ironbow Luma & Convective Bloom' },
+                { id: 'acid-chrome', name: 'ACID_CHROME', desc: 'Liquid Mercury & Undulating Grid' },
+                { id: 'radar-atc', name: 'RADAR_ATC', desc: 'Cockpit Vector Radar & Target Lock' },
+              ].map((th) => {
+                const isActive = visualizerMode === th.id;
+                return (
+                  <button
+                    key={th.id}
+                    onClick={() => {
+                      playModeWhoosh();
+                      setVisualizerMode(th.id as any);
+                      setShowThemePicker(false);
+                    }}
+                    className={`px-2.5 py-1.5 rounded-lg flex flex-col items-start text-left transition cursor-pointer ${
+                      isActive
+                        ? 'bg-white text-black font-bold'
+                        : 'text-neutral-300 hover:bg-white/10 hover:text-white'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between w-full">
+                      <span className="text-[11px] font-mono tracking-wider font-bold">
+                        {th.name}
+                      </span>
+                      {isActive && <span className="text-[9px] font-mono uppercase tracking-widest">ACTIVE</span>}
+                    </div>
+                    <span
+                      className={`text-[9px] font-sans ${
+                        isActive ? 'text-black/80 font-medium' : 'text-neutral-500'
+                      }`}
+                    >
+                      {th.desc}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
 
         {/* Sync Offset Pill & Popover */}
         <div className="relative">
