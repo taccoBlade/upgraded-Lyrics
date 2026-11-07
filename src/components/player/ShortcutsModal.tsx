@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect } from 'react';
-import { X, Keyboard, Command, Sparkles, Timer, Play, SlidersHorizontal, MousePointerClick } from 'lucide-react';
+import { X, Keyboard, Command, Sparkles, Timer, Play, SlidersHorizontal, MousePointerClick, Maximize2 } from 'lucide-react';
 
 interface ShortcutsModalProps {
   isOpen: boolean;
@@ -39,6 +39,11 @@ export function ShortcutsModal({ isOpen, onClose }: ShortcutsModalProps) {
       key: 'V',
       description: 'Cycle Visualizer Mode (Reel Video Edit / Spatial / Cyber)',
       icon: <Sparkles size={15} className="text-pink-400" />,
+    },
+    {
+      key: 'F',
+      description: 'Toggle Immersive Fullscreen Mode',
+      icon: <Maximize2 size={15} className="text-cyan-300" />,
     },
     {
       key: '⌘K / Ctrl+K',

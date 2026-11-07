@@ -215,9 +215,18 @@ export function FloatingPlayerBar({
               <span className="text-sm font-semibold text-white truncate tracking-wide">
                 {currentTrack.title}
               </span>
-              <span className="text-xs text-neutral-400 truncate">
-                {currentTrack.artist}
-              </span>
+              <div className="flex items-center space-x-1.5 truncate">
+                <span className="text-xs text-neutral-400 truncate">
+                  {currentTrack.artist}
+                </span>
+                {isPlaying && (
+                  <span className="hidden sm:inline-flex items-end space-x-0.5 h-3 flex-shrink-0" title="Audio Playing">
+                    <span className="w-0.5 bg-cyan-400 rounded-full animate-bounce h-full" style={{ animationDuration: '0.6s' }} />
+                    <span className="w-0.5 bg-violet-400 rounded-full animate-bounce h-2/3" style={{ animationDuration: '0.8s', animationDelay: '0.15s' }} />
+                    <span className="w-0.5 bg-pink-400 rounded-full animate-bounce h-4/5" style={{ animationDuration: '0.5s', animationDelay: '0.3s' }} />
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 
