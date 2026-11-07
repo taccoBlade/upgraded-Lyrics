@@ -13,6 +13,15 @@ export async function resolve(specifier, context, nextResolve) {
         return nextResolve(pathToFileURL(candidate).href, context);
       }
     }
+  } else if ((specifier.startsWith('./') || specifier.startsWith('../')) && context.parentURL) {
+    const parentPath = path.dirname(fileURLToPath(context.parentURL));
+    const resolvedPath = path.resolve(parentPath, specifier);
+    for (const ext of ['', '.ts', '.tsx', '.js', '.mjs']) {
+      const candidate = resolvedPath + ext;
+      if (fs.existsSync(candidate) && !fs.statSync(candidate).isDirectory()) {
+        return nextResolve(pathToFileURL(candidate).href, context);
+      }
+    }
   }
   return nextResolve(specifier, context);
 }

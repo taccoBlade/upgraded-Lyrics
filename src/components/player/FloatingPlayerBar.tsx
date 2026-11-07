@@ -25,6 +25,7 @@ interface FloatingPlayerBarProps {
   onOpenStoryFlex?: () => void;
   onOpenPlaylist?: () => void;
   onOpenCustomAudio?: () => void;
+  onOpenThemeSelector?: () => void;
 }
 
 export function FloatingPlayerBar({
@@ -33,6 +34,7 @@ export function FloatingPlayerBar({
   onOpenStoryFlex,
   onOpenPlaylist,
   onOpenCustomAudio,
+  onOpenThemeSelector,
 }: FloatingPlayerBarProps) {
   const mode = usePlayerStore((s) => s.mode);
   const isStudyMode = useStudyStore((s) => s.isStudyMode);
@@ -356,40 +358,80 @@ export function FloatingPlayerBar({
                 : visualizerMode === 'xerox-89'
                 ? 'XEROX_89'
                 : visualizerMode === 'thermal-flir'
-                ? 'THERMAL_FLIR'
-                : visualizerMode === 'acid-chrome'
-                ? 'ACID_CHROME'
-                : visualizerMode === 'radar-atc'
-                ? 'RADAR_ATC'
+                ? 'THERMAL'
+                : visualizerMode === 'glitchcore'
+                ? 'GLITCHCORE'
+                : visualizerMode === 'swiss-editorial'
+                ? 'SWISS'
+                : visualizerMode === 'vhs-memory'
+                ? 'VHS'
+                : visualizerMode === 'liquid-type'
+                ? 'LIQUID'
+                : visualizerMode === 'void'
+                ? 'VOID'
+                : visualizerMode === 'riot-zone'
+                ? 'RIOT ZONE'
+                : visualizerMode === 'heartbreak'
+                ? 'HEARTBREAK'
+                : visualizerMode === 'bouncing-ball'
+                ? 'BOUNCE'
+                : visualizerMode === 'mirror-world'
+                ? 'MIRROR'
+                : visualizerMode === 'emotional-damage'
+                ? 'EMOTIONAL'
+                : visualizerMode === 'newspaper'
+                ? 'NEWSPAPER'
                 : 'SPATIAL'}
             </span>
             <span className="text-[8px] text-neutral-500">▼</span>
           </button>
 
           {showThemePicker && (
-            <div className="absolute bottom-full mb-3 right-0 w-64 sm:w-72 rounded-xl backdrop-blur-2xl bg-black/95 border border-white/20 p-2 shadow-2xl flex flex-col gap-1 z-50">
-              <div className="px-2 py-1 flex items-center justify-between border-b border-white/10 mb-1">
+            <div className="absolute bottom-full mb-3 right-0 w-72 sm:w-80 max-h-80 overflow-y-auto rounded-xl backdrop-blur-2xl bg-black/95 border border-white/20 p-2 shadow-2xl flex flex-col gap-1 z-50 no-scrollbar">
+              <div className="px-2 py-1 flex items-center justify-between border-b border-white/10 mb-1 sticky top-0 bg-black/90 backdrop-blur-md z-10">
                 <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400">
-                  Visual Engine Switcher
+                  Visualizer Themes
                 </span>
-                <button
-                  onClick={() => {
-                    playModeWhoosh();
-                    cycleTheme();
-                  }}
-                  className="text-[9px] font-mono text-cyan-400 hover:text-white underline cursor-pointer"
-                >
-                  Quick Cycle (V)
-                </button>
+                <div className="flex items-center gap-2">
+                  {onOpenThemeSelector && (
+                    <button
+                      onClick={() => {
+                        setShowThemePicker(false);
+                        onOpenThemeSelector();
+                      }}
+                      className="text-[9px] font-mono text-cyan-400 hover:text-white underline cursor-pointer"
+                    >
+                      Gallery
+                    </button>
+                  )}
+                  <button
+                    onClick={() => {
+                      playModeWhoosh();
+                      cycleTheme();
+                    }}
+                    className="text-[9px] font-mono text-neutral-400 hover:text-white underline cursor-pointer"
+                  >
+                    Cycle (V)
+                  </button>
+                </div>
               </div>
 
               {[
-                { id: 'video-edit', name: 'VELOCITY', desc: '3D Kinetic Camera Rig & Mixed Type' },
+                { id: 'glitchcore', name: 'GLITCHCORE', desc: 'RGB Channel Separation & Signal Tearing' },
+                { id: 'swiss-editorial', name: 'SWISS EDITORIAL', desc: 'Asymmetric Grid & Grotesk Type' },
+                { id: 'vhs-memory', name: 'VHS MEMORY', desc: 'Camcorder OSD & Degraded Subtitles' },
+                { id: 'liquid-type', name: 'LIQUID TYPE', desc: 'Viscous Displacement & Elastic Letters' },
+                { id: 'void', name: 'VOID', desc: 'Abyssal Black & Weightless Negative Space' },
+                { id: 'riot-zone', name: 'RIOT ZONE', desc: 'Punk DIY Zine & Paper Collage' },
+                { id: 'heartbreak', name: 'HEARTBREAK', desc: 'Handwritten Ink Confessions & Serif' },
+                { id: 'bouncing-ball', name: 'BOUNCING BALL', desc: 'Sing-Along Parabolic Ball Highlighter' },
+                { id: 'mirror-world', name: 'MIRROR WORLD', desc: 'Bilateral Symmetry & Water Plane' },
+                { id: 'emotional-damage', name: 'EMOTIONAL DAMAGE', desc: 'Psychological Dissociation & Fragmented Type' },
+                { id: 'newspaper', name: 'NEWSPAPER', desc: 'Broadsheet Headlines & Column Rules' },
+                { id: 'video-edit', name: 'VELOCITY', desc: '3D Camera Rig & Mixed Kinetic Typography' },
                 { id: 'cyberpunk', name: 'CRT', desc: 'Analog VHS Tear & Phosphor Halation' },
                 { id: 'xerox-89', name: 'XEROX_89', desc: '1-Bit Floyd-Steinberg & Ransom Note' },
-                { id: 'thermal-flir', name: 'THERMAL_FLIR', desc: 'Ironbow Luma & Convective Bloom' },
-                { id: 'acid-chrome', name: 'ACID_CHROME', desc: 'Liquid Mercury & Undulating Grid' },
-                { id: 'radar-atc', name: 'RADAR_ATC', desc: 'Cockpit Vector Radar & Target Lock' },
+                { id: 'thermal-flir', name: 'THERMAL FLIR', desc: 'Ironbow Luma & Convective Bloom' },
               ].map((th) => {
                 const isActive = visualizerMode === th.id;
                 return (

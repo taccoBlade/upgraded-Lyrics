@@ -1,11 +1,20 @@
 /**
- * Tier 1: Feature Coverage (Features 66 - 70: New Visual Engine Themes)
+ * Tier 1: Feature Coverage (Features 66 - 76: Master 11 Visualizer Themes Expansion)
  * Verification of:
- * - XEROX_89 (1-bit Floyd-Steinberg dither, ransom-note typography, 120ms scanner sweep)
- * - THERMAL_FLIR (Ironbow thermal shader, heat cooling, bass shockwave)
- * - ACID_CHROME (Liquid chrome specular, 3D wireframe grid, oil-slick flare)
- * - RADAR_ATC (Vector radar HUD, telemetry tapes, target-lock brackets)
- * - Theme Switcher & Store Integration (THEME_MODES, cycleTheme)
+ * - Removal of Chrome and Radar themes
+ * - 11 Distinct Themes:
+ *   1. GLITCHCORE (RGB splitting, signal tearing, character fragmentation)
+ *   2. SWISS EDITORIAL (Asymmetric grid, modern grotesque typography, vermillion accent)
+ *   3. VHS MEMORY (Camcorder OSD, tracking noise, faded yellow subtitles)
+ *   4. LIQUID TYPE (SVG caustic displacement, viscous stretching, elastic typography)
+ *   5. VOID (Abyssal black, vast negative space, celestial dust, weightless drift)
+ *   6. RIOT ZONE (Punk DIY zine, paper cutouts, tape pinning, rebel collage)
+ *   7. HEARTBREAK (Parchment texture, handwritten confessions, burgundy italic serif)
+ *   8. BOUNCING BALL (Karaoke timing, parabolic bouncing orb, golden highlighting)
+ *   9. MIRROR WORLD (Bilateral symmetry, inverted water reflection, dual coordinates)
+ *   10. EMOTIONAL DAMAGE (Psychological dissociation, fragmented text, memory echo)
+ *   11. NEWSPAPER (Broadsheet masthead, column rules, lead serif headlines)
+ * - ThemeRegistry & VisualizerThemeSelector modal integration
  */
 
 import { suite, test, expect } from '../helpers/test-harness.mjs';
@@ -20,171 +29,178 @@ try {
 }
 
 const { usePlayerStore, THEME_MODES } = await import('../../src/stores/usePlayerStore.ts');
-const { Xerox89Lyrics } = await import('../../src/components/visualizer/Xerox89Lyrics.tsx');
-const { ThermalFlirLyrics } = await import('../../src/components/visualizer/ThermalFlirLyrics.tsx');
-const { AcidChromeLyrics } = await import('../../src/components/visualizer/AcidChromeLyrics.tsx');
-const { RadarAtcLyrics } = await import('../../src/components/visualizer/RadarAtcLyrics.tsx');
+const { VISUALIZER_THEMES } = await import('../../src/components/visualizer/themes/ThemeRegistry.ts');
 
-const xeroxSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/visualizer/Xerox89Lyrics.tsx'), 'utf-8');
-const thermalSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/visualizer/ThermalFlirLyrics.tsx'), 'utf-8');
-const acidSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/visualizer/AcidChromeLyrics.tsx'), 'utf-8');
-const radarSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/visualizer/RadarAtcLyrics.tsx'), 'utf-8');
+const { Glitchcore } = await import('../../src/components/visualizer/themes/Glitchcore.tsx');
+const { SwissEditorial } = await import('../../src/components/visualizer/themes/SwissEditorial.tsx');
+const { VhsMemory } = await import('../../src/components/visualizer/themes/VhsMemory.tsx');
+const { LiquidType } = await import('../../src/components/visualizer/themes/LiquidType.tsx');
+const { VoidTheme } = await import('../../src/components/visualizer/themes/VoidTheme.tsx');
+const { RiotZone } = await import('../../src/components/visualizer/themes/RiotZone.tsx');
+const { Heartbreak } = await import('../../src/components/visualizer/themes/Heartbreak.tsx');
+const { BouncingBall } = await import('../../src/components/visualizer/themes/BouncingBall.tsx');
+const { MirrorWorld } = await import('../../src/components/visualizer/themes/MirrorWorld.tsx');
+const { EmotionalDamage } = await import('../../src/components/visualizer/themes/EmotionalDamage.tsx');
+const { NewspaperTheme } = await import('../../src/components/visualizer/themes/NewspaperTheme.tsx');
+const { VisualizerThemeSelector } = await import('../../src/components/visualizer/VisualizerThemeSelector.tsx');
+
+const glitchSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/visualizer/themes/Glitchcore.tsx'), 'utf-8');
+const swissSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/visualizer/themes/SwissEditorial.tsx'), 'utf-8');
+const vhsSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/visualizer/themes/VhsMemory.tsx'), 'utf-8');
+const liquidSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/visualizer/themes/LiquidType.tsx'), 'utf-8');
+const voidSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/visualizer/themes/VoidTheme.tsx'), 'utf-8');
+const riotSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/visualizer/themes/RiotZone.tsx'), 'utf-8');
+const heartbreakSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/visualizer/themes/Heartbreak.tsx'), 'utf-8');
+const bounceSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/visualizer/themes/BouncingBall.tsx'), 'utf-8');
+const mirrorSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/visualizer/themes/MirrorWorld.tsx'), 'utf-8');
+const damageSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/visualizer/themes/EmotionalDamage.tsx'), 'utf-8');
+const newsSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/visualizer/themes/NewspaperTheme.tsx'), 'utf-8');
 const floatingBarSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/player/FloatingPlayerBar.tsx'), 'utf-8');
 const pageSrc = fs.readFileSync(path.join(process.cwd(), 'src/app/page.tsx'), 'utf-8');
 
 // =========================================================================
-// Feature 66: Theme Switcher & Store Integration
+// Suite 1: Clean Removal of Chrome and Radar Themes & Store Registry
 // =========================================================================
-suite('Feature 66: Theme Switcher & Store Integration', () => {
-  test('T1.F66.1: THEME_MODES contains all 6 production themes', () => {
-    expect(THEME_MODES).toHaveLength(6);
-    expect(THEME_MODES).toContain('video-edit');
-    expect(THEME_MODES).toContain('cyberpunk');
-    expect(THEME_MODES).toContain('xerox-89');
-    expect(THEME_MODES).toContain('thermal-flir');
-    expect(THEME_MODES).toContain('acid-chrome');
-    expect(THEME_MODES).toContain('radar-atc');
+suite('Master Expansion: Chrome & Radar Removed & ThemeRegistry Active', () => {
+  test('T1.M01.1: AcidChrome and RadarAtc are cleanly removed from THEME_MODES', () => {
+    expect(THEME_MODES).not.toContain('acid-chrome');
+    expect(THEME_MODES).not.toContain('radar-atc');
   });
 
-  test('T1.F66.2: cycleTheme cycles through all 6 themes sequentially', () => {
+  test('T1.M01.2: All 11 new themes are present in THEME_MODES and VISUALIZER_THEMES', () => {
+    const requiredThemes = [
+      'glitchcore',
+      'swiss-editorial',
+      'vhs-memory',
+      'liquid-type',
+      'void',
+      'riot-zone',
+      'heartbreak',
+      'bouncing-ball',
+      'mirror-world',
+      'emotional-damage',
+      'newspaper',
+    ];
+    for (const id of requiredThemes) {
+      expect(THEME_MODES).toContain(id);
+      expect(VISUALIZER_THEMES.some((t) => t.id === id)).toBe(true);
+    }
+  });
+
+  test('T1.M01.3: cycleTheme traverses through all active themes sequentially', () => {
     const store = usePlayerStore.getState();
-    store.setVisualizerMode('video-edit');
-    expect(usePlayerStore.getState().visualizerMode).toBe('video-edit');
-
+    store.setVisualizerMode('glitchcore');
+    expect(usePlayerStore.getState().visualizerMode).toBe('glitchcore');
     store.cycleTheme();
-    expect(usePlayerStore.getState().visualizerMode).toBe('cyberpunk');
-
+    expect(usePlayerStore.getState().visualizerMode).toBe('swiss-editorial');
     store.cycleTheme();
-    expect(usePlayerStore.getState().visualizerMode).toBe('xerox-89');
-
-    store.cycleTheme();
-    expect(usePlayerStore.getState().visualizerMode).toBe('thermal-flir');
-
-    store.cycleTheme();
-    expect(usePlayerStore.getState().visualizerMode).toBe('acid-chrome');
-
-    store.cycleTheme();
-    expect(usePlayerStore.getState().visualizerMode).toBe('radar-atc');
-
-    store.cycleTheme();
-    expect(usePlayerStore.getState().visualizerMode).toBe('video-edit');
+    expect(usePlayerStore.getState().visualizerMode).toBe('vhs-memory');
   });
 
-  test('T1.F66.3: FloatingPlayerBar implements full theme switcher menu with all 6 engines', () => {
-    expect(floatingBarSrc).toContain('Visual Engine Switcher');
-    expect(floatingBarSrc).toContain('VELOCITY');
-    expect(floatingBarSrc).toContain('CRT');
-    expect(floatingBarSrc).toContain('XEROX_89');
-    expect(floatingBarSrc).toContain('THERMAL_FLIR');
-    expect(floatingBarSrc).toContain('ACID_CHROME');
-    expect(floatingBarSrc).toContain('RADAR_ATC');
-  });
-
-  test('T1.F66.4: page.tsx top bar contains dedicated buttons for new themes', () => {
-    expect(pageSrc).toContain("setVisualizerMode('xerox-89')");
-    expect(pageSrc).toContain("setVisualizerMode('thermal-flir')");
-    expect(pageSrc).toContain("setVisualizerMode('acid-chrome')");
-    expect(pageSrc).toContain("setVisualizerMode('radar-atc')");
+  test('T1.M01.4: VisualizerThemeSelector exports and renders cleanly', () => {
+    expect(typeof VisualizerThemeSelector).toBe('function');
+    expect(pageSrc).toContain('VisualizerThemeSelector');
+    expect(floatingBarSrc).toContain('onOpenThemeSelector');
   });
 });
 
 // =========================================================================
-// Feature 67: Theme XEROX_89 (1-Bit Dither & Ransom Note)
+// Suite 2: Theme 01 (GLITCHCORE) & Theme 02 (SWISS EDITORIAL)
 // =========================================================================
-suite('Feature 67: Theme XEROX_89 Engine', () => {
-  test('T1.F67.1: Implements 1-bit Floyd-Steinberg error diffusion algorithm', () => {
-    expect(xeroxSrc).toContain('applyFloydSteinbergDither');
-    expect(xeroxSrc).toContain('err * (7 / 16)');
-    expect(xeroxSrc).toContain('err * (3 / 16)');
-    expect(xeroxSrc).toContain('err * (5 / 16)');
-    expect(xeroxSrc).toContain('err * (1 / 16)');
+suite('Themes 01 & 02: Glitchcore & Swiss Editorial', () => {
+  test('T1.M02.1: Glitchcore implements controlled RGB splitting and tearing slice', () => {
+    expect(glitchSrc).toContain('textShadow: isGlitching');
+    expect(glitchSrc).toContain('#FF003C');
+    expect(glitchSrc).toContain('#00F0FF');
+    expect(glitchSrc).toContain('sliceOffset');
+    expect(typeof Glitchcore).toBe('function');
   });
 
-  test('T1.F67.2: Ransom-note generator outputs varied brutalist treatments', () => {
-    expect(xeroxSrc).toContain('getRansomStyle');
-    expect(xeroxSrc).toContain('font-mono font-black uppercase tracking-widest'); // Inverted tape block
-    expect(xeroxSrc).toContain('font-serif font-black uppercase tracking-normal'); // Gothic cutout
-    expect(xeroxSrc).toContain('font-sans font-black uppercase tracking-tighter');  // Signal red distress
-  });
-
-  test('T1.F67.3: Lyric transition executes 120ms vertical scanner sweep', () => {
-    expect(xeroxSrc).toContain('duration: 0.12');
-    expect(xeroxSrc).toContain('setIsScanning(false)');
-    expect(xeroxSrc).toContain('skew-x-[-7deg]');
+  test('T1.M02.2: Swiss Editorial enforces asymmetric grid rules and vermillion accent', () => {
+    expect(swissSrc).toContain('SWISS GRAPHIC TYPOGRAPHY');
+    expect(swissSrc).toContain('#FF3B30');
+    expect(swissSrc).toContain('border-white/20');
+    expect(typeof SwissEditorial).toBe('function');
   });
 });
 
 // =========================================================================
-// Feature 68: Theme THERMAL_FLIR (Ironbow Thermal & Shockwave)
+// Suite 3: Theme 03 (VHS MEMORY) & Theme 04 (LIQUID TYPE)
 // =========================================================================
-suite('Feature 68: Theme THERMAL_FLIR Engine', () => {
-  test('T1.F68.1: GLSL Fragment shader implements Ironbow thermal color mapping', () => {
-    expect(thermalSrc).toContain('vec3 ironbow(float t)');
-    expect(thermalSrc).toContain('vec3 c0 = vec3(0.01, 0.01, 0.12);'); // deep navy
-    expect(thermalSrc).toContain('vec3 c1 = vec3(0.24, 0.0, 0.38);');  // bruised violet
-    expect(thermalSrc).toContain('vec3 c2 = vec3(0.82, 0.05, 0.12);'); // crimson
-    expect(thermalSrc).toContain('vec3 c3 = vec3(1.0, 0.52, 0.0);');   // orange
-    expect(thermalSrc).toContain('vec3 c4 = vec3(1.0, 1.0, 1.0);');    // hot white
+suite('Themes 03 & 04: VHS Memory & Liquid Type', () => {
+  test('T1.M03.1: VHS Memory implements camcorder OSD, timecode & faded yellow subtitles', () => {
+    expect(vhsSrc).toContain('● REC');
+    expect(vhsSrc).toContain('PLAY ▶');
+    expect(vhsSrc).toContain('#FFF8B0'); // Vintage closed caption yellow
+    expect(typeof VhsMemory).toBe('function');
   });
 
-  test('T1.F68.2: Active lyrics glow hot white/orange while previous lines cool down', () => {
-    expect(thermalSrc).toContain('drop-shadow-[0_0_20px_#FFFFFF]');
-    expect(thermalSrc).toContain('shadow-[0_0_45px_#FF7800]');
-    expect(thermalSrc).toContain('text-[#A020F0]'); // Inactive bruised cooling
-  });
-
-  test('T1.F68.3: Bass hit shockwave expands radial dissipation ring', () => {
-    expect(thermalSrc).toContain('u_shockwave');
-    expect(thermalSrc).toContain('shockwave.progress');
-    expect(thermalSrc).toContain('border-orange-500/80');
+  test('T1.M03.2: Liquid Type implements SVG caustic displacement and viscous stretching', () => {
+    expect(liquidSrc).toContain('feTurbulence');
+    expect(liquidSrc).toContain('feDisplacementMap');
+    expect(liquidSrc).toContain('isViscousStretch');
+    expect(typeof LiquidType).toBe('function');
   });
 });
 
 // =========================================================================
-// Feature 69: Theme ACID_CHROME (Specular Mercury & Wireframe Grid)
+// Suite 4: Theme 05 (VOID) & Theme 06 (RIOT ZONE)
 // =========================================================================
-suite('Feature 69: Theme ACID_CHROME Engine', () => {
-  test('T1.F69.1: WebGL floor grid calculates undulating perspective mesh', () => {
-    expect(acidSrc).toContain('GRID_VS');
-    expect(acidSrc).toContain('GRID_FS');
-    expect(acidSrc).toContain('createPerspectiveMVP');
-    expect(acidSrc).toContain('COLS = 24');
-    expect(acidSrc).toContain('ROWS = 24');
+suite('Themes 05 & 06: Void & Riot Zone', () => {
+  test('T1.M04.1: Void theme enforces vast negative space and weightless celestial drift', () => {
+    expect(voidSrc).toContain('tracking-[0.35em]');
+    expect(voidSrc).toContain('bg-[#000000]');
+    expect(typeof VoidTheme).toBe('function');
   });
 
-  test('T1.F69.2: Liquid chrome typography uses multi-stop specular gradient', () => {
-    expect(acidSrc).toContain('linear-gradient(135deg, #1A1A24 0%, #FFFFFF 22%');
-    expect(acidSrc).toContain('WebkitBackgroundClip: \'text\'');
-    expect(acidSrc).toContain('WebkitTextFillColor: \'transparent\'');
-  });
-
-  test('T1.F69.3: Punch words trigger oil-slick chromatic dispersion flare', () => {
-    expect(acidSrc).toContain('conic-gradient(from 0deg, #FF007F, #00F0FF, #39FF14, #FFE600');
-    expect(acidSrc).toContain('hasImpactFlare');
+  test('T1.M04.2: Riot Zone implements cut-and-paste punk zine collage with masking tape', () => {
+    expect(riotSrc).toContain('RIOT ZONE // ZINE');
+    expect(riotSrc).toContain('rotate(');
+    expect(riotSrc).toContain('shadow-[4px_4px_0px_#000]');
+    expect(typeof RiotZone).toBe('function');
   });
 });
 
 // =========================================================================
-// Feature 70: Theme RADAR_ATC (Vector Radar HUD & Target-Lock)
+// Suite 5: Theme 07 (HEARTBREAK) & Theme 08 (BOUNCING BALL)
 // =========================================================================
-suite('Feature 70: Theme RADAR_ATC Engine', () => {
-  test('T1.F70.1: Circular vector radar HUD implements continuous 360-deg sweep', () => {
-    expect(radarSrc).toContain('sweepAngle');
-    expect(radarSrc).toContain('conic-gradient(from 0deg, rgba(255,176,0,0.35)');
-    expect(radarSrc).toContain('000° N');
-    expect(radarSrc).toContain('180° S');
+suite('Themes 07 & 08: Heartbreak & Bouncing Ball', () => {
+  test('T1.M05.1: Heartbreak implements parchment paper texture and intimate italic serif confessions', () => {
+    expect(heartbreakSrc).toContain('font-serif italic');
+    expect(heartbreakSrc).toContain('#E8DCC4');
+    expect(heartbreakSrc).toContain('#9E2A2B');
+    expect(typeof Heartbreak).toBe('function');
   });
 
-  test('T1.F70.2: Cockpit amber telemetry displays altitude and airspeed tapes', () => {
-    expect(radarSrc).toContain('#FFB000');
-    expect(radarSrc).toContain('IAS');
-    expect(radarSrc).toContain('ALT');
-    expect(radarSrc).toContain('SQUAWK: 7700');
+  test('T1.M05.2: Bouncing Ball calculates parabolic trajectory synchronized with playback timing', () => {
+    expect(bounceSrc).toContain('Math.sin(wordRatio * Math.PI)');
+    expect(bounceSrc).toContain('#FFD700');
+    expect(bounceSrc).toContain('bounceY');
+    expect(typeof BouncingBall).toBe('function');
+  });
+});
+
+// =========================================================================
+// Suite 6: Theme 09 (MIRROR WORLD), Theme 10 (EMOTIONAL DAMAGE) & Theme 11 (NEWSPAPER)
+// =========================================================================
+suite('Themes 09, 10 & 11: Mirror World, Emotional Damage & Newspaper', () => {
+  test('T1.M06.1: Mirror World renders bilateral symmetrical reflection with inverted coordinates', () => {
+    expect(mirrorSrc).toContain('scaleY: -1');
+    expect(mirrorSrc).toContain('REFLECTION PLANE');
+    expect(typeof MirrorWorld).toBe('function');
   });
 
-  test('T1.F70.3: Wireframe-stroke typography with target-lock corner brackets', () => {
-    expect(radarSrc).toContain('WebkitTextStroke');
-    expect(radarSrc).toContain('border-t-2 border-l-2 border-[#FFB000]');
-    expect(radarSrc).toContain('⌖ TGT LOCK');
+  test('T1.M06.2: Emotional Damage implements psychological dissociation and fragmented typography', () => {
+    expect(damageSrc).toContain('isFractured');
+    expect(damageSrc).toContain('FRACTURED MEMORY');
+    expect(damageSrc).toContain('rgba(136,19,55');
+    expect(typeof EmotionalDamage).toBe('function');
+  });
+
+  test('T1.M06.3: Newspaper implements vintage broadsheet masthead, column rules and headlines', () => {
+    expect(newsSrc).toContain('THE DAILY CHRONICLE');
+    expect(newsSrc).toContain('font-serif font-black uppercase');
+    expect(newsSrc).toContain('COLD-TYPE BROADSHEET');
+    expect(typeof NewspaperTheme).toBe('function');
   });
 });

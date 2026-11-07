@@ -17,6 +17,7 @@ import { StoryFlexModal } from '@/components/story/StoryFlexModal';
 import { StudyHUD } from '@/components/study/StudyHUD';
 import { ShortcutsModal } from '@/components/player/ShortcutsModal';
 import { CustomAudioDropzone } from '@/components/player/CustomAudioDropzone';
+import { VisualizerThemeSelector } from '@/components/visualizer/VisualizerThemeSelector';
 import {
   Sparkles,
   Command,
@@ -31,6 +32,7 @@ export default function HomePage() {
   const [isStoryModalOpen, setIsStoryModalOpen] = useState(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [isCustomAudioOpen, setIsCustomAudioOpen] = useState(false);
+  const [isThemeSelectorOpen, setIsThemeSelectorOpen] = useState(false);
   const isSetupModalOpen = useSpotifyStore((s) => s.isSetupModalOpen);
   const openSetupModal = useSpotifyStore((s) => s.openSetupModal);
   const closeSetupModal = useSpotifyStore((s) => s.closeSetupModal);
@@ -356,30 +358,54 @@ export default function HomePage() {
             <button
               onClick={() => {
                 playModeWhoosh();
-                setVisualizerMode('acid-chrome');
+                setVisualizerMode('glitchcore');
               }}
               className={`px-2 py-0.5 rounded-none transition-all cursor-pointer ${
-                visualizerMode === 'acid-chrome'
-                  ? 'bg-cyan-300 text-black font-bold'
+                visualizerMode === 'glitchcore'
+                  ? 'bg-cyan-400 text-black font-bold'
                   : 'text-neutral-400 hover:text-white'
               }`}
-              title="Liquid Mercury Acid Chrome Mode"
+              title="Glitchcore RGB Displacement Mode"
             >
-              Chrome
+              Glitch
             </button>
             <button
               onClick={() => {
                 playModeWhoosh();
-                setVisualizerMode('radar-atc');
+                setVisualizerMode('swiss-editorial');
               }}
               className={`px-2 py-0.5 rounded-none transition-all cursor-pointer ${
-                visualizerMode === 'radar-atc'
-                  ? 'bg-[#FFB000] text-black font-bold'
+                visualizerMode === 'swiss-editorial'
+                  ? 'bg-[#FF3B30] text-white font-bold'
                   : 'text-neutral-400 hover:text-white'
               }`}
-              title="Cockpit Vector Radar ATC Mode"
+              title="Swiss Editorial Modernist Mode"
             >
-              Radar
+              Swiss
+            </button>
+            <button
+              onClick={() => {
+                playModeWhoosh();
+                setVisualizerMode('vhs-memory');
+              }}
+              className={`px-2 py-0.5 rounded-none transition-all cursor-pointer ${
+                visualizerMode === 'vhs-memory'
+                  ? 'bg-yellow-400 text-black font-bold'
+                  : 'text-neutral-400 hover:text-white'
+              }`}
+              title="VHS Camcorder Memory Mode"
+            >
+              VHS
+            </button>
+            <button
+              onClick={() => {
+                playMechanicalClick();
+                setIsThemeSelectorOpen(true);
+              }}
+              className="px-2 py-0.5 rounded-none transition-all cursor-pointer text-cyan-400 hover:text-white bg-white/5 border-l border-white/10"
+              title="Open All 11 Visualizer Themes"
+            >
+              More (11)
             </button>
           </div>
 
@@ -428,10 +454,17 @@ export default function HomePage() {
         onOpenCustomAudio={() => setIsCustomAudioOpen(true)}
         onOpenStudyHud={toggleStudyMode}
         onOpenStoryFlex={() => setIsStoryModalOpen(true)}
+        onOpenThemeSelector={() => setIsThemeSelectorOpen(true)}
       />
 
       {/* Hidden Audio Controller Engine */}
       <AudioController />
+
+      {/* Visualizer Theme Selector Modal */}
+      <VisualizerThemeSelector
+        isOpen={isThemeSelectorOpen}
+        onClose={() => setIsThemeSelectorOpen(false)}
+      />
 
       {/* Zen Study HUD Modal */}
       <StudyHUD />

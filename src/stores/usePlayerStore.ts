@@ -9,16 +9,34 @@ export type VisualizerMode =
   | 'cyberpunk'
   | 'xerox-89'
   | 'thermal-flir'
-  | 'acid-chrome'
-  | 'radar-atc';
+  | 'glitchcore'
+  | 'swiss-editorial'
+  | 'vhs-memory'
+  | 'liquid-type'
+  | 'void'
+  | 'riot-zone'
+  | 'heartbreak'
+  | 'bouncing-ball'
+  | 'mirror-world'
+  | 'emotional-damage'
+  | 'newspaper';
 
 export const THEME_MODES: VisualizerMode[] = [
   'video-edit',
   'cyberpunk',
   'xerox-89',
   'thermal-flir',
-  'acid-chrome',
-  'radar-atc',
+  'glitchcore',
+  'swiss-editorial',
+  'vhs-memory',
+  'liquid-type',
+  'void',
+  'riot-zone',
+  'heartbreak',
+  'bouncing-ball',
+  'mirror-world',
+  'emotional-damage',
+  'newspaper',
 ];
 
 export interface CurrentTrack {
@@ -247,14 +265,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   },
 
   cycleTheme: () => {
-    const themes: VisualizerMode[] = [
-      'video-edit',
-      'cyberpunk',
-      'xerox-89',
-      'thermal-flir',
-      'acid-chrome',
-      'radar-atc',
-    ];
+    const themes = THEME_MODES;
     const current = get().visualizerMode;
     const idx = themes.indexOf(current);
     const next = idx !== -1 ? themes[(idx + 1) % themes.length] : themes[0];

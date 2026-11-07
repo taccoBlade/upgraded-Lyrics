@@ -9,8 +9,17 @@ import { VideoEditLyrics } from '@/components/visualizer/VideoEditLyrics';
 import { CyberpunkLyrics } from '@/components/visualizer/CyberpunkLyrics';
 import { Xerox89Lyrics } from '@/components/visualizer/Xerox89Lyrics';
 import { ThermalFlirLyrics } from '@/components/visualizer/ThermalFlirLyrics';
-import { AcidChromeLyrics } from '@/components/visualizer/AcidChromeLyrics';
-import { RadarAtcLyrics } from '@/components/visualizer/RadarAtcLyrics';
+import { Glitchcore } from '@/components/visualizer/themes/Glitchcore';
+import { SwissEditorial } from '@/components/visualizer/themes/SwissEditorial';
+import { VhsMemory } from '@/components/visualizer/themes/VhsMemory';
+import { LiquidType } from '@/components/visualizer/themes/LiquidType';
+import { VoidTheme } from '@/components/visualizer/themes/VoidTheme';
+import { RiotZone } from '@/components/visualizer/themes/RiotZone';
+import { Heartbreak } from '@/components/visualizer/themes/Heartbreak';
+import { BouncingBall } from '@/components/visualizer/themes/BouncingBall';
+import { MirrorWorld } from '@/components/visualizer/themes/MirrorWorld';
+import { EmotionalDamage } from '@/components/visualizer/themes/EmotionalDamage';
+import { NewspaperTheme } from '@/components/visualizer/themes/NewspaperTheme';
 
 export { type VisualizerMode };
 
@@ -140,17 +149,35 @@ export function KineticLyrics({
       prevModeRef.current = activeMode;
       const label =
         activeMode === 'video-edit'
-          ? 'Reel FX (Crazy 3D)'
+          ? 'Velocity 3D'
           : activeMode === 'cyberpunk'
-          ? 'Cyberpunk Glitch'
+          ? 'CRT Cathode'
           : activeMode === 'xerox-89'
-          ? 'XEROX_89'
+          ? 'Xerox 89'
           : activeMode === 'thermal-flir'
-          ? 'THERMAL_FLIR'
-          : activeMode === 'acid-chrome'
-          ? 'ACID_CHROME'
-          : activeMode === 'radar-atc'
-          ? 'RADAR_ATC'
+          ? 'Thermal FLIR'
+          : activeMode === 'glitchcore'
+          ? 'Glitchcore'
+          : activeMode === 'swiss-editorial'
+          ? 'Swiss Editorial'
+          : activeMode === 'vhs-memory'
+          ? 'VHS Memory'
+          : activeMode === 'liquid-type'
+          ? 'Liquid Type'
+          : activeMode === 'void'
+          ? 'Void'
+          : activeMode === 'riot-zone'
+          ? 'Riot Zone'
+          : activeMode === 'heartbreak'
+          ? 'Heartbreak'
+          : activeMode === 'bouncing-ball'
+          ? 'Bouncing Ball'
+          : activeMode === 'mirror-world'
+          ? 'Mirror World'
+          : activeMode === 'emotional-damage'
+          ? 'Emotional Damage'
+          : activeMode === 'newspaper'
+          ? 'Newspaper'
           : 'Apple Music Spatial';
       triggerToast(`Visualizer: ${label}`);
       if (typeof window !== 'undefined') {
@@ -330,12 +357,48 @@ export function KineticLyrics({
         <ThermalFlirLyrics customLyrics={lyrics} onLineClick={handleLineClick} />
       )}
 
-      {activeMode === 'acid-chrome' && (
-        <AcidChromeLyrics customLyrics={lyrics} onLineClick={handleLineClick} />
+      {activeMode === 'glitchcore' && (
+        <Glitchcore lyrics={lyrics} onLineClick={handleLineClick} />
       )}
 
-      {activeMode === 'radar-atc' && (
-        <RadarAtcLyrics customLyrics={lyrics} onLineClick={handleLineClick} />
+      {activeMode === 'swiss-editorial' && (
+        <SwissEditorial lyrics={lyrics} onLineClick={handleLineClick} />
+      )}
+
+      {activeMode === 'vhs-memory' && (
+        <VhsMemory lyrics={lyrics} onLineClick={handleLineClick} />
+      )}
+
+      {activeMode === 'liquid-type' && (
+        <LiquidType lyrics={lyrics} onLineClick={handleLineClick} />
+      )}
+
+      {activeMode === 'void' && (
+        <VoidTheme lyrics={lyrics} onLineClick={handleLineClick} />
+      )}
+
+      {activeMode === 'riot-zone' && (
+        <RiotZone lyrics={lyrics} onLineClick={handleLineClick} />
+      )}
+
+      {activeMode === 'heartbreak' && (
+        <Heartbreak lyrics={lyrics} onLineClick={handleLineClick} />
+      )}
+
+      {activeMode === 'bouncing-ball' && (
+        <BouncingBall lyrics={lyrics} onLineClick={handleLineClick} />
+      )}
+
+      {activeMode === 'mirror-world' && (
+        <MirrorWorld lyrics={lyrics} onLineClick={handleLineClick} />
+      )}
+
+      {activeMode === 'emotional-damage' && (
+        <EmotionalDamage lyrics={lyrics} onLineClick={handleLineClick} />
+      )}
+
+      {activeMode === 'newspaper' && (
+        <NewspaperTheme lyrics={lyrics} onLineClick={handleLineClick} />
       )}
 
       {activeMode === 'apple-spatial' && (
