@@ -1,5 +1,7 @@
 'use client';
 
+export const dynamic = 'force-dynamic';
+
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { exchangeCodeForTokens } from '@/lib/spotifyAuth';
@@ -17,8 +19,8 @@ function CallbackContent() {
   const setMode = usePlayerStore((s) => s.setMode);
 
   useEffect(() => {
-    const code = searchParams.get('code');
-    const error = searchParams.get('error');
+    const code = searchParams?.get('code');
+    const error = searchParams?.get('error');
 
     if (error) {
       setStatus('error');
