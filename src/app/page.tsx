@@ -51,6 +51,7 @@ export default function HomePage() {
   const offsetTimerRef = useRef<NodeJS.Timeout | null>(null);
   const cycleVisualizerMode = usePlayerStore((s) => s.cycleVisualizerMode);
   const visualizerMode = usePlayerStore((s) => s.visualizerMode);
+  const setVisualizerMode = usePlayerStore((s) => s.setVisualizerMode);
 
   const toggleStudyMode = useStudyStore((s) => s.toggleStudyMode);
   const isStudyMode = useStudyStore((s) => s.isStudyMode);
@@ -198,17 +199,51 @@ export default function HomePage() {
             </span>
           </button>
 
-          <button
-            onClick={cycleVisualizerMode}
-            className="hidden sm:flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-violet-600/15 hover:bg-violet-600/25 border border-violet-500/30 text-xs text-violet-200 hover:text-white transition-all shadow-sm"
-            title={`Visualizer: ${visualizerMode} (Shortcut: 'V')`}
-          >
-            <Sparkles size={13} className="text-pink-400" />
-            <span>Visualizer</span>
-            <span className="font-mono text-[9px] bg-violet-900/60 px-1 py-0.2 rounded text-violet-200">
-              V
-            </span>
-          </button>
+          {/* Visualizer Mode Switcher (In Header, zero overlap with lyrics) */}
+          <div className="hidden sm:flex items-center p-0.5 rounded-xl bg-white/5 border border-white/10 text-xs">
+            <button
+              onClick={() => {
+                playModeWhoosh();
+                setVisualizerMode('video-edit');
+              }}
+              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                visualizerMode === 'video-edit'
+                  ? 'bg-gradient-to-r from-violet-600 via-fuchsia-600 to-cyan-500 text-white shadow-md'
+                  : 'text-neutral-400 hover:text-white hover:bg-white/5'
+              }`}
+              title="Reel FX (3D Video Edit Mode)"
+            >
+              Reel FX
+            </button>
+            <button
+              onClick={() => {
+                playModeWhoosh();
+                setVisualizerMode('apple-spatial');
+              }}
+              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                visualizerMode === 'apple-spatial'
+                  ? 'bg-white/20 text-white shadow-md'
+                  : 'text-neutral-400 hover:text-white hover:bg-white/5'
+              }`}
+              title="Apple Music Spatial Mode"
+            >
+              Spatial
+            </button>
+            <button
+              onClick={() => {
+                playModeWhoosh();
+                setVisualizerMode('cyberpunk');
+              }}
+              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                visualizerMode === 'cyberpunk'
+                  ? 'bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 shadow-md'
+                  : 'text-neutral-400 hover:text-white hover:bg-white/5'
+              }`}
+              title="Cyberpunk Terminal Mode"
+            >
+              Cyber
+            </button>
+          </div>
 
           <button
             onClick={() => setIsStoryModalOpen(true)}
@@ -220,16 +255,8 @@ export default function HomePage() {
             <span className="sm:hidden">Flex</span>
           </button>
 
-          <SpotifyLoginButton className="hidden md:flex" />
-
-          <button
-            onClick={openSetupModal}
-            className="flex items-center space-x-1 sm:space-x-1.5 px-2 sm:px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-neutral-300 hover:text-white transition-colors"
-            title="Spotify Setup & Options"
-          >
-            <Radio size={13} className={mode === 'spotify' ? 'text-emerald-400 animate-pulse' : ''} />
-            <span className="hidden sm:inline">Options</span>
-          </button>
+          {/* Unified Single Spotify Connection Component */}
+          <SpotifyLoginButton />
 
           <button
             onClick={() => setIsShortcutsOpen(true)}
@@ -265,8 +292,8 @@ export default function HomePage() {
           </p>
         </div>
 
-        {/* Synced Kinetic Lyrics Viewport */}
-        <KineticLyrics />
+        {/* Synced Kinetic Lyrics Viewport (Clean, zero floating switcher overlap) */}
+        <KineticLyrics showModeSwitcher={false} />
       </section>
 
       {/* Floating Bottom Player Bar */}

@@ -1,21 +1,21 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { signIn } from 'next-auth/react';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
 import { initiateSpotifyLogin, getRedirectUri } from '@/lib/spotifyAuth';
-import { SpotifyLoginButton } from '@/components/auth/SpotifyLoginButton';
 import {
   X,
   Key,
   Copy,
   Check,
-  ExternalLink,
   ShieldCheck,
   Radio,
   LogOut,
-  Sparkles,
   Volume2,
   VolumeX,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { isSfxMuted, setSfxMuted, playMechanicalClick } from '@/lib/soundFx';
 
@@ -36,6 +36,7 @@ export function SpotifySetupModal({ isOpen, onClose }: SpotifySetupModalProps) {
   const [error, setError] = useState<string | null>(null);
   const [redirectUri, setRedirectUri] = useState('');
   const [sfxEnabled, setSfxEnabled] = useState(true);
+  const [showAdvanced, setShowAdvanced] = useState(false);
 
   useEffect(() => {
     setSfxEnabled(!isSfxMuted());
@@ -63,19 +64,29 @@ export function SpotifySetupModal({ isOpen, onClose }: SpotifySetupModalProps) {
     setTimeout(() => setCopiedAuth(false), 2000);
   };
 
-  const handleSaveAndConnect = async () => {
+  const handleUnifiedConnect = async () => {
     const trimmed = inputVal.trim();
-    if (!trimmed) {
-      setError('Please provide a valid Spotify Client ID.');
-      return;
+    if (trimmed) {
+      saveClientId(trimmed);
+      try {
+        await initiateSpotifyLogin(trimmed);
+        return;
+      } catch (err: any) {
+        setError(err.message || 'Failed to initiate PKCE login');
+        return;
+      }
     }
-    setError(null);
-    saveClientId(trimmed);
 
     try {
-      await initiateSpotifyLogin(trimmed);
-    } catch (err: any) {
-      setError(err.message || 'Failed to initiate Spotify login');
+      await signIn('spotify', { callbackUrl: '/' });
+    } catch {
+      const envCid = process.env.NEXT_PUBLIC_SPOTIFY_CLIENT_ID;
+      if (envCid) {
+        await initiateSpotifyLogin(envCid);
+      } else {
+        setShowAdvanced(true);
+        setError('Please enter your Spotify Client ID below in Developer Settings.');
+      }
     }
   };
 
@@ -96,13 +107,13 @@ export function SpotifySetupModal({ isOpen, onClose }: SpotifySetupModalProps) {
               <Radio size={22} className="animate-pulse" />
             </div>
             <div>
-              <h2 className="text-lg font-bold text-white tracking-wide">Spotify PKCE Live Sync</h2>
-              <p className="text-xs text-neutral-400">Zero-backend browser OAuth with Web Crypto</p>
+              <h2 className="text-lg font-bold text-white tracking-wide">Spotify Live Sync</h2>
+              <p className="text-xs text-neutral-400">Real-time synced playback &amp; lyrics visualizer</p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-full text-neutral-400 hover:text-white hover:bg-white/10 transition-colors"
+            className="p-1.5 rounded-full text-neutral-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
           >
             <X size={18} />
           </button>
@@ -124,7 +135,7 @@ export function SpotifySetupModal({ isOpen, onClose }: SpotifySetupModalProps) {
             <div className="flex items-center justify-between pt-2">
               <button
                 onClick={handleDisconnect}
-                className="flex items-center space-x-2 px-4 py-2.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-300 text-xs font-medium border border-red-500/20 transition-colors"
+                className="flex items-center space-x-2 px-4 py-2.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-300 text-xs font-medium border border-red-500/20 transition-colors cursor-pointer"
               >
                 <LogOut size={14} />
                 <span>Disconnect Account</span>
@@ -132,109 +143,91 @@ export function SpotifySetupModal({ isOpen, onClose }: SpotifySetupModalProps) {
 
               <button
                 onClick={onClose}
-                className="px-5 py-2.5 rounded-xl bg-white text-black font-semibold text-xs hover:bg-neutral-200 transition-colors"
+                className="px-5 py-2.5 rounded-xl bg-white text-black font-semibold text-xs hover:bg-neutral-200 transition-colors cursor-pointer"
               >
                 Done
               </button>
             </div>
           </div>
         ) : (
-          /* Unauthenticated / Setup Form */
+          /* Unauthenticated / Setup Form - Single Unified Flow */
           <div className="space-y-5">
-            {/* 1-Click NextAuth Login Option */}
-            <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-500/10 via-emerald-500/5 to-cyan-500/10 border border-emerald-500/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            {/* Unified Single Login Action */}
+            <div className="p-5 rounded-2xl bg-gradient-to-br from-emerald-500/15 via-emerald-500/5 to-cyan-500/10 border border-emerald-500/25 flex flex-col items-center text-center space-y-3.5">
+              <div className="w-12 h-12 rounded-2xl bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shadow-lg shadow-emerald-500/20">
+                <Radio size={24} className="animate-pulse" />
+              </div>
               <div>
-                <p className="text-sm font-bold text-white flex items-center gap-1.5">
-                  <Sparkles size={14} className="text-emerald-400" />
-                  <span>1-Click Connect (NextAuth)</span>
+                <h3 className="text-base font-bold text-white">One-Click Spotify Sync</h3>
+                <p className="text-xs text-neutral-400 max-w-sm mt-0.5">
+                  Sign in with your Spotify account to mirror your active playback and stream millisecond-accurate synced lyrics at 60fps.
                 </p>
-                <p className="text-xs text-neutral-400">Zero-config instant browser sign-in</p>
               </div>
-              <SpotifyLoginButton />
+
+              {error && <p className="text-xs text-red-400 font-medium">{error}</p>}
+
+              <button
+                type="button"
+                onClick={handleUnifiedConnect}
+                className="w-full flex items-center justify-center space-x-2 py-3 px-6 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-extrabold text-sm shadow-xl shadow-emerald-500/25 active:scale-95 transition-all cursor-pointer"
+              >
+                <Radio size={16} />
+                <span>Log in with Spotify</span>
+              </button>
             </div>
 
-            <div className="flex items-center gap-3">
-              <div className="flex-1 h-px bg-white/10" />
-              <span className="text-[10px] font-mono text-neutral-500 uppercase tracking-widest">or client-side pkce</span>
-              <div className="flex-1 h-px bg-white/10" />
-            </div>
+            {/* Developer / Custom Client ID Accordion */}
+            <div className="border border-white/10 rounded-2xl overflow-hidden bg-white/[0.02]">
+              <button
+                type="button"
+                onClick={() => setShowAdvanced(!showAdvanced)}
+                className="w-full flex items-center justify-between p-3.5 text-xs text-neutral-400 hover:text-white transition-colors cursor-pointer"
+              >
+                <span>Developer Settings &amp; Redirect URIs</span>
+                {showAdvanced ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+              </button>
 
-            {/* Step-by-Step Instructions */}
-            <div className="text-xs text-neutral-300 space-y-2 bg-white/5 p-4 rounded-2xl border border-white/5">
-              <div className="flex items-center justify-between font-semibold text-white mb-1">
-                <span>Setup Guide (Takes 60 seconds):</span>
-                <a
-                  href="https://developer.spotify.com/dashboard"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-emerald-400 hover:text-emerald-300 flex items-center space-x-1"
-                >
-                  <span>Spotify Dashboard</span>
-                  <ExternalLink size={12} />
-                </a>
-              </div>
-              <ol className="list-decimal list-inside space-y-1.5 text-neutral-400 leading-relaxed">
-                <li>Create an app in the Spotify Developer Dashboard.</li>
-                <li>In <strong>Website</strong>: enter <code>https://github.com/taccoBlade/upgraded-Lyrics</code></li>
-                <li>In <strong>Redirect URIs</strong>: add the loopback URI below (Spotify 2025 rule: <code>127.0.0.1</code> required, <code>localhost</code> disallowed):</li>
-              </ol>
-
-              {/* Redirect URI copy boxes */}
-              <div className="space-y-2 mt-2">
-                <div className="flex items-center justify-between bg-black/60 rounded-xl px-3 py-2 border border-white/10 font-mono text-[11px] text-neutral-200">
-                  <div className="flex flex-col truncate mr-2">
-                    <span className="text-[9px] text-emerald-400 font-sans uppercase font-bold tracking-wider">NextAuth 1-Click Login</span>
-                    <span className="truncate">{nextAuthUri}</span>
+              {showAdvanced && (
+                <div className="p-4 pt-1 border-t border-white/10 space-y-3 text-xs">
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-semibold text-neutral-300 flex items-center justify-between">
+                      <span>Custom Spotify Client ID (Optional)</span>
+                    </label>
+                    <div className="relative">
+                      <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-neutral-500">
+                        <Key size={13} />
+                      </div>
+                      <input
+                        type="text"
+                        value={inputVal}
+                        onChange={(e) => {
+                          setInputVal(e.target.value);
+                          setError(null);
+                        }}
+                        placeholder="Paste 32-character Client ID"
+                        className="w-full pl-9 pr-3 py-2 bg-black/40 border border-white/15 rounded-xl text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-emerald-500 font-mono"
+                      />
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleCopyAuthUri}
-                    className="flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white font-sans text-xs transition-colors flex-shrink-0"
-                  >
-                    {copiedAuth ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
-                    <span>{copiedAuth ? 'Copied' : 'Copy'}</span>
-                  </button>
-                </div>
 
-                <div className="flex items-center justify-between bg-black/60 rounded-xl px-3 py-2 border border-white/10 font-mono text-[11px] text-neutral-200">
-                  <div className="flex flex-col truncate mr-2">
-                    <span className="text-[9px] text-neutral-400 font-sans uppercase font-bold tracking-wider">PKCE Client Login</span>
-                    <span className="truncate">{redirectUri}</span>
+                  <div className="space-y-1.5 text-neutral-400">
+                    <p className="text-[11px] font-semibold text-neutral-300">
+                      Spotify Dashboard Redirect URI (Spotify requires <code>127.0.0.1</code>):
+                    </p>
+                    <div className="flex items-center justify-between bg-black/60 rounded-xl px-3 py-2 border border-white/10 font-mono text-[11px] text-neutral-200">
+                      <span className="truncate mr-2">{nextAuthUri || redirectUri}</span>
+                      <button
+                        type="button"
+                        onClick={handleCopyAuthUri}
+                        className="flex items-center space-x-1 px-2 py-0.5 rounded-lg bg-white/10 hover:bg-white/20 text-white font-sans text-xs transition-colors flex-shrink-0 cursor-pointer"
+                      >
+                        {copiedAuth ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
+                        <span>{copiedAuth ? 'Copied' : 'Copy'}</span>
+                      </button>
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleCopyUri}
-                    className="flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white font-sans text-xs transition-colors flex-shrink-0"
-                  >
-                    {copied ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
-                    <span>{copied ? 'Copied' : 'Copy'}</span>
-                  </button>
                 </div>
-              </div>
-            </div>
-
-            {/* Client ID input */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-neutral-300 flex items-center justify-between">
-                <span>Spotify Client ID</span>
-                <span className="text-[10px] text-neutral-500 font-normal">Stored locally in your browser</span>
-              </label>
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-neutral-500">
-                  <Key size={15} />
-                </div>
-                <input
-                  type="text"
-                  value={inputVal}
-                  onChange={(e) => {
-                    setInputVal(e.target.value);
-                    setError(null);
-                  }}
-                  placeholder="Paste 32-character Spotify Client ID"
-                  className="w-full pl-10 pr-4 py-2.5 bg-black/40 border border-white/15 rounded-xl text-sm text-white placeholder-neutral-500 focus:outline-none focus:border-emerald-500 transition-colors font-mono"
-                />
-              </div>
-              {error && <p className="text-xs text-red-400 mt-1">{error}</p>}
+              )}
             </div>
 
             {/* Sound Effects & Haptics Setting */}
@@ -269,21 +262,13 @@ export function SpotifySetupModal({ isOpen, onClose }: SpotifySetupModalProps) {
             </div>
 
             {/* Actions */}
-            <div className="flex items-center justify-between pt-2">
+            <div className="flex items-center justify-end pt-1">
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2.5 rounded-xl text-xs font-medium text-neutral-400 hover:text-white hover:bg-white/5 transition-colors"
+                className="px-4 py-2 rounded-xl text-xs font-medium text-neutral-400 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
               >
                 Continue in Demo Mode
-              </button>
-
-              <button
-                type="button"
-                onClick={handleSaveAndConnect}
-                className="flex items-center space-x-2 px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-black font-bold text-xs shadow-lg shadow-emerald-500/20 active:scale-95 transition-all"
-              >
-                <span>Connect with Spotify</span>
               </button>
             </div>
           </div>

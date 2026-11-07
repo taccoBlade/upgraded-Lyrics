@@ -7,7 +7,8 @@ import {
   refreshSpotifyToken,
 } from '@/lib/spotifyAuth';
 import { usePlayerStore } from '@/stores/usePlayerStore';
-import { fetchLyricsFromLrclib } from '@/lib/lrclib';
+import { fetchLyricsFromLrclib, cleanTrackTitle } from '@/lib/lrclib';
+import { BATHROOM_VIBES_TRACKS } from '@/data/demoTracks';
 
 export interface SpotifyDevice {
   id: string;
@@ -217,6 +218,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
         if (item.id && item.id !== currentId) {
           const artistNames = item.artists?.map((a: any) => a.name).join(', ') || 'Unknown Artist';
           const albumArt = item.album?.images?.[0]?.url || '/demo/covers/neo-tokyo.svg';
+          const cleanTitle = cleanTrackTitle(item.name);
           
           playerStore.setTrack({
             id: item.id,
@@ -231,12 +233,47 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
             spotifyUri: item.uri,
           });
 
-          // Fetch synced lyrics from LRCLIB
-          fetchLyricsFromLrclib(item.name, artistNames, item.duration_ms / 1000).then((lyricsResult) => {
-            if (lyricsResult && lyricsResult.synced.length > 0) {
-              playerStore.setLyrics(lyricsResult.synced);
-            }
-          });
+          // 1. Immediately clear old song lyrics to prevent wrong/stale lyrics showing
+          playerStore.setLyrics([
+            { timeMs: 0, text: `♪ Now Playing: ${item.name} ♪` },
+          ]);
+
+          // 2. Check local high-precision library first
+          const localMatch = BATHROOM_VIBES_TRACKS.find(
+            (t) =>
+              t.title.toLowerCase() === cleanTitle.toLowerCase() ||
+              cleanTitle.toLowerCase().includes(t.title.toLowerCase()) ||
+              t.title.toLowerCase().includes(cleanTitle.toLowerCase())
+          );
+
+          if (localMatch && localMatch.lyrics.length > 0) {
+            playerStore.setLyrics(localMatch.lyrics);
+          } else {
+            // 3. Query intelligent LRCLIB studio-sync engine
+            fetchLyricsFromLrclib(item.name, artistNames, item.duration_ms / 1000).then((lyricsResult) => {
+              if (usePlayerStore.getState().currentTrack.id === item.id) {
+                if (lyricsResult && lyricsResult.synced.length > 0) {
+                  playerStore.setLyrics(lyricsResult.synced);
+                } else if (lyricsResult && lyricsResult.plain) {
+                  const plainLines = lyricsResult.plain
+                    .split(/\r?\n/)
+                    .map((l) => l.trim())
+                    .filter(Boolean);
+                  if (plainLines.length > 0) {
+                    const stepMs = item.duration_ms / plainLines.length;
+                    playerStore.setLyrics(
+                      plainLines.map((text, i) => ({ timeMs: Math.round(i * stepMs), text }))
+                    );
+                  }
+                } else {
+                  playerStore.setLyrics([
+                    { timeMs: 0, text: `♪ ${item.name} — ${artistNames} ♪` },
+                    { timeMs: 2500, text: 'No synced lyrics found for this version' },
+                  ]);
+                }
+              }
+            });
+          }
         }
 
         // Sync playback state
@@ -303,17 +340,48 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
     const { accessToken } = get();
     if (!accessToken) return false;
 
+    const isContext =
+      spotifyUri.startsWith('spotify:playlist:') ||
+      spotifyUri.startsWith('spotify:album:') ||
+      spotifyUri.startsWith('spotify:artist:');
+
+    const body = isContext ? { context_uri: spotifyUri } : { uris: [spotifyUri] };
+
     try {
-      const res = await fetch('https://api.spotify.com/v1/me/player/play', {
+      let res = await fetch('https://api.spotify.com/v1/me/player/play', {
         method: 'PUT',
         headers: {
           Authorization: `Bearer ${accessToken}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({
-          uris: [spotifyUri],
-        }),
+        body: JSON.stringify(body),
       });
+
+      // If 404 (no active player / device asleep), query available devices and retry
+      if (res.status === 404) {
+        try {
+          const devRes = await fetch('https://api.spotify.com/v1/me/player/devices', {
+            headers: { Authorization: `Bearer ${accessToken}` },
+          });
+          if (devRes.ok) {
+            const devData = await devRes.json();
+            const devices = devData.devices || [];
+            if (devices.length > 0) {
+              const target = devices.find((d: any) => d.is_active) || devices[0];
+              res = await fetch(`https://api.spotify.com/v1/me/player/play?device_id=${target.id}`, {
+                method: 'PUT',
+                headers: {
+                  Authorization: `Bearer ${accessToken}`,
+                  'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(body),
+              });
+            }
+          }
+        } catch (devErr) {
+          console.warn('Device wake fallback error:', devErr);
+        }
+      }
 
       if (res.status === 403) {
         set({ isPremium: false, observerMode: true });
@@ -321,7 +389,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
       }
 
       if (res.ok || res.status === 204) {
-        setTimeout(() => get().pollCurrentlyPlaying(), 400);
+        setTimeout(() => get().pollCurrentlyPlaying(), 500);
         return true;
       }
       return false;

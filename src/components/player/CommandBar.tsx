@@ -77,6 +77,27 @@ export function CommandBar({
     // If it's a playlist URL
     if (playlistMatch) {
       const playlistId = playlistMatch[1];
+      const contextUri = `spotify:playlist:${playlistId}`;
+
+      // If connected to Spotify, start playback directly on active device
+      if (isAuthenticated) {
+        setMode('spotify');
+        setStatusMessage('Starting playlist on your Spotify device...');
+        const success = await playTrackUri(contextUri);
+        if (success) {
+          setStatusMessage('Playing playlist on Spotify! Syncing lyrics...');
+        } else {
+          setStatusMessage('Playback command sent! Ensure Spotify is open on your device.');
+        }
+        setTimeout(() => {
+          onClose();
+          setQuery('');
+          setStatusMessage(null);
+        }, 1200);
+        return;
+      }
+
+      // If not authenticated, load pre-loaded studio demo tracks
       const targetTrack = BATHROOM_VIBES_TRACKS[0];
       setStatusMessage(`Loaded '${targetTrack ? "bathroom vibes" : playlistId}' playlist (8 tracks ready)!`);
       if (targetTrack) {
