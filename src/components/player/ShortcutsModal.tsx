@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect } from 'react';
-import { X, Keyboard, Command, Sparkles, Timer, Play, SlidersHorizontal, MousePointerClick, Maximize2 } from 'lucide-react';
+import { X, Keyboard, Command, Sparkles, Timer, Play, SlidersHorizontal, MousePointerClick, Maximize2, Volume2, FastForward } from 'lucide-react';
 
 interface ShortcutsModalProps {
   isOpen: boolean;
@@ -59,6 +59,21 @@ export function ShortcutsModal({ isOpen, onClose }: ShortcutsModalProps) {
       key: 'Sync Offset / [ or ]',
       description: 'Nudge lyrics timing (-500ms to +500ms) by 100ms',
       icon: <SlidersHorizontal size={15} className="text-amber-400" />,
+    },
+    {
+      key: '← / →',
+      description: 'Seek playback backward / forward by 5s',
+      icon: <FastForward size={15} className="text-cyan-400" />,
+    },
+    {
+      key: '↑ / ↓',
+      description: 'Adjust master volume up / down by 10%',
+      icon: <Volume2 size={15} className="text-emerald-400" />,
+    },
+    {
+      key: 'M',
+      description: 'Toggle mute / unmute audio',
+      icon: <Volume2 size={15} className="text-rose-400" />,
     },
     {
       key: 'Esc',

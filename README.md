@@ -44,6 +44,10 @@
 | <kbd>Space</kbd> | Play / Pause music playback |
 | <kbd>S</kbd> | Toggle Zen Study HUD (Pomodoro & Ambient noise deck) |
 | <kbd>V</kbd> | Cycle Visualizer Mode (Reel FX → Apple Spatial → Cyber) |
+| <kbd>F</kbd> | Toggle Immersive Fullscreen Mode |
+| <kbd>←</kbd> / <kbd>→</kbd> | Seek playback backward / forward by 5 seconds |
+| <kbd>↑</kbd> / <kbd>↓</kbd> | Adjust master volume up / down by 10% |
+| <kbd>M</kbd> | Toggle mute / unmute audio |
 | <kbd>⌘K</kbd> / <kbd>Ctrl+K</kbd> | Open Command Bar (Search tracks, paste Spotify URLs, jump to lyrics) |
 | <kbd>[</kbd> / <kbd>]</kbd> | Nudge lyric sync offset by `-50ms` / `+50ms` (range: `-500ms` to `+500ms`) |
 | <kbd>Click on Lyric</kbd> | Seek playback directly to that timestamp |

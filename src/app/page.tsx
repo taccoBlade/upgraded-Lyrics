@@ -40,6 +40,12 @@ export default function HomePage() {
   const mode = usePlayerStore((s) => s.mode);
   const syncOffsetMs = usePlayerStore((s) => s.syncOffsetMs);
   const setSyncOffsetMs = usePlayerStore((s) => s.setSyncOffsetMs);
+  const volume = usePlayerStore((s) => s.volume);
+  const setVolume = usePlayerStore((s) => s.setVolume);
+  const toggleMute = usePlayerStore((s) => s.toggleMute);
+  const seekTo = usePlayerStore((s) => s.seekTo);
+  const currentTimeMs = usePlayerStore((s) => s.currentTimeMs);
+  const durationMs = usePlayerStore((s) => s.durationMs);
 
   const [offsetToast, setOffsetToast] = useState<string | null>(null);
   const offsetTimerRef = useRef<NodeJS.Timeout | null>(null);
@@ -109,6 +115,30 @@ export default function HomePage() {
         setOffsetToast(`Lyric Sync: ${next > 0 ? `+${next}` : next}ms`);
         if (offsetTimerRef.current) clearTimeout(offsetTimerRef.current);
         offsetTimerRef.current = setTimeout(() => setOffsetToast(null), 1500);
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        playMechanicalClick();
+        const s = usePlayerStore.getState();
+        s.seekTo(Math.max(0, s.currentTimeMs - 5000));
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        playMechanicalClick();
+        const s = usePlayerStore.getState();
+        s.seekTo(Math.min(s.durationMs, s.currentTimeMs + 5000));
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        playMechanicalClick();
+        const s = usePlayerStore.getState();
+        s.setVolume(Math.min(1, s.volume + 0.1));
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        playMechanicalClick();
+        const s = usePlayerStore.getState();
+        s.setVolume(Math.max(0, s.volume - 0.1));
+      } else if (e.key.toLowerCase() === 'm' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat) {
+        e.preventDefault();
+        playMechanicalClick();
+        usePlayerStore.getState().toggleMute();
       } else if (e.key === '?' || (e.shiftKey && e.key === '/')) {
         e.preventDefault();
         setIsShortcutsOpen((prev) => !prev);

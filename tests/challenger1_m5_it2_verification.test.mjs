@@ -165,20 +165,19 @@ suite('Milestone 5 Iteration 2: Mode Cycling Empirical Verification', () => {
   });
 
   test('M5.IT2.CYCLE.6: Both lowercase "v" and uppercase "V" (Shift+V) trigger single step', () => {
-    const store = usePlayerStore.getState();
-    store.setVisualizerMode('video-edit');
+    usePlayerStore.getState().setVisualizerMode('video-edit');
 
     // 'v'
-    store.cycleVisualizerMode();
-    expect(store.visualizerMode).toBe('apple-spatial');
+    usePlayerStore.getState().cycleVisualizerMode();
+    expect(usePlayerStore.getState().visualizerMode).toBe('apple-spatial');
 
     // 'V'
-    store.cycleVisualizerMode();
-    expect(store.visualizerMode).toBe('cyberpunk');
+    usePlayerStore.getState().cycleVisualizerMode();
+    expect(usePlayerStore.getState().visualizerMode).toBe('cyberpunk');
 
     // back
-    store.cycleVisualizerMode();
-    expect(store.visualizerMode).toBe('video-edit');
+    usePlayerStore.getState().cycleVisualizerMode();
+    expect(usePlayerStore.getState().visualizerMode).toBe('video-edit');
   });
 });
 
@@ -283,8 +282,7 @@ suite('Milestone 5 Iteration 2: Input Guard Empirical Verification', () => {
   });
 
   test('M5.IT2.GUARD.7: End-to-end simulation of typing "v" in Spotify Client ID or Search input does NOT cycle mode', () => {
-    const store = usePlayerStore.getState();
-    store.setVisualizerMode('video-edit');
+    usePlayerStore.getState().setVisualizerMode('video-edit');
 
     // Simulate typing the word "vibesync" into a Spotify input field
     const mockInput = {
@@ -308,12 +306,12 @@ suite('Milestone 5 Iteration 2: Input Guard Empirical Verification', () => {
 
       const isInput = evaluateInputGuard(e.target);
       if (!isInput && e.key.toLowerCase() === 'v' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat) {
-        store.cycleVisualizerMode();
+        usePlayerStore.getState().cycleVisualizerMode();
       }
     }
 
     // Mode must NOT have changed despite typing the letter 'v' twice!
-    expect(store.visualizerMode).toBe('video-edit');
+    expect(usePlayerStore.getState().visualizerMode).toBe('video-edit');
   });
 });
 
@@ -482,7 +480,74 @@ suite('Milestone 5 Iteration 2: CyberTerminalTimecode 60fps Isolation', () => {
 
     unsub();
   });
+
+  test('M5.IT2.TIME.7: CyberTrackTitle isolates track title changes from root lyric selectors', () => {
+    const initialTrack = DEMO_TRACKS[0];
+    usePlayerStore.getState().setTrack(initialTrack);
+
+    let activeIndexUpdates = 0;
+    const unsub = usePlayerStore.subscribe((state, prev) => {
+      if (state.activeLineIndex !== prev.activeLineIndex) {
+        activeIndexUpdates++;
+      }
+    });
+
+    // Update track with modified title
+    usePlayerStore.setState({
+      currentTrack: {
+        ...initialTrack,
+        title: 'HYPER_OVERDRIVE_REMIX',
+      },
+    });
+
+    expect(usePlayerStore.getState().currentTrack.title).toBe('HYPER_OVERDRIVE_REMIX');
+    // Active line index should not have changed
+    expect(activeIndexUpdates).toBe(0);
+
+    unsub();
+  });
+
+  test('M5.IT2.TIME.8: Seeking backward across lines re-aligns activeLineIndex, then resumes 60fps isolation', () => {
+    const lyrics = DEMO_TRACKS[0].lyrics;
+    usePlayerStore.getState().setLyrics(lyrics);
+
+    // Seek far forward to 25000ms
+    usePlayerStore.getState().setCurrentTimeMs(25000);
+    const forwardIdx = usePlayerStore.getState().activeLineIndex;
+    expect(forwardIdx).toBeGreaterThan(2);
+
+    // Seek backward to 2000ms
+    usePlayerStore.getState().setCurrentTimeMs(2000);
+    const rewindIdx = usePlayerStore.getState().activeLineIndex;
+    expect(rewindIdx).toBe(0);
+
+    // Verify 60fps ticks in rewound line don't re-trigger line changes
+    let rewindLineChanges = 0;
+    const unsub = usePlayerStore.subscribe((state, prev) => {
+      if (state.activeLineIndex !== prev.activeLineIndex) rewindLineChanges++;
+    });
+
+    for (let f = 1; f <= 30; f++) {
+      usePlayerStore.getState().setCurrentTimeMs(2000 + f * 16);
+    }
+
+    expect(rewindLineChanges).toBe(0);
+    unsub();
+  });
+
+  test('M5.IT2.TIME.9: Extreme millisecond values format cleanly without throwing', () => {
+    // 24 hours = 86400000ms -> [1440:00.00]
+    expect(formatTerminalTime(86400000)).toBe('[1440:00.00]');
+    // Sub-millisecond floating points round down cleanly
+    expect(formatTerminalTime(12345.6789)).toBe('[00:12.34]');
+    // Large 100-hour boundary
+    expect(formatTerminalTime(360000000)).toBe('[6000:00.00]');
+    // NaN / Undefined fallback
+    expect(formatTerminalTime(NaN)).toBe('[00:00.00]');
+    expect(formatTerminalTime(undefined)).toBe('[00:00.00]');
+  });
 });
+
 
 // =========================================================================
 // Runner
