@@ -2,6 +2,7 @@
 
 import React, { useRef, useEffect } from 'react';
 import { usePlayerStore } from '@/stores/usePlayerStore';
+import { getAudioEnergy } from '@/lib/audioAnalysis';
 
 interface Particle {
   x: number;
@@ -73,7 +74,9 @@ export function ParticleDust({ className = '' }: { className?: string }) {
 
       ctx.clearRect(0, 0, width, height);
 
-      const speedMultiplier = isPlaying ? 1.4 : 0.7;
+      const energy = getAudioEnergy(isPlaying);
+      const speedMultiplier = isPlaying ? 0.7 + energy.overall * 1.6 : 0.5;
+      const glowBlur = isPlaying ? Math.round(4 + energy.bass * 10) : 3;
 
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
@@ -89,16 +92,16 @@ export function ParticleDust({ className = '' }: { className?: string }) {
         else if (p.y > height + 10) p.y = -10;
 
         // Subtle luminance breathing
-        p.pulsePhase += dt * (isPlaying ? 3.0 : 1.2);
-        const pulse = Math.sin(p.pulsePhase) * 0.2;
-        const currentAlpha = Math.max(0.05, Math.min(0.85, p.baseAlpha + pulse));
+        p.pulsePhase += dt * (isPlaying ? 2.5 + energy.bass * 3.5 : 1.0);
+        const pulse = Math.sin(p.pulsePhase) * 0.25;
+        const currentAlpha = Math.max(0.05, Math.min(0.9, p.baseAlpha + pulse + energy.bass * 0.15));
 
         ctx.save();
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, p.radius * (1 + energy.bass * 0.4), 0, Math.PI * 2);
 
         // Soft outer glow
-        ctx.shadowBlur = isPlaying ? 8 : 4;
+        ctx.shadowBlur = glowBlur;
         ctx.shadowColor = p.color;
         ctx.fillStyle = p.color;
         ctx.globalAlpha = currentAlpha;

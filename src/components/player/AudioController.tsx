@@ -3,11 +3,14 @@
 import { useEffect, useRef, useCallback } from 'react';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
+import { registerActiveAnalyser } from '@/lib/audioAnalysis';
 import { Volume2 } from 'lucide-react';
 
 export function AudioController() {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const rafIdRef = useRef<number | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const sourceConnectedRef = useRef(false);
 
   const mode = usePlayerStore((s) => s.mode);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
@@ -42,6 +45,37 @@ export function AudioController() {
     }
   }, [seekTarget, mode, clearSeekTarget]);
 
+  const ensureAudioNodes = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio || sourceConnectedRef.current) return;
+
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+
+      if (!audioCtxRef.current) {
+        audioCtxRef.current = new AudioCtx();
+      }
+      const ctx = audioCtxRef.current;
+      if (ctx.state === 'suspended') {
+        ctx.resume().catch(() => {});
+      }
+
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 64;
+      analyser.smoothingTimeConstant = 0.8;
+
+      const source = ctx.createMediaElementSource(audio);
+      source.connect(analyser);
+      analyser.connect(ctx.destination);
+
+      sourceConnectedRef.current = true;
+      registerActiveAnalyser(analyser);
+    } catch (err) {
+      console.warn('Web Audio DSP connection skipped:', err);
+    }
+  }, []);
+
   // Handle track changes in Demo mode
   useEffect(() => {
     const audio = audioRef.current;
@@ -56,6 +90,7 @@ export function AudioController() {
           .play()
           .then(() => {
             setIsAutoplayBlocked(false);
+            ensureAudioNodes();
           })
           .catch((err) => {
             if (err.name === 'NotAllowedError') {
@@ -66,7 +101,7 @@ export function AudioController() {
           });
       }
     }
-  }, [currentTrack.audioSrc, mode, isPlaying, setIsAutoplayBlocked]);
+  }, [currentTrack.audioSrc, mode, isPlaying, setIsAutoplayBlocked, ensureAudioNodes]);
 
   // Handle Play / Pause commands in Demo mode
   useEffect(() => {
@@ -78,6 +113,7 @@ export function AudioController() {
         .play()
         .then(() => {
           setIsAutoplayBlocked(false);
+          ensureAudioNodes();
         })
         .catch((err) => {
           if (err.name === 'NotAllowedError') {
@@ -89,7 +125,7 @@ export function AudioController() {
     } else {
       audio.pause();
     }
-  }, [isPlaying, mode, setIsAutoplayBlocked]);
+  }, [isPlaying, mode, setIsAutoplayBlocked, ensureAudioNodes]);
 
   // High-frequency 60fps requestAnimationFrame synchronization loop
   const syncLoop = useCallback(() => {
