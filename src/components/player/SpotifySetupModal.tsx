@@ -32,6 +32,7 @@ export function SpotifySetupModal({ isOpen, onClose }: SpotifySetupModalProps) {
 
   const [inputVal, setInputVal] = useState(clientId);
   const [copied, setCopied] = useState(false);
+  const [copiedAuth, setCopiedAuth] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [redirectUri, setRedirectUri] = useState('');
   const [sfxEnabled, setSfxEnabled] = useState(true);
@@ -48,10 +49,18 @@ export function SpotifySetupModal({ isOpen, onClose }: SpotifySetupModalProps) {
     setRedirectUri(getRedirectUri());
   }, []);
 
+  const nextAuthUri = redirectUri ? redirectUri.replace(/\/callback$/, '/api/auth/callback/spotify') : '';
+
   const handleCopyUri = () => {
     navigator.clipboard.writeText(redirectUri);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleCopyAuthUri = () => {
+    navigator.clipboard.writeText(nextAuthUri);
+    setCopiedAuth(true);
+    setTimeout(() => setCopiedAuth(false), 2000);
   };
 
   const handleSaveAndConnect = async () => {
@@ -166,20 +175,41 @@ export function SpotifySetupModal({ isOpen, onClose }: SpotifySetupModalProps) {
               </div>
               <ol className="list-decimal list-inside space-y-1.5 text-neutral-400 leading-relaxed">
                 <li>Create an app in the Spotify Developer Dashboard.</li>
-                <li>Add this exact Redirect URI to your Spotify App Settings:</li>
+                <li>In <strong>Website</strong>: enter <code>https://github.com/taccoBlade/upgraded-Lyrics</code></li>
+                <li>In <strong>Redirect URIs</strong>: add the loopback URI below (Spotify 2025 rule: <code>127.0.0.1</code> required, <code>localhost</code> disallowed):</li>
               </ol>
 
-              {/* Redirect URI copy box */}
-              <div className="flex items-center justify-between bg-black/60 rounded-xl px-3 py-2 border border-white/10 mt-2 font-mono text-[11px] text-neutral-200">
-                <span className="truncate mr-2">{redirectUri}</span>
-                <button
-                  type="button"
-                  onClick={handleCopyUri}
-                  className="flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white font-sans text-xs transition-colors flex-shrink-0"
-                >
-                  {copied ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
-                  <span>{copied ? 'Copied' : 'Copy'}</span>
-                </button>
+              {/* Redirect URI copy boxes */}
+              <div className="space-y-2 mt-2">
+                <div className="flex items-center justify-between bg-black/60 rounded-xl px-3 py-2 border border-white/10 font-mono text-[11px] text-neutral-200">
+                  <div className="flex flex-col truncate mr-2">
+                    <span className="text-[9px] text-emerald-400 font-sans uppercase font-bold tracking-wider">NextAuth 1-Click Login</span>
+                    <span className="truncate">{nextAuthUri}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleCopyAuthUri}
+                    className="flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white font-sans text-xs transition-colors flex-shrink-0"
+                  >
+                    {copiedAuth ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
+                    <span>{copiedAuth ? 'Copied' : 'Copy'}</span>
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between bg-black/60 rounded-xl px-3 py-2 border border-white/10 font-mono text-[11px] text-neutral-200">
+                  <div className="flex flex-col truncate mr-2">
+                    <span className="text-[9px] text-neutral-400 font-sans uppercase font-bold tracking-wider">PKCE Client Login</span>
+                    <span className="truncate">{redirectUri}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleCopyUri}
+                    className="flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white font-sans text-xs transition-colors flex-shrink-0"
+                  >
+                    {copied ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
+                    <span>{copied ? 'Copied' : 'Copy'}</span>
+                  </button>
+                </div>
               </div>
             </div>
 

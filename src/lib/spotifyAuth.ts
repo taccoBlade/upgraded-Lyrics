@@ -25,9 +25,11 @@ export function setStoredClientId(clientId: string): void {
 
 export function getRedirectUri(): string {
   if (typeof window === 'undefined') {
-    return process.env.NEXT_PUBLIC_REDIRECT_URI || 'http://localhost:3000/callback';
+    return process.env.NEXT_PUBLIC_REDIRECT_URI || 'http://127.0.0.1:3000/callback';
   }
-  return `${window.location.origin}/callback`;
+  // Enforce Spotify's security requirement (2025): replace localhost with explicit loopback 127.0.0.1
+  const origin = window.location.origin.replace('//localhost', '//127.0.0.1');
+  return `${origin}/callback`;
 }
 
 export function generateCodeVerifier(length = 64): string {

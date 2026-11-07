@@ -92,15 +92,20 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 VibeSync runs completely out of the box in **Zero-Config Demo Mode**. To connect your live Spotify account:
 
 1. Visit the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) and create an app.
-2. Add `http://localhost:3000/callback` (or your production URL `https://your-domain.vercel.app/callback`) to **Redirect URIs**.
-3. Copy your **Client ID**.
+2. In **Redirect URIs**, add the following (Spotify requires `127.0.0.1`; `localhost` is disallowed):
+   - `http://127.0.0.1:3000/api/auth/callback/spotify` (For 1-Click NextAuth Login)
+   - `http://127.0.0.1:3000/callback` (For Client-side PKCE)
+   *(Or your production HTTPS URL e.g. `https://your-domain.vercel.app/api/auth/callback/spotify`)*
+3. Copy your **Client ID** (and **Client Secret** if using NextAuth).
 4. In VibeSync, click **Options** (top right) and paste your Client ID directly into the in-app setup modal (persisted securely in `localStorage`).
 
 Or create a `.env.local` file:
 
 ```env
+SPOTIFY_CLIENT_ID=your_spotify_client_id_here
+SPOTIFY_CLIENT_SECRET=your_spotify_client_secret_here
 NEXT_PUBLIC_SPOTIFY_CLIENT_ID=your_spotify_client_id_here
-NEXT_PUBLIC_REDIRECT_URI=http://localhost:3000/callback
+NEXT_PUBLIC_REDIRECT_URI=http://127.0.0.1:3000/callback
 ```
 
 ---
