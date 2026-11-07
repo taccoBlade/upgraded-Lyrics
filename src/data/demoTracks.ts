@@ -1984,3 +1984,5 @@ export const DEMO_TRACKS: DemoTrack[] = [
     ]
   }
 ];
+
+export const ALL_DEMO_TRACKS: DemoTrack[] = [...DEMO_TRACKS, ...BATHROOM_VIBES_TRACKS];
