@@ -3,7 +3,7 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { parseLrc } from '@/lib/lrclib';
-import { Upload, FileAudio, FileText, X, Sparkles, Music } from 'lucide-react';
+import { Upload, FileAudio, FileText, X, Sparkles, Music, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
 
 interface CustomAudioDropzoneProps {
   isOpen: boolean;
@@ -17,13 +17,97 @@ export function CustomAudioDropzone({ isOpen, onClose }: CustomAudioDropzoneProp
   const setIsPlaying = usePlayerStore((s) => s.setIsPlaying);
 
   const [audioFile, setAudioFile] = useState<File | null>(null);
+  const [detectedDurationMs, setDetectedDurationMs] = useState<number>(180000);
   const [lrcText, setLrcText] = useState<string>('');
   const [songTitle, setSongTitle] = useState<string>('Custom Track');
   const [artistName, setArtistName] = useState<string>('Local Audio');
   const [isDragging, setIsDragging] = useState<boolean>(false);
 
+  const [isFetchingLyrics, setIsFetchingLyrics] = useState<boolean>(false);
+  const [lyricsFetchStatus, setLyricsFetchStatus] = useState<string | null>(null);
+
   const audioInputRef = useRef<HTMLInputElement>(null);
   const lrcInputRef = useRef<HTMLInputElement>(null);
+
+  // Auto-fetch synced lyrics from LRCLIB if user hasn't provided a custom .lrc file
+  const fetchLyricsFromOnline = useCallback(async (title: string, artist?: string) => {
+    if (!title || title === 'Custom Track') return;
+    setIsFetchingLyrics(true);
+    setLyricsFetchStatus('Searching synced lyrics...');
+    try {
+      let url = `https://lrclib.net/api/get?track_name=${encodeURIComponent(title)}`;
+      if (artist && artist !== 'Local Audio') {
+        url += `&artist_name=${encodeURIComponent(artist)}`;
+      }
+      let res = await fetch(url, { headers: { 'User-Agent': 'VibeSync/1.0' } });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.syncedLyrics) {
+          setLrcText(data.syncedLyrics);
+          if (data.artistName && (!artist || artist === 'Local Audio')) {
+            setArtistName(data.artistName);
+          }
+          if (data.trackName) {
+            setSongTitle(data.trackName);
+          }
+          setLyricsFetchStatus(`Synced lyrics matched (${data.syncedLyrics.split('\n').filter(Boolean).length} lines)!`);
+          setIsFetchingLyrics(false);
+          return;
+        }
+      }
+
+      // Fallback search
+      const query = artist && artist !== 'Local Audio' ? `${artist} ${title}` : title;
+      const sUrl = `https://lrclib.net/api/search?q=${encodeURIComponent(query)}`;
+      res = await fetch(sUrl, { headers: { 'User-Agent': 'VibeSync/1.0' } });
+      if (res.ok) {
+        const list = await res.json();
+        const match = Array.isArray(list) ? list.find((x: { syncedLyrics?: string }) => x.syncedLyrics) : null;
+        if (match?.syncedLyrics) {
+          setLrcText(match.syncedLyrics);
+          if (match.artistName) setArtistName(match.artistName);
+          if (match.trackName) setSongTitle(match.trackName);
+          setLyricsFetchStatus(`Synced lyrics matched (${match.syncedLyrics.split('\n').filter(Boolean).length} lines)!`);
+          setIsFetchingLyrics(false);
+          return;
+        }
+      }
+      setLyricsFetchStatus('No synced lyrics found online — paste or drop .lrc below');
+    } catch {
+      setLyricsFetchStatus('Lyrics search unavailable');
+    } finally {
+      setIsFetchingLyrics(false);
+    }
+  }, []);
+
+  // Measure audio duration
+  const readAudioDuration = (file: File) => {
+    try {
+      const audio = new Audio();
+      const url = URL.createObjectURL(file);
+      audio.src = url;
+      audio.onloadedmetadata = () => {
+        if (audio.duration && !isNaN(audio.duration) && audio.duration > 0) {
+          setDetectedDurationMs(Math.round(audio.duration * 1000));
+        }
+        URL.revokeObjectURL(url);
+      };
+    } catch {
+      // fallback
+    }
+  };
+
+  // Helper to parse song metadata from filename
+  const parseFilename = (filename: string) => {
+    const raw = filename.replace(/\.[^/.]+$/, '');
+    // e.g. "The Weeknd - Blinding Lights" or "01. Joji - Slow Dancing in the Dark"
+    const cleaned = raw.replace(/^\d+[\s.-]+/, '');
+    const parts = cleaned.split(/\s*-\s*/);
+    if (parts.length >= 2) {
+      return { artist: parts[0].trim(), title: parts.slice(1).join(' - ').trim() };
+    }
+    return { artist: 'Local Audio', title: cleaned.trim() };
+  };
 
   // Handle global drag & drop
   const handleDragOver = (e: React.DragEvent) => {
@@ -40,15 +124,29 @@ export function CustomAudioDropzone({ isOpen, onClose }: CustomAudioDropzoneProp
     setIsDragging(false);
 
     const files = Array.from(e.dataTransfer.files);
+    let loadedLrc = false;
+    let pendingTitle = '';
+    let pendingArtist = '';
+
     for (const file of files) {
-      if (file.type.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|aac)$/i.test(file.name)) {
-        setAudioFile(file);
-        const nameWithoutExt = file.name.replace(/\.[^/.]+$/, '');
-        setSongTitle(nameWithoutExt);
-      } else if (file.name.endsWith('.lrc') || file.type === 'text/plain') {
+      if (file.name.endsWith('.lrc') || file.type === 'text/plain') {
         const text = await file.text();
         setLrcText(text);
+        loadedLrc = true;
+        setLyricsFetchStatus('Loaded custom .lrc file');
+      } else if (file.type.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|aac)$/i.test(file.name)) {
+        setAudioFile(file);
+        readAudioDuration(file);
+        const parsed = parseFilename(file.name);
+        pendingTitle = parsed.title;
+        pendingArtist = parsed.artist;
+        setSongTitle(parsed.title);
+        setArtistName(parsed.artist);
       }
+    }
+
+    if (!loadedLrc && pendingTitle) {
+      fetchLyricsFromOnline(pendingTitle, pendingArtist);
     }
   };
 
@@ -56,8 +154,13 @@ export function CustomAudioDropzone({ isOpen, onClose }: CustomAudioDropzoneProp
     if (e.target.files && e.target.files[0]) {
       const file = e.target.files[0];
       setAudioFile(file);
-      const nameWithoutExt = file.name.replace(/\.[^/.]+$/, '');
-      setSongTitle(nameWithoutExt);
+      readAudioDuration(file);
+      const parsed = parseFilename(file.name);
+      setSongTitle(parsed.title);
+      setArtistName(parsed.artist);
+      if (!lrcText.trim()) {
+        fetchLyricsFromOnline(parsed.title, parsed.artist);
+      }
     }
   };
 
@@ -66,6 +169,7 @@ export function CustomAudioDropzone({ isOpen, onClose }: CustomAudioDropzoneProp
       const file = e.target.files[0];
       const text = await file.text();
       setLrcText(text);
+      setLyricsFetchStatus('Loaded custom .lrc file');
     }
   };
 
@@ -94,7 +198,7 @@ export function CustomAudioDropzone({ isOpen, onClose }: CustomAudioDropzoneProp
       album: 'User Upload',
       albumArt: '/demo/covers/neo-tokyo.svg',
       audioSrc: audioUrl,
-      durationMs: 180000,
+      durationMs: detectedDurationMs,
       palette: customPalette,
       vibeTag: 'Custom Local Visualizer',
       storyQuote: parsedLyrics[0]?.text || songTitle,
@@ -126,7 +230,9 @@ export function CustomAudioDropzone({ isOpen, onClose }: CustomAudioDropzoneProp
             </div>
             <div>
               <h2 className="text-base font-bold text-white">Load Custom Audio &amp; Lyrics</h2>
-              <p className="text-xs text-neutral-400">Visualize any local MP3 or .lrc file in 3D</p>
+              <p className="text-xs text-neutral-400">
+                Drop any downloaded track (e.g. via Seal app) or .lrc file for 3D visualizer
+              </p>
             </div>
           </div>
           <button
@@ -153,8 +259,30 @@ export function CustomAudioDropzone({ isOpen, onClose }: CustomAudioDropzoneProp
           <p className="text-sm font-semibold text-white">
             {audioFile ? audioFile.name : 'Drag & drop your audio file here'}
           </p>
-          <p className="text-xs text-neutral-400 mt-1">Supports MP3, WAV, M4A, OGG</p>
+          <p className="text-xs text-neutral-400 mt-1">Supports MP3, WAV, M4A, OGG (Full songs from Seal / local)</p>
         </div>
+
+        {/* Dynamic Lyrics Match / Search Status Pill */}
+        {(isFetchingLyrics || lyricsFetchStatus) && (
+          <div
+            className={`flex items-center space-x-2 px-3.5 py-2 rounded-xl text-xs font-mono transition-all border ${
+              isFetchingLyrics
+                ? 'bg-cyan-950/40 border-cyan-500/30 text-cyan-300 animate-pulse'
+                : lyricsFetchStatus?.includes('matched') || lyricsFetchStatus?.includes('Loaded')
+                ? 'bg-emerald-950/40 border-emerald-500/30 text-emerald-300'
+                : 'bg-amber-950/40 border-amber-500/30 text-amber-300'
+            }`}
+          >
+            {isFetchingLyrics ? (
+              <Loader2 size={14} className="animate-spin text-cyan-400 flex-shrink-0" />
+            ) : lyricsFetchStatus?.includes('matched') || lyricsFetchStatus?.includes('Loaded') ? (
+              <CheckCircle2 size={14} className="text-emerald-400 flex-shrink-0" />
+            ) : (
+              <AlertCircle size={14} className="text-amber-400 flex-shrink-0" />
+            )}
+            <span className="truncate">{lyricsFetchStatus || 'Searching lyrics...'}</span>
+          </div>
+        )}
 
         {/* LRC Lyrics Input / Drop */}
         <div className="space-y-2">

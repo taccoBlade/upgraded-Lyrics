@@ -3,6 +3,7 @@
 import React, { useState, useRef, useCallback } from 'react';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
+import { BATHROOM_VIBES_TRACKS } from '@/data/demoTracks';
 import { formatTime } from '@/lib/utils';
 import {
   Play,
@@ -17,18 +18,24 @@ import {
   Sparkles,
   RotateCcw,
   Timer,
+  ListMusic,
+  Upload,
 } from 'lucide-react';
 
 interface FloatingPlayerBarProps {
   onOpenCommandBar?: () => void;
   onOpenStudyHud?: () => void;
   onOpenStoryFlex?: () => void;
+  onOpenPlaylist?: () => void;
+  onOpenCustomAudio?: () => void;
 }
 
 export function FloatingPlayerBar({
   onOpenCommandBar,
   onOpenStudyHud,
   onOpenStoryFlex,
+  onOpenPlaylist,
+  onOpenCustomAudio,
 }: FloatingPlayerBarProps) {
   const mode = usePlayerStore((s) => s.mode);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
@@ -79,7 +86,9 @@ export function FloatingPlayerBar({
     }
   }, [mode, isPlaying, isAuthenticated, openSetupModal, executePlaybackCommand, togglePlay]);
 
-  // Handle Next Track with Spotify integration
+  const loadCustomTrack = usePlayerStore((s) => s.loadCustomTrack);
+
+  // Handle Next Track with Spotify and Bathroom Vibes playlist support
   const handleNextTrack = useCallback(async () => {
     if (mode === 'spotify') {
       if (!isAuthenticated) {
@@ -88,11 +97,17 @@ export function FloatingPlayerBar({
       }
       await executePlaybackCommand('next');
     } else {
-      nextTrack();
+      const bvIndex = BATHROOM_VIBES_TRACKS.findIndex((t) => t.id === currentTrack.id);
+      if (bvIndex !== -1) {
+        const nextBvTrack = BATHROOM_VIBES_TRACKS[(bvIndex + 1) % BATHROOM_VIBES_TRACKS.length];
+        loadCustomTrack(nextBvTrack);
+      } else {
+        nextTrack();
+      }
     }
-  }, [mode, isAuthenticated, openSetupModal, executePlaybackCommand, nextTrack]);
+  }, [mode, isAuthenticated, openSetupModal, executePlaybackCommand, currentTrack.id, loadCustomTrack, nextTrack]);
 
-  // Handle Previous Track with Spotify integration
+  // Handle Previous Track with Spotify and Bathroom Vibes playlist support
   const handlePrevTrack = useCallback(async () => {
     if (mode === 'spotify') {
       if (!isAuthenticated) {
@@ -101,9 +116,16 @@ export function FloatingPlayerBar({
       }
       await executePlaybackCommand('previous');
     } else {
-      prevTrack();
+      const bvIndex = BATHROOM_VIBES_TRACKS.findIndex((t) => t.id === currentTrack.id);
+      if (bvIndex !== -1) {
+        const prevBvTrack =
+          BATHROOM_VIBES_TRACKS[(bvIndex - 1 + BATHROOM_VIBES_TRACKS.length) % BATHROOM_VIBES_TRACKS.length];
+        loadCustomTrack(prevBvTrack);
+      } else {
+        prevTrack();
+      }
     }
-  }, [mode, isAuthenticated, openSetupModal, executePlaybackCommand, prevTrack]);
+  }, [mode, isAuthenticated, openSetupModal, executePlaybackCommand, currentTrack.id, loadCustomTrack, prevTrack]);
 
   // Handle Scrub bar click / drag
   const handleSeekFromEvent = useCallback(
@@ -182,7 +204,7 @@ export function FloatingPlayerBar({
 
   return (
     <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 w-full max-w-4xl px-4 select-none">
-      <div className="relative rounded-2xl backdrop-blur-2xl bg-black/50 border border-white/10 shadow-2xl shadow-black/80 p-3 sm:p-4 flex flex-col space-y-3">
+      <div className="relative rounded-2xl backdrop-blur-2xl bg-[#0a0a12]/80 border border-white/[0.12] shadow-2xl shadow-black/90 p-3 sm:p-4 flex flex-col space-y-3 ring-1 ring-white/5">
         {/* Scrub progress bar */}
         <div
           ref={progressBarRef}
@@ -203,29 +225,35 @@ export function FloatingPlayerBar({
         <div className="flex items-center justify-between gap-2 sm:gap-4">
           {/* Left: Track Info */}
           <div className="flex items-center space-x-3 min-w-0 max-w-[200px] sm:max-w-xs">
-            <div className="relative w-12 h-12 rounded-xl overflow-hidden flex-shrink-0 bg-neutral-900 border border-white/10 shadow-inner">
-              <img
-                src={currentTrack.albumArt}
-                alt={currentTrack.title}
-                crossOrigin="anonymous"
-                className="w-full h-full object-cover transition-transform hover:scale-110 duration-500"
-              />
-            </div>
-            <div className="min-w-0 flex flex-col">
-              <span className="text-sm font-semibold text-white truncate tracking-wide">
-                {currentTrack.title}
-              </span>
-              <div className="flex items-center space-x-1.5 truncate">
-                <span className="text-xs text-neutral-400 truncate">
-                  {currentTrack.artist}
+            <div
+              onClick={onOpenPlaylist || onOpenCommandBar}
+              className="cursor-pointer group/track flex items-center space-x-3 min-w-0"
+              title="Click to view full playlist"
+            >
+              <div className="relative w-12 h-12 rounded-xl overflow-hidden flex-shrink-0 bg-neutral-900 border border-white/10 shadow-inner group-hover/track:border-cyan-400/50 transition-colors">
+                <img
+                  src={currentTrack.albumArt}
+                  alt={currentTrack.title}
+                  crossOrigin="anonymous"
+                  className="w-full h-full object-cover transition-transform group-hover/track:scale-110 duration-500"
+                />
+              </div>
+              <div className="min-w-0 flex flex-col">
+                <span className="text-sm font-semibold text-white truncate tracking-wide group-hover/track:text-cyan-300 transition-colors">
+                  {currentTrack.title}
                 </span>
-                {isPlaying && (
-                  <span className="hidden sm:inline-flex items-end space-x-0.5 h-3 flex-shrink-0" title="Audio Playing">
-                    <span className="w-0.5 bg-cyan-400 rounded-full animate-bounce h-full" style={{ animationDuration: '0.6s' }} />
-                    <span className="w-0.5 bg-violet-400 rounded-full animate-bounce h-2/3" style={{ animationDuration: '0.8s', animationDelay: '0.15s' }} />
-                    <span className="w-0.5 bg-pink-400 rounded-full animate-bounce h-4/5" style={{ animationDuration: '0.5s', animationDelay: '0.3s' }} />
+                <div className="flex items-center space-x-1.5 truncate">
+                  <span className="text-xs text-neutral-400 truncate">
+                    {currentTrack.artist}
                   </span>
-                )}
+                  {isPlaying && (
+                    <span className="hidden sm:inline-flex items-end space-x-0.5 h-3 flex-shrink-0" title="Audio Playing">
+                      <span className="w-0.5 bg-cyan-400 rounded-full animate-bounce h-full" style={{ animationDuration: '0.6s' }} />
+                      <span className="w-0.5 bg-violet-400 rounded-full animate-bounce h-2/3" style={{ animationDuration: '0.8s', animationDelay: '0.15s' }} />
+                      <span className="w-0.5 bg-pink-400 rounded-full animate-bounce h-4/5" style={{ animationDuration: '0.5s', animationDelay: '0.3s' }} />
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -375,11 +403,33 @@ export function FloatingPlayerBar({
               </button>
             )}
 
+            {/* Quick Custom Audio Dropzone Trigger */}
+            {onOpenCustomAudio && (
+              <button
+                onClick={onOpenCustomAudio}
+                className="p-1.5 rounded-lg text-neutral-400 hover:text-emerald-300 hover:bg-white/10 active:scale-95 transition-all"
+                title="Load Full Songs & Lyrics (Seal / Local Audio)"
+              >
+                <Upload size={16} />
+              </button>
+            )}
+
+            {/* Quick Playlist Browser Trigger */}
+            {(onOpenPlaylist || onOpenCommandBar) && (
+              <button
+                onClick={onOpenPlaylist || onOpenCommandBar}
+                className="p-1.5 rounded-lg text-neutral-400 hover:text-cyan-300 hover:bg-white/10 active:scale-95 transition-all"
+                title="Open Bathroom Vibes Playlist"
+              >
+                <ListMusic size={16} />
+              </button>
+            )}
+
             {/* Quick Command Bar Trigger */}
             {onOpenCommandBar && (
               <button
                 onClick={onOpenCommandBar}
-                className="hidden sm:inline-flex p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-white/10 transition-colors"
+                className="hidden sm:inline-flex p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-white/10 active:scale-95 transition-all"
                 title="Command Bar (Cmd+K)"
               >
                 <Search size={16} />

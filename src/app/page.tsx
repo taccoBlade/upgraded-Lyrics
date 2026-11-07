@@ -272,6 +272,8 @@ export default function HomePage() {
       {/* Floating Bottom Player Bar */}
       <FloatingPlayerBar
         onOpenCommandBar={() => setIsCommandBarOpen(true)}
+        onOpenPlaylist={() => setIsCommandBarOpen(true)}
+        onOpenCustomAudio={() => setIsCustomAudioOpen(true)}
         onOpenStudyHud={toggleStudyMode}
         onOpenStoryFlex={() => setIsStoryModalOpen(true)}
       />

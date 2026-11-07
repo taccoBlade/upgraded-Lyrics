@@ -207,14 +207,65 @@ export function CommandBar({
           </div>
         )}
 
-        {/* Demo Tracks Jump List */}
+        {/* Tracks Jump List */}
         <div className="p-3 max-h-80 overflow-y-auto space-y-1">
-          <div className="text-[11px] font-semibold text-neutral-400 uppercase tracking-wider px-2 py-1 flex items-center justify-between">
-            <span>Preloaded Demo Tracks</span>
+          {/* Spotify "Bathroom Vibes" Playlist Section */}
+          <div className="pb-1 text-[11px] font-semibold text-cyan-400 uppercase tracking-wider px-2 flex items-center justify-between">
+            <span className="flex items-center space-x-1.5">
+              <span>🛁 Bathroom Vibes (Spotify Playlist)</span>
+              <span className="px-1.5 py-0.2 rounded-full text-[9px] font-mono bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
+                8 Ready
+              </span>
+            </span>
+            <span className="text-[10px] text-neutral-400 font-mono">Synced Lyrics + Audio</span>
+          </div>
+
+          {BATHROOM_VIBES_TRACKS.map((track) => {
+            const isSelected = mode === 'demo' && currentTrack.id === track.id;
+            return (
+              <button
+                key={track.id}
+                onClick={() => {
+                  loadCustomTrack(track);
+                  onClose();
+                }}
+                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left transition-all ${
+                  isSelected
+                    ? 'bg-gradient-to-r from-cyan-950/70 via-indigo-950/50 to-transparent text-white border border-cyan-400/40 shadow-lg shadow-cyan-500/10'
+                    : 'hover:bg-white/5 text-neutral-300 hover:text-white'
+                }`}
+              >
+                <div className="flex items-center space-x-3 min-w-0">
+                  <div className="relative w-9 h-9 rounded-lg overflow-hidden flex-shrink-0 bg-neutral-800 border border-white/10 shadow-sm">
+                    <img
+                      src={track.albumArt}
+                      alt={track.title}
+                      crossOrigin="anonymous"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div className="truncate">
+                    <p className="text-sm font-semibold leading-none truncate text-white">{track.title}</p>
+                    <p className="text-xs text-neutral-400 mt-1 truncate">{track.artist}</p>
+                  </div>
+                </div>
+
+                <div className="flex items-center space-x-2 flex-shrink-0">
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-cyan-950/60 border border-cyan-800/40 text-cyan-300">
+                    {track.lyrics.length} Lines
+                  </span>
+                  {isSelected && <Check size={14} className="text-cyan-400" />}
+                </div>
+              </button>
+            );
+          })}
+
+          {/* Original Synthwave / Ambient Soundscapes Section */}
+          <div className="pt-3 pb-1 border-t border-white/10 mt-2 text-[11px] font-semibold text-neutral-400 uppercase tracking-wider px-2 flex items-center justify-between">
+            <span>Synthwave Soundscapes</span>
             <span className="text-[10px] text-neutral-500">Zero-Config Mode</span>
           </div>
 
-          {/* Core Demo Tracks */}
           {DEMO_TRACKS.map((track, idx) => {
             const isSelected = mode === 'demo' && currentTrack.id === track.id;
             return (
@@ -225,7 +276,7 @@ export function CommandBar({
                   selectDemoTrack(idx);
                   onClose();
                 }}
-                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left transition-colors ${
+                className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left transition-colors ${
                   isSelected
                     ? 'bg-white/15 text-white'
                     : 'hover:bg-white/5 text-neutral-300 hover:text-white'
@@ -249,52 +300,6 @@ export function CommandBar({
                 <div className="flex items-center space-x-2 flex-shrink-0">
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-neutral-400">
                     {track.vibeTag}
-                  </span>
-                  {isSelected && <Check size={14} className="text-cyan-400" />}
-                </div>
-              </button>
-            );
-          })}
-
-          {/* Spotify "Bathroom Vibes" Playlist Section */}
-          <div className="pt-3 pb-1 border-t border-white/10 mt-2 text-[11px] font-semibold text-cyan-400 uppercase tracking-wider px-2 flex items-center justify-between">
-            <span>🛁 Bathroom Vibes (Spotify Playlist)</span>
-            <span className="text-[10px] text-neutral-400 font-mono">Synced Lyrics + Audio</span>
-          </div>
-
-          {BATHROOM_VIBES_TRACKS.map((track) => {
-            const isSelected = mode === 'demo' && currentTrack.id === track.id;
-            return (
-              <button
-                key={track.id}
-                onClick={() => {
-                  loadCustomTrack(track);
-                  onClose();
-                }}
-                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left transition-colors ${
-                  isSelected
-                    ? 'bg-cyan-500/20 text-white border border-cyan-500/30'
-                    : 'hover:bg-white/5 text-neutral-300 hover:text-white'
-                }`}
-              >
-                <div className="flex items-center space-x-3 min-w-0">
-                  <div className="w-8 h-8 rounded-lg overflow-hidden flex-shrink-0 bg-neutral-800 border border-white/10">
-                    <img
-                      src={track.albumArt}
-                      alt={track.title}
-                      crossOrigin="anonymous"
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                  <div className="truncate">
-                    <p className="text-sm font-medium leading-none truncate">{track.title}</p>
-                    <p className="text-xs text-neutral-400 mt-1 truncate">{track.artist}</p>
-                  </div>
-                </div>
-
-                <div className="flex items-center space-x-2 flex-shrink-0">
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-cyan-950/60 border border-cyan-800/40 text-cyan-300">
-                    {track.lyrics.length} Lines
                   </span>
                   {isSelected && <Check size={14} className="text-cyan-400" />}
                 </div>

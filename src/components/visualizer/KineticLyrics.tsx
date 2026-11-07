@@ -255,13 +255,13 @@ export function KineticLyrics({
 
       {/* Floating Mode Switcher Bar */}
       {showModeSwitcher && (
-        <div className="absolute top-1 right-2 sm:right-6 z-40 flex items-center space-x-1 p-1 rounded-2xl bg-black/50 backdrop-blur-xl border border-white/10 shadow-lg select-none">
+        <div className="absolute -top-1 sm:-top-2 right-1 sm:right-4 z-40 flex items-center space-x-1 p-1 rounded-2xl bg-black/60 backdrop-blur-2xl border border-white/15 shadow-xl select-none ring-1 ring-white/5">
           <button
             onClick={() => setVisualizerMode('video-edit')}
-            className={`flex items-center space-x-1.5 px-3 py-1 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
               activeMode === 'video-edit'
-                ? 'bg-gradient-to-r from-violet-600 to-cyan-500 text-white shadow-md'
-                : 'text-neutral-400 hover:text-white'
+                ? 'bg-gradient-to-r from-violet-600 via-fuchsia-600 to-cyan-500 text-white shadow-lg shadow-violet-500/25 ring-1 ring-white/20'
+                : 'text-neutral-400 hover:text-white hover:bg-white/5'
             }`}
             title="Video Edit FX (Crazy 3D Kinetic Mode)"
           >
@@ -271,10 +271,10 @@ export function KineticLyrics({
 
           <button
             onClick={() => setVisualizerMode('apple-spatial')}
-            className={`flex items-center space-x-1.5 px-3 py-1 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
               activeMode === 'apple-spatial'
-                ? 'bg-white/20 text-white shadow-md'
-                : 'text-neutral-400 hover:text-white'
+                ? 'bg-white/20 text-white shadow-md ring-1 ring-white/20'
+                : 'text-neutral-400 hover:text-white hover:bg-white/5'
             }`}
             title="Apple Music Spatial Mode"
           >
@@ -284,10 +284,10 @@ export function KineticLyrics({
 
           <button
             onClick={() => setVisualizerMode('cyberpunk')}
-            className={`flex items-center space-x-1.5 px-3 py-1 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
               activeMode === 'cyberpunk'
-                ? 'bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 shadow-md'
-                : 'text-neutral-400 hover:text-white'
+                ? 'bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 shadow-lg shadow-emerald-500/20 ring-1 ring-emerald-400/30'
+                : 'text-neutral-400 hover:text-white hover:bg-white/5'
             }`}
             title="Cyberpunk Terminal Mode"
           >
