@@ -14,7 +14,10 @@ import {
   Radio,
   LogOut,
   Sparkles,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
+import { isSfxMuted, setSfxMuted, playMechanicalClick } from '@/lib/soundFx';
 
 interface SpotifySetupModalProps {
   isOpen: boolean;
@@ -31,6 +34,11 @@ export function SpotifySetupModal({ isOpen, onClose }: SpotifySetupModalProps) {
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [redirectUri, setRedirectUri] = useState('');
+  const [sfxEnabled, setSfxEnabled] = useState(true);
+
+  useEffect(() => {
+    setSfxEnabled(!isSfxMuted());
+  }, []);
 
   useEffect(() => {
     setInputVal(clientId);
@@ -197,6 +205,37 @@ export function SpotifySetupModal({ isOpen, onClose }: SpotifySetupModalProps) {
                 />
               </div>
               {error && <p className="text-xs text-red-400 mt-1">{error}</p>}
+            </div>
+
+            {/* Sound Effects & Haptics Setting */}
+            <div className="flex items-center justify-between p-3 rounded-xl bg-white/5 border border-white/10">
+              <div className="flex items-center space-x-2.5">
+                {sfxEnabled ? (
+                  <Volume2 size={16} className="text-cyan-400" />
+                ) : (
+                  <VolumeX size={16} className="text-neutral-500" />
+                )}
+                <div>
+                  <p className="text-xs font-semibold text-white">Tactile UI Sound Effects</p>
+                  <p className="text-[10px] text-neutral-400">Synthesized mechanical clicks and mode chimes</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !sfxEnabled;
+                  setSfxEnabled(next);
+                  setSfxMuted(!next);
+                  if (next) playMechanicalClick();
+                }}
+                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                  sfxEnabled
+                    ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 hover:bg-cyan-500/30'
+                    : 'bg-white/10 text-neutral-400 hover:text-white'
+                }`}
+              >
+                {sfxEnabled ? 'Enabled' : 'Muted'}
+              </button>
             </div>
 
             {/* Actions */}

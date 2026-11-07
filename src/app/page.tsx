@@ -11,6 +11,7 @@ import { SpotifySetupModal } from '@/components/player/SpotifySetupModal';
 import { SpotifyLoginButton } from '@/components/auth/SpotifyLoginButton';
 import { KineticLyrics } from '@/components/visualizer/KineticLyrics';
 import { AmbientShader } from '@/components/visualizer/AmbientShader';
+import { ParticleDust } from '@/components/visualizer/ParticleDust';
 import { StoryFlexModal } from '@/components/story/StoryFlexModal';
 import { StudyHUD } from '@/components/study/StudyHUD';
 import { ShortcutsModal } from '@/components/player/ShortcutsModal';
@@ -122,6 +123,7 @@ export default function HomePage() {
     <main className="relative min-h-screen h-[100dvh] w-full overflow-hidden bg-[#05050A] text-white flex flex-col justify-between">
       {/* M3 WebGL Ambient Fluid Shader Background */}
       <AmbientShader />
+      <ParticleDust />
 
       {/* Top Header Bar */}
       <header className="relative z-10 w-full px-3.5 sm:px-6 py-3.5 sm:py-5 flex items-center justify-between max-w-7xl mx-auto">
