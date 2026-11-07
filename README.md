@@ -1,4 +1,10 @@
-# VibeSync ✦ Aesthetic Synced Lyrics & Zen Study HUD
+# VibeSync 🎵 — Ultra-Aesthetic Synced Lyrics & Zen Study HUD
+
+[![Next.js 15](https://img.shields.io/badge/Next.js-15.5-black?style=for-the-badge&logo=next.js)](https://nextjs.org/)
+[![React 19](https://img.shields.io/badge/React-19.0-61DAFB?style=for-the-badge&logo=react)](https://react.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.0-3178C6?style=for-the-badge&logo=typescript)](https://www.typescriptlang.org/)
+[![Tailwind CSS](https://img.shields.io/badge/Tailwind-3.4-38B2AC?style=for-the-badge&logo=tailwind-css)](https://tailwindcss.com/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-purple.svg?style=for-the-badge)](LICENSE)
 
 > **Ultra-aesthetic, Apple Music-inspired synced lyrics visualizer, study companion HUD, and 9:16 social media "Story Flex" card generator powered by Next.js 15, WebGL, Spotify, and LRCLIB.**
 
@@ -7,13 +13,14 @@
 ## ✨ Features at a Glance
 
 ### 1. Dual-Mode Playback Engine
-- **Zero-Config Demo Mode (Default)**: Pre-loaded with 3 iconic aesthetic tracks (`apatheia`, `solaris`, `supernova`) with millisecond-accurate `.lrc` synced lyrics, 16-bit PCM audio, dynamic SVG album art, and an automatic 60fps `requestAnimationFrame` sync loop. Works instantly without configuration.
+- **Zero-Config Demo Mode (Default)**: Pre-loaded with iconic aesthetic tracks (`apatheia`, `solaris`, `supernova`) with millisecond-accurate `.lrc` synced lyrics, 16-bit PCM audio, dynamic SVG album art, and an automatic 60fps `requestAnimationFrame` sync loop. Works instantly without configuration.
+- **Built-in "Bathroom Vibes" Spotify Playlist**: 8 pre-loaded viral tracks (*The 1975, Joji, Tame Impala, The Weeknd, The Neighbourhood, Childish Gambino, Melanie Martinez*) with real audio previews, synced lyrics, and album art ready in 1 click from the Command Bar (`Cmd+K`).
 - **1-Click Spotify NextAuth & PKCE**: Connect your Spotify Premium account using NextAuth OAuth 2.0 or direct client-side PKCE. Polls `/v1/me/player/currently-playing` every 2500ms and interpolates timestamps at 60fps for drift-free lyric synchronization.
 - **Custom Audio & Lyrics Drag-and-Drop**: Drop any local `.mp3`/`.wav` and `.lrc` file directly onto the app to visualize your favorite tracks.
 
 ### 2. 3 Kinetic Visualizer Modes (Hotkey `V`)
-- 🎬 **Reel FX (Crazy 3D Video Edit)**: Hardware-accelerated 3D typography (`perspective: 1200px`), keyword punching with cyan/fuchsia chromatic aberration split backdrops, 120ms spring camera jitter on each lyric change, and a 60fps retro viewfinder overlay (`● REC`, running micro-timecode, 16-band VU audio meters).
-- 🌌 **Apple Spatial**: Progressive Gaussian blur hierarchy (`blur(0px)` active to `blur(6px)` future/past lines) with dynamic bloom text glow matching the album color palette.
+- 🎬 **Reel FX (Crazy 3D Video Edit)**: Hardware-accelerated 3D typography (`perspective: 1200px`), dynamic keyword punching with cyan/fuchsia chromatic aberration split backdrops, 120ms spring camera jitter on each lyric change, dynamic sideways & vertical tags (`rotate-90`), and a 60fps retro viewfinder overlay (`[● REC]`, running micro-timecode, 16-band VU audio meters).
+- 🪐 **Apple Spatial**: Progressive Gaussian blur hierarchy (`blur(0px)` active to `blur(6px)` future/past lines) with dynamic bloom text glow matching the album color palette.
 - 👾 **Cyberpunk Terminal**: CRT scanline grid, chromatic RGB split glitch animations, and monospace targeting brackets (`[0x00] >> ACTIVE_VOX << [00:00.00]`).
 
 ### 3. Ambient WebGL Fluid Shader
@@ -43,7 +50,7 @@
 | :--- | :--- |
 | <kbd>Space</kbd> | Play / Pause music playback |
 | <kbd>S</kbd> | Toggle Zen Study HUD (Pomodoro & Ambient noise deck) |
-| <kbd>V</kbd> | Cycle Visualizer Mode (Reel FX → Apple Spatial → Cyber) |
+| <kbd>V</kbd> | Cycle Visualizer Mode (Reel FX ⇄ Apple Spatial ⇄ Cyber) |
 | <kbd>F</kbd> | Toggle Immersive Fullscreen Mode |
 | <kbd>←</kbd> / <kbd>→</kbd> | Seek playback backward / forward by 5 seconds |
 | <kbd>↑</kbd> / <kbd>↓</kbd> | Adjust master volume up / down by 10% |
@@ -66,8 +73,8 @@
 
 ```bash
 # Clone the repository
-git clone https://github.com/your-username/vibesync.git
-cd vibesync
+git clone https://github.com/taccoBlade/upgraded-Lyrics.git
+cd upgraded-Lyrics
 
 # Install dependencies
 npm install
@@ -80,7 +87,7 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 ---
 
-## 🎵 Spotify Configuration (Optional)
+## 🎧 Spotify Configuration (Optional)
 
 VibeSync runs completely out of the box in **Zero-Config Demo Mode**. To connect your live Spotify account:
 
@@ -88,46 +95,45 @@ VibeSync runs completely out of the box in **Zero-Config Demo Mode**. To connect
 2. Add `http://localhost:3000/callback` (or your production URL `https://your-domain.vercel.app/callback`) to **Redirect URIs**.
 3. Copy your **Client ID**.
 4. In VibeSync, click **Options** (top right) and paste your Client ID directly into the in-app setup modal (persisted securely in `localStorage`).
-5. Or add to `.env.local`:
+
+Or create a `.env.local` file:
 
 ```env
 NEXT_PUBLIC_SPOTIFY_CLIENT_ID=your_spotify_client_id_here
 NEXT_PUBLIC_REDIRECT_URI=http://localhost:3000/callback
-NEXTAUTH_SECRET=your_nextauth_secret_here
-SPOTIFY_CLIENT_ID=your_spotify_client_id_here
-SPOTIFY_CLIENT_SECRET=your_spotify_client_secret_here
 ```
 
 ---
 
-## 🧪 Automated Testing
+## 🛠️ Tech Stack & Architecture
 
-VibeSync includes a comprehensive 4-Tier test harness covering unit tests, boundaries, cross-module integration, and end-to-end scenarios:
+- **Core Framework**: [Next.js 15](https://nextjs.org/) (App Router, Turbopack, React 19)
+- **State Management**: [Zustand](https://github.com/pmndrs/zustand) (Normalized audio engine, timeline, study timer)
+- **Styling & Physics**: [Tailwind CSS](https://tailwindcss.com/), [Framer Motion](https://www.framer.com/motion/) (Spring physics, 3D transform matrices)
+- **Visuals & Shaders**: WebGL (Simplex noise fragment shaders, liquid color morphing)
+- **Audio Synthesis**: Web Audio API (Procedural pink/brown noise, bi-quad filter sweeps)
+- **Lyrics Pipeline**: [LRCLIB REST API](https://lrclib.net/) + Sub-millisecond LRC parser
+- **Image Generation**: `html-to-image` (High-DPI vector rendering at 3x scale)
+- **Icons**: [Lucide React](https://lucide.dev/)
+
+---
+
+## 🧪 Comprehensive Verification Suite
+
+VibeSync includes an automated 4-tier test harness with **702 passing tests**:
 
 ```bash
-# Run complete 4-tier test suite (605 tests)
+# Run complete test suite (Tiers 1-4)
 node tests/run-all.mjs
 ```
 
----
-
-## 🚢 Deployment to Vercel
-
-```bash
-# Build optimized production bundle
-npm run build
-
-# Start production server
-npm run start
-```
-
-Deploy directly with the Vercel CLI:
-```bash
-npx vercel
-```
+- **Tier 1**: Deterministic unit tests (LRC parsing, timing, Zustand stores, state reducers).
+- **Tier 2**: Component invariants, boundary guards, adversarial stress tests.
+- **Tier 3**: WebGL shader contexts, audio controllers, and integration flows.
+- **Tier 4**: Production build validation and deployment safety checks.
 
 ---
 
 ## 📄 License
 
-MIT License. Crafted with creative precision.
+This project is open-source under the [MIT License](LICENSE).
