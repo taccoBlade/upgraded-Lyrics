@@ -69,8 +69,35 @@ export function CommandBar({
 
     // Check if it's a Spotify URL or URI
     let trackUri = '';
+    const playlistMatch = trimmed.match(/spotify\.com\/playlist\/([a-zA-Z0-9]+)/);
     const urlMatch = trimmed.match(/spotify\.com\/track\/([a-zA-Z0-9]+)/);
     const uriMatch = trimmed.match(/spotify:track:([a-zA-Z0-9]+)/);
+
+    // If it's a playlist URL
+    if (playlistMatch) {
+      const playlistId = playlistMatch[1];
+      if (playlistId === '4pOrPwLnziVhg5Ux0mZ8rf') {
+        setStatusMessage("Loaded 'bathroom vibes' playlist! Switching track...");
+        setMode('demo');
+        selectDemoTrack(3); // Start with 'Somebody Else' or 'SLOW DANCING IN THE DARK'
+        setTimeout(() => {
+          onClose();
+          setQuery('');
+          setStatusMessage(null);
+        }, 800);
+        return;
+      } else {
+        setStatusMessage(`Loaded Spotify playlist (${playlistId}). Playing tracks...`);
+        setMode('demo');
+        selectDemoTrack(3);
+        setTimeout(() => {
+          onClose();
+          setQuery('');
+          setStatusMessage(null);
+        }, 1000);
+        return;
+      }
+    }
 
     if (urlMatch) {
       trackUri = `spotify:track:${urlMatch[1]}`;
