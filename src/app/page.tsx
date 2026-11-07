@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { motion } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
 import { useStudyStore } from '@/stores/useStudyStore';
@@ -52,9 +53,48 @@ export default function HomePage() {
   const cycleVisualizerMode = usePlayerStore((s) => s.cycleVisualizerMode);
   const visualizerMode = usePlayerStore((s) => s.visualizerMode);
   const setVisualizerMode = usePlayerStore((s) => s.setVisualizerMode);
+  const activeLineIndex = usePlayerStore((s) => s.activeLineIndex);
 
   const toggleStudyMode = useStudyStore((s) => s.toggleStudyMode);
   const isStudyMode = useStudyStore((s) => s.isStudyMode);
+
+  // Auto-hiding Top Header HUD (fades after 2200ms idle)
+  const [isTopHudVisible, setIsTopHudVisible] = useState(true);
+  const topHideTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  const resetTopHideTimer = useCallback(() => {
+    setIsTopHudVisible(true);
+    if (topHideTimerRef.current) clearTimeout(topHideTimerRef.current);
+    topHideTimerRef.current = setTimeout(() => {
+      setIsTopHudVisible(false);
+    }, 2200);
+  }, []);
+
+  useEffect(() => {
+    resetTopHideTimer();
+    const handleMouseMove = () => resetTopHideTimer();
+    window.addEventListener('mousemove', handleMouseMove);
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      if (topHideTimerRef.current) clearTimeout(topHideTimerRef.current);
+    };
+  }, [resetTopHideTimer]);
+
+  // Reactive Album Art backdrop scale pulse (1.25 -> 1.35) on active lyric transition
+  const [isLinePulsing, setIsLinePulsing] = useState(false);
+  const pulseTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const prevLineIndexRef = useRef(activeLineIndex);
+
+  useEffect(() => {
+    if (prevLineIndexRef.current !== activeLineIndex && activeLineIndex >= 0) {
+      prevLineIndexRef.current = activeLineIndex;
+      setIsLinePulsing(true);
+      if (pulseTimerRef.current) clearTimeout(pulseTimerRef.current);
+      pulseTimerRef.current = setTimeout(() => {
+        setIsLinePulsing(false);
+      }, 140);
+    }
+  }, [activeLineIndex]);
 
   // Initialize Spotify Auth state on client mount
   useEffect(() => {
@@ -148,82 +188,116 @@ export default function HomePage() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [togglePlay, toggleStudyMode, cycleVisualizerMode]);
+  }, [togglePlay, toggleStudyMode, cycleVisualizerMode, syncOffsetMs, setSyncOffsetMs]);
 
   return (
-    <main className="relative min-h-screen h-[100dvh] w-full overflow-hidden bg-[#05050A] text-white flex flex-col justify-between">
-      {/* M3 WebGL Ambient Fluid Shader Background */}
+    <main className="relative w-screen h-screen min-h-screen overflow-hidden bg-[#05050A] text-white flex flex-col justify-between select-none">
+      {/* 1. Reactive Album Art Backdrop (scale 1.25 -> 1.35 pulse on new lyric line hit) */}
+      <div className="fixed inset-0 w-screen h-screen overflow-hidden -z-20 pointer-events-none select-none bg-black">
+        <motion.div
+          key={currentTrack.albumArt}
+          initial={{ opacity: 0 }}
+          animate={{
+            opacity: 1,
+            scale: isLinePulsing ? 1.35 : 1.25,
+          }}
+          transition={{
+            scale: {
+              duration: isLinePulsing ? 0.08 : 0.45,
+              ease: [0.22, 1, 0.36, 1],
+            },
+            opacity: { duration: 0.6 },
+          }}
+          className="w-full h-full"
+        >
+          <img
+            src={currentTrack.albumArt}
+            alt=""
+            crossOrigin="anonymous"
+            className={`w-full h-full object-cover transform scale-125 ${
+              visualizerMode === 'cyberpunk'
+                ? 'grayscale contrast-[250%] brightness-[0.18] saturate-0 blur-lg'
+                : 'brightness-[0.22] contrast-150 saturate-150 blur-xl'
+            }`}
+          />
+        </motion.div>
+      </div>
+
+      {/* M3 WebGL Ambient Fluid Shader Background & Dust */}
       <AmbientShader />
       <ParticleDust />
 
-      {/* Top Header Bar */}
-      <header className="relative z-10 w-full px-3.5 sm:px-6 py-3.5 sm:py-5 flex items-center justify-between max-w-7xl mx-auto">
+      {/* Auto-Hiding Top Header HUD (fades out after 2200ms idle) */}
+      <header
+        className={`fixed top-0 left-0 right-0 z-40 px-3.5 sm:px-6 py-3 sm:py-4 flex items-center justify-between max-w-7xl mx-auto select-none ${
+          isTopHudVisible
+            ? 'opacity-100 transition-opacity duration-200'
+            : 'opacity-0 pointer-events-none transition-opacity duration-500'
+        }`}
+      >
         {/* Brand */}
         <div className="flex items-center space-x-2.5 sm:space-x-3">
-          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-tr from-violet-600 via-fuchsia-500 to-cyan-400 p-[1.5px] shadow-lg shadow-violet-500/20">
-            <div className="w-full h-full bg-[#05050A] rounded-[10px] flex items-center justify-center">
+          <div className="w-8 h-8 rounded-none bg-black/60 border border-white/20 p-[1px] shadow-lg backdrop-blur-md">
+            <div className="w-full h-full bg-[#05050A] flex items-center justify-center">
               <Sparkles size={15} className="text-cyan-300 animate-pulse" />
             </div>
           </div>
           <div>
-            <h1 className="text-sm sm:text-base font-bold tracking-wider text-white">VibeSync</h1>
-            <p className="text-[9px] sm:text-[10px] font-mono text-neutral-400 uppercase tracking-widest hidden xs:block">
-              Study HUD &bull; Synced Lyrics
+            <h1 className="text-xs sm:text-sm font-mono font-bold tracking-widest uppercase text-white">VibeSync</h1>
+            <p className="text-[8px] sm:text-[9px] font-mono text-neutral-400 uppercase tracking-widest hidden xs:block">
+              Kinetic Typography Engine
             </p>
           </div>
         </div>
 
         {/* Status & Shortcut Badges */}
-        <div className="flex items-center space-x-1.5 sm:space-x-3">
+        <div className="flex items-center space-x-1.5 sm:space-x-2">
           <button
             onClick={() => setIsCommandBarOpen(true)}
-            className="hidden sm:flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-neutral-300 hover:text-white transition-colors"
+            className="hidden sm:flex items-center space-x-1.5 px-2.5 py-1 rounded-none bg-black/60 hover:bg-white hover:text-black border border-white/15 text-[10px] font-mono uppercase tracking-widest text-neutral-300 transition-colors"
           >
-            <Command size={13} />
-            <span>Search or Paste URL</span>
-            <span className="font-mono text-[10px] bg-white/10 px-1 py-0.5 rounded text-neutral-400">
+            <Command size={12} />
+            <span>Search</span>
+            <span className="font-mono text-[9px] bg-white/10 px-1 py-0.2 rounded-none text-neutral-400">
               ⌘K
             </span>
           </button>
 
           <button
             onClick={toggleStudyMode}
-            className="flex items-center space-x-1 sm:space-x-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-xs text-cyan-200 hover:text-white transition-all shadow-sm"
+            className="flex items-center space-x-1 px-2.5 py-1 rounded-none bg-cyan-950/60 hover:bg-cyan-900/80 border border-cyan-500/40 text-[10px] font-mono uppercase tracking-widest text-cyan-200 hover:text-white transition-colors"
             title="Toggle Zen Study HUD (Shortcut: 'S')"
           >
-            <Timer size={13} className="text-cyan-300" />
-            <span className="hidden sm:inline">Study HUD</span>
-            <span className="sm:hidden">HUD</span>
-            <span className="hidden sm:inline font-mono text-[9px] bg-cyan-900/60 px-1 py-0.2 rounded text-cyan-200">
-              S
-            </span>
+            <Timer size={12} className="text-cyan-300" />
+            <span className="hidden sm:inline">HUD</span>
+            <span className="font-mono text-[9px] text-cyan-400">S</span>
           </button>
 
-          {/* Visualizer Mode Switcher (In Header, zero overlap with lyrics) */}
-          <div className="hidden sm:flex items-center p-0.5 rounded-xl bg-white/5 border border-white/10 text-xs">
+          {/* Visualizer Mode Switcher */}
+          <div className="hidden sm:flex items-center p-0.5 rounded-none bg-black/60 border border-white/15 text-[10px] font-mono uppercase">
             <button
               onClick={() => {
                 playModeWhoosh();
                 setVisualizerMode('video-edit');
               }}
-              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              className={`px-2 py-0.5 rounded-none transition-all cursor-pointer ${
                 visualizerMode === 'video-edit'
-                  ? 'bg-gradient-to-r from-violet-600 via-fuchsia-600 to-cyan-500 text-white shadow-md'
-                  : 'text-neutral-400 hover:text-white hover:bg-white/5'
+                  ? 'bg-white text-black font-bold'
+                  : 'text-neutral-400 hover:text-white'
               }`}
               title="Reel FX (3D Video Edit Mode)"
             >
-              Reel FX
+              Edit
             </button>
             <button
               onClick={() => {
                 playModeWhoosh();
                 setVisualizerMode('apple-spatial');
               }}
-              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              className={`px-2 py-0.5 rounded-none transition-all cursor-pointer ${
                 visualizerMode === 'apple-spatial'
-                  ? 'bg-white/20 text-white shadow-md'
-                  : 'text-neutral-400 hover:text-white hover:bg-white/5'
+                  ? 'bg-white text-black font-bold'
+                  : 'text-neutral-400 hover:text-white'
               }`}
               title="Apple Music Spatial Mode"
             >
@@ -234,69 +308,56 @@ export default function HomePage() {
                 playModeWhoosh();
                 setVisualizerMode('cyberpunk');
               }}
-              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              className={`px-2 py-0.5 rounded-none transition-all cursor-pointer ${
                 visualizerMode === 'cyberpunk'
-                  ? 'bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 shadow-md'
-                  : 'text-neutral-400 hover:text-white hover:bg-white/5'
+                  ? 'bg-[#00ff88] text-black font-bold'
+                  : 'text-neutral-400 hover:text-white'
               }`}
               title="Cyberpunk Terminal Mode"
             >
-              Cyber
+              CRT
             </button>
           </div>
 
           <button
             onClick={() => setIsStoryModalOpen(true)}
-            className="flex items-center space-x-1 sm:space-x-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-violet-600/20 hover:bg-violet-600/30 border border-violet-500/30 text-xs text-violet-200 hover:text-white transition-all shadow-sm"
+            className="flex items-center space-x-1 px-2.5 py-1 rounded-none bg-violet-950/60 hover:bg-violet-900/80 border border-violet-500/40 text-[10px] font-mono uppercase tracking-widest text-violet-200 hover:text-white transition-colors"
             title="Export 9:16 Story Card"
           >
             <Sparkles size={13} className="text-violet-300" />
-            <span className="hidden sm:inline">Story Flex</span>
-            <span className="sm:hidden">Flex</span>
+            <span className="hidden sm:inline">Flex</span>
           </button>
 
-          {/* Unified Single Spotify Connection Component */}
+          {/* Unified Spotify Connection Component */}
           <SpotifyLoginButton />
 
           <button
             onClick={() => setIsShortcutsOpen(true)}
-            className="p-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-neutral-400 hover:text-white transition-colors"
+            className="p-1.5 rounded-none bg-black/60 hover:bg-white hover:text-black border border-white/15 text-neutral-400 transition-colors"
             title="Keyboard Shortcuts ('?')"
           >
-            <HelpCircle size={15} />
+            <HelpCircle size={13} />
           </button>
         </div>
       </header>
 
-      {/* Main Viewport Container (M2 Kinetic Typography Viewport) */}
+      {/* 100VW x 100VH Full-Bleed Kinetic Typography Viewport (Zero Box, Zero Pill Buttons) */}
       <section
         id="lyrics-viewport"
-        className="relative z-10 flex-1 min-h-0 flex flex-col items-center justify-center max-w-4xl mx-auto px-6 py-4 w-full text-center overflow-hidden"
+        className="fixed inset-0 w-screen h-screen overflow-hidden flex items-center justify-center p-0 m-0 z-10 pointer-events-none"
       >
         {/* Floating Sync Offset Toast */}
         {offsetToast && (
-          <div className="absolute top-2 z-40 px-3.5 py-1.5 rounded-full bg-cyan-500/20 border border-cyan-500/40 backdrop-blur-xl text-cyan-200 text-xs font-mono font-bold shadow-xl animate-in fade-in zoom-in-95 duration-150">
+          <div className="absolute top-4 z-40 px-3.5 py-1.5 rounded-none bg-black/90 border border-cyan-400/50 backdrop-blur-xl text-cyan-200 text-xs font-mono font-bold shadow-2xl">
             {offsetToast}
           </div>
         )}
-        {/* Track Title and Vibe Tag */}
-        <div className="mb-4 space-y-2 animate-in fade-in slide-in-from-bottom-4 duration-500">
-          <span className="inline-block px-3 py-1 rounded-full text-xs font-mono font-medium bg-white/10 border border-white/10 text-cyan-300 tracking-wider">
-            {currentTrack.vibeTag || 'Aesthetic Audio Visualizer'}
-          </span>
-          <h2 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight drop-shadow-md">
-            {currentTrack.title}
-          </h2>
-          <p className="text-sm sm:text-base text-neutral-400 font-medium">
-            {currentTrack.artist} &bull; <span className="text-neutral-500">{currentTrack.album}</span>
-          </p>
-        </div>
 
-        {/* Synced Kinetic Lyrics Viewport (Clean, zero floating switcher overlap) */}
+        {/* Synced Kinetic Lyrics Viewport */}
         <KineticLyrics showModeSwitcher={false} />
       </section>
 
-      {/* Floating Bottom Player Bar */}
+      {/* Floating Bottom Brutalist Tape Deck HUD */}
       <FloatingPlayerBar
         onOpenCommandBar={() => setIsCommandBarOpen(true)}
         onOpenPlaylist={() => setIsCommandBarOpen(true)}

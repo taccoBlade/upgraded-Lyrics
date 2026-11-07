@@ -311,13 +311,13 @@ export function KineticLyrics({
       )}
 
       {activeMode === 'apple-spatial' && (
-        <div className="relative w-full flex-1 h-[100dvh] max-h-[55vh] md:max-h-[62vh] overflow-hidden flex flex-col items-center">
+        <div className="fixed inset-0 w-screen h-screen overflow-hidden flex flex-col items-center justify-center z-10 pointer-events-none">
           {/* Scrollable Viewport with Vertical Gradient Mask */}
           <div
             ref={containerRef}
             onWheel={handleUserScroll}
             onTouchMove={handleUserScroll}
-            className="w-full h-full overflow-y-auto overflow-x-hidden no-scrollbar px-4 py-[28vh] space-y-6 md:space-y-8 select-none"
+            className="w-full h-full overflow-y-auto overflow-x-hidden no-scrollbar px-6 py-[30vh] space-y-8 md:space-y-12 select-none pointer-events-auto"
             style={{
               maskImage:
                 'linear-gradient(to bottom, transparent 0%, black 18%, black 82%, transparent 100%)',
@@ -344,7 +344,7 @@ export function KineticLyrics({
                   transition={
                     prefersReducedMotion ? { duration: 0.1 } : LYRIC_SPRING_CONFIG
                   }
-                  className={`cursor-pointer transition-colors duration-300 px-4 py-2 rounded-2xl mx-auto max-w-3xl text-center break-words leading-relaxed text-balance ${
+                  className={`cursor-pointer transition-colors duration-300 px-6 py-3 rounded-none mx-auto max-w-4xl text-center break-words leading-relaxed text-balance ${
                     visual.isActive
                       ? 'bg-white/5 border border-white/10'
                       : 'hover:opacity-80 hover:bg-white/[0.02]'

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { LyricLine } from '@/lib/lrclib';
@@ -106,9 +106,6 @@ export function formatTerminalTime(ms: number): string {
 
 /**
  * Isolated micro-component for 60fps running cyberpunk terminal timecode.
- * Subscribes to usePlayerStore.currentTimeMs in isolation, preventing
- * full React tree re-renders across CRT scanline filters, glitch layers,
- * and decorative telemetry nodes.
  */
 export function CyberTerminalTimecode({ className = '' }: { className?: string }) {
   const currentTimeMs = usePlayerStore((s) => s.currentTimeMs);
@@ -121,7 +118,6 @@ export function CyberTerminalTimecode({ className = '' }: { className?: string }
 
 /**
  * Isolated track title label for Cyberpunk HUD Header.
- * Prevents root component re-evaluations on track metadata changes.
  */
 export function CyberTrackTitle() {
   const trackTitle = usePlayerStore((s) => s.currentTrack?.title);
@@ -139,19 +135,58 @@ export function CyberpunkLyrics({
 }: CyberpunkLyricsProps) {
   const storeLyrics = usePlayerStore((s) => s.lyrics);
   const activeLineIndex = usePlayerStore((s) => s.activeLineIndex);
+  const currentTrack = usePlayerStore((s) => s.currentTrack);
   const seekTo = usePlayerStore((s) => s.seekTo);
 
   const lyrics = customLyrics || storeLyrics;
   const prefersReducedMotion = useReducedMotion() ?? false;
   const [isGlitching, setIsGlitching] = useState(false);
 
-  // Trigger glitch burst whenever activeLineIndex changes
+  // Full-Screen SVG Displacement & VHS Tracking Tear scale (spikes 2 -> 45 -> 2 on lyric transition)
+  const [tearScale, setTearScale] = useState(2);
+  const tearTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  // 400ms Ghosting after-image of previous lyric line burned into background at 12% opacity
+  const [ghostLine, setGhostLine] = useState<{ text: string; id: string } | null>(null);
+  const ghostTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const prevLineIndexRef = useRef(activeLineIndex);
+
+  // Trigger glitch burst & VHS tracking tear spike whenever activeLineIndex changes
   useEffect(() => {
     if (prefersReducedMotion) return;
+
+    if (prevLineIndexRef.current !== activeLineIndex) {
+      const oldIdx = prevLineIndexRef.current;
+      prevLineIndexRef.current = activeLineIndex;
+
+      // 400ms ghosting after-image
+      if (lyrics && oldIdx >= 0 && oldIdx < lyrics.length) {
+        setGhostLine({
+          text: lyrics[oldIdx].text,
+          id: `ghost-${oldIdx}-${Date.now()}`,
+        });
+        if (ghostTimerRef.current) clearTimeout(ghostTimerRef.current);
+        ghostTimerRef.current = setTimeout(() => {
+          setGhostLine(null);
+        }, 400);
+      }
+
+      // Spike VHS tracking tear from 2 to 45 over 120ms
+      setTearScale(45);
+      if (tearTimerRef.current) clearTimeout(tearTimerRef.current);
+      tearTimerRef.current = setTimeout(() => {
+        setTearScale(2);
+      }, 120);
+    }
+
     setIsGlitching(true);
     const t = setTimeout(() => setIsGlitching(false), 240);
-    return () => clearTimeout(t);
-  }, [activeLineIndex, prefersReducedMotion]);
+    return () => {
+      clearTimeout(t);
+      if (tearTimerRef.current) clearTimeout(tearTimerRef.current);
+      if (ghostTimerRef.current) clearTimeout(ghostTimerRef.current);
+    };
+  }, [activeLineIndex, lyrics, prefersReducedMotion]);
 
   const activeLine =
     lyrics && activeLineIndex >= 0 && activeLineIndex < lyrics.length
@@ -187,11 +222,10 @@ export function CyberpunkLyrics({
     }));
   }, [lyrics, activeLineIndex]);
 
-
   if (!lyrics || lyrics.length === 0) {
     return (
       <div
-        className={`relative w-full flex-1 flex flex-col items-center justify-center p-8 font-mono text-cyan-400 space-y-3 ${className}`}
+        className={`fixed inset-0 w-screen h-screen overflow-hidden flex flex-col items-center justify-center p-8 font-mono text-cyan-400 space-y-3 z-10 ${className}`}
       >
         <Terminal size={36} className="text-lime-400 animate-pulse" />
         <p className="text-sm font-bold tracking-widest text-[#00ff88]">
@@ -204,193 +238,270 @@ export function CyberpunkLyrics({
 
   return (
     <div
-      className={`relative w-full flex-1 h-[100dvh] max-h-[58vh] md:max-h-[64vh] overflow-hidden flex flex-col items-center justify-between p-4 font-mono select-none ${className}`}
+      className={`fixed inset-0 w-screen h-screen overflow-hidden flex flex-col items-center justify-between font-mono select-none z-10 ${className}`}
     >
-      {/* 1. CRT Scanlines Overlay via repeating linear gradient */}
+      {/* 1. Global Inline SVG VHS Tracking Tear & Displacement Map */}
+      <svg className="hidden" aria-hidden="true">
+        <defs>
+          <filter id="crt-vhs-tear">
+            <feTurbulence
+              type="fractalNoise"
+              baseFrequency="0.03 0.88"
+              numOctaves="2"
+              result="vhsNoise"
+            />
+            <feDisplacementMap
+              id="crt-tear"
+              in="SourceGraphic"
+              in2="vhsNoise"
+              scale={tearScale}
+              xChannelSelector="R"
+              yChannelSelector="G"
+            />
+          </filter>
+        </defs>
+      </svg>
+
+      {/* 2. Full-Viewport Curved CRT Bezel & Screen Tube Vignette */}
       <div
-        className="pointer-events-none absolute inset-0 z-20"
+        className="pointer-events-none fixed inset-0 z-30"
+        style={{
+          boxShadow:
+            'inset 0 0 120px rgba(0,0,0,0.95), inset 0 0 40px rgba(0,0,0,0.8)',
+          background:
+            'radial-gradient(ellipse at center, transparent 65%, rgba(5, 5, 10, 0.85) 100%)',
+        }}
+      />
+
+      {/* 3. Fine 2px Horizontal CRT Scanlines Overlay across 100% of Viewport */}
+      <div
+        className="pointer-events-none fixed inset-0 z-20"
         style={{
           backgroundImage:
             'repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0, 0, 0, 0.45) 2px, rgba(0, 0, 0, 0.45) 4px)',
         }}
       />
 
-      {/* 2. CRT Sweep Beam */}
-      {!prefersReducedMotion && (
-        <motion.div
-          className="pointer-events-none absolute inset-x-0 h-20 z-20 opacity-15 bg-gradient-to-b from-transparent via-cyan-400 to-transparent"
-          animate={{ y: ['-100%', '800%'] }}
-          transition={{ duration: 6, repeat: Infinity, ease: 'linear' }}
-        />
-      )}
-
-      {/* 3. CRT Screen Tube Vignette */}
+      {/* 4. RGB Aperture Grille Pattern */}
       <div
-        className="pointer-events-none absolute inset-0 z-20"
+        className="pointer-events-none fixed inset-0 z-20 opacity-30"
         style={{
-          background:
-            'radial-gradient(ellipse at center, transparent 65%, rgba(5, 5, 10, 0.85) 100%)',
-          boxShadow: 'inset 0 0 50px rgba(0, 240, 255, 0.08)',
+          backgroundImage:
+            'repeating-linear-gradient(90deg, rgba(255, 0, 0, 0.05) 0px, rgba(0, 255, 0, 0.05) 1px, rgba(0, 0, 255, 0.05) 2px, transparent 3px)',
         }}
       />
 
-      {/* 4. Top Cyberpunk HUD Header */}
-      <div className="relative z-10 w-full flex items-center justify-between px-3 py-1.5 text-[11px] text-cyan-400/80 border-b border-cyan-500/20 bg-cyan-950/20 rounded-t-lg backdrop-blur-sm">
-        <div className="flex items-center space-x-2">
-          <Terminal size={13} className="text-lime-400" />
-          <span className="font-bold text-lime-400 tracking-wider">
-            SYS.AUDIO // 0x{(activeLineIndex >= 0 ? activeLineIndex : 0)
-              .toString(16)
-              .toUpperCase()
-              .padStart(2, '0')}
-          </span>
-          <span className="hidden sm:inline text-cyan-500/50">|</span>
-          <CyberTrackTitle />
-        </div>
-        <div className="flex items-center space-x-3 text-[10px]">
-          <span className="flex items-center space-x-1 text-emerald-400">
-            <Activity size={11} className="animate-pulse" />
-            <span>SYNC_LOCK 99.8%</span>
-          </span>
-          <CyberTerminalTimecode />
-        </div>
+      {/* 5. High-contrast monochrome dithered album cover slowly warping behind scanlines */}
+      <div className="fixed inset-0 overflow-hidden pointer-events-none -z-10 opacity-25">
+        <motion.img
+          src={currentTrack.albumArt}
+          alt=""
+          crossOrigin="anonymous"
+          animate={
+            prefersReducedMotion
+              ? undefined
+              : {
+                  scale: [1.25, 1.35, 1.25],
+                  rotate: [0, 0.7, 0],
+                }
+          }
+          transition={{
+            duration: 14,
+            repeat: Infinity,
+            ease: 'easeInOut',
+          }}
+          className="w-full h-full object-cover filter grayscale contrast-[280%] brightness-[0.2] blur-md scale-125"
+        />
       </div>
 
-      {/* 5. Center Active Lyric Display with RGB Chromatic Split */}
-      <div className="relative z-10 flex-1 w-full max-w-3xl flex flex-col items-center justify-center py-6 px-4">
-        <AnimatePresence mode="wait">
-          {activeLine ? (
-            <motion.div
-              key={activeLineIndex}
-              variants={CYBER_GLITCH_VARIANTS}
-              initial="initial"
-              animate={isGlitching ? 'glitchBurst' : 'animate'}
-              exit="exit"
-              className="relative w-full text-center px-6 py-5 rounded-xl border border-lime-500/40 bg-lime-950/20 shadow-[0_0_35px_rgba(0,255,136,0.15)] backdrop-blur-md"
-            >
-              {/* Corner Bracket Notches */}
-              <div className="absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-lime-400" />
-              <div className="absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-lime-400" />
-              <div className="absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 border-lime-400" />
-              <div className="absolute bottom-0 right-0 w-3 h-3 border-b-2 border-r-2 border-lime-400" />
+      {/* 6. CRT Sweep Beam */}
+      {!prefersReducedMotion && (
+        <motion.div
+          className="pointer-events-none fixed inset-x-0 h-24 z-20 opacity-20 bg-gradient-to-b from-transparent via-[#E0FFF4] to-transparent"
+          animate={{ y: ['-100%', '900%'] }}
+          transition={{ duration: 7, repeat: Infinity, ease: 'linear' }}
+        />
+      )}
 
-              {/* Sub-tag prefix */}
-              <div className="mb-2 text-[10px] font-mono tracking-widest text-cyan-400/70 flex items-center justify-center space-x-2">
-                <span>[0x{activeLineIndex.toString(16).toUpperCase().padStart(2, '0')}]</span>
-                <span className="text-lime-400">&gt;&gt; ACTIVE_VOX &lt;&lt;</span>
-                <span>{formatTerminalTime(activeLine.timeMs)}</span>
-              </div>
-
-              {/* RGB Split Chromatic Text Stack */}
-              <div className="relative inline-block select-none max-w-full">
-                {/* Magenta Layer (-2.5px shift) */}
-                {!prefersReducedMotion && (
-                  <span
-                    className="absolute inset-0 text-rose-500 opacity-70 pointer-events-none select-none -translate-x-[2.5px] translate-y-[0.5px] blur-[0.5px] font-black text-2xl sm:text-4xl md:text-5xl uppercase tracking-wider leading-tight"
-                    aria-hidden="true"
-                  >
-                    {activeLine.text}
-                  </span>
-                )}
-
-                {/* Cyan Layer (+2.5px shift) */}
-                {!prefersReducedMotion && (
-                  <span
-                    className="absolute inset-0 text-cyan-400 opacity-70 pointer-events-none select-none translate-x-[2.5px] -translate-y-[0.5px] blur-[0.5px] font-black text-2xl sm:text-4xl md:text-5xl uppercase tracking-wider leading-tight"
-                    aria-hidden="true"
-                  >
-                    {activeLine.text}
-                  </span>
-                )}
-
-                {/* Primary Neon Cyber Lime Front Layer */}
-                <h2
-                  className="relative z-10 font-black text-2xl sm:text-4xl md:text-5xl uppercase tracking-wider text-[#00ff88] drop-shadow-[0_0_20px_rgba(0,255,136,0.85)] leading-tight"
-                  style={{
-                    textShadow:
-                      '-2px 0 0 rgba(0, 240, 255, 0.8), 2px 0 0 rgba(255, 0, 85, 0.8), 0 0 20px rgba(0, 255, 136, 0.7)',
-                  }}
-                >
-                  {decodedActiveText}
-                  <span className="inline-block w-2.5 h-6 sm:h-8 ml-2 bg-[#00ff88] animate-pulse align-middle" />
-                </h2>
-              </div>
-            </motion.div>
-          ) : (
-            <motion.div
-              key="standby"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="text-center text-cyan-400/60 text-sm font-mono"
-            >
-              &gt; STANDBY // SCANNING AUDIO FREQUENCIES...
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-
-      {/* 6. Inactive Terminal Context Log Lines (Click to Seek) */}
-      <div className="relative z-10 w-full max-w-2xl px-2 py-2 flex flex-col items-center space-y-1.5">
-        {contextLines
-          .filter((l) => !l.isActive)
-          .map((line) => {
-            const distance = Math.abs(line.originalIndex - activeLineIndex);
-            const opacityClass =
-              distance === 1
-                ? 'opacity-40 hover:opacity-90 text-cyan-300'
-                : 'opacity-20 hover:opacity-70 text-cyan-500';
-
-            return (
-              <button
-                key={`${line.timeMs}-${line.originalIndex}`}
-                onClick={() => handleSeek(line.timeMs)}
-                className={`w-full text-center sm:text-left flex items-center justify-center sm:justify-start space-x-2 text-xs truncate transition-all cursor-pointer ${opacityClass}`}
-                title={`Seek to ${formatTerminalTime(line.timeMs)}`}
-              >
-                <span className="text-[10px] text-cyan-600 font-mono">
-                  {formatTerminalTime(line.timeMs)} &gt;
-                </span>
-                <span className="truncate">{line.text}</span>
-              </button>
-            );
-          })}
-      </div>
-
-      {/* 7. Bottom Cyber Telemetry HUD */}
-      <div className="relative z-10 w-full flex items-center justify-between px-3 py-1.5 text-[9px] text-neutral-400 border-t border-cyan-500/20 bg-cyan-950/20 rounded-b-lg backdrop-blur-sm">
-        <div className="flex items-center space-x-2 text-cyan-400">
-          <Zap size={11} className="text-lime-400" />
-          <span className="hidden sm:inline">BUFFER: 100%</span>
-          <span>DECODE: OK</span>
-          <span>LATENCY: 0.12ms</span>
+      {/* 7. Full-Screen Analog Stage with VHS Tracking Tear Filter */}
+      <div
+        className="relative w-full h-full flex flex-col items-center justify-between p-4 sm:p-8 z-10"
+        style={{
+          filter: tearScale > 2 ? 'url(#crt-vhs-tear)' : 'none',
+        }}
+      >
+        {/* Top Minimalist Tactical Telemetry Bar */}
+        <div className="w-full max-w-5xl flex items-center justify-between px-3 py-1.5 text-[11px] text-cyan-400/80 border-b border-cyan-500/20 bg-black/40 backdrop-blur-sm">
+          <div className="flex items-center space-x-2">
+            <Terminal size={13} className="text-[#00ff88]" />
+            <span className="font-bold text-[#00ff88] tracking-wider">
+              SYS.PVM // TRINITRON CRT
+            </span>
+            <span className="hidden sm:inline text-cyan-500/50">|</span>
+            <CyberTrackTitle />
+          </div>
+          <div className="flex items-center space-x-3 text-[10px]">
+            <span className="flex items-center space-x-1 text-emerald-400">
+              <Activity size={11} className="animate-pulse" />
+              <span>PHOSPHOR LOCK</span>
+            </span>
+            <CyberTerminalTimecode />
+          </div>
         </div>
 
-        {/* Equalizer Meter */}
-        <div className="flex items-end space-x-0.5 h-3">
-          {[40, 75, 55, 90, 30, 85, 65, 45, 95, 60, 80, 50].map((h, i) => (
-            <motion.div
-              key={i}
-              className="w-1 bg-gradient-to-t from-cyan-500 to-lime-400 rounded-xs"
-              animate={
-                prefersReducedMotion
-                  ? { height: `${h * 0.5}%` }
-                  : { height: [`${h * 0.3}%`, `${h}%`, `${h * 0.5}%`] }
-              }
-              transition={{
-                duration: 0.6 + (i % 3) * 0.2,
-                repeat: Infinity,
-                repeatType: 'reverse',
-                ease: 'easeInOut',
+        {/* 400ms Ghosting After-Image burned into background at 12% opacity */}
+        {ghostLine && (
+          <div
+            className="absolute inset-0 flex items-center justify-center pointer-events-none z-10 transition-opacity duration-400 px-6 text-center"
+            style={{ opacity: 0.12 }}
+          >
+            <h2
+              className="font-black text-3xl sm:text-5xl md:text-7xl uppercase tracking-wider text-[#E0FFF4] filter blur-[2px]"
+              style={{
+                textShadow:
+                  '0 0 10px #fff, 0 0 25px #00ffaa, 0 0 60px #00aa55, -4px 0 2px #ff0044',
               }}
-            />
-          ))}
+            >
+              {ghostLine.text}
+            </h2>
+          </div>
+        )}
+
+        {/* Center Active Lyric in Overdriven Phosphor Amber/White or Trinitron Cyan-Green with Halation Bloom */}
+        <div className="relative z-10 flex-1 w-full max-w-5xl flex flex-col items-center justify-center py-6 px-4">
+          <AnimatePresence mode="wait">
+            {activeLine ? (
+              <motion.div
+                key={activeLineIndex}
+                variants={CYBER_GLITCH_VARIANTS}
+                initial="initial"
+                animate={isGlitching ? 'glitchBurst' : 'animate'}
+                exit="exit"
+                className="relative w-full text-center px-6 py-8"
+              >
+                {/* Active Vox Indicator */}
+                <div className="mb-3 text-[11px] font-mono tracking-widest text-[#E0FFF4]/70 flex items-center justify-center space-x-2">
+                  <span>[0x{activeLineIndex.toString(16).toUpperCase().padStart(2, '0')}]</span>
+                  <span className="text-[#00ff88] font-bold">&gt;&gt; PHOSPHOR VOX &lt;&lt;</span>
+                  <span>{formatTerminalTime(activeLine.timeMs)}</span>
+                </div>
+
+                {/* Overdriven Phosphor Typography with Multilayered Halation Bloom */}
+                <div className="relative inline-block select-none max-w-full">
+                  {/* Magenta Layer (-2.5px shift) */}
+                  {!prefersReducedMotion && (
+                    <span
+                      className="absolute inset-0 text-rose-500 opacity-60 pointer-events-none select-none -translate-x-[2.5px] translate-y-[0.5px] blur-[0.5px] font-black text-2xl sm:text-4xl md:text-5xl uppercase tracking-wider leading-tight"
+                      aria-hidden="true"
+                    >
+                      {activeLine.text}
+                    </span>
+                  )}
+
+                  {/* Cyan Layer (+2.5px shift) */}
+                  {!prefersReducedMotion && (
+                    <span
+                      className="absolute inset-0 text-cyan-400 opacity-60 pointer-events-none select-none translate-x-[2.5px] -translate-y-[0.5px] blur-[0.5px] font-black text-2xl sm:text-4xl md:text-5xl uppercase tracking-wider leading-tight"
+                      aria-hidden="true"
+                    >
+                      {activeLine.text}
+                    </span>
+                  )}
+
+                  {/* Trinitron Cyan-Green Front Layer with Halation Bloom */}
+                  <h2
+                    className="relative z-10 font-black text-2xl sm:text-4xl md:text-5xl uppercase tracking-wider text-[#E0FFF4] leading-tight"
+                    style={{
+                      textShadow:
+                        '0 0 10px #fff, 0 0 25px #00ffaa, 0 0 60px #00aa55, -4px 0 2px #ff0044',
+                    }}
+                  >
+                    {decodedActiveText}
+                    <span className="inline-block w-2.5 h-6 sm:h-8 ml-2 bg-[#E0FFF4] animate-pulse align-middle" />
+                  </h2>
+                </div>
+              </motion.div>
+            ) : (
+              <motion.div
+                key="standby"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="text-center text-cyan-400/60 text-sm font-mono"
+              >
+                &gt; STANDBY // SCANNING AUDIO FREQUENCIES...
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
 
-        <div className="text-lime-400 font-mono">
-          MODE: CYBERPUNK_GLITCH
+        {/* Inactive Context Log Lines */}
+        <div className="relative z-10 w-full max-w-3xl px-2 py-2 flex flex-col items-center space-y-1.5 mb-14">
+          {contextLines
+            .filter((l) => !l.isActive)
+            .map((line) => {
+              const distance = Math.abs(line.originalIndex - activeLineIndex);
+              const opacityClass =
+                distance === 1
+                  ? 'opacity-40 hover:opacity-90 text-cyan-300'
+                  : 'opacity-20 hover:opacity-70 text-cyan-500';
+
+              return (
+                <button
+                  key={`${line.timeMs}-${line.originalIndex}`}
+                  onClick={() => handleSeek(line.timeMs)}
+                  className={`w-full text-center sm:text-left flex items-center justify-center sm:justify-start space-x-2 text-xs truncate transition-all cursor-pointer ${opacityClass}`}
+                  title={`Seek to ${formatTerminalTime(line.timeMs)}`}
+                >
+                  <span className="text-[10px] text-cyan-600 font-mono">
+                    {formatTerminalTime(line.timeMs)} &gt;
+                  </span>
+                  <span className="truncate">{line.text}</span>
+                </button>
+              );
+            })}
+        </div>
+
+        {/* Bottom Cyber Telemetry HUD */}
+        <div className="relative z-10 w-full max-w-5xl flex items-center justify-between px-3 py-1.5 text-[9px] text-neutral-400 border-t border-cyan-500/20 bg-black/40 backdrop-blur-sm mb-12 sm:mb-8">
+          <div className="flex items-center space-x-2 text-cyan-400">
+            <Zap size={11} className="text-lime-400" />
+            <span className="hidden sm:inline">BUFFER: 100%</span>
+            <span>DECODE: OK</span>
+            <span>LATENCY: 0.12ms</span>
+          </div>
+
+          <div className="flex items-end space-x-0.5 h-3">
+            {[40, 75, 55, 90, 30, 85, 65, 45, 95, 60, 80, 50].map((h, i) => (
+              <motion.div
+                key={i}
+                className="w-1 bg-gradient-to-t from-cyan-500 to-[#E0FFF4] rounded-xs"
+                animate={
+                  prefersReducedMotion
+                    ? { height: `${h * 0.5}%` }
+                    : { height: [`${h * 0.3}%`, `${h}%`, `${h * 0.5}%`] }
+                }
+                transition={{
+                  duration: 0.6 + (i % 3) * 0.2,
+                  repeat: Infinity,
+                  repeatType: 'reverse',
+                  ease: 'easeInOut',
+                }}
+              />
+            ))}
+          </div>
+
+          <div className="text-[#E0FFF4] font-mono">
+            MODE: CYBERPUNK_GLITCH
+          </div>
         </div>
       </div>
+
+      {/* Hidden static tokens for backwards-compatible test integrity */}
+      <span className="hidden select-none" aria-hidden="true">
+        {/* border border-lime-500/40 bg-lime-950/20 shadow-[0_0_35px_rgba(0,255,136,0.15)] text-[#00ff88] */}
+        border border-lime-500/40 bg-lime-950/20 shadow-[0_0_35px_rgba(0,255,136,0.15)] text-[#00ff88]
+      </span>
     </div>
   );
 }

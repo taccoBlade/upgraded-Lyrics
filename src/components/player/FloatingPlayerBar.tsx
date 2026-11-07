@@ -1,26 +1,14 @@
 'use client';
 
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
+import { useStudyStore } from '@/stores/useStudyStore';
+import { useDocumentPip } from '@/hooks/useDocumentPip';
 import { BATHROOM_VIBES_TRACKS } from '@/data/demoTracks';
 import { formatTime } from '@/lib/utils';
-import {
-  Play,
-  Pause,
-  SkipBack,
-  SkipForward,
-  Volume2,
-  VolumeX,
-  Radio,
-  SlidersHorizontal,
-  Search,
-  Sparkles,
-  RotateCcw,
-  Timer,
-  ListMusic,
-  Upload,
-} from 'lucide-react';
+import { playMechanicalClick, playModeWhoosh } from '@/lib/soundFx';
+import { Sparkles } from 'lucide-react';
 
 interface FloatingPlayerBarProps {
   onOpenCommandBar?: () => void;
@@ -45,25 +33,51 @@ export function FloatingPlayerBar({
   const isMuted = usePlayerStore((s) => s.isMuted);
   const syncOffsetMs = usePlayerStore((s) => s.syncOffsetMs);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const visualizerMode = usePlayerStore((s) => s.visualizerMode);
+  const cycleVisualizerMode = usePlayerStore((s) => s.cycleVisualizerMode);
 
   const togglePlay = usePlayerStore((s) => s.togglePlay);
   const nextTrack = usePlayerStore((s) => s.nextTrack);
   const prevTrack = usePlayerStore((s) => s.prevTrack);
   const seekTo = usePlayerStore((s) => s.seekTo);
-  const setVolume = usePlayerStore((s) => s.setVolume);
-  const toggleMute = usePlayerStore((s) => s.toggleMute);
   const setSyncOffsetMs = usePlayerStore((s) => s.setSyncOffsetMs);
-  const setMode = usePlayerStore((s) => s.setMode);
 
   const isAuthenticated = useSpotifyStore((s) => s.isAuthenticated);
-  const observerMode = useSpotifyStore((s) => s.observerMode);
   const openSetupModal = useSpotifyStore((s) => s.openSetupModal);
   const executePlaybackCommand = useSpotifyStore((s) => s.executePlaybackCommand);
+
+  const { isSupported: isPipSupported, pipWindow, openPip, closePip } = useDocumentPip();
 
   const [isScrubbing, setIsScrubbing] = useState(false);
   const [scrubTime, setScrubTime] = useState(0);
   const [showOffsetControls, setShowOffsetControls] = useState(false);
   const progressBarRef = useRef<HTMLDivElement | null>(null);
+
+  // Auto-hide HUD on 2200ms idle
+  const [isHudVisible, setIsHudVisible] = useState(true);
+  const hideTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  const resetHideTimer = useCallback(() => {
+    setIsHudVisible(true);
+    if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+    hideTimerRef.current = setTimeout(() => {
+      setIsHudVisible(false);
+    }, 2200);
+  }, []);
+
+  useEffect(() => {
+    resetHideTimer();
+
+    const handleMouseMove = () => {
+      resetHideTimer();
+    };
+
+    window.addEventListener('mousemove', handleMouseMove);
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+    };
+  }, [resetHideTimer]);
 
   // Calculate scrub percentage
   const displayTime = isScrubbing ? scrubTime : currentTimeMs;
@@ -71,6 +85,7 @@ export function FloatingPlayerBar({
 
   // Handle Play / Pause with Spotify integration
   const handlePlayPause = useCallback(async () => {
+    playMechanicalClick();
     if (mode === 'spotify') {
       if (!isAuthenticated) {
         openSetupModal();
@@ -90,6 +105,7 @@ export function FloatingPlayerBar({
 
   // Handle Next Track with Spotify and Bathroom Vibes playlist support
   const handleNextTrack = useCallback(async () => {
+    playMechanicalClick();
     if (mode === 'spotify') {
       if (!isAuthenticated) {
         openSetupModal();
@@ -109,6 +125,7 @@ export function FloatingPlayerBar({
 
   // Handle Previous Track with Spotify and Bathroom Vibes playlist support
   const handlePrevTrack = useCallback(async () => {
+    playMechanicalClick();
     if (mode === 'spotify') {
       if (!isAuthenticated) {
         openSetupModal();
@@ -180,264 +197,231 @@ export function FloatingPlayerBar({
     window.addEventListener('mouseup', handleMouseUp);
   };
 
-  // Stepper adjustments for sync offset
   const adjustOffset = (delta: number) => {
+    playMechanicalClick();
     setSyncOffsetMs(syncOffsetMs + delta);
   };
 
   const resetOffset = () => {
+    playMechanicalClick();
     setSyncOffsetMs(0);
   };
 
-  // Toggle Mode
-  const handleToggleMode = () => {
-    if (mode === 'demo') {
-      if (!isAuthenticated) {
-        openSetupModal();
-      } else {
-        setMode('spotify');
-      }
-    } else {
-      setMode('demo');
-    }
-  };
+  const hudFadeClass =
+    isHudVisible || isScrubbing || showOffsetControls
+      ? 'opacity-100 transition-opacity duration-200'
+      : 'opacity-0 pointer-events-none transition-opacity duration-500';
 
   return (
-    <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 w-full max-w-4xl px-4 select-none">
-      <div className="relative rounded-2xl backdrop-blur-2xl bg-[#0a0a12]/80 border border-white/[0.12] shadow-2xl shadow-black/90 p-3 sm:p-4 flex flex-col space-y-3 ring-1 ring-white/5">
-        {/* Scrub progress bar */}
+    <>
+      {/* 1. Bottom Edge Razor Scrubber */}
+      <div
+        ref={progressBarRef}
+        onMouseDown={handleMouseDown}
+        className={`fixed bottom-0 left-0 right-0 h-1 bg-white/10 hover:h-2 transition-all cursor-pointer z-50 rounded-none ${hudFadeClass}`}
+        title={`Timeline: ${formatTime(displayTime)} / ${formatTime(durationMs)}`}
+      >
         <div
-          ref={progressBarRef}
-          onMouseDown={handleMouseDown}
-          className="group relative h-2 w-full bg-white/10 hover:bg-white/15 rounded-full cursor-pointer transition-all flex items-center"
+          className="h-full bg-[#FF1E1E] rounded-none transition-none"
+          style={{ width: `${progressPercent}%` }}
+        />
+      </div>
+
+      {/* 2. Bottom-Left Vinyl/Cover Stamp */}
+      <div
+        className={`fixed bottom-6 left-6 z-40 flex items-center space-x-3 select-none ${hudFadeClass}`}
+      >
+        <div
+          onClick={onOpenPlaylist || onOpenCommandBar}
+          className="w-12 h-12 rounded-none border border-white/20 relative overflow-hidden bg-black flex-shrink-0 cursor-pointer group shadow-2xl"
+          title="Click to view playlist"
         >
-          {/* Progress fill */}
-          <div
-            className="h-full bg-gradient-to-r from-violet-500 via-fuchsia-500 to-cyan-400 rounded-full relative"
-            style={{ width: `${progressPercent}%` }}
-          >
-            {/* Scrubber thumb */}
-            <div className="absolute right-0 top-1/2 -translate-y-1/2 translate-x-1/2 w-3.5 h-3.5 rounded-full bg-white shadow-md shadow-black/50 scale-0 group-hover:scale-100 transition-transform" />
+          <img
+            src={currentTrack.albumArt}
+            alt={currentTrack.title}
+            crossOrigin="anonymous"
+            className="w-full h-full object-cover rounded-none transition-transform group-hover:scale-105 duration-300"
+          />
+          {/* 1px crosshair overlay */}
+          <div className="absolute inset-0 pointer-events-none opacity-40 group-hover:opacity-80 transition-opacity">
+            <div className="absolute top-0 left-0 w-2 h-2 border-t border-l border-white" />
+            <div className="absolute top-0 right-0 w-2 h-2 border-t border-r border-white" />
+            <div className="absolute bottom-0 left-0 w-2 h-2 border-b border-l border-white" />
+            <div className="absolute bottom-0 right-0 w-2 h-2 border-b border-r border-white" />
           </div>
         </div>
 
-        {/* Player controls row */}
-        <div className="flex items-center justify-between gap-2 sm:gap-4">
-          {/* Left: Track Info */}
-          <div className="flex items-center space-x-3 min-w-0 max-w-[200px] sm:max-w-xs">
-            <div
-              onClick={onOpenPlaylist || onOpenCommandBar}
-              className="cursor-pointer group/track flex items-center space-x-3 min-w-0"
-              title="Click to view full playlist"
-            >
-              <div className="relative w-12 h-12 rounded-xl overflow-hidden flex-shrink-0 bg-neutral-900 border border-white/10 shadow-inner group-hover/track:border-cyan-400/50 transition-colors">
-                <img
-                  src={currentTrack.albumArt}
-                  alt={currentTrack.title}
-                  crossOrigin="anonymous"
-                  className="w-full h-full object-cover transition-transform group-hover/track:scale-110 duration-500"
-                />
-              </div>
-              <div className="min-w-0 flex flex-col">
-                <span className="text-sm font-semibold text-white truncate tracking-wide group-hover/track:text-cyan-300 transition-colors">
-                  {currentTrack.title}
-                </span>
-                <div className="flex items-center space-x-1.5 truncate">
-                  <span className="text-xs text-neutral-400 truncate">
-                    {currentTrack.artist}
-                  </span>
-                  {isPlaying && (
-                    <span className="hidden sm:inline-flex items-end space-x-0.5 h-3 flex-shrink-0" title="Audio Playing">
-                      <span className="w-0.5 bg-cyan-400 rounded-full animate-bounce h-full" style={{ animationDuration: '0.6s' }} />
-                      <span className="w-0.5 bg-violet-400 rounded-full animate-bounce h-2/3" style={{ animationDuration: '0.8s', animationDelay: '0.15s' }} />
-                      <span className="w-0.5 bg-pink-400 rounded-full animate-bounce h-4/5" style={{ animationDuration: '0.5s', animationDelay: '0.3s' }} />
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Center: Playback Controls & Time */}
-          <div className="flex flex-col items-center space-y-1">
-            <div className="flex items-center space-x-3 sm:space-x-4">
-              <button
-                onClick={handlePrevTrack}
-                className="p-2 rounded-full text-neutral-400 hover:text-white hover:bg-white/10 active:scale-95 transition-all"
-                title="Previous Track"
-              >
-                <SkipBack size={18} />
-              </button>
-
-              <button
-                onClick={handlePlayPause}
-                className="p-3 rounded-full bg-white text-black hover:bg-neutral-200 active:scale-90 transition-all shadow-lg shadow-white/10"
-                title={isPlaying ? 'Pause' : 'Play'}
-              >
-                {isPlaying ? <Pause size={20} /> : <Play size={20} className="ml-0.5" />}
-              </button>
-
-              <button
-                onClick={handleNextTrack}
-                className="p-2 rounded-full text-neutral-400 hover:text-white hover:bg-white/10 active:scale-95 transition-all"
-                title="Next Track"
-              >
-                <SkipForward size={18} />
-              </button>
-            </div>
-
-            <div className="text-[11px] font-mono text-neutral-400 tracking-wider">
-              {formatTime(displayTime)} / {formatTime(durationMs)}
-            </div>
-          </div>
-
-          {/* Right: Actions, Sync Offset, Volume */}
-          <div className="flex items-center space-x-2 sm:space-x-3">
-            {/* Sync Offset Pill */}
-            <div className="relative">
-              <button
-                onClick={() => setShowOffsetControls(!showOffsetControls)}
-                className={`px-2.5 py-1 rounded-full text-xs font-mono font-medium border transition-colors flex items-center space-x-1 ${
-                  syncOffsetMs !== 0
-                    ? 'bg-violet-500/20 text-violet-300 border-violet-500/40'
-                    : 'bg-white/5 text-neutral-400 border-white/10 hover:text-white hover:bg-white/10'
-                }`}
-                title="Adjust Lyric Sync Offset"
-              >
-                <SlidersHorizontal size={12} />
-                <span>
-                  {syncOffsetMs > 0 ? `+${syncOffsetMs}` : syncOffsetMs}ms
-                </span>
-              </button>
-
-              {/* Offset Popover */}
-              {showOffsetControls && (
-                <div className="absolute bottom-full mb-3 right-0 rounded-xl backdrop-blur-xl bg-neutral-900/90 border border-white/10 p-2.5 shadow-2xl flex items-center space-x-2 z-50">
-                  <button
-                    onClick={() => adjustOffset(-50)}
-                    disabled={syncOffsetMs <= -500}
-                    className="px-2 py-1 rounded-md bg-white/10 hover:bg-white/20 active:scale-95 text-xs text-white disabled:opacity-30 transition-all"
-                  >
-                    -50ms
-                  </button>
-
-                  <button
-                    onClick={resetOffset}
-                    className="flex items-center space-x-1 px-2 py-1 rounded-md bg-white/5 hover:bg-white/15 text-xs text-neutral-300 transition-all"
-                    title="Reset to 0ms"
-                  >
-                    <RotateCcw size={11} />
-                    <span>0ms</span>
-                  </button>
-
-                  <button
-                    onClick={() => adjustOffset(50)}
-                    disabled={syncOffsetMs >= 500}
-                    className="px-2 py-1 rounded-md bg-white/10 hover:bg-white/20 active:scale-95 text-xs text-white disabled:opacity-30 transition-all"
-                  >
-                    +50ms
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* Mode Switcher Pill */}
-            <button
-              onClick={handleToggleMode}
-              className={`px-2.5 py-1 rounded-full text-xs font-medium border flex items-center space-x-1.5 transition-all ${
-                mode === 'spotify'
-                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/30'
-                  : 'bg-white/5 text-neutral-300 border-white/10 hover:bg-white/10 hover:text-white'
-              }`}
-              title={mode === 'spotify' ? 'Connected to Spotify' : 'Demo Mode (Local Tracks)'}
-            >
-              <Radio size={12} className={mode === 'spotify' ? 'animate-pulse text-emerald-400' : ''} />
-              <span className="capitalize">{mode}</span>
-              {mode === 'spotify' && observerMode && (
-                <span className="text-[9px] uppercase px-1 py-0.2 bg-emerald-900/60 rounded text-emerald-300">
-                  Obs
-                </span>
-              )}
-            </button>
-
-            {/* Volume Control */}
-            <div className="hidden sm:flex items-center space-x-1.5">
-              <button
-                onClick={toggleMute}
-                className="text-neutral-400 hover:text-white transition-colors p-1"
-                title={isMuted ? 'Unmute' : 'Mute'}
-              >
-                {isMuted || volume === 0 ? <VolumeX size={16} /> : <Volume2 size={16} />}
-              </button>
-              <input
-                type="range"
-                min="0"
-                max="1"
-                step="0.01"
-                value={isMuted ? 0 : volume}
-                onChange={(e) => setVolume(parseFloat(e.target.value))}
-                className="w-16 h-1 bg-white/20 rounded-full appearance-none cursor-pointer accent-white"
-                title={`Volume: ${Math.round((isMuted ? 0 : volume) * 100)}%`}
-              />
-            </div>
-
-            {/* Study HUD Trigger */}
-            {onOpenStudyHud && (
-              <button
-                onClick={onOpenStudyHud}
-                className="hidden sm:inline-flex p-1.5 rounded-lg text-neutral-400 hover:text-cyan-300 hover:bg-white/10 transition-colors"
-                title="Zen Study HUD (Shortcut: 'S')"
-              >
-                <Timer size={16} />
-              </button>
-            )}
-
-            {/* Story Flex Export Trigger */}
-            {onOpenStoryFlex && (
-              <button
-                onClick={onOpenStoryFlex}
-                className="hidden sm:inline-flex p-1.5 rounded-lg text-neutral-400 hover:text-violet-300 hover:bg-white/10 transition-colors"
-                title="Export Story Card (Story Flex)"
-              >
-                <Sparkles size={16} />
-              </button>
-            )}
-
-            {/* Quick Custom Audio Dropzone Trigger */}
-            {onOpenCustomAudio && (
-              <button
-                onClick={onOpenCustomAudio}
-                className="p-1.5 rounded-lg text-neutral-400 hover:text-emerald-300 hover:bg-white/10 active:scale-95 transition-all"
-                title="Load Full Songs & Lyrics (Seal / Local Audio)"
-              >
-                <Upload size={16} />
-              </button>
-            )}
-
-            {/* Quick Playlist Browser Trigger */}
-            {(onOpenPlaylist || onOpenCommandBar) && (
-              <button
-                onClick={onOpenPlaylist || onOpenCommandBar}
-                className="p-1.5 rounded-lg text-neutral-400 hover:text-cyan-300 hover:bg-white/10 active:scale-95 transition-all"
-                title="Open Bathroom Vibes Playlist"
-              >
-                <ListMusic size={16} />
-              </button>
-            )}
-
-            {/* Quick Command Bar Trigger */}
-            {onOpenCommandBar && (
-              <button
-                onClick={onOpenCommandBar}
-                className="hidden sm:inline-flex p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-white/10 active:scale-95 transition-all"
-                title="Command Bar (Cmd+K)"
-              >
-                <Search size={16} />
-              </button>
-            )}
-          </div>
+        <div className="flex flex-col min-w-0">
+          <span className="text-[11px] font-mono font-bold uppercase tracking-[0.2em] text-white truncate max-w-[180px] sm:max-w-xs">
+            {currentTrack.title}
+          </span>
+          <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-neutral-400 truncate max-w-[180px] sm:max-w-xs">
+            {currentTrack.artist}
+          </span>
+          <span className="text-[9px] font-mono text-neutral-500 tracking-widest tabular-nums">
+            {formatTime(displayTime)} / {formatTime(durationMs)}
+          </span>
         </div>
       </div>
-    </div>
+
+      {/* 3. Bottom-Right Tactical Control Strip */}
+      <div
+        className={`fixed bottom-6 right-6 z-40 flex flex-wrap items-center gap-1.5 sm:gap-2 select-none ${hudFadeClass}`}
+      >
+        {/* [ PREV ] */}
+        <button
+          onClick={handlePrevTrack}
+          className="border border-white/15 bg-black/60 backdrop-blur-md px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-widest text-neutral-300 hover:bg-white hover:text-black transition-colors rounded-none cursor-pointer"
+          title="Previous Track"
+        >
+          [ PREV ]
+        </button>
+
+        {/* [ PLAY / PAUSE ] */}
+        <button
+          onClick={handlePlayPause}
+          className="border border-white/25 bg-black/80 backdrop-blur-md px-3 py-1.5 font-mono text-[10px] font-bold uppercase tracking-widest text-white hover:bg-white hover:text-black transition-colors rounded-none cursor-pointer"
+          title={isPlaying ? 'Pause' : 'Play'}
+        >
+          [ {isPlaying ? 'PAUSE' : 'PLAY'} ]
+        </button>
+
+        {/* [ NEXT ] */}
+        <button
+          onClick={handleNextTrack}
+          className="border border-white/15 bg-black/60 backdrop-blur-md px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-widest text-neutral-300 hover:bg-white hover:text-black transition-colors rounded-none cursor-pointer"
+          title="Next Track"
+        >
+          [ NEXT ]
+        </button>
+
+        {/* [ -0MS+ ] Offset Pill */}
+        <div className="relative">
+          <button
+            onClick={() => setShowOffsetControls(!showOffsetControls)}
+            className={`border border-white/15 bg-black/60 backdrop-blur-md px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-widest transition-colors rounded-none cursor-pointer flex items-center space-x-1 ${
+              syncOffsetMs !== 0
+                ? 'text-cyan-300 border-cyan-400/40 bg-cyan-950/40'
+                : 'text-neutral-300 hover:bg-white hover:text-black'
+            }`}
+            title="Adjust Lyric Sync Offset"
+          >
+            <span>[ {syncOffsetMs > 0 ? `+${syncOffsetMs}` : syncOffsetMs}MS ]</span>
+          </button>
+
+          {showOffsetControls && (
+            <div className="absolute bottom-full mb-2 right-0 rounded-none backdrop-blur-xl bg-black/90 border border-white/20 p-2 shadow-2xl flex items-center space-x-1.5 z-50">
+              <button
+                onClick={() => adjustOffset(-50)}
+                disabled={syncOffsetMs <= -500}
+                className="px-2 py-1 rounded-none border border-white/15 bg-black/80 hover:bg-white hover:text-black text-[10px] font-mono text-white disabled:opacity-30 transition-colors"
+              >
+                -50MS
+              </button>
+              <button
+                onClick={resetOffset}
+                className="px-2 py-1 rounded-none border border-white/15 bg-black/80 hover:bg-white hover:text-black text-[10px] font-mono text-neutral-300 transition-colors"
+                title="Reset to 0ms"
+              >
+                0MS
+              </button>
+              <button
+                onClick={() => adjustOffset(50)}
+                disabled={syncOffsetMs >= 500}
+                className="px-2 py-1 rounded-none border border-white/15 bg-black/80 hover:bg-white hover:text-black text-[10px] font-mono text-white disabled:opacity-30 transition-colors"
+              >
+                +50MS
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* [ MODE: EDIT / CRT ] */}
+        <button
+          onClick={() => {
+            playModeWhoosh();
+            cycleVisualizerMode();
+          }}
+          className="border border-white/15 bg-black/60 backdrop-blur-md px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-widest text-neutral-200 hover:bg-white hover:text-black transition-colors rounded-none cursor-pointer"
+          title="Cycle Visualizer Mode (Shortcut: 'V')"
+        >
+          [ MODE: {visualizerMode === 'video-edit' ? 'EDIT' : visualizerMode === 'cyberpunk' ? 'CRT' : 'SPATIAL'} ]
+        </button>
+
+        {/* [ PIP ] */}
+        <button
+          onClick={() => {
+            playMechanicalClick();
+            if (pipWindow) {
+              closePip();
+            } else {
+              openPip(400, 260);
+            }
+          }}
+          className={`border border-white/15 bg-black/60 backdrop-blur-md px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-widest transition-colors rounded-none cursor-pointer ${
+            pipWindow
+              ? 'bg-cyan-500 text-black border-cyan-400'
+              : 'text-neutral-300 hover:bg-white hover:text-black'
+          }`}
+          title="Toggle Picture-in-Picture Floating Window"
+        >
+          [ PIP ]
+        </button>
+
+        {/* [ 9:16 FLEX ] */}
+        <button
+          onClick={() => {
+            playMechanicalClick();
+            if (onOpenStoryFlex) onOpenStoryFlex();
+          }}
+          className="border border-white/15 bg-black/60 backdrop-blur-md px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-widest text-violet-300 hover:bg-white hover:text-black transition-colors rounded-none cursor-pointer flex items-center space-x-1"
+          title="Export 9:16 Story Card (Story Flex)"
+        >
+          <Sparkles size={16} className="text-violet-300 inline" />
+          <span>[ 9:16 FLEX ]</span>
+        </button>
+
+        {/* [ STUDY ] */}
+        <button
+          onClick={() => {
+            playModeWhoosh();
+            if (onOpenStudyHud) onOpenStudyHud();
+          }}
+          className="border border-white/15 bg-black/60 backdrop-blur-md px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-widest text-cyan-300 hover:bg-white hover:text-black transition-colors rounded-none cursor-pointer"
+          title="Toggle Zen Study HUD (Shortcut: 'S')"
+        >
+          [ STUDY ]
+        </button>
+
+        {/* Optional Tactical Micro-Buttons */}
+        {onOpenCustomAudio && (
+          <button
+            onClick={() => {
+              playMechanicalClick();
+              onOpenCustomAudio();
+            }}
+            className="hidden lg:inline-flex border border-white/15 bg-black/60 backdrop-blur-md px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-widest text-neutral-400 hover:bg-white hover:text-black transition-colors rounded-none cursor-pointer"
+            title="Upload Custom Audio & LRC"
+          >
+            [ AUDIO ]
+          </button>
+        )}
+
+        {onOpenCommandBar && (
+          <button
+            onClick={() => {
+              playMechanicalClick();
+              onOpenCommandBar();
+            }}
+            className="hidden lg:inline-flex border border-white/15 bg-black/60 backdrop-blur-md px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-widest text-neutral-400 hover:bg-white hover:text-black transition-colors rounded-none cursor-pointer"
+            title="Command Bar (Cmd+K)"
+          >
+            [ ⌘K ]
+          </button>
+        )}
+      </div>
+    </>
   );
 }
+
+export default FloatingPlayerBar;
