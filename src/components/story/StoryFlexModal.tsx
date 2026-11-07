@@ -12,6 +12,7 @@ import {
   Tag,
   Check,
   Copy,
+  Share2,
 } from 'lucide-react';
 import { usePlayerStore, CurrentTrack } from '@/stores/usePlayerStore';
 import { captureVisualizerSnapshot } from '@/components/visualizer/AmbientShader';
@@ -48,6 +49,7 @@ export function StoryFlexModal({ isOpen, onClose }: StoryFlexModalProps) {
   // Export State
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [isCopied, setIsCopied] = useState<boolean>(false);
+  const [canShareNative, setCanShareNative] = useState<boolean>(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const [liveSnapshotUrl, setLiveSnapshotUrl] = useState<string | null>(null);
   const [proxiedAlbumArt, setProxiedAlbumArt] = useState<string | null>(null);
@@ -59,6 +61,9 @@ export function StoryFlexModal({ isOpen, onClose }: StoryFlexModalProps) {
   // Initialize defaults whenever modal opens or track changes
   useEffect(() => {
     if (isOpen && currentTrack) {
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        setCanShareNative(true);
+      }
       const defaultQuote =
         currentTrack.storyQuote ||
         (lyrics[activeLineIndex]?.text || lyrics[0]?.text || currentTrack.title);
@@ -247,6 +252,53 @@ export function StoryFlexModal({ isOpen, onClose }: StoryFlexModalProps) {
     } catch (err) {
       console.warn('Clipboard copy failed, triggering direct download fallback:', err);
       await handleExport();
+    } finally {
+      isExportingRef.current = false;
+      setIsExporting(false);
+    }
+  };
+
+  /**
+   * Native OS Web Share API (Mobile / Desktop Story Share)
+   */
+  const handleShare = async () => {
+    if (isExportingRef.current || isExporting) return;
+
+    isExportingRef.current = true;
+    setIsExporting(true);
+    setExportError(null);
+
+    try {
+      await awaitFontsReady();
+      const targetElement = exportCardRef.current;
+      if (!targetElement) throw new Error('Export container not mounted');
+
+      const dataUrl = await toPng(targetElement, {
+        pixelRatio: 3,
+        cacheBust: true,
+        quality: 0.98,
+      });
+
+      const res = await fetch(dataUrl);
+      const blob = await res.blob();
+      const safeTitle = (effectiveTrack.title || 'story').toLowerCase().replace(/[^a-z0-9]/g, '-');
+      const filename = `vibesync-${safeTitle}.png`;
+      const file = new File([blob], filename, { type: 'image/png' });
+
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: `VibeSync — ${effectiveTrack.title}`,
+          text: `"${activeQuote}"`,
+        });
+        playSuccessChime();
+      } else {
+        await handleCopyImage();
+      }
+    } catch (err) {
+      if ((err as Error)?.name !== 'AbortError') {
+        console.warn('Native share failed or was cancelled:', err);
+      }
     } finally {
       isExportingRef.current = false;
       setIsExporting(false);
@@ -463,6 +515,18 @@ export function StoryFlexModal({ isOpen, onClose }: StoryFlexModalProps) {
               <div className="text-[11px] text-red-400 bg-red-950/40 border border-red-800/50 rounded-lg p-2">
                 {exportError}
               </div>
+            )}
+
+            {canShareNative && (
+              <button
+                type="button"
+                onClick={handleShare}
+                disabled={isExporting}
+                className="w-full py-2.5 px-3 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/35 text-cyan-200 hover:text-white font-semibold text-xs flex items-center justify-center space-x-1.5 transition-all disabled:opacity-50 cursor-pointer shadow-sm"
+              >
+                <Share2 size={14} className="text-cyan-300" />
+                <span>Share Story to Instagram / Apps</span>
+              </button>
             )}
 
             <div className="grid grid-cols-2 gap-2">
