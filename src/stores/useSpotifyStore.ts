@@ -156,13 +156,18 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
     // Check expiry
     let validToken = accessToken;
     if (tokenExpiry && Date.now() >= tokenExpiry - 60000) {
-      const refreshed = await refreshSpotifyToken();
-      if (!refreshed) {
-        logout();
-        return;
+      const storedTokens = getStoredTokens();
+      // Only attempt local PKCE refresh if a PKCE refresh token exists in localStorage
+      if (storedTokens.refreshToken) {
+        const refreshed = await refreshSpotifyToken();
+        if (!refreshed) {
+          logout();
+          return;
+        }
+        validToken = refreshed;
+        set({ accessToken: refreshed });
       }
-      validToken = refreshed;
-      set({ accessToken: refreshed });
+      // If NextAuth manages the session, SessionProvider will push the refreshed token via SpotifyAuthSync
     }
 
     try {
@@ -178,11 +183,14 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
       }
 
       if (res.status === 401) {
-        const refreshed = await refreshSpotifyToken();
-        if (!refreshed) {
-          logout();
-        } else {
-          set({ accessToken: refreshed });
+        const storedTokens = getStoredTokens();
+        if (storedTokens.refreshToken) {
+          const refreshed = await refreshSpotifyToken();
+          if (!refreshed) {
+            logout();
+          } else {
+            set({ accessToken: refreshed });
+          }
         }
         return;
       }

@@ -9,6 +9,13 @@
  */
 
 import { globalHarness } from './helpers/test-harness.mjs';
+import { register } from 'node:module';
+
+try {
+  register('./helpers/path-loader.mjs', import.meta.url);
+} catch {
+  // Already registered in runner context
+}
 
 // Parse command line arguments
 const args = process.argv.slice(2);
@@ -34,7 +41,7 @@ console.log('----------------------------------------------------------------\n'
 async function loadSuites() {
   const suitesToLoad = [];
 
-  // Tier 1: Feature Coverage (Features 1 - 55)
+  // Tier 1: Feature Coverage (Features 1 - 65)
   if (!tierFilter || tierFilter === 1) {
     suitesToLoad.push(
       import('./tier1/f01_f10_playback_engine.test.mjs'),
@@ -44,11 +51,13 @@ async function loadSuites() {
       import('./tier1/f33_f42_study_hud_audio.test.mjs'),
       import('./tier1/f43_f48_pip_e2e_hardening.test.mjs'),
       import('./tier1/f49_f56_video_edit_and_nextauth.test.mjs'),
-      import('./tier1/f49_f55_video_edit_visualizer.test.mjs')
+      import('./tier1/f49_f55_video_edit_visualizer.test.mjs'),
+      import('./tier1/f56_f60_nextauth_spotify.test.mjs'),
+      import('./tier1/f61_f65_study_hud_pip_verification.test.mjs')
     );
   }
 
-  // Tier 2: Boundary & Corner Cases (Features 1 - 55)
+  // Tier 2: Boundary & Corner Cases (Features 1 - 65)
   if (!tierFilter || tierFilter === 2) {
     suitesToLoad.push(
       import('./tier2/b01_b10_playback_boundaries.test.mjs'),
@@ -57,7 +66,10 @@ async function loadSuites() {
       import('./tier2/b25_b32_story_boundaries.test.mjs'),
       import('./tier2/b33_b42_study_boundaries.test.mjs'),
       import('./tier2/b43_b48_pip_adversarial.test.mjs'),
-      import('./tier2/b49_b55_visualizer_boundaries.test.mjs')
+      import('./tier2/b49_b55_visualizer_boundaries.test.mjs'),
+      import('./tier2/b56_b60_nextauth_boundaries.test.mjs'),
+      import('./tier2/b56_b60_adversarial_stress.test.mjs'),
+      import('./tier2/b61_b65_study_hud_pip_boundaries.test.mjs')
     );
   }
 

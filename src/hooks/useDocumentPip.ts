@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useCallback, useEffect } from 'react';
+import { useStudyStore } from '@/stores/useStudyStore';
 
 export function useDocumentPip() {
   const [pipWindow, setPipWindow] = useState<Window | null>(null);
@@ -9,6 +10,18 @@ export function useDocumentPip() {
   useEffect(() => {
     setIsSupported(typeof window !== 'undefined' && 'documentPictureInPicture' in window);
   }, []);
+
+  // Cleanup on unmount if floating window is still open
+  useEffect(() => {
+    return () => {
+      if (pipWindow) {
+        try {
+          pipWindow.close();
+        } catch {}
+        useStudyStore.getState().setPipActive(false);
+      }
+    };
+  }, [pipWindow]);
 
   const openPip = useCallback(
     async (width = 400, height = 260) => {
@@ -24,7 +37,11 @@ export function useDocumentPip() {
 
         // Copy all Next.js dev and production stylesheets and inline styles into PiP head
         document.querySelectorAll('link[rel="stylesheet"], style').forEach((node) => {
-          pip.document.head.appendChild(node.cloneNode(true));
+          try {
+            pip.document.head.appendChild(node.cloneNode(true));
+          } catch {
+            // Safely ignore detached or cross-origin styles
+          }
         });
 
         // Set dark background on document body
@@ -36,11 +53,14 @@ export function useDocumentPip() {
         // Handle user closing the floating OS window
         pip.addEventListener('pagehide', () => {
           setPipWindow(null);
+          useStudyStore.getState().setPipActive(false);
         });
 
         setPipWindow(pip);
+        useStudyStore.getState().setPipActive(true);
       } catch (err) {
         console.error('Failed to open Document Picture-in-Picture:', err);
+        useStudyStore.getState().setPipActive(false);
       }
     },
     [isSupported, pipWindow]
@@ -48,8 +68,11 @@ export function useDocumentPip() {
 
   const closePip = useCallback(() => {
     if (pipWindow) {
-      pipWindow.close();
+      try {
+        pipWindow.close();
+      } catch {}
       setPipWindow(null);
+      useStudyStore.getState().setPipActive(false);
     }
   }, [pipWindow]);
 

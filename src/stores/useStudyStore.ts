@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import confetti from 'canvas-confetti';
+import { triggerFireworks } from '@/lib/confetti';
+import { playSuccessChime } from '@/lib/soundFx';
 
 export type PomodoroPreset = '25/5' | '50/10';
 export type PomodoroMode = 'work' | 'break';
@@ -32,6 +33,8 @@ interface StudyState {
   setPipActive: (active: boolean) => void;
 
   setPomodoroPreset: (preset: PomodoroPreset) => void;
+  setPomodoroMode: (mode: PomodoroMode) => void;
+  togglePomodoroMode: () => void;
   toggleTimer: () => void;
   resetTimer: () => void;
   tickTimer: () => void;
@@ -78,6 +81,27 @@ export const useStudyStore = create<StudyState>((set, get) => ({
     });
   },
 
+  setPomodoroMode: (mode) => {
+    const { pomodoroPreset } = get();
+    const durations = PRESET_DURATIONS[pomodoroPreset];
+    set({
+      pomodoroMode: mode,
+      timeLeftSeconds: mode === 'work' ? durations.work : durations.break,
+      isRunning: false,
+    });
+  },
+
+  togglePomodoroMode: () => {
+    const { pomodoroMode, pomodoroPreset } = get();
+    const newMode: PomodoroMode = pomodoroMode === 'work' ? 'break' : 'work';
+    const durations = PRESET_DURATIONS[pomodoroPreset];
+    set({
+      pomodoroMode: newMode,
+      timeLeftSeconds: newMode === 'work' ? durations.work : durations.break,
+      isRunning: false,
+    });
+  },
+
   toggleTimer: () => set((state) => ({ isRunning: !state.isRunning })),
 
   resetTimer: () => {
@@ -99,16 +123,12 @@ export const useStudyStore = create<StudyState>((set, get) => ({
       // Session finished!
       const durations = PRESET_DURATIONS[pomodoroPreset];
       if (pomodoroMode === 'work') {
-        // Trigger celebratory confetti on finishing a focus session
+        // Trigger celebratory fireworks celebration and chime on finishing a focus session
         try {
-          confetti({
-            particleCount: 80,
-            spread: 70,
-            origin: { y: 0.6 },
-            colors: ['#7C3AED', '#06B6D4', '#D946EF', '#10B981'],
-          });
+          triggerFireworks();
+          playSuccessChime(0.12);
         } catch {
-          // Ignore if window is hidden
+          // Graceful fallback if window/audio is hidden or unsupported
         }
 
         set({
@@ -118,6 +138,12 @@ export const useStudyStore = create<StudyState>((set, get) => ({
           sessionsCompleted: sessionsCompleted + 1,
         });
       } else {
+        try {
+          playSuccessChime(0.08);
+        } catch {
+          // Graceful fallback
+        }
+
         set({
           pomodoroMode: 'work',
           timeLeftSeconds: durations.work,

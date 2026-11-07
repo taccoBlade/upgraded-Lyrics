@@ -11,8 +11,16 @@
  */
 
 import { suite, test, expect, globalHarness } from './helpers/test-harness.mjs';
+import { register } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
+
+// Register TypeScript / TSX ESM loader for genuine component imports
+try {
+  register('./helpers/path-loader.mjs', import.meta.url);
+} catch {
+  // Already registered
+}
 
 // Load source files for static verification
 const kineticLyricsSrc = fs.readFileSync(

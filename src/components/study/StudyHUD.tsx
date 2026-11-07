@@ -7,6 +7,7 @@ import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useDocumentPip } from '@/hooks/useDocumentPip';
 import { getAmbientEngine } from '@/components/study/AmbientAudioEngine';
 import { MiniLyricsHUD } from '@/components/study/MiniLyricsHUD';
+import { playMechanicalClick } from '@/lib/soundFx';
 import {
   X,
   Play,
@@ -33,6 +34,7 @@ export function StudyHUD() {
   const isTimerRunning = useStudyStore((s) => s.isRunning);
   const sessionsCompleted = useStudyStore((s) => s.sessionsCompleted);
   const setPomodoroPreset = useStudyStore((s) => s.setPomodoroPreset);
+  const togglePomodoroMode = useStudyStore((s) => s.togglePomodoroMode);
   const toggleTimer = useStudyStore((s) => s.toggleTimer);
   const resetTimer = useStudyStore((s) => s.resetTimer);
   const tickTimer = useStudyStore((s) => s.tickTimer);
@@ -73,6 +75,18 @@ export function StudyHUD() {
     engine.setVolumes(ambientVolumes, isAmbientMuted);
   }, [isStudyMode, isTimerRunning, ambientVolumes, isAmbientMuted]);
 
+  // Dismiss in-tab Study HUD on Escape key
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isStudyMode) {
+        playMechanicalClick();
+        closeStudyMode();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isStudyMode, closeStudyMode]);
+
   // Calculate Pomodoro formatted time and progress
   const timerMin = Math.floor(timeLeftSeconds / 60);
   const timerSec = timeLeftSeconds % 60;
@@ -88,55 +102,67 @@ export function StudyHUD() {
       : 10 * 60;
   const progressPercent = Math.max(0, Math.min(100, ((totalPresetSeconds - timeLeftSeconds) / totalPresetSeconds) * 100));
 
-  if (!isStudyMode) return null;
+  if (!isStudyMode && !pipWindow) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/80 backdrop-blur-2xl animate-in fade-in duration-300 select-none">
-      <div className="relative w-full max-w-2xl bg-neutral-950/90 border border-white/10 rounded-3xl shadow-2xl p-6 sm:p-8 flex flex-col gap-6 text-white overflow-hidden">
-        {/* Subtle Ambient Glow */}
-        <div
-          className="absolute -top-24 -right-24 w-80 h-80 rounded-full blur-[100px] pointer-events-none opacity-20"
-          style={{ backgroundColor: currentTrack.palette[2] || '#7C3AED' }}
-        />
-        <div
-          className="absolute -bottom-24 -left-24 w-80 h-80 rounded-full blur-[100px] pointer-events-none opacity-20"
-          style={{ backgroundColor: currentTrack.palette[3] || '#06B6D4' }}
-        />
+    <>
+      {isStudyMode && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/80 backdrop-blur-2xl animate-in fade-in duration-300 select-none">
+          <div className="relative w-full max-w-2xl bg-neutral-950/90 border border-white/10 rounded-3xl shadow-2xl p-6 sm:p-8 flex flex-col gap-6 text-white overflow-hidden">
+            {/* Subtle Ambient Glow */}
+            <div
+              className="absolute -top-24 -right-24 w-80 h-80 rounded-full blur-[100px] pointer-events-none opacity-20"
+              style={{ backgroundColor: currentTrack.palette[2] || '#7C3AED' }}
+            />
+            <div
+              className="absolute -bottom-24 -left-24 w-80 h-80 rounded-full blur-[100px] pointer-events-none opacity-20"
+              style={{ backgroundColor: currentTrack.palette[3] || '#06B6D4' }}
+            />
 
-        {/* Top Header */}
-        <div className="relative z-10 flex items-center justify-between border-b border-white/10 pb-4">
-          <div className="flex items-center space-x-3">
-            <div className="w-8 h-8 rounded-xl bg-violet-500/20 border border-violet-500/30 flex items-center justify-center text-violet-300">
-              <Timer size={18} />
+            {/* Top Header */}
+            <div className="relative z-10 flex items-center justify-between border-b border-white/10 pb-4">
+              <div className="flex items-center space-x-3">
+                <div className="w-8 h-8 rounded-xl bg-violet-500/20 border border-violet-500/30 flex items-center justify-center text-violet-300">
+                  <Timer size={18} />
+                </div>
+                <div>
+                  <h2 className="text-lg font-bold tracking-tight text-white">Zen Study HUD</h2>
+                  <p className="text-xs text-neutral-400">Pomodoro focus companion & ambient noise deck</p>
+                </div>
+              </div>
+
+              <div className="flex items-center space-x-2">
+                {/* Native Document PiP Trigger Button */}
+                {isPipSupported && (
+                  <button
+                    onClick={() => {
+                      playMechanicalClick();
+                      if (pipWindow) {
+                        closePip();
+                      } else {
+                        openPip(380, 240);
+                      }
+                    }}
+                    className="flex items-center space-x-1.5 px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/10 text-xs font-medium text-neutral-200 hover:text-white transition-all shadow-sm cursor-pointer"
+                    title="Pop out floating always-on-top PiP window"
+                  >
+                    <ExternalLink size={13} />
+                    <span>{pipWindow ? 'Close PiP' : 'Float on Top (PiP)'}</span>
+                  </button>
+                )}
+
+                <button
+                  onClick={() => {
+                    playMechanicalClick();
+                    closeStudyMode();
+                  }}
+                  className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-neutral-300 hover:text-white transition-colors cursor-pointer"
+                  title="Close Study HUD"
+                >
+                  <X size={18} />
+                </button>
+              </div>
             </div>
-            <div>
-              <h2 className="text-lg font-bold tracking-tight text-white">Zen Study HUD</h2>
-              <p className="text-xs text-neutral-400">Pomodoro focus companion & ambient noise deck</p>
-            </div>
-          </div>
-
-          <div className="flex items-center space-x-2">
-            {/* Native Document PiP Trigger Button */}
-            {isPipSupported && (
-              <button
-                onClick={() => (pipWindow ? closePip() : openPip(380, 240))}
-                className="flex items-center space-x-1.5 px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/10 text-xs font-medium text-neutral-200 hover:text-white transition-all shadow-sm"
-                title="Pop out floating always-on-top PiP window"
-              >
-                <ExternalLink size={13} />
-                <span>{pipWindow ? 'Close PiP' : 'Float on Top (PiP)'}</span>
-              </button>
-            )}
-
-            <button
-              onClick={closeStudyMode}
-              className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-neutral-300 hover:text-white transition-colors"
-              title="Close Study HUD"
-            >
-              <X size={18} />
-            </button>
-          </div>
-        </div>
 
         {/* Center Grid: Spinning Vinyl & Pomodoro Timer */}
         <div className="relative z-10 grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
@@ -185,8 +211,11 @@ export function StudyHUD() {
               {(['25/5', '50/10'] as PomodoroPreset[]).map((preset) => (
                 <button
                   key={preset}
-                  onClick={() => setPomodoroPreset(preset)}
-                  className={`px-3 py-1 rounded-full text-xs font-mono font-medium transition-all ${
+                  onClick={() => {
+                    playMechanicalClick();
+                    setPomodoroPreset(preset);
+                  }}
+                  className={`px-3 py-1 rounded-full text-xs font-mono font-medium transition-all cursor-pointer ${
                     pomodoroPreset === preset
                       ? 'bg-violet-600 text-white shadow-md shadow-violet-600/30'
                       : 'bg-white/5 text-neutral-400 hover:text-white border border-white/10'
@@ -202,15 +231,20 @@ export function StudyHUD() {
               <span className="text-5xl font-mono font-extrabold tracking-tighter text-white drop-shadow-lg">
                 {formattedTimer}
               </span>
-              <span
-                className={`mt-1 text-[11px] uppercase tracking-widest font-semibold px-2 py-0.5 rounded-full ${
+              <button
+                onClick={() => {
+                  playMechanicalClick();
+                  togglePomodoroMode();
+                }}
+                className={`mt-1 text-[11px] uppercase tracking-widest font-semibold px-2.5 py-0.5 rounded-full transition-all cursor-pointer hover:scale-105 active:scale-95 ${
                   pomodoroMode === 'work'
-                    ? 'text-violet-300 bg-violet-950/60 border border-violet-800/50'
-                    : 'text-emerald-300 bg-emerald-950/60 border border-emerald-800/50'
+                    ? 'text-violet-300 bg-violet-950/60 border border-violet-800/50 hover:bg-violet-900/60'
+                    : 'text-emerald-300 bg-emerald-950/60 border border-emerald-800/50 hover:bg-emerald-900/60'
                 }`}
+                title={`Currently in ${pomodoroMode} mode. Click to switch to ${pomodoroMode === 'work' ? 'break' : 'work'}`}
               >
                 {pomodoroMode === 'work' ? 'Deep Work Focus' : 'Mindful Break'}
-              </span>
+              </button>
             </div>
 
             {/* Progress Bar */}
@@ -226,8 +260,11 @@ export function StudyHUD() {
             {/* Timer Actions */}
             <div className="flex items-center space-x-3 mt-4">
               <button
-                onClick={toggleTimer}
-                className={`px-5 py-2 rounded-full font-semibold text-xs flex items-center space-x-1.5 transition-all shadow-md active:scale-95 ${
+                onClick={() => {
+                  playMechanicalClick();
+                  toggleTimer();
+                }}
+                className={`px-5 py-2 rounded-full font-semibold text-xs flex items-center space-x-1.5 transition-all shadow-md active:scale-95 cursor-pointer ${
                   isTimerRunning
                     ? 'bg-amber-500 hover:bg-amber-400 text-black'
                     : 'bg-white hover:bg-neutral-200 text-black'
@@ -238,8 +275,11 @@ export function StudyHUD() {
               </button>
 
               <button
-                onClick={resetTimer}
-                className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-neutral-300 hover:text-white transition-colors"
+                onClick={() => {
+                  playMechanicalClick();
+                  resetTimer();
+                }}
+                className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-neutral-300 hover:text-white transition-colors cursor-pointer"
                 title="Reset Session"
               >
                 <RotateCcw size={14} />
@@ -261,8 +301,11 @@ export function StudyHUD() {
               Procedural Sound Generators (Layered Under Spotify)
             </span>
             <button
-              onClick={toggleAmbientMute}
-              className="text-xs text-neutral-400 hover:text-white flex items-center space-x-1 transition-colors"
+              onClick={() => {
+                playMechanicalClick();
+                toggleAmbientMute();
+              }}
+              className="text-xs text-neutral-400 hover:text-white flex items-center space-x-1 transition-colors cursor-pointer"
             >
               {isAmbientMuted ? <VolumeX size={14} /> : <Volume2 size={14} />}
               <span>{isAmbientMuted ? 'Muted' : 'Live'}</span>
@@ -332,15 +375,17 @@ export function StudyHUD() {
           </div>
         </div>
       </div>
-
-      {/* Floating Document PiP Portal */}
-      {pipWindow &&
-        createPortal(
-          <div className="w-full h-full bg-[#05050A] text-white p-3 flex flex-col justify-between overflow-hidden select-none">
-            <MiniLyricsHUD />
-          </div>,
-          pipWindow.document.body
-        )}
     </div>
+  )}
+
+  {/* Floating Document PiP Portal */}
+  {pipWindow &&
+    createPortal(
+      <div className="w-full h-full bg-[#05050A] text-white p-3 flex flex-col justify-between overflow-hidden select-none">
+        <MiniLyricsHUD />
+      </div>,
+      pipWindow.document.body
+    )}
+</>
   );
 }

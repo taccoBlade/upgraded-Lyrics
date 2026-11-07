@@ -1,55 +1,85 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React from 'react';
 import { useSession, signIn, signOut } from 'next-auth/react';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
-import { LogIn, LogOut, Radio, User, Sparkles } from 'lucide-react';
+import { LogOut, Radio, User, AlertCircle } from 'lucide-react';
 
-export function SpotifyLoginButton({ className = '' }: { className?: string }) {
+interface SpotifyLoginButtonProps {
+  className?: string;
+  variant?: 'compact' | 'full';
+}
+
+export function SpotifyLoginButton({ className = '', variant = 'full' }: SpotifyLoginButtonProps) {
   const { data: session, status } = useSession();
-  const setToken = useSpotifyStore((s) => s.setToken);
-  const setAuthenticated = useSpotifyStore((s) => s.setAuthenticated);
-  const isConnected = useSpotifyStore((s) => s.isAuthenticated);
+  const logoutStore = useSpotifyStore((s) => s.logout);
 
-  useEffect(() => {
-    if (session && (session as any).accessToken) {
-      setToken((session as any).accessToken, 3600);
-      setAuthenticated(true);
-    }
-  }, [session, setToken, setAuthenticated]);
+  const handleSignOut = async () => {
+    logoutStore();
+    await signOut({ callbackUrl: '/' });
+  };
 
   if (status === 'loading') {
     return (
-      <div className={`flex items-center space-x-2 px-3.5 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-neutral-400 ${className}`}>
+      <div
+        className={`flex items-center space-x-2 px-3.5 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-neutral-400 select-none ${className}`}
+      >
         <Radio size={14} className="animate-spin text-emerald-400" />
-        <span>Checking Spotify...</span>
+        <span>Connecting...</span>
       </div>
     );
   }
 
   if (session && session.user) {
+    const hasError = session.error === 'RefreshAccessTokenError';
+
     return (
-      <div className={`flex items-center space-x-2.5 ${className}`}>
-        <div className="flex items-center space-x-2 px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-xs font-medium">
+      <div className={`flex items-center space-x-2 ${className}`}>
+        <div
+          className={`flex items-center space-x-2 px-3 py-1.5 rounded-xl border text-xs font-medium ${
+            hasError
+              ? 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+              : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-300'
+          }`}
+          title={hasError ? 'Token expired. Click reconnect.' : 'Spotify Active'}
+        >
           {session.user.image ? (
             <img
               src={session.user.image}
               alt={session.user.name || 'User'}
-              className="w-5 h-5 rounded-full object-cover"
+              className="w-5 h-5 rounded-full object-cover border border-emerald-400/30"
               crossOrigin="anonymous"
             />
           ) : (
-            <User size={13} className="text-emerald-400" />
+            <User size={13} className={hasError ? 'text-amber-400' : 'text-emerald-400'} />
           )}
+
           <span className="truncate max-w-[110px]">{session.user.name || 'Spotify Active'}</span>
+
+          {hasError ? (
+            <AlertCircle size={12} className="text-amber-400 animate-pulse" />
+          ) : (
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+          )}
         </div>
-        <button
-          onClick={() => signOut()}
-          className="p-1.5 rounded-xl bg-white/5 hover:bg-red-500/10 border border-white/10 hover:border-red-500/20 text-neutral-400 hover:text-red-400 transition-colors"
-          title="Sign out of Spotify"
-        >
-          <LogOut size={13} />
-        </button>
+
+        {hasError ? (
+          <button
+            onClick={() => signIn('spotify', { callbackUrl: '/' })}
+            className="px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black text-xs font-bold transition-colors cursor-pointer"
+          >
+            Reconnect
+          </button>
+        ) : (
+          <button
+            onClick={handleSignOut}
+            className="p-1.5 rounded-xl bg-white/5 hover:bg-red-500/10 border border-white/10 hover:border-red-500/20 text-neutral-400 hover:text-red-400 transition-colors cursor-pointer"
+            title="Sign out of Spotify"
+            aria-label="Sign out of Spotify"
+          >
+            <LogOut size={13} />
+          </button>
+        )}
       </div>
     );
   }
@@ -57,11 +87,12 @@ export function SpotifyLoginButton({ className = '' }: { className?: string }) {
   return (
     <button
       onClick={() => signIn('spotify', { callbackUrl: '/' })}
-      className={`flex items-center space-x-2 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-semibold text-xs transition-all shadow-lg shadow-emerald-500/20 active:scale-95 cursor-pointer ${className}`}
+      className={`group flex items-center space-x-2 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-semibold text-xs transition-all shadow-lg shadow-emerald-500/20 active:scale-95 cursor-pointer ${className}`}
       title="1-Click Login with Spotify (NextAuth)"
     >
-      <Radio size={14} />
+      <Radio size={14} className="group-hover:scale-110 transition-transform" />
       <span>Log in with Spotify</span>
     </button>
   );
 }
+

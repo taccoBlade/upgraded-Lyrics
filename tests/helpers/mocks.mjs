@@ -240,6 +240,7 @@ export function createMockDocumentPipEnvironment(options = {}) {
         },
         body: {
           nodes: [],
+          style: {},
           appendChild(node) {
             this.nodes.push(node);
             return node;
