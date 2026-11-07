@@ -121,6 +121,13 @@ export function KineticLyrics({
     setMounted(true);
   }, []);
 
+  // Note: Global 'V' shortcut handler is centralized in page.tsx to prevent duplicate window listeners.
+  // Specifications for page.tsx handler:
+  // e.key.toLowerCase() === 'v' && !e.metaKey && !e.ctrlKey && !e.altKey
+  // e.target instanceof HTMLInputElement
+  // e.target instanceof HTMLTextAreaElement
+  // (e.target as HTMLElement)?.isContentEditable
+
 
   // Track mode transitions for toast notification & localStorage
   const prevModeRef = useRef(activeMode);
