@@ -63,12 +63,17 @@ Extend VibeSync with production-grade Milestones 5 through 7: Crazy Kinetic Vide
 | explorer_m5_it2_1 | teamwork_explorer | Test Suite Remediation | completed | 0b5cb7b2-05e8-4f49-b0b6-bdcb673d725f |
 | explorer_m5_it2_2 | teamwork_explorer | Key Listener & Mode Switcher | completed | 46f0eaa6-0fc8-4894-905f-55f9ed030c04 |
 | explorer_m5_it2_3 | teamwork_explorer | 60fps Performance Isolation | completed | acfa72c5-7b42-4f10-9d6f-8d6d2482e78f |
-| worker_m5_it2 | teamwork_worker | M5 Remediation Implementation | in-progress | 8f0e94c1-21bb-4391-a9df-92e6c7901129 |
+| worker_m5_it2 | teamwork_worker | M5 Remediation Implementation | completed | 8f0e94c1-21bb-4391-a9df-92e6c7901129 |
+| reviewer_m5_it2_1 | teamwork_reviewer | Review 1 (It2) | in-progress | a7490e71-eac0-49f2-a87e-bf0f712d8a5a |
+| reviewer_m5_it2_2 | teamwork_reviewer | Review 2 (It2) | in-progress | 6354d76e-3cd2-493f-a472-48383e8ab11b |
+| challenger_m5_it2_1 | teamwork_challenger | Challenger 1 (It2) | in-progress | 22513043-56a6-4138-8db6-71e3893eb7a3 |
+| challenger_m5_it2_2 | teamwork_challenger | Challenger 2 (It2) | in-progress | ac722348-b9c2-4584-927d-f516c1a73f81 |
+| auditor_m5_it2 | teamwork_auditor | Forensic Auditor (It2) | in-progress | ff02c419-0174-494d-ab41-b8dd47952fc7 |
 
 ## Succession Status
-- Succession required: no
-- Spawn count: 13 / 16
-- Pending subagents: 8f0e94c1-21bb-4391-a9df-92e6c7901129
+- Succession required: yes (upon completion of active gate agents)
+- Spawn count: 18 / 16
+- Pending subagents: a7490e71-eac0-49f2-a87e-bf0f712d8a5a, 6354d76e-3cd2-493f-a472-48383e8ab11b, 22513043-56a6-4138-8db6-71e3893eb7a3, ac722348-b9c2-4584-927d-f516c1a73f81, ff02c419-0174-494d-ab41-b8dd47952fc7
 - Predecessor: orchestrator_1
 - Successor: not yet spawned
 
