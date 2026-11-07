@@ -88,6 +88,7 @@ export interface PlayerState {
   setTrack: (track: CurrentTrack) => void;
   setLyrics: (lyrics: LyricLine[]) => void;
   selectDemoTrack: (index: number) => void;
+  loadCustomTrack: (track: DemoTrack) => void;
   nextTrack: () => void;
   prevTrack: () => void;
   seekTo: (timeMs: number) => void;
@@ -174,6 +175,20 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       currentTimeMs: 0,
       activeLineIndex: newActiveIndex,
       seekTarget: 0,
+    });
+  },
+
+  loadCustomTrack: (track) => {
+    const newActiveIndex = findActiveLineIndex(track.lyrics, 0);
+    set({
+      mode: 'demo',
+      currentTrack: demoTrackToCurrentTrack(track),
+      durationMs: track.durationMs,
+      lyrics: track.lyrics,
+      currentTimeMs: 0,
+      activeLineIndex: newActiveIndex,
+      seekTarget: 0,
+      isPlaying: true,
     });
   },
 
