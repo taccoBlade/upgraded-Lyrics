@@ -292,23 +292,19 @@ suite('Feature 54 Boundaries: Visualizer Mode Cycling Edge Cases', () => {
   });
 
   test('T2.F54.3: Modifier keys (Ctrl+V, Cmd+V, Alt+V) do not trigger mode switcher', () => {
-    const isModeSwitchAllowed = (e) =>
-      e.key.toLowerCase() === 'v' && !e.metaKey && !e.ctrlKey && !e.altKey;
-
-    expect(isModeSwitchAllowed({ key: 'v', ctrlKey: true, metaKey: false, altKey: false })).toBe(false);
-    expect(isModeSwitchAllowed({ key: 'v', ctrlKey: false, metaKey: true, altKey: false })).toBe(false);
-    expect(isModeSwitchAllowed({ key: 'v', ctrlKey: false, metaKey: false, altKey: true })).toBe(false);
-    expect(isModeSwitchAllowed({ key: 'v', ctrlKey: false, metaKey: false, altKey: false })).toBe(true);
+    const pageSrc = fs.readFileSync(path.join(process.cwd(), 'src/app/page.tsx'), 'utf-8');
+    expect(pageSrc).toContain("e.key.toLowerCase() === 'v'");
+    expect(pageSrc).toContain('!e.metaKey');
+    expect(pageSrc).toContain('!e.ctrlKey');
+    expect(pageSrc).toContain('!e.altKey');
+    expect(pageSrc).toContain('!e.repeat');
   });
 
   test('T2.F54.4: Mode state persists in localStorage key vibesync_visualizer_mode', () => {
     expect(kineticSrc).toContain("localStorage.setItem('vibesync_visualizer_mode', activeMode)");
-
-    const fakeStorage = new Map();
-    for (const m of VISUALIZER_MODES) {
-      fakeStorage.set('vibesync_visualizer_mode', m);
-      expect(fakeStorage.get('vibesync_visualizer_mode')).toBe(m);
-    }
+    expect(VISUALIZER_MODES).toContain('video-edit');
+    expect(VISUALIZER_MODES).toContain('apple-spatial');
+    expect(VISUALIZER_MODES).toContain('cyberpunk');
   });
 
   test('T2.F54.5: Quick switching between modes during active line transition unmounts cleanly', () => {

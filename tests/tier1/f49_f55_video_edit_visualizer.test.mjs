@@ -371,13 +371,12 @@ suite('Feature 54: Visualizer Mode Switcher', () => {
   });
 
   test('T1.F54.5: Pressing V while typing in input or textarea is safely ignored', () => {
-    const isTypingInInput = (target) =>
-      target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable === true;
-
-    expect(isTypingInInput({ tagName: 'INPUT' })).toBe(true);
-    expect(isTypingInInput({ tagName: 'TEXTAREA' })).toBe(true);
-    expect(isTypingInInput({ tagName: 'DIV', isContentEditable: true })).toBe(true);
-    expect(isTypingInInput({ tagName: 'DIV', isContentEditable: false })).toBe(false);
+    const pageSrc = fs.readFileSync(path.join(process.cwd(), 'src/app/page.tsx'), 'utf-8');
+    expect(pageSrc).toContain('target instanceof HTMLInputElement');
+    expect(pageSrc).toContain('target instanceof HTMLTextAreaElement');
+    expect(pageSrc).toContain('target instanceof HTMLSelectElement');
+    expect(pageSrc).toContain('target?.isContentEditable');
+    expect(pageSrc).toContain("target?.closest?.('input, textarea, select, [contenteditable=\"true\"]')");
   });
 
   test('T1.F54.6: KineticLyrics does not register duplicate window keydown listener and page.tsx guards with !e.repeat', () => {
