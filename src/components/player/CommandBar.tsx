@@ -226,41 +226,48 @@ export function CommandBar({
           {DEMO_TRACKS.map((track, idx) => {
             const isSelected = mode === 'demo' && currentTrack.id === track.id;
             return (
-              <button
-                key={track.id}
-                onClick={() => {
-                  setMode('demo');
-                  selectDemoTrack(idx);
-                  onClose();
-                }}
-                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left transition-colors ${
-                  isSelected
-                    ? 'bg-white/15 text-white'
-                    : 'hover:bg-white/5 text-neutral-300 hover:text-white'
-                }`}
-              >
-                <div className="flex items-center space-x-3 min-w-0">
-                  <div className="w-8 h-8 rounded-lg overflow-hidden flex-shrink-0 bg-neutral-800 border border-white/10">
-                    <img
-                      src={track.albumArt}
-                      alt={track.title}
-                      crossOrigin="anonymous"
-                      className="w-full h-full object-cover"
-                    />
+              <React.Fragment key={track.id}>
+                {idx === 3 && (
+                  <div className="pt-3 pb-1 border-t border-white/10 mt-2 text-[11px] font-semibold text-cyan-400 uppercase tracking-wider px-2 flex items-center justify-between">
+                    <span>🛁 Bathroom Vibes Playlist</span>
+                    <span className="text-[10px] text-neutral-400 font-mono">Spotify Synced</span>
                   </div>
-                  <div className="truncate">
-                    <p className="text-sm font-medium leading-none truncate">{track.title}</p>
-                    <p className="text-xs text-neutral-400 mt-1 truncate">{track.artist}</p>
+                )}
+                <button
+                  onClick={() => {
+                    setMode('demo');
+                    selectDemoTrack(idx);
+                    onClose();
+                  }}
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left transition-colors ${
+                    isSelected
+                      ? 'bg-white/15 text-white'
+                      : 'hover:bg-white/5 text-neutral-300 hover:text-white'
+                  }`}
+                >
+                  <div className="flex items-center space-x-3 min-w-0">
+                    <div className="w-8 h-8 rounded-lg overflow-hidden flex-shrink-0 bg-neutral-800 border border-white/10">
+                      <img
+                        src={track.albumArt}
+                        alt={track.title}
+                        crossOrigin="anonymous"
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    <div className="truncate">
+                      <p className="text-sm font-medium leading-none truncate">{track.title}</p>
+                      <p className="text-xs text-neutral-400 mt-1 truncate">{track.artist}</p>
+                    </div>
                   </div>
-                </div>
 
-                <div className="flex items-center space-x-2 flex-shrink-0">
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-neutral-400">
-                    {track.vibeTag}
-                  </span>
-                  {isSelected && <Check size={14} className="text-cyan-400" />}
-                </div>
-              </button>
+                  <div className="flex items-center space-x-2 flex-shrink-0">
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-neutral-400">
+                      {track.vibeTag}
+                    </span>
+                    {isSelected && <Check size={14} className="text-cyan-400" />}
+                  </div>
+                </button>
+              </React.Fragment>
             );
           })}
 
