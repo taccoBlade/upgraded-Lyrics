@@ -19,10 +19,11 @@ import { captureVisualizerSnapshot } from '@/components/visualizer/AmbientShader
 import { GlassAppleCard } from './GlassAppleCard';
 import { BrutalistSwissCard } from './BrutalistSwissCard';
 import { VinylReceiptCard } from './VinylReceiptCard';
+import { CassetteTapeCard } from './CassetteTapeCard';
 import { calculateStoryCardDimensions, compactQuote } from './cardUtils';
 import { playSuccessChime, playMechanicalClick } from '@/lib/soundFx';
 
-export type StoryCardLayout = 'glass' | 'swiss' | 'receipt';
+export type StoryCardLayout = 'glass' | 'swiss' | 'receipt' | 'cassette';
 
 export interface StoryFlexModalProps {
   isOpen: boolean;
@@ -320,6 +321,8 @@ export function StoryFlexModal({ isOpen, onClose }: StoryFlexModalProps) {
         return <BrutalistSwissCard {...props} />;
       case 'receipt':
         return <VinylReceiptCard {...props} />;
+      case 'cassette':
+        return <CassetteTapeCard {...props} />;
       case 'glass':
       default:
         return <GlassAppleCard {...props} />;
@@ -390,14 +393,14 @@ export function StoryFlexModal({ isOpen, onClose }: StoryFlexModalProps) {
                 <Layers size={14} />
                 <span>Select Card Layout</span>
               </label>
-              <div className="grid grid-cols-3 gap-1.5 bg-black/40 p-1 rounded-xl border border-white/10">
+              <div className="grid grid-cols-4 gap-1 bg-black/40 p-1 rounded-xl border border-white/10">
                 <button
                   type="button"
                   onClick={() => {
                     playMechanicalClick();
                     setSelectedLayout('glass');
                   }}
-                  className={`py-1.5 px-2 rounded-lg text-xs font-medium transition-all ${
+                  className={`py-1.5 px-1.5 rounded-lg text-[11px] font-medium transition-all ${
                     selectedLayout === 'glass'
                       ? 'bg-violet-600 text-white shadow-md'
                       : 'text-neutral-400 hover:text-white hover:bg-white/5'
@@ -411,7 +414,7 @@ export function StoryFlexModal({ isOpen, onClose }: StoryFlexModalProps) {
                     playMechanicalClick();
                     setSelectedLayout('swiss');
                   }}
-                  className={`py-1.5 px-2 rounded-lg text-xs font-medium transition-all ${
+                  className={`py-1.5 px-1.5 rounded-lg text-[11px] font-medium transition-all ${
                     selectedLayout === 'swiss'
                       ? 'bg-neutral-100 text-black shadow-md font-bold'
                       : 'text-neutral-400 hover:text-white hover:bg-white/5'
@@ -425,13 +428,27 @@ export function StoryFlexModal({ isOpen, onClose }: StoryFlexModalProps) {
                     playMechanicalClick();
                     setSelectedLayout('receipt');
                   }}
-                  className={`py-1.5 px-2 rounded-lg text-xs font-medium transition-all ${
+                  className={`py-1.5 px-1.5 rounded-lg text-[11px] font-medium transition-all ${
                     selectedLayout === 'receipt'
                       ? 'bg-[#F8F6F0] text-black shadow-md font-mono'
                       : 'text-neutral-400 hover:text-white hover:bg-white/5'
                   }`}
                 >
                   Receipt
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playMechanicalClick();
+                    setSelectedLayout('cassette');
+                  }}
+                  className={`py-1.5 px-1.5 rounded-lg text-[11px] font-medium transition-all ${
+                    selectedLayout === 'cassette'
+                      ? 'bg-amber-600 text-white shadow-md font-mono'
+                      : 'text-neutral-400 hover:text-white hover:bg-white/5'
+                  }`}
+                >
+                  Tape
                 </button>
               </div>
             </div>
