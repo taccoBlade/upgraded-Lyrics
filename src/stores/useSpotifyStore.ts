@@ -238,22 +238,22 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
             { timeMs: 0, text: `♪ Now Playing: ${item.name} ♪` },
           ]);
 
-          // 2. Check local high-precision library first
-          const localMatch = BATHROOM_VIBES_TRACKS.find(
-            (t) =>
-              t.title.toLowerCase() === cleanTitle.toLowerCase() ||
-              cleanTitle.toLowerCase().includes(t.title.toLowerCase()) ||
-              t.title.toLowerCase().includes(cleanTitle.toLowerCase())
-          );
+          // 2. Query intelligent LRCLIB studio-sync engine directly for Spotify tracks
+          fetchLyricsFromLrclib(item.name, artistNames, item.duration_ms / 1000).then((lyricsResult) => {
+            if (usePlayerStore.getState().currentTrack.id === item.id) {
+              if (lyricsResult && lyricsResult.synced.length > 0) {
+                playerStore.setLyrics(lyricsResult.synced);
+              } else {
+                // Exact title and artist fallback only if studio-sync yields no results
+                const exactLocal = BATHROOM_VIBES_TRACKS.find(
+                  (t) =>
+                    t.title.toLowerCase() === cleanTitle.toLowerCase() &&
+                    (t.artist.toLowerCase().includes(artistNames.toLowerCase()) ||
+                     artistNames.toLowerCase().includes(t.artist.toLowerCase()))
+                );
 
-          if (localMatch && localMatch.lyrics.length > 0) {
-            playerStore.setLyrics(localMatch.lyrics);
-          } else {
-            // 3. Query intelligent LRCLIB studio-sync engine
-            fetchLyricsFromLrclib(item.name, artistNames, item.duration_ms / 1000).then((lyricsResult) => {
-              if (usePlayerStore.getState().currentTrack.id === item.id) {
-                if (lyricsResult && lyricsResult.synced.length > 0) {
-                  playerStore.setLyrics(lyricsResult.synced);
+                if (exactLocal && exactLocal.lyrics.length > 0) {
+                  playerStore.setLyrics(exactLocal.lyrics);
                 } else if (lyricsResult && lyricsResult.plain) {
                   const plainLines = lyricsResult.plain
                     .split(/\r?\n/)
@@ -272,8 +272,8 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
                   ]);
                 }
               }
-            });
-          }
+            }
+          });
         }
 
         // Sync playback state

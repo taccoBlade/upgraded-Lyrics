@@ -70,24 +70,26 @@ export function CommandBar({
 
     // Check if it's a Spotify URL or URI
     let trackUri = '';
-    const playlistMatch = trimmed.match(/spotify\.com\/playlist\/([a-zA-Z0-9]+)/);
+    const playlistMatch = trimmed.match(/spotify\.com\/playlist\/([a-zA-Z0-9]+)/) || trimmed.match(/spotify:playlist:([a-zA-Z0-9]+)/);
+    const albumMatch = trimmed.match(/spotify\.com\/album\/([a-zA-Z0-9]+)/) || trimmed.match(/spotify:album:([a-zA-Z0-9]+)/);
     const urlMatch = trimmed.match(/spotify\.com\/track\/([a-zA-Z0-9]+)/);
     const uriMatch = trimmed.match(/spotify:track:([a-zA-Z0-9]+)/);
 
-    // If it's a playlist URL
-    if (playlistMatch) {
-      const playlistId = playlistMatch[1];
-      const contextUri = `spotify:playlist:${playlistId}`;
+    // If it's a playlist or album URL
+    if (playlistMatch || albumMatch) {
+      const isAlbum = Boolean(albumMatch && !playlistMatch);
+      const collectionId = (playlistMatch || albumMatch)![1];
+      const contextUri = isAlbum ? `spotify:album:${collectionId}` : `spotify:playlist:${collectionId}`;
 
       // If connected to Spotify, start playback directly on active device
       if (isAuthenticated) {
         setMode('spotify');
-        setStatusMessage('Starting playlist on your Spotify device...');
+        setStatusMessage(`Starting ${isAlbum ? 'album' : 'playlist'} on your Spotify device...`);
         const success = await playTrackUri(contextUri);
         if (success) {
-          setStatusMessage('Playing playlist on Spotify! Syncing lyrics...');
+          setStatusMessage(`Playing ${isAlbum ? 'album' : 'playlist'} on Spotify! Syncing lyrics...`);
         } else {
-          setStatusMessage('Playback command sent! Ensure Spotify is open on your device.');
+          setStatusMessage('Playback command sent! Ensure Spotify is active on your device.');
         }
         setTimeout(() => {
           onClose();
@@ -99,7 +101,7 @@ export function CommandBar({
 
       // If not authenticated, load pre-loaded studio demo tracks
       const targetTrack = BATHROOM_VIBES_TRACKS[0];
-      setStatusMessage(`Loaded '${targetTrack ? "bathroom vibes" : playlistId}' playlist (8 tracks ready)!`);
+      setStatusMessage(`Loaded '${targetTrack ? "bathroom vibes" : collectionId}' playlist (8 tracks ready)!`);
       if (targetTrack) {
         loadCustomTrack(targetTrack);
       }
