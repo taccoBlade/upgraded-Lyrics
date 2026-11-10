@@ -3,17 +3,19 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
-import { DEMO_TRACKS, BATHROOM_VIBES_TRACKS, SPOTIFY_PLAYLIST_BATHROOM_VIBES_ID } from '@/data/demoTracks';
+import { parseSpotifyUrl } from '@/lib/spotifyUrl';
 import {
   Search,
   Music,
   ExternalLink,
   Settings,
   X,
+  Radio,
   Sparkles,
   Check,
-  Disc,
   Upload,
+  Play,
+  Loader2,
 } from 'lucide-react';
 
 interface CommandBarProps {
@@ -31,16 +33,16 @@ export function CommandBar({
 }: CommandBarProps) {
   const [query, setQuery] = useState('');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
 
   const mode = usePlayerStore((s) => s.mode);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
-  const selectDemoTrack = usePlayerStore((s) => s.selectDemoTrack);
-  const loadCustomTrack = usePlayerStore((s) => s.loadCustomTrack);
   const setMode = usePlayerStore((s) => s.setMode);
   const lyrics = usePlayerStore((s) => s.lyrics) || [];
   const seekTo = usePlayerStore((s) => s.seekTo);
 
   const isAuthenticated = useSpotifyStore((s) => s.isAuthenticated);
+  const fetchAndPlayItem = useSpotifyStore((s) => s.fetchAndPlayItem);
   const playTrackUri = useSpotifyStore((s) => s.playTrackUri);
 
   // Keyboard shortcut listener: Cmd+K / Ctrl+K & Escape
@@ -50,8 +52,6 @@ export function CommandBar({
         e.preventDefault();
         if (isOpen) {
           onClose();
-        } else {
-          // Trigger open
         }
       }
       if (e.key === 'Escape' && isOpen) {
@@ -68,101 +68,62 @@ export function CommandBar({
     const trimmed = query.trim();
     if (!trimmed) return;
 
-    // Check if it's a Spotify URL or URI
-    let trackUri = '';
-    const playlistMatch = trimmed.match(/spotify\.com\/playlist\/([a-zA-Z0-9]+)/) || trimmed.match(/spotify:playlist:([a-zA-Z0-9]+)/);
-    const albumMatch = trimmed.match(/spotify\.com\/album\/([a-zA-Z0-9]+)/) || trimmed.match(/spotify:album:([a-zA-Z0-9]+)/);
-    const urlMatch = trimmed.match(/spotify\.com\/track\/([a-zA-Z0-9]+)/);
-    const uriMatch = trimmed.match(/spotify:track:([a-zA-Z0-9]+)/);
+    setIsLoading(true);
+    setStatusMessage('Analyzing link...');
 
-    // If it's a playlist or album URL
-    if (playlistMatch || albumMatch) {
-      const isAlbum = Boolean(albumMatch && !playlistMatch);
-      const collectionId = (playlistMatch || albumMatch)![1];
-      const contextUri = isAlbum ? `spotify:album:${collectionId}` : `spotify:playlist:${collectionId}`;
+    const parsed = parseSpotifyUrl(trimmed);
 
-      // If connected to Spotify, start playback directly on active device
-      if (isAuthenticated) {
-        setMode('spotify');
-        setStatusMessage(`Starting ${isAlbum ? 'album' : 'playlist'} on your Spotify device...`);
-        const success = await playTrackUri(contextUri);
-        if (success) {
-          setStatusMessage(`Playing ${isAlbum ? 'album' : 'playlist'} on Spotify! Syncing lyrics...`);
-        } else {
-          setStatusMessage('Playback command sent! Ensure Spotify is active on your device.');
-        }
+    if (parsed) {
+      const typeLabel = parsed.type.toUpperCase();
+      setStatusMessage(`Found Spotify ${typeLabel} (${parsed.id}). Syncing...`);
+
+      const success = await fetchAndPlayItem(parsed.type, parsed.id);
+      setIsLoading(false);
+
+      if (success) {
+        setStatusMessage(`Loaded Spotify ${typeLabel}! Synced with visualizer.`);
         setTimeout(() => {
           onClose();
           setQuery('');
           setStatusMessage(null);
-        }, 1200);
-        return;
+        }, 800);
+      } else {
+        // Fallback: try raw URI playback if connected
+        if (isAuthenticated) {
+          const directOk = await playTrackUri(parsed.uri);
+          if (directOk) {
+            setStatusMessage(`Playback started on Spotify device!`);
+            setTimeout(() => {
+              onClose();
+              setQuery('');
+              setStatusMessage(null);
+            }, 800);
+            return;
+          }
+        }
+        setStatusMessage('Could not load track. Make sure Spotify is active or connect your account.');
       }
-
-      // If not authenticated, load pre-loaded studio demo tracks
-      const targetTrack = BATHROOM_VIBES_TRACKS[0];
-      setStatusMessage(`Loaded '${targetTrack ? "bathroom vibes" : collectionId}' playlist (8 tracks ready)!`);
-      if (targetTrack) {
-        loadCustomTrack(targetTrack);
-      }
-      setTimeout(() => {
-        onClose();
-        setQuery('');
-        setStatusMessage(null);
-      }, 900);
       return;
     }
 
-    if (urlMatch) {
-      trackUri = `spotify:track:${urlMatch[1]}`;
-    } else if (uriMatch) {
-      trackUri = trimmed;
-    }
-
-    if (trackUri) {
-      if (!isAuthenticated) {
-        setStatusMessage('Please connect your Spotify account first.');
-        if (onOpenSpotifySetup) {
-          setTimeout(() => {
-            onClose();
-            onOpenSpotifySetup();
-          }, 800);
-        }
-        return;
-      }
-
-      setMode('spotify');
-      setStatusMessage('Requesting Spotify playback...');
-      const success = await playTrackUri(trackUri);
-      if (success) {
-        setStatusMessage('Playing on active Spotify device!');
-        setTimeout(() => {
-          onClose();
-          setQuery('');
-          setStatusMessage(null);
-        }, 1000);
-      } else {
-        setStatusMessage('Observer mode active or device inactive.');
-        setTimeout(() => {
-          onClose();
-          setQuery('');
-          setStatusMessage(null);
-        }, 1200);
-      }
-    } else {
-      // Filter demo tracks or set status
-      setStatusMessage('Paste a Spotify track link (e.g., https://open.spotify.com/track/...)');
-    }
-  }, [query, isAuthenticated, onOpenSpotifySetup, onClose, setMode, playTrackUri]);
+    setIsLoading(false);
+    setStatusMessage('Paste a Spotify link (track, playlist, or album) or enter search keywords.');
+  }, [query, fetchAndPlayItem, isAuthenticated, playTrackUri, onClose]);
 
   if (!isOpen) return null;
 
+  const parsedUrl = parseSpotifyUrl(query);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 sm:pt-28 px-4 bg-black/70 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="relative w-full max-w-xl rounded-2xl bg-neutral-900/90 border border-white/15 shadow-2xl shadow-black/80 overflow-hidden flex flex-col">
-        {/* Search Input Bar */}
-        <div className="flex items-center px-4 py-3.5 border-b border-white/10">
-          <Search size={18} className="text-neutral-400 mr-3 flex-shrink-0" />
+    <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 sm:pt-28 px-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200">
+      <div className="relative w-full max-w-xl rounded-2xl bg-neutral-900/95 border border-white/15 shadow-2xl shadow-black/80 overflow-hidden flex flex-col">
+        {/* Search / Paste Input Bar */}
+        <div className="flex items-center px-4 py-3.5 border-b border-white/10 gap-2">
+          {isLoading ? (
+            <Loader2 size={18} className="text-cyan-400 animate-spin flex-shrink-0" />
+          ) : (
+            <Search size={18} className="text-neutral-400 flex-shrink-0" />
+          )}
           <input
             type="text"
             value={query}
@@ -175,10 +136,22 @@ export function CommandBar({
                 handleSpotifySubmit();
               }
             }}
-            placeholder="Paste Spotify track URL or jump to demo track..."
+            placeholder="Paste Spotify track or playlist link (open.spotify.com/...)..."
             autoFocus
-            className="flex-1 bg-transparent text-sm sm:text-base text-white placeholder-neutral-500 focus:outline-none"
+            className="flex-1 bg-transparent text-sm sm:text-base text-white placeholder-neutral-500 focus:outline-none font-mono"
           />
+
+          {parsedUrl && (
+            <button
+              onClick={handleSpotifySubmit}
+              disabled={isLoading}
+              className="px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black font-mono font-bold text-xs uppercase flex items-center gap-1.5 transition-all shadow-md shadow-emerald-500/20 active:scale-95 cursor-pointer flex-shrink-0"
+            >
+              <Play size={12} className="fill-black" />
+              <span>Load {parsedUrl.type}</span>
+            </button>
+          )}
+
           {query && (
             <button
               onClick={() => {
@@ -194,16 +167,16 @@ export function CommandBar({
 
         {/* Status message */}
         {statusMessage && (
-          <div className="px-4 py-2 bg-violet-500/10 border-b border-violet-500/20 text-xs text-violet-300 flex items-center justify-between">
+          <div className="px-4 py-2 bg-emerald-500/10 border-b border-emerald-500/20 text-xs text-emerald-300 flex items-center justify-between font-mono">
             <span>{statusMessage}</span>
           </div>
         )}
 
         {/* Matched Lyrics Quick Jump (when query is entered) */}
-        {query.trim().length >= 2 && !query.includes('spotify.com') && (
+        {query.trim().length >= 2 && !parsedUrl && (
           <div className="p-3 border-b border-white/10 max-h-48 overflow-y-auto space-y-1 bg-black/20">
             <div className="text-[10px] font-mono uppercase tracking-widest text-cyan-400 px-2 py-0.5">
-              Jump to Lyric Line
+              Jump to Lyric Line in Current Track
             </div>
             {lyrics.filter((l) => l.text.toLowerCase().includes(query.toLowerCase())).length > 0 ? (
               lyrics
@@ -230,108 +203,39 @@ export function CommandBar({
           </div>
         )}
 
-        {/* Tracks Jump List */}
-        <div className="p-3 max-h-80 overflow-y-auto space-y-1">
-          {/* Spotify "Bathroom Vibes" Playlist Section */}
-          <div className="pb-1 text-[11px] font-semibold text-cyan-400 uppercase tracking-wider px-2 flex items-center justify-between">
-            <span className="flex items-center space-x-1.5">
-              <span>🛁 Bathroom Vibes (Spotify Playlist)</span>
-              <span className="px-1.5 py-0.2 rounded-full text-[9px] font-mono bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
-                8 Ready
-              </span>
-            </span>
-            <span className="text-[10px] text-neutral-400 font-mono">Synced Lyrics + Audio</span>
+        {/* Quick Actions & Spotify Integration Panel */}
+        <div className="p-3 space-y-2">
+          {/* Spotify Direct Connect / Live Sync Banner */}
+          <div className="p-3 rounded-xl bg-gradient-to-r from-emerald-500/10 via-emerald-500/5 to-transparent border border-emerald-500/20 flex items-center justify-between">
+            <div className="flex items-center space-x-3">
+              <div className="p-2 rounded-lg bg-emerald-500/20 text-emerald-400">
+                <Radio size={16} className={isAuthenticated ? 'animate-pulse' : ''} />
+              </div>
+              <div>
+                <p className="text-xs font-semibold text-white">
+                  {isAuthenticated ? 'Spotify Live Mirroring Active' : 'Connect Your Spotify Account'}
+                </p>
+                <p className="text-[11px] text-neutral-400">
+                  {isAuthenticated
+                    ? 'Play any track in Spotify on any device — gatekeep automatically syncs lyrics & timestamps'
+                    : 'One-click sign-in to mirror what you play in Spotify with 60fps lyric visualizers'}
+                </p>
+              </div>
+            </div>
+
+            <button
+              onClick={() => {
+                onClose();
+                if (onOpenSpotifySetup) onOpenSpotifySetup();
+              }}
+              className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-emerald-500 hover:text-black text-white text-xs font-mono font-medium transition-colors flex-shrink-0 cursor-pointer"
+            >
+              {isAuthenticated ? 'Manage' : 'Connect'}
+            </button>
           </div>
-
-          {BATHROOM_VIBES_TRACKS.map((track) => {
-            const isSelected = mode === 'demo' && currentTrack.id === track.id;
-            return (
-              <button
-                key={track.id}
-                onClick={() => {
-                  loadCustomTrack(track);
-                  onClose();
-                }}
-                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left transition-all ${
-                  isSelected
-                    ? 'bg-gradient-to-r from-cyan-950/70 via-indigo-950/50 to-transparent text-white border border-cyan-400/40 shadow-lg shadow-cyan-500/10'
-                    : 'hover:bg-white/5 text-neutral-300 hover:text-white'
-                }`}
-              >
-                <div className="flex items-center space-x-3 min-w-0">
-                  <div className="relative w-9 h-9 rounded-lg overflow-hidden flex-shrink-0 bg-neutral-800 border border-white/10 shadow-sm">
-                    <img
-                      src={track.albumArt}
-                      alt={track.title}
-                      crossOrigin="anonymous"
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                  <div className="truncate">
-                    <p className="text-sm font-semibold leading-none truncate text-white">{track.title}</p>
-                    <p className="text-xs text-neutral-400 mt-1 truncate">{track.artist}</p>
-                  </div>
-                </div>
-
-                <div className="flex items-center space-x-2 flex-shrink-0">
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-cyan-950/60 border border-cyan-800/40 text-cyan-300">
-                    {track.lyrics.length} Lines
-                  </span>
-                  {isSelected && <Check size={14} className="text-cyan-400" />}
-                </div>
-              </button>
-            );
-          })}
-
-          {/* Original Synthwave / Ambient Soundscapes Section */}
-          <div className="pt-3 pb-1 border-t border-white/10 mt-2 text-[11px] font-semibold text-neutral-400 uppercase tracking-wider px-2 flex items-center justify-between">
-            <span>Synthwave Soundscapes</span>
-            <span className="text-[10px] text-neutral-500">Zero-Config Mode</span>
-          </div>
-
-          {DEMO_TRACKS.map((track, idx) => {
-            const isSelected = mode === 'demo' && currentTrack.id === track.id;
-            return (
-              <button
-                key={track.id}
-                onClick={() => {
-                  setMode('demo');
-                  selectDemoTrack(idx);
-                  onClose();
-                }}
-                className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left transition-colors ${
-                  isSelected
-                    ? 'bg-white/15 text-white'
-                    : 'hover:bg-white/5 text-neutral-300 hover:text-white'
-                }`}
-              >
-                <div className="flex items-center space-x-3 min-w-0">
-                  <div className="w-8 h-8 rounded-lg overflow-hidden flex-shrink-0 bg-neutral-800 border border-white/10">
-                    <img
-                      src={track.albumArt}
-                      alt={track.title}
-                      crossOrigin="anonymous"
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                  <div className="truncate">
-                    <p className="text-sm font-medium leading-none truncate">{track.title}</p>
-                    <p className="text-xs text-neutral-400 mt-1 truncate">{track.artist}</p>
-                  </div>
-                </div>
-
-                <div className="flex items-center space-x-2 flex-shrink-0">
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-neutral-400">
-                    {track.vibeTag}
-                  </span>
-                  {isSelected && <Check size={14} className="text-cyan-400" />}
-                </div>
-              </button>
-            );
-          })}
 
           {/* Quick Actions Shortcuts */}
-          <div className="pt-2 border-t border-white/10 mt-2 space-y-1">
+          <div className="space-y-1 pt-1">
             {onOpenCustomAudio && (
               <button
                 onClick={() => {
@@ -340,12 +244,12 @@ export function CommandBar({
                 }}
                 className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-neutral-300 hover:text-white hover:bg-white/5 transition-colors text-xs cursor-pointer"
               >
-                <div className="flex items-center space-x-2">
+                <div className="flex items-center space-x-2.5">
                   <Upload size={14} className="text-cyan-400" />
-                  <span>Load Custom Audio / .lrc File</span>
+                  <span>Upload Local Audio &amp; .LRC Synced Lyrics</span>
                 </div>
-                <span className="font-mono text-[10px] bg-cyan-500/10 text-cyan-300 border border-cyan-500/20 px-1.5 py-0.5 rounded">
-                  Upload
+                <span className="font-mono text-[10px] bg-cyan-500/10 text-cyan-300 border border-cyan-500/20 px-2 py-0.5 rounded">
+                  Dropzone
                 </span>
               </button>
             )}
@@ -357,19 +261,19 @@ export function CommandBar({
               }}
               className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-neutral-400 hover:text-white hover:bg-white/5 transition-colors text-xs cursor-pointer"
             >
-              <div className="flex items-center space-x-2">
+              <div className="flex items-center space-x-2.5">
                 <Settings size={14} />
-                <span>Configure Spotify Client ID &amp; PKCE OAuth</span>
+                <span>Developer Settings &amp; PKCE Redirect Configuration</span>
               </div>
-              <span className="font-mono text-[10px] bg-white/10 px-1.5 py-0.5 rounded">Setup</span>
+              <span className="font-mono text-[10px] bg-white/10 px-2 py-0.5 rounded">Setup</span>
             </button>
           </div>
         </div>
 
         {/* Footer info */}
-        <div className="px-4 py-2 bg-black/40 border-t border-white/10 flex items-center justify-between text-[11px] text-neutral-500 font-mono">
-          <span>Press Enter to play link</span>
-          <span>Esc to dismiss</span>
+        <div className="px-4 py-2.5 bg-black/40 border-t border-white/10 flex items-center justify-between text-[11px] text-neutral-400 font-mono">
+          <span>Tip: Paste any Spotify song/playlist link &amp; press Enter</span>
+          <span>Esc to close</span>
         </div>
       </div>
     </div>

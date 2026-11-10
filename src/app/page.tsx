@@ -18,12 +18,14 @@ import { StudyHUD } from '@/components/study/StudyHUD';
 import { ShortcutsModal } from '@/components/player/ShortcutsModal';
 import { CustomAudioDropzone } from '@/components/player/CustomAudioDropzone';
 import { VisualizerThemeSelector } from '@/components/visualizer/VisualizerThemeSelector';
+import { VISUALIZER_THEMES, getThemeMeta } from '@/components/visualizer/themes/ThemeRegistry';
 import {
   Sparkles,
   Command,
   Radio,
   Timer,
   HelpCircle,
+  ChevronDown,
 } from 'lucide-react';
 import { playMechanicalClick, playModeWhoosh } from '@/lib/soundFx';
 
@@ -37,6 +39,7 @@ export default function HomePage() {
   const openSetupModal = useSpotifyStore((s) => s.openSetupModal);
   const closeSetupModal = useSpotifyStore((s) => s.closeSetupModal);
   const initAuth = useSpotifyStore((s) => s.initAuth);
+  const isAuthenticated = useSpotifyStore((s) => s.isAuthenticated);
 
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
@@ -245,185 +248,101 @@ export default function HomePage() {
             : 'opacity-0 pointer-events-none transition-opacity duration-500'
         }`}
       >
-        {/* Brand */}
-        <div className="flex items-center space-x-2.5 sm:space-x-3">
-          <div className="w-8 h-8 rounded-none bg-black/60 border border-white/20 p-[1px] shadow-lg backdrop-blur-md">
-            <div className="w-full h-full bg-[#05050A] flex items-center justify-center">
-              <Sparkles size={15} className="text-cyan-300 animate-pulse" />
+        {/* Minimalist Editorial Wordmark & Live Indicator */}
+        <div className="flex items-center space-x-3">
+          <span className="text-xs sm:text-sm font-mono font-bold tracking-[0.25em] uppercase text-white/90">
+            gatekeep.
+          </span>
+          <div className="h-3 w-[1px] bg-white/20 hidden xs:block" />
+          {isAuthenticated ? (
+            <div className="hidden xs:flex items-center space-x-1.5 px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-[9px] font-mono text-emerald-300">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              <span>SPOTIFY LIVE</span>
             </div>
-          </div>
-          <div>
-            <h1 className="text-xs sm:text-sm font-mono font-bold tracking-widest uppercase text-white">VibeSync</h1>
-            <p className="text-[8px] sm:text-[9px] font-mono text-neutral-400 uppercase tracking-widest hidden xs:block">
-              Kinetic Typography Engine
-            </p>
-          </div>
+          ) : (
+            <span className="hidden xs:block text-[9px] font-mono text-neutral-500 uppercase tracking-widest">
+              STUDIO HUD
+            </span>
+          )}
         </div>
 
-        {/* Status & Shortcut Badges */}
+        {/* Refined Action Controls & Sleek Theme Selector */}
         <div className="flex items-center space-x-1.5 sm:space-x-2">
+          {/* Quick Paste Link / Search */}
           <button
             onClick={() => setIsCommandBarOpen(true)}
-            className="hidden sm:flex items-center space-x-1.5 px-2.5 py-1 rounded-none bg-black/60 hover:bg-white hover:text-black border border-white/15 text-[10px] font-mono uppercase tracking-widest text-neutral-300 transition-colors"
+            className="flex items-center space-x-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-black/60 hover:bg-white hover:text-black border border-white/15 text-[10px] font-mono uppercase tracking-wider text-neutral-300 transition-all cursor-pointer shadow-sm group"
+            title="Paste Spotify link or search (⌘K)"
           >
-            <Command size={12} />
-            <span>Search</span>
-            <span className="font-mono text-[9px] bg-white/10 px-1 py-0.2 rounded-none text-neutral-400">
+            <Command size={12} className="text-neutral-400 group-hover:text-black transition-colors" />
+            <span>Paste Link</span>
+            <span className="font-mono text-[9px] bg-white/10 group-hover:bg-black/10 px-1 py-0.2 rounded text-neutral-400 group-hover:text-black hidden sm:inline">
               ⌘K
             </span>
           </button>
 
+          {/* Refined Finished-Product Theme Selector Pill */}
           <button
-            onClick={toggleStudyMode}
-            className="flex items-center space-x-1 px-2.5 py-1 rounded-none bg-cyan-950/60 hover:bg-cyan-900/80 border border-cyan-500/40 text-[10px] font-mono uppercase tracking-widest text-cyan-200 hover:text-white transition-colors"
-            title="Toggle Zen Study HUD (Shortcut: 'S')"
+            onClick={() => {
+              playMechanicalClick();
+              setIsThemeSelectorOpen(true);
+            }}
+            className="flex items-center space-x-2 px-2.5 sm:px-3 py-1.5 rounded-lg bg-black/60 hover:bg-white hover:text-black border border-white/15 text-[10px] font-mono uppercase tracking-wider text-neutral-300 transition-all cursor-pointer shadow-sm group"
+            title="Open Visualizer Theme Gallery (15 Themes, Shortcut: 'V')"
           >
-            <Timer size={12} className="text-cyan-300" />
-            <span className="hidden sm:inline">HUD</span>
-            <span className="font-mono text-[9px] text-cyan-400">S</span>
+            <span
+              className="w-1.5 h-1.5 rounded-full flex-shrink-0"
+              style={{ backgroundColor: getThemeMeta(visualizerMode)?.accentColor || '#00F0FF' }}
+            />
+            <span className="font-semibold tracking-wider">
+              {getThemeMeta(visualizerMode)?.name || 'Theme'}
+            </span>
+            <span className="text-[9px] text-neutral-500 group-hover:text-black/60 font-mono">
+              ({VISUALIZER_THEMES.length})
+            </span>
+            <ChevronDown size={11} className="text-neutral-500 group-hover:text-black/60 transition-transform" />
           </button>
 
-          {/* Visualizer Mode Switcher */}
-          <div className="hidden sm:flex items-center p-0.5 rounded-none bg-black/60 border border-white/15 text-[10px] font-mono uppercase">
-            <button
-              onClick={() => {
-                playModeWhoosh();
-                setVisualizerMode('video-edit');
-              }}
-              className={`px-2 py-0.5 rounded-none transition-all cursor-pointer ${
-                visualizerMode === 'video-edit'
-                  ? 'bg-white text-black font-bold'
-                  : 'text-neutral-400 hover:text-white'
-              }`}
-              title="Reel FX (3D Video Edit Mode)"
-            >
-              Edit
-            </button>
-            <button
-              onClick={() => {
-                playModeWhoosh();
-                setVisualizerMode('apple-spatial');
-              }}
-              className={`px-2 py-0.5 rounded-none transition-all cursor-pointer ${
-                visualizerMode === 'apple-spatial'
-                  ? 'bg-white text-black font-bold'
-                  : 'text-neutral-400 hover:text-white'
-              }`}
-              title="Apple Music Spatial Mode"
-            >
-              Spatial
-            </button>
-            <button
-              onClick={() => {
-                playModeWhoosh();
-                setVisualizerMode('cyberpunk');
-              }}
-              className={`px-2 py-0.5 rounded-none transition-all cursor-pointer ${
-                visualizerMode === 'cyberpunk'
-                  ? 'bg-[#00ff88] text-black font-bold'
-                  : 'text-neutral-400 hover:text-white'
-              }`}
-              title="Cyberpunk Terminal Mode"
-            >
-              CRT
-            </button>
-            <button
-              onClick={() => {
-                playModeWhoosh();
-                setVisualizerMode('xerox-89');
-              }}
-              className={`px-2 py-0.5 rounded-none transition-all cursor-pointer ${
-                visualizerMode === 'xerox-89'
-                  ? 'bg-neutral-200 text-black font-bold'
-                  : 'text-neutral-400 hover:text-white'
-              }`}
-              title="1989 Photocopy Dither Mode"
-            >
-              Xerox
-            </button>
-            <button
-              onClick={() => {
-                playModeWhoosh();
-                setVisualizerMode('thermal-flir');
-              }}
-              className={`px-2 py-0.5 rounded-none transition-all cursor-pointer ${
-                visualizerMode === 'thermal-flir'
-                  ? 'bg-gradient-to-r from-red-600 to-amber-500 text-white font-bold'
-                  : 'text-neutral-400 hover:text-white'
-              }`}
-              title="FLIR Infrared Ironbow Thermal Mode"
-            >
-              Thermal
-            </button>
-            <button
-              onClick={() => {
-                playModeWhoosh();
-                setVisualizerMode('glitchcore');
-              }}
-              className={`px-2 py-0.5 rounded-none transition-all cursor-pointer ${
-                visualizerMode === 'glitchcore'
-                  ? 'bg-cyan-400 text-black font-bold'
-                  : 'text-neutral-400 hover:text-white'
-              }`}
-              title="Glitchcore RGB Displacement Mode"
-            >
-              Glitch
-            </button>
-            <button
-              onClick={() => {
-                playModeWhoosh();
-                setVisualizerMode('swiss-editorial');
-              }}
-              className={`px-2 py-0.5 rounded-none transition-all cursor-pointer ${
-                visualizerMode === 'swiss-editorial'
-                  ? 'bg-[#FF3B30] text-white font-bold'
-                  : 'text-neutral-400 hover:text-white'
-              }`}
-              title="Swiss Editorial Modernist Mode"
-            >
-              Swiss
-            </button>
-            <button
-              onClick={() => {
-                playModeWhoosh();
-                setVisualizerMode('vhs-memory');
-              }}
-              className={`px-2 py-0.5 rounded-none transition-all cursor-pointer ${
-                visualizerMode === 'vhs-memory'
-                  ? 'bg-yellow-400 text-black font-bold'
-                  : 'text-neutral-400 hover:text-white'
-              }`}
-              title="VHS Camcorder Memory Mode"
-            >
-              VHS
-            </button>
-            <button
-              onClick={() => {
-                playMechanicalClick();
-                setIsThemeSelectorOpen(true);
-              }}
-              className="px-2 py-0.5 rounded-none transition-all cursor-pointer text-cyan-400 hover:text-white bg-white/5 border-l border-white/10"
-              title="Open All 11 Visualizer Themes"
-            >
-              More (11)
-            </button>
-          </div>
-
+          {/* Zen Study HUD */}
           <button
-            onClick={() => setIsStoryModalOpen(true)}
-            className="flex items-center space-x-1 px-2.5 py-1 rounded-none bg-violet-950/60 hover:bg-violet-900/80 border border-violet-500/40 text-[10px] font-mono uppercase tracking-widest text-violet-200 hover:text-white transition-colors"
+            onClick={() => {
+              playModeWhoosh();
+              toggleStudyMode();
+            }}
+            className={`flex items-center space-x-1 px-2.5 py-1.5 rounded-lg border text-[10px] font-mono uppercase tracking-wider transition-all cursor-pointer ${
+              isStudyMode
+                ? 'bg-cyan-500 text-black font-bold border-cyan-400 shadow-md shadow-cyan-500/20'
+                : 'bg-black/60 hover:bg-white hover:text-black border-white/15 text-neutral-400'
+            }`}
+            title="Toggle Zen Study HUD (Shortcut: 'S')"
+          >
+            <Timer size={12} />
+            <span className="hidden sm:inline">HUD</span>
+          </button>
+
+          {/* 9:16 Story Flex Export */}
+          <button
+            onClick={() => {
+              playMechanicalClick();
+              setIsStoryModalOpen(true);
+            }}
+            className="flex items-center space-x-1 px-2.5 py-1.5 rounded-lg bg-black/60 hover:bg-white hover:text-black border border-white/15 text-[10px] font-mono uppercase tracking-wider text-neutral-400 transition-all cursor-pointer"
             title="Export 9:16 Story Card"
           >
-            <Sparkles size={13} className="text-violet-300" />
+            <Sparkles size={12} />
             <span className="hidden sm:inline">Flex</span>
           </button>
 
           {/* Unified Spotify Connection Component */}
           <SpotifyLoginButton />
 
+          {/* Shortcuts Info */}
           <button
-            onClick={() => setIsShortcutsOpen(true)}
-            className="p-1.5 rounded-none bg-black/60 hover:bg-white hover:text-black border border-white/15 text-neutral-400 transition-colors"
+            onClick={() => {
+              playMechanicalClick();
+              setIsShortcutsOpen(true);
+            }}
+            className="p-1.5 rounded-lg bg-black/60 hover:bg-white hover:text-black border border-white/15 text-neutral-400 transition-all cursor-pointer"
             title="Keyboard Shortcuts ('?')"
           >
             <HelpCircle size={13} />

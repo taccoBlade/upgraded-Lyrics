@@ -162,3 +162,8 @@ export const VISUALIZER_THEMES: ThemeMeta[] = [
     bgPreviewClass: 'bg-[#141210] border border-stone-600',
   },
 ];
+
+export function getThemeMeta(id: string): ThemeMeta | undefined {
+  return VISUALIZER_THEMES.find((t) => t.id === id);
+}
+

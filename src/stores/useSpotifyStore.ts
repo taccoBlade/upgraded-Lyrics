@@ -8,7 +8,7 @@ import {
 } from '@/lib/spotifyAuth';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { fetchLyricsFromLrclib, cleanTrackTitle } from '@/lib/lrclib';
-import { BATHROOM_VIBES_TRACKS } from '@/data/demoTracks';
+import { SpotifyItemType } from '@/lib/spotifyUrl';
 
 export interface SpotifyDevice {
   id: string;
@@ -46,10 +46,12 @@ interface SpotifyState {
   closeSetupModal: () => void;
   executePlaybackCommand: (action: 'play' | 'pause' | 'next' | 'previous' | 'seek', param?: any) => Promise<boolean>;
   playTrackUri: (spotifyUri: string) => Promise<boolean>;
+  fetchAndPlayItem: (type: SpotifyItemType, id: string) => Promise<boolean>;
   pollCurrentlyPlaying: () => Promise<void>;
 }
 
 let pollingIntervalId: NodeJS.Timeout | null = null;
+let listenersAttached = false;
 
 export const useSpotifyStore = create<SpotifyState>((set, get) => ({
   clientId: '',
@@ -82,8 +84,12 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
       isAuthenticated: isValid,
     });
 
-    if (isValid && !get().isPolling && usePlayerStore.getState().mode === 'spotify') {
-      get().startPolling();
+    // When valid credentials exist, automatically switch to Spotify mode and start live sync
+    if (isValid) {
+      usePlayerStore.getState().setMode('spotify');
+      if (!get().isPolling) {
+        get().startPolling();
+      }
     }
   },
 
@@ -100,6 +106,8 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
       tokenExpiry: expiry,
       isAuthenticated: true,
     });
+    usePlayerStore.getState().setMode('spotify');
+    get().startPolling();
   },
 
   setToken: (token: string, expiresIn = 3600) => {
@@ -136,10 +144,26 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
     // Immediate poll
     get().pollCurrentlyPlaying();
 
-    // Loop every 2500ms
+    // High-frequency 1200ms polling for instant song-change detection
     pollingIntervalId = setInterval(() => {
       get().pollCurrentlyPlaying();
-    }, 2500);
+    }, 1200);
+
+    // Attach visibility/focus listener to poll immediately when tab gains focus
+    if (!listenersAttached && typeof window !== 'undefined') {
+      listenersAttached = true;
+      const onWake = () => {
+        if (get().isAuthenticated) {
+          get().pollCurrentlyPlaying();
+        }
+      };
+      window.addEventListener('focus', onWake);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          onWake();
+        }
+      });
+    }
   },
 
   stopPolling: () => {
@@ -158,7 +182,6 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
     let validToken = accessToken;
     if (tokenExpiry && Date.now() >= tokenExpiry - 60000) {
       const storedTokens = getStoredTokens();
-      // Only attempt local PKCE refresh if a PKCE refresh token exists in localStorage
       if (storedTokens.refreshToken) {
         const refreshed = await refreshSpotifyToken();
         if (!refreshed) {
@@ -168,7 +191,6 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
         validToken = refreshed;
         set({ accessToken: refreshed });
       }
-      // If NextAuth manages the session, SessionProvider will push the refreshed token via SpotifyAuthSync
     }
 
     try {
@@ -214,12 +236,11 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
         const playerStore = usePlayerStore.getState();
         const currentId = playerStore.currentTrack.id;
 
-        // If new track detected
+        // If new track detected on Spotify (user changed track in Spotify app)
         if (item.id && item.id !== currentId) {
           const artistNames = item.artists?.map((a: any) => a.name).join(', ') || 'Unknown Artist';
           const albumArt = item.album?.images?.[0]?.url || '/demo/covers/neo-tokyo.svg';
-          const cleanTitle = cleanTrackTitle(item.name);
-          
+
           playerStore.setTrack({
             id: item.id,
             title: item.name,
@@ -233,9 +254,10 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
             spotifyUri: item.uri,
           });
 
-          // 1. Immediately clear old song lyrics to prevent wrong/stale lyrics showing
+          // 1. Immediately display new track placeholder lyrics
           playerStore.setLyrics([
-            { timeMs: 0, text: `♪ Now Playing: ${item.name} ♪` },
+            { timeMs: 0, text: `♪ ${item.name} ♪` },
+            { timeMs: 2000, text: `— ${artistNames} —` },
           ]);
 
           // 2. Query intelligent LRCLIB studio-sync engine directly for Spotify tracks
@@ -243,43 +265,38 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
             if (usePlayerStore.getState().currentTrack.id === item.id) {
               if (lyricsResult && lyricsResult.synced.length > 0) {
                 playerStore.setLyrics(lyricsResult.synced);
-              } else {
-                // Exact title and artist fallback only if studio-sync yields no results
-                const exactLocal = BATHROOM_VIBES_TRACKS.find(
-                  (t) =>
-                    t.title.toLowerCase() === cleanTitle.toLowerCase() &&
-                    (t.artist.toLowerCase().includes(artistNames.toLowerCase()) ||
-                     artistNames.toLowerCase().includes(t.artist.toLowerCase()))
-                );
-
-                if (exactLocal && exactLocal.lyrics.length > 0) {
-                  playerStore.setLyrics(exactLocal.lyrics);
-                } else if (lyricsResult && lyricsResult.plain) {
-                  const plainLines = lyricsResult.plain
-                    .split(/\r?\n/)
-                    .map((l) => l.trim())
-                    .filter(Boolean);
-                  if (plainLines.length > 0) {
-                    const stepMs = item.duration_ms / plainLines.length;
-                    playerStore.setLyrics(
-                      plainLines.map((text, i) => ({ timeMs: Math.round(i * stepMs), text }))
-                    );
-                  }
-                } else {
-                  playerStore.setLyrics([
-                    { timeMs: 0, text: `♪ ${item.name} — ${artistNames} ♪` },
-                    { timeMs: 2500, text: 'No synced lyrics found for this version' },
-                  ]);
+              } else if (lyricsResult && lyricsResult.plain) {
+                const plainLines = lyricsResult.plain
+                  .split(/\r?\n/)
+                  .map((l) => l.trim())
+                  .filter(Boolean);
+                if (plainLines.length > 0) {
+                  const stepMs = item.duration_ms / plainLines.length;
+                  playerStore.setLyrics(
+                    plainLines.map((text, i) => ({ timeMs: Math.round(i * stepMs), text }))
+                  );
                 }
+              } else {
+                playerStore.setLyrics([
+                  { timeMs: 0, text: `♪ ${item.name} — ${artistNames} ♪` },
+                  { timeMs: 2500, text: 'No synced lyrics found for this version' },
+                ]);
               }
             }
           });
         }
 
-        // Sync playback state
+        // Sync playback state smoothly
         playerStore.setIsPlaying(Boolean(data.is_playing));
         playerStore.setDurationMs(item.duration_ms);
-        playerStore.setCurrentTimeMs(data.progress_ms || 0);
+
+        // Drift check: Only force set currentTimeMs if drift > 1200ms or not playing
+        // (preserves ultra-smooth 60fps RAF interpolation in AudioController)
+        const currentProgress = playerStore.currentTimeMs;
+        const drift = Math.abs(currentProgress - (data.progress_ms || 0));
+        if (drift > 1200 || !data.is_playing) {
+          playerStore.setCurrentTimeMs(data.progress_ms || 0);
+        }
       }
     } catch (err) {
       console.error('Spotify poll error:', err);
@@ -287,7 +304,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
   },
 
   executePlaybackCommand: async (action, param) => {
-    const { accessToken, isPremium } = get();
+    const { accessToken } = get();
     if (!accessToken) return false;
 
     let url = 'https://api.spotify.com/v1/me/player';
@@ -319,14 +336,13 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
       });
 
       if (res.status === 403) {
-        // Free user restriction -> passive observer mode
         set({ isPremium: false, observerMode: true });
         return false;
       }
 
       if (res.ok || res.status === 204) {
-        // Trigger quick poll to sync
-        setTimeout(() => get().pollCurrentlyPlaying(), 300);
+        // Quick poll to sync
+        setTimeout(() => get().pollCurrentlyPlaying(), 250);
         return true;
       }
       return false;
@@ -389,7 +405,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
       }
 
       if (res.ok || res.status === 204) {
-        setTimeout(() => get().pollCurrentlyPlaying(), 500);
+        setTimeout(() => get().pollCurrentlyPlaying(), 400);
         return true;
       }
       return false;
@@ -397,5 +413,133 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
       console.error('Failed to play Spotify URI:', err);
       return false;
     }
+  },
+
+  fetchAndPlayItem: async (type: SpotifyItemType, id: string): Promise<boolean> => {
+    const { accessToken, playTrackUri } = get();
+    const playerStore = usePlayerStore.getState();
+
+    // 1. If authenticated with Spotify, query Spotify Web API directly
+    if (accessToken) {
+      try {
+        if (type === 'track') {
+          const res = await fetch(`https://api.spotify.com/v1/tracks/${id}`, {
+            headers: { Authorization: `Bearer ${accessToken}` },
+          });
+          if (res.ok) {
+            const track = await res.json();
+            const artists = track.artists?.map((a: any) => a.name).join(', ') || 'Unknown Artist';
+            const albumArt = track.album?.images?.[0]?.url || '/demo/covers/neo-tokyo.svg';
+
+            playerStore.setMode('spotify');
+            playerStore.setTrack({
+              id: track.id,
+              title: track.name,
+              artist: artists,
+              album: track.album?.name || '',
+              albumArt: albumArt,
+              durationMs: track.duration_ms,
+              palette: ['#05050A', '#1E1B4B', '#7C3AED', '#38BDF8'],
+              vibeTag: 'Spotify',
+              storyQuote: `${track.name} — ${artists}`,
+              spotifyUri: track.uri,
+            });
+
+            // Fetch lyrics
+            fetchLyricsFromLrclib(track.name, artists, track.duration_ms / 1000).then((res) => {
+              if (res?.synced?.length) {
+                playerStore.setLyrics(res.synced);
+              }
+            });
+
+            // Attempt playback on active Spotify device
+            await playTrackUri(track.uri);
+            return true;
+          }
+        } else if (type === 'playlist' || type === 'album') {
+          const endpoint = type === 'playlist' ? `playlists/${id}` : `albums/${id}`;
+          const res = await fetch(`https://api.spotify.com/v1/${endpoint}`, {
+            headers: { Authorization: `Bearer ${accessToken}` },
+          });
+          if (res.ok) {
+            const collection = await res.json();
+            const firstItem =
+              type === 'playlist'
+                ? collection.tracks?.items?.[0]?.track
+                : collection.tracks?.items?.[0];
+
+            if (firstItem) {
+              const artists = firstItem.artists?.map((a: any) => a.name).join(', ') || 'Unknown Artist';
+              const albumArt =
+                collection.images?.[0]?.url ||
+                firstItem.album?.images?.[0]?.url ||
+                '/demo/covers/neo-tokyo.svg';
+
+              playerStore.setMode('spotify');
+              playerStore.setTrack({
+                id: firstItem.id,
+                title: firstItem.name,
+                artist: artists,
+                album: collection.name || '',
+                albumArt: albumArt,
+                durationMs: firstItem.duration_ms,
+                palette: ['#05050A', '#1E1B4B', '#7C3AED', '#38BDF8'],
+                vibeTag: `${type === 'playlist' ? 'Playlist' : 'Album'}: ${collection.name}`,
+                storyQuote: `${firstItem.name} — ${artists}`,
+                spotifyUri: firstItem.uri,
+              });
+
+              fetchLyricsFromLrclib(firstItem.name, artists, firstItem.duration_ms / 1000).then((res) => {
+                if (res?.synced?.length) {
+                  playerStore.setLyrics(res.synced);
+                }
+              });
+            }
+
+            // Play context URI on device
+            const contextUri = `spotify:${type}:${id}`;
+            await playTrackUri(contextUri);
+            return true;
+          }
+        }
+      } catch (err) {
+        console.error('Error fetching Spotify item metadata:', err);
+      }
+    }
+
+    // 2. Unauthenticated fallback via Spotify oEmbed
+    try {
+      const oembedUrl = `https://open.spotify.com/oembed?url=https://open.spotify.com/${type}/${id}`;
+      const oembedRes = await fetch(oembedUrl);
+      if (oembedRes.ok) {
+        const oembed = await oembedRes.json();
+        const title = oembed.title || 'Spotify Track';
+        const albumArt = oembed.thumbnail_url || '/demo/covers/neo-tokyo.svg';
+
+        playerStore.setTrack({
+          id: id,
+          title: title,
+          artist: 'Spotify',
+          album: oembed.provider_name || 'Spotify',
+          albumArt: albumArt,
+          durationMs: 180000,
+          palette: ['#05050A', '#1E1B4B', '#7C3AED', '#38BDF8'],
+          vibeTag: 'Spotify Stream',
+          storyQuote: title,
+          spotifyUri: `spotify:${type}:${id}`,
+        });
+
+        fetchLyricsFromLrclib(title, '', 180).then((res) => {
+          if (res?.synced?.length) {
+            playerStore.setLyrics(res.synced);
+          }
+        });
+        return true;
+      }
+    } catch (e) {
+      console.warn('oEmbed lookup failed:', e);
+    }
+
+    return false;
   },
 }));

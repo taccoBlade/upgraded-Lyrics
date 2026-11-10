@@ -139,18 +139,22 @@ export function AudioController() {
       }
     } else if (playerState.mode === 'spotify') {
       // 60fps interpolation for Spotify observer mode
-      if (playerState.isPlaying && lastPollTimestamp > 0) {
-        const elapsed = performance.now() - lastPollTimestamp;
+      const spotifyState = useSpotifyStore.getState();
+      const lastPoll = spotifyState.lastPollTimestamp;
+      const baseProgress = spotifyState.spotifyProgressMs;
+
+      if (playerState.isPlaying && lastPoll > 0) {
+        const elapsed = performance.now() - lastPoll;
         const interpolated = Math.min(
           playerState.durationMs,
-          Math.max(0, Math.round(spotifyProgressMs + elapsed))
+          Math.max(0, Math.round(baseProgress + elapsed))
         );
         playerState.setCurrentTimeMs(interpolated);
       }
     }
 
     rafIdRef.current = requestAnimationFrame(syncLoop);
-  }, [lastPollTimestamp, spotifyProgressMs]);
+  }, []);
 
   useEffect(() => {
     rafIdRef.current = requestAnimationFrame(syncLoop);

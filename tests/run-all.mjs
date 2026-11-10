@@ -54,7 +54,8 @@ async function loadSuites() {
       import('./tier1/f49_f55_video_edit_visualizer.test.mjs'),
       import('./tier1/f56_f60_nextauth_spotify.test.mjs'),
       import('./tier1/f61_f65_study_hud_pip_verification.test.mjs'),
-      import('./tier1/f66_f70_new_themes.test.mjs')
+      import('./tier1/f66_f70_new_themes.test.mjs'),
+      import('./tier1/f71_spotify_sync_and_header.test.mjs')
     );
   }
 
