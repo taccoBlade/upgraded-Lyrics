@@ -132,23 +132,33 @@ export interface PlayerState {
   cycleTheme: () => void;
 }
 
-const initialDemo = DEMO_TRACKS[0];
+export const EMPTY_TRACK: CurrentTrack = {
+  id: '',
+  title: '',
+  artist: '',
+  album: '',
+  albumArt: '',
+  durationMs: 0,
+  palette: ['#05050A', '#1E1B4B', '#7C3AED', '#38BDF8'],
+  vibeTag: '',
+  storyQuote: '',
+};
 
 export const usePlayerStore = create<PlayerState>((set, get) => ({
-  mode: 'demo',
+  mode: 'spotify',
   isPlaying: false,
   currentTimeMs: 0,
-  durationMs: initialDemo.durationMs,
+  durationMs: 0,
   volume: 0.8,
   isMuted: false,
   syncOffsetMs: 0,
   isAutoplayBlocked: false,
   seekTarget: null,
 
-  currentTrack: demoTrackToCurrentTrack(initialDemo),
+  currentTrack: EMPTY_TRACK,
   demoTrackIndex: 0,
-  lyrics: initialDemo.lyrics,
-  activeLineIndex: 0,
+  lyrics: [],
+  activeLineIndex: -1,
   visualizerMode: 'video-edit',
 
   setMode: (mode) => set({ mode }),

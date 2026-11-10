@@ -15,7 +15,6 @@ import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
 import { useStudyStore } from '@/stores/useStudyStore';
 import { useDocumentPip } from '@/hooks/useDocumentPip';
-import { BATHROOM_VIBES_TRACKS } from '@/data/demoTracks';
 import { formatTime } from '@/lib/utils';
 import { playMechanicalClick, playModeWhoosh } from '@/lib/soundFx';
 
@@ -122,46 +121,25 @@ export function FloatingPlayerBar({
 
   const loadCustomTrack = usePlayerStore((s) => s.loadCustomTrack);
 
-  // Handle Next Track with Spotify and Bathroom Vibes playlist support
+  // Handle Next Track with Spotify and queue support
   const handleNextTrack = useCallback(async () => {
     playMechanicalClick();
-    if (mode === 'spotify') {
-      if (!isAuthenticated) {
-        openSetupModal();
-        return;
-      }
+    if (mode === 'spotify' && isAuthenticated) {
       await executePlaybackCommand('next');
     } else {
-      const bvIndex = BATHROOM_VIBES_TRACKS.findIndex((t) => t.id === currentTrack.id);
-      if (bvIndex !== -1) {
-        const nextBvTrack = BATHROOM_VIBES_TRACKS[(bvIndex + 1) % BATHROOM_VIBES_TRACKS.length];
-        loadCustomTrack(nextBvTrack);
-      } else {
-        nextTrack();
-      }
+      nextTrack();
     }
-  }, [mode, isAuthenticated, openSetupModal, executePlaybackCommand, currentTrack.id, loadCustomTrack, nextTrack]);
+  }, [mode, isAuthenticated, executePlaybackCommand, nextTrack]);
 
-  // Handle Previous Track with Spotify and Bathroom Vibes playlist support
+  // Handle Previous Track with Spotify and queue support
   const handlePrevTrack = useCallback(async () => {
     playMechanicalClick();
-    if (mode === 'spotify') {
-      if (!isAuthenticated) {
-        openSetupModal();
-        return;
-      }
+    if (mode === 'spotify' && isAuthenticated) {
       await executePlaybackCommand('previous');
     } else {
-      const bvIndex = BATHROOM_VIBES_TRACKS.findIndex((t) => t.id === currentTrack.id);
-      if (bvIndex !== -1) {
-        const prevBvTrack =
-          BATHROOM_VIBES_TRACKS[(bvIndex - 1 + BATHROOM_VIBES_TRACKS.length) % BATHROOM_VIBES_TRACKS.length];
-        loadCustomTrack(prevBvTrack);
-      } else {
-        prevTrack();
-      }
+      prevTrack();
     }
-  }, [mode, isAuthenticated, openSetupModal, executePlaybackCommand, currentTrack.id, loadCustomTrack, prevTrack]);
+  }, [mode, isAuthenticated, executePlaybackCommand, prevTrack]);
 
   // Handle Scrub bar click / drag
   const handleSeekFromEvent = useCallback(
@@ -274,32 +252,40 @@ export function FloatingPlayerBar({
       <div className="flex items-center gap-3 min-w-0 flex-1 max-w-[280px] sm:max-w-xs">
         <div
           onClick={onOpenPlaylist || onOpenCommandBar}
-          className="w-[42px] h-[42px] rounded-lg overflow-hidden border border-white/10 flex-shrink-0 cursor-pointer hover:opacity-90 transition group shadow-md"
-          title="Click to view playlist"
+          className="w-[42px] h-[42px] rounded-lg overflow-hidden border border-white/10 flex-shrink-0 cursor-pointer hover:opacity-90 transition group shadow-md bg-neutral-900 flex items-center justify-center"
+          title="Paste Spotify link"
         >
-          <img
-            src={currentTrack.albumArt}
-            alt={currentTrack.title}
-            crossOrigin="anonymous"
-            className="w-full h-full object-cover rounded-lg group-hover:scale-105 transition-transform duration-300"
-          />
+          {Boolean(currentTrack?.albumArt && currentTrack.albumArt.trim().length > 0) ? (
+            <img
+              src={currentTrack.albumArt}
+              alt={currentTrack.title || 'Track Art'}
+              crossOrigin="anonymous"
+              className="w-full h-full object-cover rounded-lg group-hover:scale-105 transition-transform duration-300"
+            />
+          ) : (
+            <Headphones size={18} className="text-neutral-500" />
+          )}
         </div>
 
         <div className="flex flex-col min-w-0">
           <span
             className="text-sm font-semibold tracking-tight text-white truncate max-w-[160px] sm:max-w-[200px]"
-            title={currentTrack.title}
+            title={currentTrack?.title || 'No track playing'}
           >
-            {currentTrack.title}
+            {currentTrack?.title || 'No Track Playing'}
           </span>
           <div className="text-xs font-mono text-neutral-400 flex items-center gap-2 truncate">
-            <span className="truncate max-w-[90px] sm:max-w-[120px]" title={currentTrack.artist}>
-              {currentTrack.artist}
+            <span className="truncate max-w-[90px] sm:max-w-[120px]" title={currentTrack?.artist || 'Paste link to play'}>
+              {currentTrack?.artist || 'Paste link to play'}
             </span>
-            <span className="text-neutral-600 font-sans">•</span>
-            <span className="text-neutral-400 font-mono text-[11px] tabular-nums flex-shrink-0">
-              {formatTime(displayTime)} / {formatTime(durationMs)}
-            </span>
+            {durationMs > 0 && (
+              <>
+                <span className="text-neutral-600 font-sans">•</span>
+                <span className="text-neutral-400 font-mono text-[11px] tabular-nums flex-shrink-0">
+                  {formatTime(displayTime)} / {formatTime(durationMs)}
+                </span>
+              </>
+            )}
           </div>
         </div>
       </div>

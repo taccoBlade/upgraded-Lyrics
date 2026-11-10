@@ -107,8 +107,20 @@ export function StudyHUD() {
   return (
     <>
       {isStudyMode && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/80 backdrop-blur-2xl animate-in fade-in duration-300 select-none">
-          <div className="relative w-full max-w-2xl bg-neutral-950/90 border border-white/10 rounded-3xl shadow-2xl p-6 sm:p-8 flex flex-col gap-6 text-white overflow-hidden">
+        <div
+          onClick={(e) => {
+            // Dismiss Study HUD when user clicks the backdrop directly
+            if (e.target === e.currentTarget) {
+              playMechanicalClick();
+              closeStudyMode();
+            }
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/80 backdrop-blur-2xl animate-in fade-in duration-300 select-none cursor-pointer"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-2xl bg-neutral-950/95 border border-white/10 rounded-3xl shadow-2xl p-6 sm:p-8 flex flex-col gap-6 text-white overflow-hidden cursor-default"
+          >
             {/* Subtle Ambient Glow */}
             <div
               className="absolute -top-24 -right-24 w-80 h-80 rounded-full blur-[100px] pointer-events-none opacity-20"

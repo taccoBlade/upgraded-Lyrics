@@ -12,6 +12,7 @@ export function Glitchcore({ lyrics: propLyrics, onLineClick, className = '', is
   const storeLyrics = usePlayerStore((s) => s.lyrics);
   const activeLineIndex = usePlayerStore((s) => s.activeLineIndex);
   const currentTimeMs = usePlayerStore((s) => s.currentTimeMs);
+  const currentTrack = usePlayerStore((s) => s.currentTrack);
   const lyrics = propLyrics || storeLyrics;
 
   const [isGlitching, setIsGlitching] = useState(false);
@@ -23,11 +24,11 @@ export function Glitchcore({ lyrics: propLyrics, onLineClick, className = '', is
     if (activeLineIndex >= 0 && activeLineIndex !== prevLineIndexRef.current) {
       prevLineIndexRef.current = activeLineIndex;
       setIsGlitching(true);
-      setSliceOffset((Math.random() - 0.5) * 24);
+      setSliceOffset((Math.random() - 0.5) * 32);
       const timer = setTimeout(() => {
         setIsGlitching(false);
         setSliceOffset(0);
-      }, 160);
+      }, 180);
       return () => clearTimeout(timer);
     }
   }, [activeLineIndex]);
@@ -48,9 +49,34 @@ export function Glitchcore({ lyrics: propLyrics, onLineClick, className = '', is
         isStoryMode ? 'p-8' : 'p-6 sm:p-12'
       }`}
     >
-      {/* 1. Subtle CRT Scanline & RGB Digital Noise Grid */}
+      {/* 1. Blended Album Cover with RGB Tearing Slice */}
+      {Boolean(currentTrack?.albumArt) && (
+        <div className="absolute inset-0 pointer-events-none overflow-hidden select-none z-0">
+          <div
+            className="w-full h-full bg-cover bg-center filter contrast-[220%] brightness-[0.20] saturate-150 scale-125"
+            style={{
+              backgroundImage: `url(${currentTrack.albumArt})`,
+              transform: isGlitching ? `scale(1.28) skewX(${sliceOffset * 0.4}deg)` : 'scale(1.25)',
+              transition: isGlitching ? 'none' : 'transform 0.4s ease-out',
+            }}
+          />
+          {/* Glitch Channel Slice Panel */}
+          {isGlitching && (
+            <div
+              className="absolute inset-x-0 h-16 bg-cover bg-center mix-blend-color-dodge opacity-60"
+              style={{
+                backgroundImage: `url(${currentTrack.albumArt})`,
+                top: `${40 + sliceOffset}%`,
+                filter: 'invert(1) hue-rotate(180deg)',
+              }}
+            />
+          )}
+        </div>
+      )}
+
+      {/* 2. CRT Scanline & RGB Digital Noise Grid */}
       <div
-        className="absolute inset-0 pointer-events-none opacity-20"
+        className="absolute inset-0 pointer-events-none opacity-25 z-0"
         style={{
           backgroundImage:
             'repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(255,255,255,0.08) 2px, rgba(255,255,255,0.08) 4px)',
@@ -58,55 +84,66 @@ export function Glitchcore({ lyrics: propLyrics, onLineClick, className = '', is
         }}
       />
 
-      {/* 2. Horizontal Digital Tearing Slice on Glitch Burst */}
-      {isGlitching && (
-        <div
-          className="absolute inset-x-0 h-16 bg-cyan-400/10 mix-blend-screen pointer-events-none z-30"
-          style={{
-            top: `${35 + Math.sin(currentTimeMs * 0.01) * 30}%`,
-            transform: `translateX(${sliceOffset * 1.5}px) skewX(${sliceOffset}deg)`,
-            filter: 'contrast(250%)',
-          }}
-        />
-      )}
-
-      {/* 3. Header Telemetry & Signal Status */}
-      <div className="absolute top-6 left-6 right-6 flex items-center justify-between text-[10px] tracking-widest text-neutral-500 uppercase pointer-events-none z-10">
-        <div className="flex items-center gap-2">
-          <span className="w-2 h-2 rounded-none bg-red-500 animate-ping" />
-          <span className="text-red-400 font-bold">SIGNAL CORRUPT // 0x7F</span>
+      {/* 3. Top System Telemetry Bar */}
+      <div className="absolute top-6 left-6 right-6 flex items-center justify-between text-xs font-mono tracking-widest text-cyan-400 uppercase pointer-events-none z-10">
+        <div className="flex items-center gap-3">
+          <span className="w-2.5 h-2.5 bg-cyan-400 animate-ping inline-block" />
+          <span className="font-bold tracking-[0.2em]">DATACORRUPT // GLITCHCORE</span>
         </div>
-        <span className="font-mono text-cyan-400">FPS: 60 • JITTER: {isGlitching ? 'CRITICAL' : 'NOMINAL'}</span>
-      </div>
 
-      {/* 4. Glitchcore Typography Canvas */}
-      <div className="relative z-20 max-w-5xl px-6 flex flex-col items-center justify-center text-center">
-        {/* Previous Line (Desynced Ghost) */}
-        {prevLine && (
-          <motion.div
-            initial={{ opacity: 0.6 }}
-            animate={{ opacity: 0.2 }}
-            transition={{ duration: 0.3 }}
-            className="mb-6 pointer-events-none select-none"
-          >
-            <span
-              className="font-mono text-xs sm:text-sm uppercase tracking-widest text-neutral-400"
-              style={{ textShadow: '-2px 0 rgba(255,0,60,0.5), 2px 0 rgba(0,240,255,0.5)' }}
-            >
-              {prevLine}
+        {/* Mini Album ID Badge */}
+        {Boolean(currentTrack?.albumArt) && (
+          <div className="hidden sm:flex items-center gap-2 px-2 py-0.5 border border-cyan-500/40 bg-black/60 backdrop-blur-md">
+            <img
+              src={currentTrack.albumArt}
+              alt=""
+              className="w-4 h-4 object-cover filter contrast-200"
+            />
+            <span className="text-[10px] text-cyan-300 font-mono">
+              [TRK_0x{String(Math.max(1, activeLineIndex + 1)).padStart(2, '0')}]
             </span>
-          </motion.div>
+          </div>
         )}
 
-        {/* Current Active Line with RGB Split & Fragmentation */}
+        <div className="flex items-center gap-4 text-[10px]">
+          <span className="text-pink-500">CORRUPT_ERR_0x9B</span>
+          <span className="text-neutral-400">FPS: 60.0</span>
+        </div>
+      </div>
+
+      {/* 4. Main Stage (Kinetic Typography with RGB Separation & Kinetic Whip) */}
+      <div className="relative z-20 max-w-5xl px-6 flex flex-col items-center justify-center text-center">
+        {/* Previous Line (Echo Artifact) */}
+        {prevLine && (
+          <div className="mb-4 opacity-30 select-none pointer-events-none font-mono text-xs sm:text-sm tracking-widest text-cyan-300">
+            <span>&lt;&lt; {prevLine} &gt;&gt;</span>
+          </div>
+        )}
+
+        {/* Current Active Glitch Typography */}
         <AnimatePresence mode="wait">
           {currentLine && currentLine.words.length > 0 ? (
             <motion.div
               key={`glitch-${activeLineIndex}`}
-              initial={{ opacity: 0, scale: 0.95, y: 15 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 1.05, y: -15 }}
-              transition={{ duration: 0.16, ease: 'easeOut' }}
+              initial={{
+                opacity: 0,
+                scale: 0.85,
+                skewX: isGlitching ? 12 : 0,
+                filter: 'blur(8px)',
+              }}
+              animate={{
+                opacity: 1,
+                scale: 1,
+                skewX: 0,
+                filter: 'blur(0px)',
+              }}
+              exit={{
+                opacity: 0,
+                scale: 1.15,
+                skewX: -8,
+                filter: 'blur(10px)',
+              }}
+              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
               className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-4 md:gap-6 max-w-4xl"
             >
               {currentLine.words.map((w: TokenizedWord, idx: number) => {
@@ -119,9 +156,9 @@ export function Glitchcore({ lyrics: propLyrics, onLineClick, className = '', is
                 return (
                   <motion.div
                     key={w.id}
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: idx * 0.03, duration: 0.15 }}
+                    initial={{ opacity: 0, y: 15, scale: 0.8 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    transition={{ delay: idx * 0.03, duration: 0.16 }}
                     onClick={() => {
                       if (onLineClick && activeLineIndex >= 0) {
                         onLineClick(lyrics[activeLineIndex].timeMs);
@@ -134,11 +171,11 @@ export function Glitchcore({ lyrics: propLyrics, onLineClick, className = '', is
                     }`}
                     style={{
                       textShadow: isGlitching
-                        ? '-5px 0 #FF003C, 5px 0 #00F0FF, 0 0 15px rgba(255,255,255,0.8)'
+                        ? '-6px 0 #FF003C, 6px 0 #00F0FF, 0 0 20px rgba(255,255,255,0.9)'
                         : isPunch
-                        ? '-3px 0 #FF003C, 3px 0 #00F0FF'
-                        : '-1.5px 0 rgba(255,0,60,0.4), 1.5px 0 rgba(0,240,255,0.4)',
-                      transform: isGlitching && isPunch ? `translateX(${sliceOffset}px)` : undefined,
+                        ? '-4px 0 #FF003C, 4px 0 #00F0FF, 0 0 15px rgba(0,240,255,0.5)'
+                        : '-2px 0 rgba(255,0,60,0.6), 2px 0 rgba(0,240,255,0.6)',
+                      transform: isGlitching && isPunch ? `translateX(${sliceOffset}px) skewX(8deg)` : undefined,
                     }}
                   >
                     <span>{displayWord}</span>
@@ -157,7 +194,7 @@ export function Glitchcore({ lyrics: propLyrics, onLineClick, className = '', is
         <div className="mt-8 flex items-center gap-3 font-mono text-[9px] uppercase tracking-[0.25em] text-neutral-500">
           <span>PARITY: CORRUPTED</span>
           <span>•</span>
-          <span>RGB DISPLACEMENT: {isGlitching ? '±5PX' : '±1.5PX'}</span>
+          <span>RGB DISPLACEMENT: {isGlitching ? '±6PX' : '±2PX'}</span>
           <span>•</span>
           <span>BUFFER: FLUSHED</span>
         </div>

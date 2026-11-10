@@ -9,6 +9,7 @@ import { analyzeLyricLine, TokenizedWord } from '@/components/visualizer/keyword
 export function RiotZone({ lyrics: propLyrics, onLineClick, className = '', isStoryMode = false }: VisualizerThemeProps) {
   const storeLyrics = usePlayerStore((s) => s.lyrics);
   const activeLineIndex = usePlayerStore((s) => s.activeLineIndex);
+  const currentTrack = usePlayerStore((s) => s.currentTrack);
   const lyrics = propLyrics || storeLyrics;
 
   const currentLine = useMemo(() => {
@@ -27,23 +28,43 @@ export function RiotZone({ lyrics: propLyrics, onLineClick, className = '', isSt
         isStoryMode ? 'p-8' : 'p-6 sm:p-12'
       }`}
     >
-      {/* 1. Photocopier Grit, Halftone Noise & Torn Paper Scraps */}
+      {/* 1. Punk Zine Collage Cutout with Masking Tape */}
+      {Boolean(currentTrack?.albumArt) && (
+        <div className="absolute left-6 bottom-16 sm:left-14 sm:bottom-20 w-32 sm:w-44 p-2 bg-[#222] border-2 border-dashed border-red-600 pointer-events-none z-0 transform -rotate-6 shadow-2xl">
+          {/* Masking tape strip */}
+          <div className="absolute -top-3 left-1/2 -translate-x-1/2 w-14 h-4 bg-amber-100/70 border border-amber-300/40 transform rotate-2" />
+          <div className="relative w-full aspect-square overflow-hidden">
+            <img
+              src={currentTrack.albumArt}
+              alt=""
+              className="w-full h-full object-cover filter contrast-[240%] grayscale brightness-90"
+            />
+            {/* Toner grit overlay */}
+            <div className="absolute inset-0 bg-red-600 mix-blend-color-burn opacity-35" />
+          </div>
+          <span className="block mt-1 text-[8px] font-black tracking-widest text-white uppercase text-center bg-black px-1 truncate">
+            {currentTrack.title}
+          </span>
+        </div>
+      )}
+
+      {/* 2. Photocopier Grit, Halftone Noise & Border */}
       <div
-        className="absolute inset-0 pointer-events-none opacity-25"
+        className="absolute inset-0 pointer-events-none opacity-25 z-0"
         style={{
           backgroundImage: `radial-gradient(circle at 2px 2px, rgba(255,255,255,0.15) 1px, transparent 0)`,
           backgroundSize: '5px 5px',
         }}
       />
-      <div className="absolute inset-0 pointer-events-none border-[14px] border-[#0A0A0A] shadow-[inset_0_0_80px_rgba(0,0,0,0.9)]" />
+      <div className="absolute inset-0 pointer-events-none border-[14px] border-[#0A0A0A] shadow-[inset_0_0_80px_rgba(0,0,0,0.9)] z-0" />
 
-      {/* 2. Top Punk Banner Stamp */}
+      {/* 3. Top Punk Banner Stamp */}
       <div className="absolute top-6 left-6 right-6 flex items-center justify-between text-xs font-mono tracking-widest text-[#E60000] uppercase pointer-events-none z-10">
         <span className="bg-black px-2 py-0.5 border border-red-600/50 font-black">RIOT ZONE // ZINE VOL. 04</span>
         <span className="text-white bg-[#E60000] px-2 py-0.5 font-bold">UNDERGROUND DIY</span>
       </div>
 
-      {/* 3. Collage Typography Stage */}
+      {/* 4. Collage Typography Stage with Kinetic Brutalist Pop */}
       <div className="relative z-20 max-w-5xl px-6 flex flex-col items-center justify-center text-center">
         {/* Previous Line (Torn Tape Scrap) */}
         {prevLine && (
@@ -59,66 +80,59 @@ export function RiotZone({ lyrics: propLyrics, onLineClick, className = '', isSt
           {currentLine && currentLine.words.length > 0 ? (
             <motion.div
               key={`riot-${activeLineIndex}`}
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 1.05 }}
-              transition={{ duration: 0.16, ease: 'easeOut' }}
-              className="flex flex-wrap items-center justify-center gap-3 sm:gap-4 md:gap-5 max-w-4xl"
+              initial={{ opacity: 0, scale: 0.82, rotate: -3 }}
+              animate={{ opacity: 1, scale: 1, rotate: 0 }}
+              exit={{ opacity: 0, scale: 1.15, rotate: 3 }}
+              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+              className="flex flex-wrap items-center justify-center gap-3 sm:gap-4 md:gap-5"
             >
-              {currentLine.words.map((w: TokenizedWord, idx: number) => {
+              {currentLine.words.map((w: TokenizedWord, wIdx: number) => {
                 const isPunch = w.isPunch;
-                const rotation = ((idx * 29) % 9) - 4; // -4 to +4 deg
-                const isRedBadge = idx % 3 === 0 || isPunch;
+                const rot = ((wIdx % 5) - 2) * 2.5;
 
                 return (
                   <motion.div
                     key={w.id}
-                    initial={{ opacity: 0, y: 15, rotate: rotation * 2 }}
-                    animate={{ opacity: 1, y: 0, rotate: rotation }}
-                    transition={{
-                      delay: idx * 0.03,
-                      type: 'spring',
-                      stiffness: 350,
-                      damping: 18,
-                    }}
-                    style={{ transform: `rotate(${rotation}deg)` }}
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: wIdx * 0.035, duration: 0.16 }}
                     onClick={() => {
                       if (onLineClick && activeLineIndex >= 0) {
                         onLineClick(lyrics[activeLineIndex].timeMs);
                       }
                     }}
-                    className={`relative cursor-pointer pointer-events-auto transition-transform hover:scale-105 active:scale-95 ${
-                      isRedBadge
-                        ? 'bg-[#E60000] text-white px-3 sm:px-4 py-1 sm:py-1.5 shadow-[4px_4px_0px_#000]'
-                        : 'bg-[#F4EFE6] text-black px-3 sm:px-4 py-1 sm:py-1.5 shadow-[4px_4px_0px_#000]'
-                    } ${
-                      isPunch
-                        ? 'text-4xl sm:text-6xl md:text-7xl font-black uppercase tracking-tighter'
-                        : 'text-3xl sm:text-5xl md:text-6xl font-extrabold uppercase tracking-tight'
-                    }`}
+                    className="cursor-pointer pointer-events-auto transform hover:scale-110 active:scale-95 transition-transform"
+                    style={{ transform: `rotate(${rot}deg)` }}
                   >
-                    {/* Simulated Masking Tape Piece */}
-                    <div className="absolute -top-2 left-2 w-5 h-2 bg-yellow-200/50 -rotate-6 pointer-events-none" />
-                    <span>{w.raw}</span>
+                    {isPunch ? (
+                      <span className="inline-block bg-[#E60000] text-black px-3 sm:px-4 py-1 text-4xl sm:text-6xl md:text-8xl font-black uppercase tracking-tighter shadow-[4px_4px_0px_#000] border-2 border-black">
+                        {w.raw}
+                      </span>
+                    ) : wIdx % 2 === 0 ? (
+                      <span className="inline-block bg-white text-black px-3 py-1 text-3xl sm:text-5xl md:text-7xl font-extrabold uppercase tracking-tight shadow-[4px_4px_0px_#000]">
+                        {w.raw}
+                      </span>
+                    ) : (
+                      <span className="inline-block bg-black text-white px-3 py-1 border-2 border-white text-3xl sm:text-5xl md:text-7xl font-bold uppercase tracking-tight shadow-[4px_4px_0px_#000]">
+                        {w.raw}
+                      </span>
+                    )}
                   </motion.div>
                 );
               })}
             </motion.div>
           ) : (
-            <div className="font-mono text-xs uppercase tracking-[0.3em] text-[#E60000] bg-black px-4 py-2 border-2 border-red-600">
-              [ RIOT ZONE // NO RESTRAINT ]
+            <div className="font-mono text-xs uppercase tracking-[0.3em] bg-red-600 text-black font-black px-4 py-2">
+              [ FANZINE AMPLIFIED ]
             </div>
           )}
         </AnimatePresence>
+      </div>
 
-        {/* Bottom Rebel Stamp */}
-        <div className="mt-8 flex items-center gap-3 font-mono text-[9px] uppercase tracking-[0.25em] text-neutral-400">
-          <span>OFFSET: PUNK PRESS</span>
-          <span>•</span>
-          <span>GRAIN: 100% TONER</span>
-          <span>•</span>
-          <span>CUT: PHYSICAL</span>
-        </div>
+      {/* 5. Bottom Street Stencil Warning */}
+      <div className="absolute bottom-6 left-6 right-6 flex items-center justify-between text-[9px] font-mono tracking-widest text-neutral-500 uppercase pointer-events-none z-10">
+        <span>NO PERMISSION REQUIRED</span>
+        <span>COPYLEFT // DISTRIBUTE WIDELY</span>
       </div>
     </div>
   );

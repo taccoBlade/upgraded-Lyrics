@@ -9,6 +9,7 @@ import { analyzeLyricLine, TokenizedWord } from '@/components/visualizer/keyword
 export function EmotionalDamage({ lyrics: propLyrics, onLineClick, className = '', isStoryMode = false }: VisualizerThemeProps) {
   const storeLyrics = usePlayerStore((s) => s.lyrics);
   const activeLineIndex = usePlayerStore((s) => s.activeLineIndex);
+  const currentTrack = usePlayerStore((s) => s.currentTrack);
   const lyrics = propLyrics || storeLyrics;
 
   const [isFractured, setIsFractured] = useState(false);
@@ -42,26 +43,51 @@ export function EmotionalDamage({ lyrics: propLyrics, onLineClick, className = '
         isStoryMode ? 'p-8' : 'p-6 sm:p-14'
       }`}
     >
-      {/* 1. Dissociative Deep Crimson Ambient Vignette */}
+      {/* 1. Fractured Glass & Dissociative Album Art Silhouette */}
+      {Boolean(currentTrack?.albumArt) && (
+        <div className="absolute inset-0 pointer-events-none overflow-hidden select-none z-0">
+          <div
+            className="w-full h-full bg-cover bg-center filter contrast-[200%] brightness-[0.16] saturate-200 scale-125"
+            style={{
+              backgroundImage: `url(${currentTrack.albumArt})`,
+              transform: isFractured ? 'scale(1.35) rotate(1.5deg)' : 'scale(1.25)',
+              transition: isFractured ? 'none' : 'transform 0.6s ease-out',
+            }}
+          />
+          {/* Glass polygon fracture shard lines */}
+          <svg className="absolute inset-0 w-full h-full opacity-30 pointer-events-none" xmlns="http://www.w3.org/2000/svg">
+            <line x1="0" y1="20%" x2="100%" y2="80%" stroke="#e11d48" strokeWidth="1" strokeDasharray="6 4" />
+            <line x1="30%" y1="0" x2="70%" y2="100%" stroke="#e11d48" strokeWidth="1" strokeDasharray="8 6" />
+            <line x1="80%" y1="10%" x2="15%" y2="90%" stroke="#ffffff" strokeWidth="0.5" opacity="0.4" />
+          </svg>
+        </div>
+      )}
+
+      {/* 2. Dissociative Deep Crimson Ambient Vignette */}
       <div
-        className="absolute inset-0 pointer-events-none opacity-30"
+        className="absolute inset-0 pointer-events-none opacity-40 z-0"
         style={{
-          background: 'radial-gradient(circle at 50% 50%, rgba(136,19,55,0.3) 0%, transparent 75%)',
+          background: 'radial-gradient(circle at 50% 50%, rgba(136,19,55,0.45) 0%, transparent 75%)',
         }}
       />
-      <div className="absolute inset-0 pointer-events-none shadow-[inset_0_0_120px_rgba(0,0,0,0.95)]" />
+      <div className="absolute inset-0 pointer-events-none shadow-[inset_0_0_140px_rgba(0,0,0,0.95)] z-0" />
 
-      {/* 2. Top Emotional Status */}
-      <div className="absolute top-6 left-6 right-6 flex items-center justify-between text-xs font-mono tracking-widest text-rose-500/70 uppercase pointer-events-none z-10">
-        <span>FRACTURED MEMORY // DISSOCIATION</span>
-        <span>LEVEL: {isFractured ? 'COLLAPSED' : 'STABLE'}</span>
+      {/* 3. Top Emotional Status */}
+      <div className="absolute top-6 left-6 right-6 flex items-center justify-between text-xs font-mono tracking-widest text-rose-500 uppercase pointer-events-none z-10">
+        <span className="font-bold flex items-center gap-2">
+          <span className={`w-2.5 h-2.5 rounded-full ${isFractured ? 'bg-red-500 animate-ping' : 'bg-rose-700'}`} />
+          FRACTURED MEMORY // DISSOCIATION
+        </span>
+        <span className="text-rose-400 font-mono">
+          LEVEL: {isFractured ? 'COLLAPSED' : 'STABLE'}
+        </span>
       </div>
 
-      {/* 3. Psychological Fragmented Stage */}
+      {/* 4. Psychological Fragmented Stage with Kinetic Dispersion */}
       <div className="relative z-20 max-w-5xl px-6 flex flex-col items-center justify-center text-center">
         {/* Previous Line (Echoing Ghost) */}
         {prevLine && (
-          <div className="mb-6 opacity-25 filter blur-[1px] select-none pointer-events-none">
+          <div className="mb-6 opacity-30 filter blur-[1px] select-none pointer-events-none">
             <span className="font-serif italic text-sm sm:text-base tracking-widest text-rose-300">
               "{prevLine}"
             </span>
@@ -73,32 +99,33 @@ export function EmotionalDamage({ lyrics: propLyrics, onLineClick, className = '
           {currentLine && currentLine.words.length > 0 ? (
             <motion.div
               key={`damage-${activeLineIndex}`}
-              initial={{ opacity: 0, scale: 0.9, filter: 'blur(10px)' }}
-              animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
-              exit={{ opacity: 0, scale: 1.1, filter: 'blur(14px)' }}
-              transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-              className="flex flex-wrap items-center justify-center gap-3 sm:gap-5 md:gap-7 max-w-4xl"
+              initial={{ opacity: 0, scale: 0.84, filter: 'blur(12px)', skewX: 10 }}
+              animate={{ opacity: 1, scale: 1, filter: 'blur(0px)', skewX: 0 }}
+              exit={{ opacity: 0, scale: 1.18, filter: 'blur(16px)', skewX: -10 }}
+              transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+              className="flex flex-wrap items-center justify-center gap-3 sm:gap-5 md:gap-7 max-w-5xl"
             >
               {currentLine.words.map((w: TokenizedWord, idx: number) => {
                 const isPunch = w.isPunch;
-                const offset = isFractured ? ((idx % 3) - 1) * 8 : 0;
+                const offset = isFractured ? ((idx % 3) - 1) * 14 : 0;
+                const rot = isFractured ? ((idx % 5) - 2) * 4 : 0;
 
                 return (
                   <motion.div
                     key={w.id}
-                    initial={{ opacity: 0, y: 15 }}
+                    initial={{ opacity: 0, y: 22 }}
                     animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: idx * 0.04, duration: 0.2 }}
+                    transition={{ delay: idx * 0.035, duration: 0.18 }}
                     onClick={() => {
                       if (onLineClick && activeLineIndex >= 0) {
                         onLineClick(lyrics[activeLineIndex].timeMs);
                       }
                     }}
-                    style={{ transform: `translateY(${offset}px)` }}
-                    className={`cursor-pointer pointer-events-auto transition-transform hover:scale-105 active:scale-95 ${
+                    style={{ transform: `translateY(${offset}px) rotate(${rot}deg)` }}
+                    className={`cursor-pointer pointer-events-auto transition-transform hover:scale-110 active:scale-95 ${
                       isPunch
-                        ? 'text-4xl sm:text-6xl md:text-8xl font-black uppercase tracking-tighter text-white drop-shadow-[0_0_30px_rgba(225,29,72,0.8)]'
-                        : 'text-3xl sm:text-5xl md:text-6xl font-extrabold uppercase tracking-tight text-neutral-200'
+                        ? 'text-4xl sm:text-6xl md:text-8xl font-black uppercase tracking-tighter text-white drop-shadow-[0_0_35px_rgba(225,29,72,0.9)]'
+                        : 'text-3xl sm:text-5xl md:text-6xl font-extrabold uppercase tracking-tight text-neutral-100'
                     }`}
                   >
                     <span>{w.raw}</span>
@@ -114,7 +141,7 @@ export function EmotionalDamage({ lyrics: propLyrics, onLineClick, className = '
         </AnimatePresence>
 
         {/* Bottom Fragmentation Indicator */}
-        <div className="mt-8 flex items-center gap-3 font-mono text-[9px] uppercase tracking-[0.25em] text-rose-400/50">
+        <div className="mt-8 flex items-center gap-3 font-mono text-[9px] uppercase tracking-[0.25em] text-rose-400/60">
           <span>COGNITIVE: SCATTERED</span>
           <span>•</span>
           <span>INTENSITY: {isFractured ? 'MAX' : 'SUBTLE'}</span>

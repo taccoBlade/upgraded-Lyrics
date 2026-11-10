@@ -4,13 +4,13 @@ import React, { useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { VisualizerThemeProps } from './ThemeRegistry';
-import { formatTime } from '@/lib/utils';
-import { analyzeLyricLine } from '@/components/visualizer/keywordPuncher';
+import { analyzeLyricLine, TokenizedWord } from '@/components/visualizer/keywordPuncher';
 
 export function VhsMemory({ lyrics: propLyrics, onLineClick, className = '', isStoryMode = false }: VisualizerThemeProps) {
   const storeLyrics = usePlayerStore((s) => s.lyrics);
   const activeLineIndex = usePlayerStore((s) => s.activeLineIndex);
   const currentTimeMs = usePlayerStore((s) => s.currentTimeMs);
+  const currentTrack = usePlayerStore((s) => s.currentTrack);
   const lyrics = propLyrics || storeLyrics;
 
   const currentLine = useMemo(() => {
@@ -36,9 +36,29 @@ export function VhsMemory({ lyrics: propLyrics, onLineClick, className = '', isS
         isStoryMode ? 'p-8' : 'p-6 sm:p-10'
       }`}
     >
-      {/* 1. VHS Analog Tape Noise, Tracking Ripple & Color Bleed Overlay */}
+      {/* 1. Low-Fi VHS Halftone Dotted Album Art Backdrop with Scanlines */}
+      {Boolean(currentTrack?.albumArt) && (
+        <div className="absolute inset-0 pointer-events-none overflow-hidden select-none z-0">
+          <div
+            className="w-full h-full bg-cover bg-center filter grayscale contrast-[180%] brightness-[0.25] saturate-0 scale-110"
+            style={{
+              backgroundImage: `url(${currentTrack.albumArt})`,
+            }}
+          />
+          {/* Halftone / Dotted Screen Pattern Layer */}
+          <div
+            className="absolute inset-0 opacity-40 mix-blend-overlay"
+            style={{
+              backgroundImage: 'radial-gradient(circle at 2px 2px, rgba(255,255,255,0.4) 1px, transparent 0)',
+              backgroundSize: '4px 4px',
+            }}
+          />
+        </div>
+      )}
+
+      {/* 2. VHS Analog Tape Noise, Tracking Ripple & Color Bleed Overlay */}
       <div
-        className="absolute inset-0 pointer-events-none opacity-20 mix-blend-screen"
+        className="absolute inset-0 pointer-events-none opacity-25 mix-blend-screen z-0"
         style={{
           backgroundImage:
             'repeating-linear-gradient(0deg, rgba(0,0,0,0.6) 0px, rgba(0,0,0,0.6) 1px, transparent 1px, transparent 3px)',
@@ -46,22 +66,37 @@ export function VhsMemory({ lyrics: propLyrics, onLineClick, className = '', isS
         }}
       />
       {/* Tape edge vignette */}
-      <div className="absolute inset-0 pointer-events-none shadow-[inset_0_0_100px_rgba(0,0,0,0.9)]" />
+      <div className="absolute inset-0 pointer-events-none shadow-[inset_0_0_120px_rgba(0,0,0,0.95)] z-0" />
 
-      {/* 2. Camcorder OSD Telemetry Bar (Top) */}
+      {/* 3. Camcorder OSD Telemetry Bar (Top) */}
       <div className="w-full flex items-center justify-between text-xs tracking-widest text-[#E0E0E0] pointer-events-none z-10">
         <div className="flex items-center gap-3">
           <span className="w-3 h-3 rounded-full bg-red-600 animate-pulse" />
           <span className="font-bold text-white tracking-widest">● REC</span>
           <span className="text-neutral-400">SP</span>
         </div>
+
+        {/* Camcorder Cassette Album Badge */}
+        {Boolean(currentTrack?.albumArt) && (
+          <div className="flex items-center gap-2.5 px-2.5 py-1 bg-black/60 border border-white/20 backdrop-blur-md rounded-none">
+            <img
+              src={currentTrack.albumArt}
+              alt=""
+              className="w-5 h-5 object-cover grayscale contrast-150 border border-white/30"
+            />
+            <span className="text-[10px] text-yellow-300 font-mono tracking-wider truncate max-w-[160px]">
+              {currentTrack.title}
+            </span>
+          </div>
+        )}
+
         <div className="flex items-center gap-4 text-xs font-mono">
           <span className="text-yellow-300 font-bold">PLAY ▶</span>
           <span>{vhsTimecode}</span>
         </div>
       </div>
 
-      {/* 3. Subtitle Lyric Stage (Bottom Third Center) */}
+      {/* 4. Subtitle Lyric Stage (Bottom Third Center) */}
       <div className="my-auto w-full max-w-4xl mx-auto flex flex-col items-center justify-center text-center relative z-20">
         {/* Ghosted Previous Line */}
         {prevLine && (
@@ -77,26 +112,31 @@ export function VhsMemory({ lyrics: propLyrics, onLineClick, className = '', isS
           </div>
         )}
 
-        {/* Current Line: Authentic Faded Yellow Closed Captioning Subtitle */}
+        {/* Current Line: Authentic Faded Yellow Closed Captioning Subtitle with Velocity Whip */}
         <AnimatePresence mode="wait">
           {currentLine && currentLine.words.length > 0 ? (
             <motion.div
               key={`vhs-${activeLineIndex}`}
-              initial={{ opacity: 0, y: 8, filter: 'blur(2px)' }}
-              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-              exit={{ opacity: 0, y: -8, filter: 'blur(3px)' }}
-              transition={{ duration: 0.22, ease: 'easeOut' }}
+              initial={{ opacity: 0, y: 14, scale: 0.94, filter: 'blur(4px)' }}
+              animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
+              exit={{ opacity: 0, y: -12, scale: 1.05, filter: 'blur(6px)' }}
+              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
               className="flex flex-wrap items-center justify-center gap-x-3 sm:gap-x-4 gap-y-2"
             >
-              {currentLine.words.map((w, idx) => (
-                <span
+              {currentLine.words.map((w: TokenizedWord, wIdx: number) => (
+                <motion.span
                   key={w.id}
+                  initial={{ opacity: 0, scale: 0.8 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ delay: wIdx * 0.035, duration: 0.15 }}
                   onClick={() => {
                     if (onLineClick && activeLineIndex >= 0) {
                       onLineClick(lyrics[activeLineIndex].timeMs);
                     }
                   }}
-                  className="cursor-pointer pointer-events-auto text-2xl sm:text-4xl md:text-5xl font-bold tracking-normal uppercase"
+                  className={`cursor-pointer pointer-events-auto text-2xl sm:text-4xl md:text-5xl font-bold tracking-normal uppercase transition-transform hover:scale-105 active:scale-95 ${
+                    w.isPunch ? 'underline decoration-yellow-400 decoration-2' : ''
+                  }`}
                   style={{
                     color: '#FFF8B0', // Faded vintage VHS yellow
                     WebkitTextStroke: '2px #000000',
@@ -104,7 +144,7 @@ export function VhsMemory({ lyrics: propLyrics, onLineClick, className = '', isS
                   }}
                 >
                   {w.raw}
-                </span>
+                </motion.span>
               ))}
             </motion.div>
           ) : (
@@ -115,7 +155,7 @@ export function VhsMemory({ lyrics: propLyrics, onLineClick, className = '', isS
         </AnimatePresence>
       </div>
 
-      {/* 4. Camcorder Bottom Bar (Tape Counter & Date) */}
+      {/* 5. Camcorder Bottom Bar (Tape Counter & Date) */}
       <div className="w-full flex items-center justify-between text-[10px] tracking-widest text-[#E0E0E0] pointer-events-none z-10">
         <span>TAPE: VHS-C 90 MIN</span>
         <div className="flex items-center gap-4">

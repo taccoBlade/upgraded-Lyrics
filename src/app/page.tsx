@@ -17,6 +17,7 @@ import { StoryFlexModal } from '@/components/story/StoryFlexModal';
 import { StudyHUD } from '@/components/study/StudyHUD';
 import { ShortcutsModal } from '@/components/player/ShortcutsModal';
 import { CustomAudioDropzone } from '@/components/player/CustomAudioDropzone';
+import { CenterPasteBar } from '@/components/player/CenterPasteBar';
 import { VisualizerThemeSelector } from '@/components/visualizer/VisualizerThemeSelector';
 import { VISUALIZER_THEMES, getThemeMeta } from '@/components/visualizer/themes/ThemeRegistry';
 import {
@@ -205,33 +206,35 @@ export default function HomePage() {
     <main className="relative w-screen h-screen min-h-screen overflow-hidden bg-[#05050A] text-white flex flex-col justify-between select-none">
       {/* 1. Reactive Album Art Backdrop (scale 1.25 -> 1.35 pulse on new lyric line hit) */}
       <div className="fixed inset-0 w-screen h-screen overflow-hidden -z-20 pointer-events-none select-none bg-black">
-        <motion.div
-          key={currentTrack.albumArt}
-          initial={{ opacity: 0 }}
-          animate={{
-            opacity: 1,
-            scale: isLinePulsing ? 1.35 : 1.25,
-          }}
-          transition={{
-            scale: {
-              duration: isLinePulsing ? 0.08 : 0.45,
-              ease: [0.22, 1, 0.36, 1],
-            },
-            opacity: { duration: 0.6 },
-          }}
-          className="w-full h-full"
-        >
-          <img
-            src={currentTrack.albumArt}
-            alt=""
-            crossOrigin="anonymous"
-            className={`w-full h-full object-cover transform scale-125 ${
-              visualizerMode === 'cyberpunk'
-                ? 'grayscale contrast-[250%] brightness-[0.18] saturate-0 blur-lg'
-                : 'brightness-[0.22] contrast-150 saturate-150 blur-xl'
-            }`}
-          />
-        </motion.div>
+        {Boolean(currentTrack?.albumArt && currentTrack.albumArt.trim().length > 0) ? (
+          <motion.div
+            key={currentTrack.albumArt}
+            initial={{ opacity: 0 }}
+            animate={{
+              opacity: 1,
+              scale: isLinePulsing ? 1.35 : 1.25,
+            }}
+            transition={{
+              scale: {
+                duration: isLinePulsing ? 0.08 : 0.45,
+                ease: [0.22, 1, 0.36, 1],
+              },
+              opacity: { duration: 0.6 },
+            }}
+            className="w-full h-full"
+          >
+            <img
+              src={currentTrack.albumArt}
+              alt=""
+              crossOrigin="anonymous"
+              className={`w-full h-full object-cover transform scale-125 ${
+                visualizerMode === 'cyberpunk'
+                  ? 'grayscale contrast-[250%] brightness-[0.18] saturate-0 blur-lg'
+                  : 'brightness-[0.22] contrast-150 saturate-150 blur-xl'
+              }`}
+            />
+          </motion.div>
+        ) : null}
       </div>
 
       {/* M3 WebGL Ambient Fluid Shader Background & Dust */}
@@ -365,6 +368,9 @@ export default function HomePage() {
         {/* Synced Kinetic Lyrics Viewport */}
         <KineticLyrics showModeSwitcher={false} />
       </section>
+
+      {/* Prominent Center Paste Bar with Clipboard Support */}
+      <CenterPasteBar onOpenSpotifySetup={openSetupModal} />
 
       {/* Floating Bottom Brutalist Tape Deck HUD */}
       <FloatingPlayerBar
