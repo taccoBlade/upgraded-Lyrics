@@ -235,10 +235,10 @@ export default function HomePage() {
       </div>
 
       {/* M3 WebGL Ambient Fluid Shader Background & Dust */}
-      <div className={visualizerMode === 'cyberpunk' ? 'opacity-20 transition-opacity duration-700' : 'opacity-100 transition-opacity duration-700'}>
+      <div className={visualizerMode === 'cyberpunk' || visualizerMode === 'constellation' ? 'opacity-20 transition-opacity duration-700' : 'opacity-100 transition-opacity duration-700'}>
         <AmbientShader />
       </div>
-      {visualizerMode !== 'cyberpunk' && <ParticleDust />}
+      {visualizerMode !== 'cyberpunk' && visualizerMode !== 'constellation' && <ParticleDust />}
 
       {/* Auto-Hiding Top Header HUD (fades out after 2200ms idle) */}
       <header

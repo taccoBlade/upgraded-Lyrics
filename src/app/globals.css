@@ -2,6 +2,14 @@
 @tailwind components;
 @tailwind utilities;
 
+@font-face {
+  font-family: 'NT Lamore';
+  src: url('/fonts/NT-Lamore-Mini-Edition.otf') format('opentype');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   --background: #05050a;
   --foreground: #f8fafc;
