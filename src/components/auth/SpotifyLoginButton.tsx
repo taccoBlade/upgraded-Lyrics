@@ -1,9 +1,10 @@
 'use client';
 
 import React from 'react';
-import { useSession, signIn, signOut } from 'next-auth/react';
+import { useSession } from 'next-auth/react';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
-import { LogOut, Radio, RefreshCw } from 'lucide-react';
+import { Radio } from 'lucide-react';
+import { triggerHaptic } from '@/lib/haptics';
 
 interface SpotifyLoginButtonProps {
   className?: string;
@@ -25,16 +26,12 @@ export function SpotifyLoginButton({ className = '' }: SpotifyLoginButtonProps) 
   const { data: session, status } = useSession();
   const isStoreAuth = useSpotifyStore((s) => s.isAuthenticated);
   const openSetupModal = useSpotifyStore((s) => s.openSetupModal);
-  const logoutStore = useSpotifyStore((s) => s.logout);
 
   const isConnected = Boolean((session && session.user) || isStoreAuth);
 
-  const handleSignOut = async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    logoutStore();
-    if (session) {
-      await signOut({ callbackUrl: '/' });
-    }
+  const handleClick = () => {
+    triggerHaptic('light');
+    openSetupModal();
   };
 
   if (status === 'loading') {
@@ -47,84 +44,59 @@ export function SpotifyLoginButton({ className = '' }: SpotifyLoginButtonProps) 
     );
   }
 
+  // Connected State: Stable, elegant pill with user name & pulse dot.
+  // NO hover expansion or layout shifting under cursor to prevent accidental logouts.
   if (isConnected) {
     const hasError = session?.error === 'RefreshAccessTokenError';
     const userName = session?.user?.name || 'Spotify Active';
     const userImage = session?.user?.image;
 
     return (
-      <div className={`group relative flex items-center ${className}`}>
-        <div
-          onClick={openSetupModal}
-          className={`flex items-center h-8 rounded-full border transition-all duration-300 ease-out cursor-pointer overflow-hidden backdrop-blur-xl ${
-            hasError
-              ? 'bg-amber-500/10 border-amber-500/30 text-amber-300 hover:bg-amber-500/20'
-              : 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300 hover:border-emerald-400 hover:bg-emerald-900/50 shadow-[0_0_12px_rgba(29,185,84,0.25)]'
-          } px-2 max-w-[34px] group-hover:max-w-[210px] gap-0 group-hover:gap-2`}
-          title="Connected to Spotify (Green) — Hover to reveal, Click for Settings"
-        >
-          {/* Authentic Spotify Logo Icon or User Profile Avatar */}
-          <div className="shrink-0 flex items-center justify-center w-4 h-4">
-            {userImage ? (
-              <img
-                src={userImage}
-                alt={userName}
-                className="w-4 h-4 rounded-full object-cover border border-emerald-400/60 shadow-[0_0_6px_#1DB954]"
-                crossOrigin="anonymous"
-              />
-            ) : (
-              <SpotifyBrandIcon className="w-3.5 h-3.5" fill="#1DB954" />
-            )}
-          </div>
-
-          {/* Hidden text by default, smoothly reveals on hover */}
-          <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-200 delay-75 whitespace-nowrap">
-            {hasError ? (
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  signIn('spotify', { callbackUrl: '/' });
-                }}
-                className="flex items-center gap-1 text-[10px] font-mono text-amber-400 hover:text-amber-200"
-              >
-                <RefreshCw size={10} />
-                <span>Reconnect</span>
-              </button>
-            ) : (
-              <span className="text-[10px] font-mono font-medium truncate max-w-[95px] text-neutral-200">{userName}</span>
-            )}
-
-            {/* Logout button revealed inside the expanded pill */}
-            <button
-              onClick={handleSignOut}
-              className="p-1 rounded-full hover:bg-red-500/20 text-neutral-400 hover:text-red-400 transition-colors cursor-pointer"
-              title="Sign out / Disconnect"
-              aria-label="Sign out of Spotify"
-            >
-              <LogOut size={11} />
-            </button>
-          </div>
+      <button
+        onClick={handleClick}
+        className={`flex items-center h-7 sm:h-8 rounded-full border px-2.5 sm:px-3 gap-2 backdrop-blur-xl transition-all cursor-pointer ${
+          hasError
+            ? 'bg-amber-500/10 border-amber-500/30 text-amber-300 hover:bg-amber-500/20'
+            : 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300 hover:border-emerald-400 hover:bg-emerald-900/50 shadow-[0_0_12px_rgba(29,185,84,0.25)]'
+        } ${className}`}
+        title="Spotify Connected — Click for settings, guide & disconnect"
+        aria-label="Spotify Settings"
+      >
+        <div className="shrink-0 flex items-center justify-center w-4 h-4">
+          {userImage ? (
+            <img
+              src={userImage}
+              alt={userName}
+              className="w-4 h-4 rounded-full object-cover border border-emerald-400/60 shadow-[0_0_6px_#1DB954]"
+              crossOrigin="anonymous"
+            />
+          ) : (
+            <SpotifyBrandIcon className="w-3.5 h-3.5" fill="#1DB954" />
+          )}
         </div>
-      </div>
+
+        <span className="text-[10px] sm:text-[11px] font-mono font-medium truncate max-w-[85px] sm:max-w-[120px] text-neutral-200">
+          {userName}
+        </span>
+
+        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+      </button>
     );
   }
 
-  // Logged-out state: Red Spotify button / icon indicating not connected to account
+  // Logged-out state: Stable green Spotify button. Clicking opens unified setup & guide modal.
   return (
-    <div className={`group relative flex items-center ${className}`}>
-      <button
-        onClick={openSetupModal}
-        className="flex items-center h-8 rounded-full border border-red-500/40 bg-red-950/50 hover:bg-red-900/60 text-red-200 font-semibold text-[10px] font-mono uppercase tracking-wider transition-all duration-300 ease-out shadow-[0_0_12px_rgba(239,68,68,0.25)] active:scale-95 cursor-pointer overflow-hidden px-2 max-w-[34px] group-hover:max-w-[170px] gap-0 group-hover:gap-2"
-        title="Spotify Not Connected (Red) — Click to Connect"
-      >
-        <div className="shrink-0 flex items-center justify-center w-4 h-4">
-          <SpotifyBrandIcon className="w-3.5 h-3.5" fill="#EF4444" />
-        </div>
-        <span className="opacity-0 group-hover:opacity-100 transition-opacity duration-200 delay-75 whitespace-nowrap font-bold text-red-100">
-          Connect Spotify
-        </span>
-      </button>
-    </div>
+    <button
+      onClick={handleClick}
+      className={`flex items-center h-7 sm:h-8 rounded-full border border-emerald-500/35 bg-[#0A0C10]/85 hover:bg-emerald-500/15 hover:border-emerald-500/60 text-white font-mono text-[10px] sm:text-[11px] font-semibold px-2.5 sm:px-3.5 gap-2 transition-all cursor-pointer shadow-[0_0_10px_rgba(16,185,129,0.15)] ${className}`}
+      title="Connect Spotify for Live Synced Visualizer"
+      aria-label="Connect Spotify"
+    >
+      <div className="shrink-0 flex items-center justify-center w-4 h-4">
+        <SpotifyBrandIcon className="w-3.5 h-3.5" fill="#1DB954" />
+      </div>
+      <span className="truncate">Connect Spotify</span>
+    </button>
   );
 }
 

@@ -11,17 +11,12 @@ import { playMechanicalClick, playModeWhoosh } from '@/lib/soundFx';
 import { VISUALIZER_THEMES, getThemeMeta } from '@/components/visualizer/themes/ThemeRegistry';
 import {
   ChevronDown,
-  HelpCircle,
   X,
-  ExternalLink,
   Coffee,
   Palette,
   Sparkles,
   Lock,
   Command,
-  Copy,
-  Check,
-  Video,
 } from 'lucide-react';
 import { SpotifyLoginButton } from '@/components/auth/SpotifyLoginButton';
 import { KeyboardShortcutOverlay } from '@/components/overlays/KeyboardShortcutOverlay';
@@ -51,10 +46,8 @@ export function ControlBar({ onOpenThemeSelector }: ControlBarProps) {
 
   // Modals & Popovers
   const [activePopover, setActivePopover] = useState<'theme' | null>(null);
-  const [isTutorialOpen, setIsTutorialOpen] = useState(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [isVibeQuizOpen, setIsVibeQuizOpen] = useState(false);
-  const [copiedUri, setCopiedUri] = useState(false);
 
   const activeTheme = getThemeMeta(visualizerMode);
 
@@ -71,7 +64,6 @@ export function ControlBar({ onOpenThemeSelector }: ControlBarProps) {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
         if (e.key === 'Escape') {
           setActivePopover(null);
-          setIsTutorialOpen(false);
           setIsShortcutsOpen(false);
           setIsVibeQuizOpen(false);
         }
@@ -80,7 +72,6 @@ export function ControlBar({ onOpenThemeSelector }: ControlBarProps) {
 
       if (e.key === 'Escape') {
         setActivePopover(null);
-        setIsTutorialOpen(false);
         setIsShortcutsOpen(false);
         setIsVibeQuizOpen(false);
       } else if (e.code === 'Space' || e.key === ' ') {
@@ -312,19 +303,6 @@ export function ControlBar({ onOpenThemeSelector }: ControlBarProps) {
           >
             <Command size={12} />
           </button>
-
-          {/* Help / Guide Icon */}
-          <button
-            onClick={() => {
-              triggerHaptic('light');
-              setIsTutorialOpen(true);
-            }}
-            className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#0A0C10]/70 hover:bg-white/10 border border-white/10 text-neutral-400 hover:text-white transition flex items-center justify-center cursor-pointer backdrop-blur-xl"
-            title="Spotify Connection Guide"
-            aria-label="Spotify Guide"
-          >
-            <HelpCircle size={12} />
-          </button>
         </div>
       </header>
 
@@ -339,171 +317,6 @@ export function ControlBar({ onOpenThemeSelector }: ControlBarProps) {
         isOpen={isVibeQuizOpen}
         onClose={() => setIsVibeQuizOpen(false)}
       />
-
-      {/* Tutorial Modal */}
-      <AnimatePresence>
-        {isTutorialOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xl select-none">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 15 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 15 }}
-              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-              className="relative w-full max-w-lg rounded-3xl border border-white/15 bg-[#0B0D12] p-6 sm:p-8 shadow-2xl text-white"
-            >
-              <div className="flex items-center justify-between pb-3.5 border-b border-white/10">
-                <div className="flex items-center gap-2.5">
-                  <div className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
-                    <HelpCircle size={18} />
-                  </div>
-                  <div>
-                    <h2 className="text-base font-bold tracking-tight text-white font-mono">How to Connect Spotify</h2>
-                    <p className="text-xs text-neutral-400 font-mono">Quick setup &amp; developer guide</p>
-                  </div>
-                </div>
-                <button
-                  onClick={() => setIsTutorialOpen(false)}
-                  className="p-1.5 rounded-full text-neutral-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
-                >
-                  <X size={16} />
-                </button>
-              </div>
-
-              <div className="my-5 space-y-4 max-h-[65vh] overflow-y-auto pr-1">
-                {/* Method 1: Instant Connect */}
-                <div className="space-y-2">
-                  <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-emerald-400">
-                    METHOD 1: ONE-CLICK CONNECT (EASIEST)
-                  </span>
-                  <div className="space-y-2">
-                    <div className="flex items-start gap-3 p-3 rounded-2xl bg-white/[0.03] border border-white/5">
-                      <span className="flex items-center justify-center w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 font-mono font-bold shrink-0 text-[10px] mt-0.5">
-                        1
-                      </span>
-                      <div className="text-xs">
-                        <p className="font-semibold text-white">Click &ldquo;Connect with Spotify&rdquo;</p>
-                        <p className="text-neutral-400 leading-relaxed text-[11px] mt-0.5">
-                          Tap the green Spotify button in the top bar. A secure Spotify authorization window opens.
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-start gap-3 p-3 rounded-2xl bg-white/[0.03] border border-white/5">
-                      <span className="flex items-center justify-center w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 font-mono font-bold shrink-0 text-[10px] mt-0.5">
-                        2
-                      </span>
-                      <div className="text-xs">
-                        <p className="font-semibold text-white">Approve Playback Access</p>
-                        <p className="text-neutral-400 leading-relaxed text-[11px] mt-0.5">
-                          Log in and authorize read-only playback permissions so GATEKEEP can sync track time &amp; lyrics.
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-start gap-3 p-3 rounded-2xl bg-white/[0.03] border border-white/5">
-                      <span className="flex items-center justify-center w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 font-mono font-bold shrink-0 text-[10px] mt-0.5">
-                        3
-                      </span>
-                      <div className="text-xs">
-                        <p className="font-semibold text-white">Play on Any Spotify Device</p>
-                        <p className="text-neutral-400 leading-relaxed text-[11px] mt-0.5">
-                          Start any track on your phone, desktop app, or web. GATEKEEP mirrors lyrics and visuals at 60fps!
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Method 2: Custom Developer App */}
-                <div className="space-y-2 pt-2 border-t border-white/10">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-cyan-400">
-                      METHOD 2: CUSTOM SPOTIFY DEVELOPER APP
-                    </span>
-                    <a
-                      href="https://developer.spotify.com/dashboard"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-[10px] font-mono text-cyan-300 hover:underline inline-flex items-center gap-1"
-                    >
-                      <span>Open Dashboard</span>
-                      <ExternalLink size={10} />
-                    </a>
-                  </div>
-
-                  <div className="p-3.5 rounded-2xl bg-white/[0.02] border border-white/10 space-y-3 text-xs">
-                    <div>
-                      <p className="text-neutral-300 text-[11px] leading-relaxed">
-                        1. In Spotify Developer Dashboard, go to your App &rarr; <b>Settings</b>.
-                      </p>
-                      <p className="text-neutral-300 text-[11px] leading-relaxed mt-1">
-                        2. Under <b>Redirect URIs</b>, add the URI below:
-                      </p>
-                    </div>
-
-                    {/* Copy Box: Production URI */}
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between bg-black/60 rounded-xl px-3 py-1.5 border border-white/10 font-mono text-[11px]">
-                        <span className="truncate mr-2 text-neutral-300 select-all">
-                          https://gatekeep.saumya.space/api/auth/callback/spotify
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            navigator.clipboard.writeText('https://gatekeep.saumya.space/api/auth/callback/spotify');
-                            setCopiedUri(true);
-                            triggerHaptic('light');
-                            setTimeout(() => setCopiedUri(false), 2000);
-                          }}
-                          className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/10 hover:bg-white/20 text-white font-sans text-xs transition cursor-pointer shrink-0"
-                        >
-                          {copiedUri ? <Check size={11} className="text-emerald-400" /> : <Copy size={11} />}
-                          <span>{copiedUri ? 'Copied' : 'Copy'}</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    <p className="text-neutral-400 text-[11px] leading-relaxed">
-                      3. Copy your <b>Client ID</b> and paste it into GATEKEEP Settings &rarr; <i>Developer Settings</i>.
-                    </p>
-                  </div>
-                </div>
-
-                {/* Video & Photo Tutorial Placeholder */}
-                <div className="p-3 rounded-2xl border border-dashed border-white/10 bg-white/[0.02] flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 shrink-0">
-                    <Video size={15} />
-                  </div>
-                  <div className="text-[11px] font-mono text-neutral-400">
-                    <span className="text-neutral-200 font-semibold block">Visual Walkthrough Coming Soon</span>
-                    Step-by-step video &amp; screenshots will be available right here.
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between pt-3 border-t border-white/10">
-                <button
-                  onClick={() => {
-                    setIsTutorialOpen(false);
-                    openSetupModal();
-                  }}
-                  className="text-xs font-mono text-emerald-400 hover:text-emerald-300 transition flex items-center gap-1 cursor-pointer"
-                >
-                  <span>Open Connect Settings</span>
-                  <ExternalLink size={12} />
-                </button>
-
-                <button
-                  onClick={() => setIsTutorialOpen(false)}
-                  className="px-5 py-2 rounded-full bg-white text-black text-xs font-semibold font-mono uppercase tracking-wider hover:bg-neutral-200 transition cursor-pointer"
-                >
-                  Got It
-                </button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
     </>
   );
 }
