@@ -2,8 +2,8 @@
 
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Lock, Sparkles, Share2, Check, Music2, X } from 'lucide-react';
-import { useThemeUnlockStore } from '@/stores/useThemeUnlockStore';
+import { Lock, Sparkles, Share2, Check, Music2, X, Key } from 'lucide-react';
+import { useThemeUnlockStore, isAuthorizedClientIdConfigured } from '@/stores/useThemeUnlockStore';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
 import { getThemeMeta } from '@/components/visualizer/themes/ThemeRegistry';
@@ -23,20 +23,25 @@ export function ThemeUnlockModal() {
 
   if (!isUnlockModalOpen || !pendingUnlockTheme) return null;
 
+  const isClientAuthorized = isAuthorizedClientIdConfigured();
   const themeMeta = getThemeMeta(pendingUnlockTheme);
 
   const handleShare = async () => {
     setIsSharing(true);
     triggerHaptic('medium');
-    await shareToUnlock(pendingUnlockTheme);
-    setVisualizerMode(pendingUnlockTheme);
-    playModeWhoosh();
-    setIsCopied(true);
-    setTimeout(() => {
-      setIsCopied(false);
+    const unlocked = await shareToUnlock(pendingUnlockTheme);
+    if (unlocked) {
+      setVisualizerMode(pendingUnlockTheme);
+      playModeWhoosh();
+      setIsCopied(true);
+      setTimeout(() => {
+        setIsCopied(false);
+        setIsSharing(false);
+        closeUnlockModal();
+      }, 1200);
+    } else {
       setIsSharing(false);
-      closeUnlockModal();
-    }, 1200);
+    }
   };
 
   const handleConnectSpotify = () => {
@@ -108,23 +113,41 @@ export function ThemeUnlockModal() {
 
           {/* Actions */}
           <div className="space-y-3">
-            <button
-              onClick={handleShare}
-              disabled={isSharing}
-              className="w-full flex items-center justify-center gap-2.5 py-3 px-4 rounded-2xl bg-white text-black font-semibold text-xs tracking-wider uppercase font-mono shadow-[0_0_20px_rgba(255,255,255,0.2)] hover:bg-neutral-200 transition-all cursor-pointer"
-            >
-              {isCopied ? (
-                <>
-                  <Check size={15} className="text-emerald-600" />
-                  <span>UNLOCKED & LINK COPIED!</span>
-                </>
-              ) : (
-                <>
-                  <Share2 size={15} />
-                  <span>SHARE TO UNLOCK INSTANTLY</span>
-                </>
-              )}
-            </button>
+            {isClientAuthorized ? (
+              <button
+                onClick={handleShare}
+                disabled={isSharing}
+                className="w-full flex items-center justify-center gap-2.5 py-3 px-4 rounded-2xl bg-white text-black font-semibold text-xs tracking-wider uppercase font-mono shadow-[0_0_20px_rgba(255,255,255,0.2)] hover:bg-neutral-200 transition-all cursor-pointer"
+              >
+                {isCopied ? (
+                  <>
+                    <Check size={15} className="text-emerald-600" />
+                    <span>UNLOCKED & LINK COPIED!</span>
+                  </>
+                ) : (
+                  <>
+                    <Share2 size={15} />
+                    <span>SHARE TO UNLOCK INSTANTLY</span>
+                  </>
+                )}
+              </button>
+            ) : (
+              <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-center space-y-2">
+                <p className="text-xs font-semibold text-amber-300">
+                  Authorized Client ID Required
+                </p>
+                <p className="text-[10px] text-neutral-400 font-mono leading-relaxed">
+                  Theme unlocks are reserved for sessions configured with the authorized Spotify Client ID.
+                </p>
+                <button
+                  onClick={handleConnectSpotify}
+                  className="w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 font-mono text-[11px] transition cursor-pointer"
+                >
+                  <Key size={12} />
+                  <span>Configure Client ID</span>
+                </button>
+              </div>
+            )}
 
             <button
               onClick={handleConnectSpotify}

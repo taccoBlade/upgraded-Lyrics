@@ -12,6 +12,17 @@ export const DEFAULT_UNLOCKED_THEMES: VisualizerMode[] = [
   'spotify-card-3d',
 ];
 
+export const AUTHORIZED_CLIENT_ID =
+  process.env.NEXT_PUBLIC_SPOTIFY_CLIENT_ID || 'd34e3ccc73914f0c8a1462f2520a66c2';
+
+export function isAuthorizedClientIdConfigured(): boolean {
+  if (typeof window === 'undefined') return true;
+  const storeId = useSpotifyStore.getState().clientId;
+  const storedId = localStorage.getItem('vibesync_spotify_client_id') || '';
+  const current = (storeId || storedId).trim();
+  return Boolean(current && current === AUTHORIZED_CLIENT_ID.trim());
+}
+
 interface ThemeUnlockState {
   unlockedThemes: VisualizerMode[];
   pendingUnlockTheme: VisualizerMode | null;
@@ -19,6 +30,7 @@ interface ThemeUnlockState {
   openUnlockModal: (theme: VisualizerMode) => void;
   closeUnlockModal: () => void;
   isThemeUnlocked: (theme: VisualizerMode) => boolean;
+  isClientAuthorized: () => boolean;
   unlockTheme: (theme: VisualizerMode) => void;
   unlockAll: () => void;
   shareToUnlock: (theme: VisualizerMode) => Promise<boolean>;
@@ -72,6 +84,8 @@ export const useThemeUnlockStore = create<ThemeUnlockState>((set, get) => ({
     return get().unlockedThemes.includes(theme);
   },
 
+  isClientAuthorized: () => isAuthorizedClientIdConfigured(),
+
   unlockTheme: (theme: VisualizerMode) => {
     const current = get().unlockedThemes;
     if (!current.includes(theme)) {
@@ -89,6 +103,10 @@ export const useThemeUnlockStore = create<ThemeUnlockState>((set, get) => ({
   },
 
   shareToUnlock: async (theme: VisualizerMode): Promise<boolean> => {
+    if (!isAuthorizedClientIdConfigured()) {
+      return false;
+    }
+
     const shareUrl = typeof window !== 'undefined' ? window.location.origin : 'https://gatekeep.saumya.space';
     const shareData = {
       title: 'GATEKEEP — Spotify Synced Lyrics Visualizer',
