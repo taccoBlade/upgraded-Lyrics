@@ -77,8 +77,17 @@ export function ControlBar({ onOpenThemeSelector }: ControlBarProps) {
       {/* Refined Fixed Top Navigation Grid */}
       <header className="fixed inset-x-0 top-0 z-40 select-none px-4 py-3 sm:px-8 sm:py-4 pointer-events-none flex items-center justify-between">
         {/* TOP LEFT: Refined Brand & Elegant Text Support */}
-        <div className="pointer-events-auto flex items-center gap-3 sm:gap-4">
-          <div className="flex items-center gap-1.5">
+        <div className="pointer-events-auto flex items-center gap-2.5 sm:gap-3.5">
+          <div className="flex items-center gap-2">
+            {/* Circular High-Res Brand Emblem */}
+            <div className="relative w-5 h-5 sm:w-5.5 sm:h-5.5 rounded-full overflow-hidden border border-white/20 shadow-[0_0_12px_rgba(255,255,255,0.15)] shrink-0 bg-black">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/gatekeep-logo.jpg"
+                alt="GATEKEEP Emblem"
+                className="w-full h-full object-cover scale-105"
+              />
+            </div>
             <span className="text-[11px] sm:text-xs font-mono font-medium tracking-[0.25em] text-white/90">GATEKEEP</span>
             <span className="w-1 h-1 rounded-full bg-emerald-400 inline-block opacity-80" />
           </div>
