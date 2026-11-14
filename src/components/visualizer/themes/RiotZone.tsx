@@ -43,18 +43,6 @@ export function RiotZone({
     return () => cancelAnimationFrame(animId);
   }, [lineWords]);
 
-  // Photocopier exposure flash on line change
-  const [photoFlash, setPhotoFlash] = useState(false);
-  const prevLineIdxRef = useRef(-1);
-  useEffect(() => {
-    if (activeLineIndex >= 0 && activeLineIndex !== prevLineIdxRef.current) {
-      prevLineIdxRef.current = activeLineIndex;
-      setPhotoFlash(true);
-      const timer = setTimeout(() => setPhotoFlash(false), 120);
-      return () => clearTimeout(timer);
-    }
-  }, [activeLineIndex]);
-
   const currentLine = useMemo(() => {
     if (activeLineIndex < 0 || activeLineIndex >= lyrics.length) return null;
     return analyzeLyricLine(lyrics[activeLineIndex].text);
@@ -72,15 +60,46 @@ export function RiotZone({
     <div
       className={`fixed inset-0 w-screen h-screen overflow-hidden bg-[#080808] text-[#E8E5DC] flex flex-col items-center justify-center select-none font-mono pt-16 pb-20 sm:pt-20 sm:pb-24 px-4 sm:px-8 ${className}`}
     >
-      {/* 1. Photocopier Xenon Flash Bulb sweep on line transition */}
-      <div
-        className={`fixed inset-0 pointer-events-none z-50 bg-white transition-opacity duration-150 ${
-          photoFlash ? 'opacity-85' : 'opacity-0'
-        }`}
-      />
-
       {/* 2. Heavy Underground Gig Flyer Wallpaper Collage (Wall of Anarchy) */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden select-none z-0">
+        {/* Layer 0: Burning Anarchy Embers & Fiery Heat Haze */}
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_bottom,rgba(255,48,40,0.18)_0%,rgba(255,120,0,0.08)_40%,transparent_75%)] pointer-events-none" />
+
+        {/* Ambient Flickering Fire Flares */}
+        <motion.div
+          animate={{
+            opacity: [0.15, 0.35, 0.2, 0.45, 0.25],
+            scale: [1, 1.05, 0.98, 1.08, 1],
+          }}
+          transition={{ repeat: Infinity, duration: 4.5, ease: 'easeInOut' }}
+          className="absolute -bottom-10 inset-x-0 h-64 bg-gradient-to-t from-[#FF3028]/25 via-amber-600/15 to-transparent blur-3xl pointer-events-none"
+        />
+
+        {/* Dynamic Floating Fiery Ash & Cinder Particles */}
+        <div className="absolute inset-0 overflow-hidden pointer-events-none">
+          {[...Array(12)].map((_, i) => (
+            <motion.div
+              key={`cinder-${i}`}
+              animate={{
+                y: ['105vh', '-10vh'],
+                x: [
+                  `${(i * 8.5) % 95}vw`,
+                  `${((i * 8.5) % 95) + ((i % 2 === 0 ? 1 : -1) * 6)}vw`,
+                ],
+                opacity: [0, 0.9, 0.6, 0],
+                scale: [0.6, 1.4, 0.8],
+              }}
+              transition={{
+                duration: 5 + (i % 4) * 2,
+                repeat: Infinity,
+                delay: (i * 0.45) % 4,
+                ease: 'linear',
+              }}
+              className="absolute w-1.5 h-1.5 rounded-full bg-gradient-to-t from-[#FF3028] to-[#FFDE38] shadow-[0_0_8px_#FF3028]"
+            />
+          ))}
+        </div>
+
         {/* Layer 1: Grungy Halftone & Noise Screen */}
         <div
           className="absolute inset-0 opacity-30"
@@ -206,20 +225,20 @@ export function RiotZone({
 
                 if (isWordActive) {
                   // Active challenger charging in to steal spotlight:
-                  // Leaps forward, angled aggressively towards the previous word
-                  dynamicRot = wIdx % 2 === 0 ? -6 : 6;
-                  dynamicY = -8;
-                  dynamicX = wIdx > 0 ? -4 : 0; // Leans slightly into the previous word to initiate combat
-                  dynamicScale = 1.22;
+                  // Violent physical impact, jagged tilt, heavy stomping displacement
+                  dynamicRot = wIdx % 2 === 0 ? -9 : 9;
+                  dynamicY = -12;
+                  dynamicX = wIdx > 0 ? -8 : 0;
+                  dynamicScale = 1.15;
                 } else if (wasJustDefeated) {
                   // The word that was just in spotlight, knocked back by the incoming word:
-                  // Tilts sharply away in recoil (-7 deg), shrinks slightly, pushed backward
-                  dynamicRot = wIdx % 2 === 0 ? 8 : -8;
-                  dynamicY = 4;
-                  dynamicX = -6; // Knocked away
-                  dynamicScale = 0.94;
+                  // Rattled recoil, damaged bruised rotation (-11 deg), shoved backward
+                  dynamicRot = wIdx % 2 === 0 ? 12 : -12;
+                  dynamicY = 8;
+                  dynamicX = -12; // Knocked away hard
+                  dynamicScale = 0.92;
                 } else if (isWaitingInWings) {
-                  // Word hasn't taken the stage yet
+                  // Word waiting to attack
                   dynamicScale = 0.85;
                   dynamicY = 6;
                 }
@@ -251,8 +270,8 @@ export function RiotZone({
                     }}
                     transition={{
                       type: 'spring',
-                      stiffness: isWordActive ? 520 : wasJustDefeated ? 400 : 350,
-                      damping: isWordActive ? 20 : 26,
+                      stiffness: isWordActive ? 680 : wasJustDefeated ? 500 : 380,
+                      damping: isWordActive ? 18 : 22,
                       delay: activeWordIndex === -1 ? wIdx * 0.08 : 0,
                     }}
                     onClick={() => {
@@ -275,33 +294,33 @@ export function RiotZone({
                     }}
                   >
                     {isWordActive ? (
-                      /* Active Champion Word: Aggressive Red Ink Stamp, Physical Paper Punch */
+                      /* Active Champion Word: Aggressive Jagged Red Riot Stamp, Distressed Punk Cutout */
                       <motion.span
-                        initial={{ scale: 0.85, filter: 'brightness(1.8)' }}
-                        animate={{ scale: 1, filter: 'brightness(1)' }}
-                        transition={{ duration: 0.12 }}
-                        className="inline-block bg-[#FF3028] text-black px-4 sm:px-6 py-1.5 text-3xl sm:text-5xl md:text-7xl font-black uppercase tracking-tighter shadow-[6px_6px_0px_#000] border-4 border-black ring-4 ring-[#FF3028]/50"
+                        initial={{ x: 18, rotate: -8 }}
+                        animate={{ x: 0, rotate: 0 }}
+                        transition={{ type: 'spring', stiffness: 700, damping: 14 }}
+                        className="inline-block bg-[#FF2A20] text-black px-4 sm:px-6 py-1.5 text-3xl sm:text-5xl md:text-7xl font-black uppercase tracking-tighter shadow-[7px_7px_0px_#000] border-4 border-black ring-4 ring-[#FF3028]/60 [clip-path:polygon(0%_4%,100%_0%,98%_96%,2%_100%)]"
                       >
                         {w.raw}
                       </motion.span>
                     ) : wasJustDefeated ? (
-                      /* Just-Defeated Word (Pushed Back to Yellow Contender Status) */
-                      <span className="inline-block bg-[#FFDE38] text-black px-3.5 sm:px-5 py-1 text-2xl sm:text-4xl md:text-6xl font-black uppercase tracking-tight shadow-[4px_4px_0px_#000] border-2 border-black opacity-90 transition-all">
+                      /* Just-Defeated Word (Damaged / Bruised Jagged Paper Cutout Shoved Back) */
+                      <span className="inline-block bg-[#FFDE38] text-black px-3.5 sm:px-5 py-1 text-2xl sm:text-4xl md:text-6xl font-black uppercase tracking-tight shadow-[4px_4px_0px_#000] border-2 border-black opacity-85 [clip-path:polygon(2%_0%,100%_6%,96%_100%,0%_92%)]">
                         {w.raw}
                       </span>
                     ) : isPunch ? (
                       /* Heavy Punch Word: Hot Photocopier Yellow */
-                      <span className="inline-block bg-[#FFDE38] text-black px-3.5 sm:px-5 py-1 text-2xl sm:text-4xl md:text-6xl font-black uppercase tracking-tight shadow-[4px_4px_0px_#000] border-2 border-black hover:scale-105 transition-transform">
+                      <span className="inline-block bg-[#FFDE38] text-black px-3.5 sm:px-5 py-1 text-2xl sm:text-4xl md:text-6xl font-black uppercase tracking-tight shadow-[4px_4px_0px_#000] border-2 border-black hover:scale-105 transition-transform [clip-path:polygon(0%_2%,98%_0%,100%_98%,2%_96%)]">
                         {w.raw}
                       </span>
                     ) : wIdx % 2 === 0 ? (
-                      /* High-Contrast Newspaper Cutout White */
-                      <span className="inline-block bg-[#E8E5DC] text-black px-3.5 sm:px-4 py-1 text-2xl sm:text-4xl md:text-6xl font-extrabold uppercase tracking-tight shadow-[4px_4px_0px_#000] border-2 border-black hover:scale-105 transition-transform">
+                      /* High-Contrast Newspaper Cutout White with Torn Rough Edges */
+                      <span className="inline-block bg-[#E8E5DC] text-black px-3.5 sm:px-4 py-1 text-2xl sm:text-4xl md:text-6xl font-extrabold uppercase tracking-tight shadow-[4px_4px_0px_#000] border-2 border-black hover:scale-105 transition-transform [clip-path:polygon(1%_0%,99%_3%,97%_98%,0%_97%)]">
                         {w.raw}
                       </span>
                     ) : (
-                      /* Raw Inverted Black Ink Badge */
-                      <span className="inline-block bg-black text-[#E8E5DC] px-3.5 sm:px-4 py-1 border-3 border-white text-2xl sm:text-4xl md:text-6xl font-bold uppercase tracking-tight shadow-[4px_4px_0px_#000] hover:scale-105 transition-transform">
+                      /* Raw Inverted Black Ink Badge with Torn Clipped Edges */
+                      <span className="inline-block bg-black text-[#E8E5DC] px-3.5 sm:px-4 py-1 border-3 border-white text-2xl sm:text-4xl md:text-6xl font-bold uppercase tracking-tight shadow-[4px_4px_0px_#000] hover:scale-105 transition-transform [clip-path:polygon(0%_3%,100%_0%,98%_97%,2%_100%)]">
                         {w.raw}
                       </span>
                     )}
