@@ -4,8 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
 import { usePlayerStore } from '@/stores/usePlayerStore';
-import { ALL_DEMO_TRACKS } from '@/data/demoTracks';
-import { ExternalLink, Play, Radio, Sparkles, X, Smartphone, ArrowRight, Music2, Laptop } from 'lucide-react';
+import { ExternalLink, Radio, X, Smartphone, ArrowRight, Music2, Laptop } from 'lucide-react';
 import { triggerHaptic } from '@/lib/haptics';
 import { playMechanicalClick, playModeWhoosh } from '@/lib/soundFx';
 
@@ -15,7 +14,6 @@ export function NoDeviceModal() {
   const pollCurrentlyPlaying = useSpotifyStore((s) => s.pollCurrentlyPlaying);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
-  const loadCustomTrack = usePlayerStore((s) => s.loadCustomTrack);
 
   const [isMobile, setIsMobile] = useState(false);
 
@@ -64,16 +62,6 @@ export function NoDeviceModal() {
     window.open(webUrl, '_blank', 'noopener,noreferrer');
   };
 
-  const handleSwitchToDemo = () => {
-    triggerHaptic('success');
-    playModeWhoosh();
-    const track = ALL_DEMO_TRACKS[Math.floor(Math.random() * ALL_DEMO_TRACKS.length)];
-    if (track) {
-      loadCustomTrack(track);
-    }
-    closeNoDeviceModal();
-  };
-
   return (
     <AnimatePresence>
       <div
@@ -117,10 +105,10 @@ export function NoDeviceModal() {
               SPOTIFY CONNECT
             </span>
             <h3 className="text-xl font-bold tracking-tight text-white mb-1.5">
-              Start Playback on Spotify
+              Ready When You Are
             </h3>
             <p className="text-xs text-neutral-300 leading-relaxed max-w-sm mb-4">
-              Hit play in Spotify, then switch back to GATEKEEP to watch your synchronized visualizer come alive.
+              Whenever you&apos;re ready, play any track on Spotify to experience your music with synchronized lyrics and reactive visuals.
             </p>
           </div>
 
@@ -159,13 +147,13 @@ export function NoDeviceModal() {
               <span className="w-4 h-4 rounded-full bg-emerald-500 text-black flex items-center justify-center text-[9px] font-black">
                 1
               </span>
-              <span>Open Spotify &amp; tap ▶ Play</span>
+              <span>Start playing music in Spotify</span>
             </div>
             <div className="flex items-center gap-2 text-neutral-300">
               <span className="w-4 h-4 rounded-full bg-white/20 text-white flex items-center justify-center text-[9px] font-black">
                 2
               </span>
-              <span>Return here — visualizer syncs automatically!</span>
+              <span>Switch back here — your visualizer will begin automatically</span>
             </div>
           </div>
 
@@ -210,26 +198,12 @@ export function NoDeviceModal() {
                 </button>
               </>
             )}
-
-            <div className="relative flex py-1 items-center">
-              <div className="flex-grow border-t border-white/10"></div>
-              <span className="flex-shrink mx-3 text-[10px] font-mono text-neutral-500 uppercase">or</span>
-              <div className="flex-grow border-t border-white/10"></div>
-            </div>
-
-            <button
-              onClick={handleSwitchToDemo}
-              className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-2xl bg-purple-500/10 border border-purple-500/30 hover:bg-purple-500/20 text-purple-300 hover:text-purple-200 font-mono text-xs transition cursor-pointer"
-            >
-              <Sparkles size={13} className="text-purple-400" />
-              <span>Switch to Built-in Demo Tracks</span>
-            </button>
           </div>
 
           {/* Listening radar indicator */}
           <div className="flex items-center justify-center gap-2 mt-4 text-[11px] font-mono text-neutral-400">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping inline-block" />
-            <span>Listening for Spotify playback...</span>
+            <span>Waiting for your music to begin…</span>
           </div>
         </motion.div>
       </div>

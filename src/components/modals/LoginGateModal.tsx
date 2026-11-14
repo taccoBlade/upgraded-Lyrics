@@ -109,24 +109,11 @@ export function LoginGateModal() {
 
             <button
               onClick={handleCustomSetup}
-              className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-2xl bg-white/[0.04] border border-white/10 hover:border-emerald-500/40 hover:bg-emerald-500/10 text-neutral-300 hover:text-white font-mono text-xs transition cursor-pointer"
+              className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-2xl bg-white/[0.04] border border-white/10 hover:border-emerald-500/40 hover:bg-emerald-500/10 text-neutral-300 hover:text-white font-mono text-xs transition cursor-pointer"
             >
               <Key size={13} className="text-emerald-400" />
-              <span>Use Custom Spotify Client ID</span>
-            </button>
-
-            <div className="relative flex py-1 items-center">
-              <div className="flex-grow border-t border-white/10"></div>
-              <span className="flex-shrink mx-3 text-[10px] font-mono text-neutral-500 uppercase">or</span>
-              <div className="flex-grow border-t border-white/10"></div>
-            </div>
-
-            <button
-              onClick={handleDismissDemo}
-              className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-2xl bg-purple-500/10 border border-purple-500/30 hover:bg-purple-500/20 text-purple-300 hover:text-purple-200 font-mono text-xs transition cursor-pointer"
-            >
-              <Sparkles size={13} className="text-purple-400" />
-              <span>Preview Demo Mode First</span>
+              <span>Setup Guide &amp; Custom Client ID</span>
+              <ArrowRight size={13} className="text-neutral-500" />
             </button>
           </div>
 

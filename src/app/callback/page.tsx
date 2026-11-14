@@ -43,6 +43,7 @@ function CallbackContent() {
 
         initAuth();
         setMode('spotify');
+        usePlayerStore.getState().setVisualizerMode('constellation');
         setStatus('success');
 
         // Redirect back home after a brief delay

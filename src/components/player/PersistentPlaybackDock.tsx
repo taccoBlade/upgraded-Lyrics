@@ -99,10 +99,10 @@ export function PersistentPlaybackDock() {
 
             <div className="min-w-0 flex flex-col justify-center">
               <span className="text-xs sm:text-[13px] font-semibold text-white tracking-tight truncate leading-tight">
-                {currentTrack.title || 'No Track Selected'}
+                {currentTrack.title || 'Ready for Music'}
               </span>
               <span className="text-[10px] sm:text-[11px] text-neutral-400 truncate leading-tight mt-0.5">
-                {currentTrack.artist || 'Waiting for playback'}
+                {currentTrack.artist || 'Play any song on Spotify to begin'}
               </span>
             </div>
           </div>

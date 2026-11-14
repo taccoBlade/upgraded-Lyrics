@@ -23,6 +23,7 @@ export function SpotifyAuthSync() {
 
       setToken(session.accessToken, remainingSeconds);
       setMode('spotify');
+      usePlayerStore.getState().setVisualizerMode('constellation');
       useSpotifyStore.getState().fetchRecentlyPlayedTrack();
 
       // Upon successful login, guide user to pick their vibe experience

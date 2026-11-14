@@ -3,9 +3,8 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import Link from 'next/link';
-import { usePlayerStore, VisualizerMode } from '@/stores/usePlayerStore';
+import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
-import { ALL_DEMO_TRACKS } from '@/data/demoTracks';
 import { AudioController } from '@/components/player/AudioController';
 import { SpotifySetupModal } from '@/components/player/SpotifySetupModal';
 import { KineticLyrics } from '@/components/visualizer/KineticLyrics';
@@ -14,12 +13,10 @@ import { ParticleDust } from '@/components/visualizer/ParticleDust';
 import { VisualizerThemeSelector } from '@/components/visualizer/VisualizerThemeSelector';
 import { ControlBar } from '@/components/navigation/ControlBar';
 import { PersistentPlaybackDock } from '@/components/player/PersistentPlaybackDock';
-import { SpotifyConnectBanner } from '@/components/landing/SpotifyConnectBanner';
 import { FirstTimeShortcutToast } from '@/components/overlays/FirstTimeShortcutToast';
 import { ThemeUnlockModal } from '@/components/modals/ThemeUnlockModal';
 import { NoDeviceModal } from '@/components/modals/NoDeviceModal';
 import { LoginGateModal } from '@/components/modals/LoginGateModal';
-import { VibeQuizModal } from '@/components/modals/VibeQuizModal';
 import { SpotifyWebPlayer } from '@/components/player/SpotifyWebPlayer';
 
 export default function HomePage() {
@@ -32,27 +29,6 @@ export default function HomePage() {
 
   useEffect(() => {
     initAuth();
-
-    // Cinematic auto-playing demo experience before Spotify auth
-    const isAuthed = useSpotifyStore.getState().isAuthenticated;
-    const playerMode = usePlayerStore.getState().mode;
-    const currentTrackId = usePlayerStore.getState().currentTrack.id;
-
-    if (!isAuthed && (!currentTrackId || playerMode === 'spotify')) {
-      const randomIdx = Math.floor(Math.random() * ALL_DEMO_TRACKS.length);
-      const chosenTrack = ALL_DEMO_TRACKS[randomIdx];
-      const starterThemes: VisualizerMode[] = [
-        'thermal-flir',
-        'constellation',
-        'swiss-editorial',
-        'riot-zone',
-        'spotify-card-3d',
-      ];
-      const randomTheme = starterThemes[Math.floor(Math.random() * starterThemes.length)];
-      usePlayerStore.getState().setVisualizerMode(randomTheme);
-      usePlayerStore.getState().loadCustomTrack(chosenTrack);
-      usePlayerStore.getState().setIsPlaying(true);
-    }
   }, [initAuth]);
 
   const isBespokeTheme = [
@@ -103,9 +79,6 @@ export default function HomePage() {
           <KineticLyrics showModeSwitcher={false} />
         </div>
       </section>
-
-      {/* Bottom Floating Prompt: Connect Spotify */}
-      <SpotifyConnectBanner />
 
       {/* Redesigned Compact Persistent Playback Dock */}
       <PersistentPlaybackDock />

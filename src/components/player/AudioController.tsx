@@ -250,28 +250,12 @@ export function AudioController() {
   };
 
   return (
-    <>
-      {/* Hidden audio element for Demo playback with CORS and resilience guards */}
-      <audio
-        ref={audioRef}
-        preload="auto"
-        crossOrigin="anonymous"
-        onEnded={handleEnded}
-        onError={handleError}
-      />
-
-      {/* Autoplay Resilience Pill */}
-      {isAutoplayBlocked && (
-        <div className="fixed top-6 left-1/2 -translate-x-1/2 z-50 animate-bounce">
-          <button
-            onClick={handleManualUnmute}
-            className="flex items-center space-x-2.5 px-5 py-2.5 rounded-full bg-gradient-to-r from-violet-600 to-cyan-500 text-white font-medium text-sm shadow-xl shadow-cyan-500/20 hover:scale-105 active:scale-95 transition-all border border-white/20"
-          >
-            <Volume2 className="w-4 h-4 animate-pulse" />
-            <span>Audio blocked by browser — Click to Unmute &amp; Play</span>
-          </button>
-        </div>
-      )}
-    </>
+    <audio
+      ref={audioRef}
+      preload="none"
+      crossOrigin="anonymous"
+      onEnded={handleEnded}
+      onError={handleError}
+    />
   );
 }
