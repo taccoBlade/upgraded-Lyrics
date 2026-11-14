@@ -3,15 +3,50 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
-import { Music } from 'lucide-react';
+import { useSpotifyStore } from '@/stores/useSpotifyStore';
+import { Music, Play, Pause, SkipForward, SkipBack } from 'lucide-react';
 
 export function PersistentPlaybackDock() {
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const currentTimeMs = usePlayerStore((s) => s.currentTimeMs);
   const durationMs = currentTrack.durationMs || 1;
   const isHudVisible = usePlayerStore((s) => s.isHudVisible);
+  const mode = usePlayerStore((s) => s.mode);
+  const isPlaying = usePlayerStore((s) => s.isPlaying);
+  const togglePlay = usePlayerStore((s) => s.togglePlay);
+  const nextTrack = usePlayerStore((s) => s.nextTrack);
+  const prevTrack = usePlayerStore((s) => s.prevTrack);
+  const executePlaybackCommand = useSpotifyStore((s) => s.executePlaybackCommand);
+  const pollCurrentlyPlaying = useSpotifyStore((s) => s.pollCurrentlyPlaying);
 
   if (!isHudVisible) return null;
+
+  const handleTogglePlay = async () => {
+    if (mode === 'spotify') {
+      await executePlaybackCommand(isPlaying ? 'pause' : 'play');
+      setTimeout(pollCurrentlyPlaying, 250);
+    } else {
+      togglePlay();
+    }
+  };
+
+  const handleNext = async () => {
+    if (mode === 'spotify') {
+      await executePlaybackCommand('next');
+      setTimeout(pollCurrentlyPlaying, 350);
+    } else {
+      nextTrack();
+    }
+  };
+
+  const handlePrev = async () => {
+    if (mode === 'spotify') {
+      await executePlaybackCommand('previous');
+      setTimeout(pollCurrentlyPlaying, 350);
+    } else {
+      prevTrack();
+    }
+  };
 
   const progressPct = Math.max(0, Math.min(100, (currentTimeMs / durationMs) * 100));
 
@@ -40,9 +75,9 @@ export function PersistentPlaybackDock() {
           />
         </div>
 
-        <div className="flex items-center justify-between gap-3 min-w-0 mt-0.5">
+        <div className="flex items-center justify-between gap-2 sm:gap-3 min-w-0 mt-0.5">
           {/* Track Artwork & Info */}
-          <div className="flex items-center gap-3 min-w-0 flex-1">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
             {currentTrack.albumArt ? (
               <img
                 src={currentTrack.albumArt}
@@ -64,6 +99,38 @@ export function PersistentPlaybackDock() {
                 {currentTrack.artist || 'Waiting for playback'}
               </span>
             </div>
+          </div>
+
+          {/* Quick Playback & Track Change Controls */}
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+            <button
+              onClick={handlePrev}
+              className="w-7 h-7 rounded-full bg-white/5 hover:bg-white/15 text-neutral-300 hover:text-white flex items-center justify-center transition cursor-pointer"
+              title="Previous Track"
+              aria-label="Previous track"
+            >
+              <SkipBack size={12} />
+            </button>
+            <button
+              onClick={handleTogglePlay}
+              className="w-8 h-8 rounded-full bg-emerald-500 hover:bg-emerald-400 text-black flex items-center justify-center transition cursor-pointer shadow-md"
+              title={isPlaying ? 'Pause' : 'Play'}
+              aria-label={isPlaying ? 'Pause' : 'Play'}
+            >
+              {isPlaying ? (
+                <Pause size={13} className="fill-black" />
+              ) : (
+                <Play size={13} className="fill-black ml-0.5" />
+              )}
+            </button>
+            <button
+              onClick={handleNext}
+              className="w-7 h-7 rounded-full bg-white/5 hover:bg-white/15 text-neutral-300 hover:text-white flex items-center justify-center transition cursor-pointer"
+              title="Next Track"
+              aria-label="Next track"
+            >
+              <SkipForward size={12} />
+            </button>
           </div>
 
           {/* Clean Timecode Display (Elapsed / Total) */}

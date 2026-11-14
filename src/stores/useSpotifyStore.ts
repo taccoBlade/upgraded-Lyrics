@@ -200,11 +200,20 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
     }
 
     try {
-      const res = await fetch('https://api.spotify.com/v1/me/player/currently-playing', {
+      let res = await fetch('https://api.spotify.com/v1/me/player/currently-playing', {
         headers: {
           Authorization: `Bearer ${validToken}`,
         },
       });
+
+      // If currently-playing is idle/paused, query full playback state
+      if (res.status === 204 || res.status === 202) {
+        res = await fetch('https://api.spotify.com/v1/me/player', {
+          headers: {
+            Authorization: `Bearer ${validToken}`,
+          },
+        });
+      }
 
       if (res.status === 204 || res.status === 202) {
         set({ hasActiveDevice: false });
