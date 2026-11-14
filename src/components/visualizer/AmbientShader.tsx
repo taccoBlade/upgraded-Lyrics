@@ -268,6 +268,26 @@ export function AmbientShader() {
     const LERP_RATE = 0.05;
 
     const renderLoop = (timeMs: number) => {
+      // Avoid burning GPU cycles if the canvas is hidden behind bespoke theme backdrops
+      const activeMode = usePlayerStore.getState().visualizerMode;
+      const isBespoke = [
+        'constellation',
+        'js-terminal',
+        'swiss-editorial',
+        'thermal-flir',
+        'spotify-card-3d',
+        'riot-zone',
+        'void',
+        'xerox-89',
+        'liquid-type',
+      ].includes(activeMode);
+
+      if (isBespoke) {
+        // Yield execution to save CPU/GPU for the active visualizer
+        rafIdRef.current = requestAnimationFrame(renderLoop);
+        return;
+      }
+
       if (!gl || gl.isContextLost()) return;
 
       // Smooth Liquid LERP color morphing: currentRGB += (targetRGB - currentRGB) * 0.05

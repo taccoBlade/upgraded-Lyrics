@@ -28,15 +28,30 @@ export function RiotZone({
     return computeLineWordTimings(currentRawLine, nextRawLine ? nextRawLine.timeMs : undefined, currentTrack.durationMs);
   }, [currentRawLine, nextRawLine, currentTrack.durationMs]);
 
-  // High-frequency 60fps word sync state
+  // High-frequency 60fps word sync state with frame-throttled state updates
   const [syncState, setSyncState] = useState(() => resolveWordSyncState(lineWords, currentTimeMs + syncOffsetMs));
+  const syncStateRef = useRef(syncState);
+  syncStateRef.current = syncState;
 
   useEffect(() => {
     let animId: number;
+    let lastCheckMs = 0;
+
     const updateSync = () => {
       const state = usePlayerStore.getState();
       const effectiveMs = state.currentTimeMs + state.syncOffsetMs;
-      setSyncState(resolveWordSyncState(lineWords, effectiveMs));
+
+      // Only re-compute if time has moved by at least 16ms
+      if (Math.abs(effectiveMs - lastCheckMs) >= 16) {
+        lastCheckMs = effectiveMs;
+        const next = resolveWordSyncState(lineWords, effectiveMs);
+        if (
+          next.activeWordIndex !== syncStateRef.current.activeWordIndex ||
+          next.isWaitingForVocal !== syncStateRef.current.isWaitingForVocal
+        ) {
+          setSyncState(next);
+        }
+      }
       animId = requestAnimationFrame(updateSync);
     };
     animId = requestAnimationFrame(updateSync);

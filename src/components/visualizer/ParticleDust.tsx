@@ -69,6 +69,25 @@ export function ParticleDust({ className = '' }: { className?: string }) {
     let lastTime = performance.now();
 
     const render = (now: number) => {
+      // Pause drawing if bespoke full-canvas visualizer is active
+      const activeMode = usePlayerStore.getState().visualizerMode;
+      const isBespoke = [
+        'constellation',
+        'js-terminal',
+        'swiss-editorial',
+        'thermal-flir',
+        'spotify-card-3d',
+        'riot-zone',
+        'void',
+        'xerox-89',
+        'liquid-type',
+      ].includes(activeMode);
+
+      if (isBespoke) {
+        animId = requestAnimationFrame(render);
+        return;
+      }
+
       const dt = Math.min((now - lastTime) / 1000, 0.1);
       lastTime = now;
 
