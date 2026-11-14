@@ -24,21 +24,22 @@ export function VoidTheme({
     <div
       className={`fixed inset-0 w-screen h-screen overflow-hidden bg-[#000000] text-white flex flex-col items-center justify-center select-none pt-24 sm:pt-28 pb-28 sm:pb-32 px-6 ${className}`}
     >
-      {/* 1. Ghostly Cosmic Planetary Silhouette of Album Art (Blurred B&W in the Center) */}
+      {/* 1. High-Fidelity Sharp Monochrome Circular Artwork Planetoid */}
       {Boolean(currentTrack?.albumArt) && (
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-0">
-          <div className="relative w-80 h-80 sm:w-[480px] sm:h-[480px] rounded-full overflow-hidden opacity-30 filter blur-xs">
+          <div className="relative w-80 h-80 sm:w-[500px] sm:h-[500px] md:w-[540px] md:h-[540px] rounded-full overflow-hidden opacity-45 border border-white/10 shadow-[0_0_60px_rgba(255,255,255,0.08)]">
             <img
               src={currentTrack.albumArt}
               alt={currentTrack.album || currentTrack.title}
               crossOrigin="anonymous"
-              className="w-full h-full object-cover filter grayscale contrast-125"
+              className="w-full h-full object-cover filter grayscale contrast-140 brightness-90"
             />
-            {/* Soft celestial radial vignette mask fading smoothly into void */}
+            {/* Crisp circular edge feathering without muddy interior blur */}
             <div
               className="absolute inset-0"
               style={{
-                background: 'radial-gradient(circle, transparent 40%, rgba(0,0,0,0.6) 72%, #000 100%)',
+                background:
+                  'radial-gradient(circle at center, transparent 65%, rgba(0,0,0,0.55) 88%, #000000 100%)',
               }}
             />
           </div>
@@ -72,14 +73,14 @@ export function VoidTheme({
                   key={w.id}
                   className={`uppercase tracking-[0.35em] transition-opacity duration-300 ${
                     isPunch
-                      ? 'font-serif italic font-normal text-3xl sm:text-4xl md:text-5xl text-white'
-                      : 'font-light text-2xl sm:text-3xl md:text-4xl text-neutral-300 opacity-80'
+                      ? 'font-serif italic font-normal text-3xl sm:text-4xl md:text-5xl text-white drop-shadow-[0_0_12px_rgba(255,255,255,0.4)]'
+                      : 'font-light text-2xl sm:text-3xl md:text-4xl text-neutral-200/90'
                   }`}
                   style={{
-                    // Delicate 5% micro-glow on key words, completely static
+                    // Clean, sharp high-contrast typography
                     textShadow: isPunch
-                      ? '0 0 8px rgba(255, 255, 255, 0.18), 0 0 16px rgba(255, 255, 255, 0.05)'
-                      : 'none',
+                      ? '0 0 10px rgba(255, 255, 255, 0.45), 0 0 25px rgba(255, 255, 255, 0.2)'
+                      : '0 2px 8px rgba(0,0,0,0.8)',
                   }}
                 >
                   {w.raw}

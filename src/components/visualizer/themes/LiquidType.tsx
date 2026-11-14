@@ -203,30 +203,27 @@ export function LiquidType({
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-0 overflow-hidden">
           <motion.div
             animate={{
-              scale: isViscousStretch ? 1.08 : 1.0,
-              rotate: [0, 1.5, -1.5, 0],
+              scale: isViscousStretch ? 1.05 : [1.0, 1.03, 0.99, 1.0],
             }}
             transition={{
-              rotate: { repeat: Infinity, duration: 18, ease: 'easeInOut' },
-              scale: { duration: 0.45, ease: 'easeOut' },
+              duration: isViscousStretch ? 0.35 : 12,
+              repeat: isViscousStretch ? 0 : Infinity,
+              ease: 'easeInOut',
             }}
-            className="relative w-88 h-88 sm:w-[480px] sm:h-[480px] rounded-[36px] overflow-hidden opacity-35 filter blur-[2px] shadow-[0_0_80px_rgba(168,85,247,0.3)] border border-purple-500/20"
-            style={{
-              filter: 'url(#liquid-displacement-filter) contrast(115%) saturate(130%)',
-            }}
+            className="relative w-80 h-80 sm:w-[480px] sm:h-[480px] md:w-[520px] md:h-[520px] rounded-[42px] overflow-hidden opacity-30 shadow-[0_0_120px_rgba(168,85,247,0.35)] border border-purple-500/20"
           >
             <img
               src={currentTrack.albumArt}
               alt={currentTrack.album || currentTrack.title}
               crossOrigin="anonymous"
-              className="w-full h-full object-cover"
+              className="w-full h-full object-cover filter contrast-125 brightness-75"
             />
-            {/* Fluid deep-sea purple caustic overlay */}
+            {/* Deep fluid purple-black vignette matching the dark atmospheric background */}
             <div
               className="absolute inset-0"
               style={{
                 background:
-                  'radial-gradient(circle at center, transparent 30%, rgba(5,2,13,0.7) 70%, #05020D 100%)',
+                  'radial-gradient(circle at center, transparent 35%, rgba(5,2,13,0.7) 75%, #05020D 100%)',
               }}
             />
           </motion.div>
@@ -260,8 +257,7 @@ export function LiquidType({
             className="mb-6 opacity-35 hover:opacity-75 transition-opacity cursor-pointer select-none pointer-events-auto"
           >
             <span
-              className="text-sm sm:text-base font-serif italic text-purple-200 tracking-wider"
-              style={{ filter: 'blur(0.5px)' }}
+              className="text-xs sm:text-sm font-sans tracking-[0.2em] uppercase text-purple-300/70"
             >
               ~ {prevLine} ~
             </span>
@@ -297,14 +293,16 @@ export function LiquidType({
                     }}
                     className={`cursor-pointer pointer-events-auto transition-all duration-200 leading-tight ${
                       isWordActive || isPunch
-                        ? 'text-4xl sm:text-6xl md:text-8xl font-black italic tracking-tight text-white scale-105 drop-shadow-[0_0_35px_rgba(168,85,247,0.95)]'
-                        : 'text-3xl sm:text-5xl md:text-7xl font-extrabold tracking-tight text-neutral-200 opacity-80 hover:opacity-100 hover:scale-105'
+                        ? 'text-4xl sm:text-6xl md:text-8xl font-black italic tracking-tight text-white scale-105'
+                        : 'text-3xl sm:text-5xl md:text-7xl font-bold tracking-tight text-white/90'
                     }`}
                     style={{
+                      // Volumetric neon liquid aura matching reference photo
                       textShadow:
                         isWordActive || isPunch
-                          ? '0 0 20px #FFFFFF, 0 0 35px #A855F7, 0 0 65px #EC4899'
-                          : '0 0 10px rgba(168,85,247,0.3)',
+                          ? '0 0 15px #FFFFFF, 0 0 30px #E879F9, 0 0 60px #C026D3, 0 0 100px #9333EA'
+                          : '0 2px 10px rgba(0,0,0,0.8)',
+                      filter: isWordActive || isPunch ? 'drop-shadow(0 0 25px rgba(232,121,249,0.85))' : 'none',
                     }}
                   >
                     <span>{w.raw}</span>
