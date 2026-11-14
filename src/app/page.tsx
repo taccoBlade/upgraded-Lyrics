@@ -113,13 +113,19 @@ export default function HomePage() {
         onOpenShortcuts={() => window.dispatchEvent(new CustomEvent('gatekeep:open-shortcuts'))}
       />
 
-      {/* Minimal Footer Info */}
-      <footer className="fixed bottom-3 left-4 sm:left-8 z-20 text-[9px] font-mono text-neutral-500/60 uppercase tracking-widest pointer-events-auto flex items-center gap-3">
-        <Link href="/terms" className="hover:text-neutral-300 transition-colors">
+      {/* Minimal Footer Info with 10% Ambient Luminescence */}
+      <footer className="fixed bottom-3 left-4 sm:left-8 z-20 pointer-events-auto flex items-center gap-2.5 text-[9px] font-mono tracking-widest uppercase">
+        <Link
+          href="/terms"
+          className="text-neutral-300/80 hover:text-white transition-all drop-shadow-[0_0_8px_rgba(255,255,255,0.22)] hover:drop-shadow-[0_0_14px_rgba(255,255,255,0.6)]"
+        >
           Terms
         </Link>
-        <span>•</span>
-        <Link href="/privacy" className="hover:text-neutral-300 transition-colors">
+        <span className="text-neutral-600 drop-shadow-[0_0_4px_rgba(255,255,255,0.1)]">•</span>
+        <Link
+          href="/privacy"
+          className="text-neutral-300/80 hover:text-white transition-all drop-shadow-[0_0_8px_rgba(255,255,255,0.22)] hover:drop-shadow-[0_0_14px_rgba(255,255,255,0.6)]"
+        >
           Privacy
         </Link>
       </footer>

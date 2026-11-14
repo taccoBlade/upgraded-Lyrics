@@ -21,6 +21,7 @@ import {
 import { SpotifyLoginButton } from '@/components/auth/SpotifyLoginButton';
 import { KeyboardShortcutOverlay } from '@/components/overlays/KeyboardShortcutOverlay';
 import { VibeQuizModal } from '@/components/modals/VibeQuizModal';
+import { InteractiveThemeCapsule } from '@/components/navigation/InteractiveThemeCapsule';
 
 interface ControlBarProps {
   onOpenThemeSelector: () => void;
@@ -188,106 +189,13 @@ export function ControlBar({ onOpenThemeSelector }: ControlBarProps) {
           </a>
         </div>
 
-        {/* TOP RIGHT: Theme Selector, Spotify, Fullscreen & Instruments */}
-        <div ref={containerRef} className="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
-          {/* Consolidated Theme Selector */}
-          <div className="relative">
-            <button
-              onClick={() => {
-                triggerHaptic('light');
-                setActivePopover((prev) => (prev === 'theme' ? null : 'theme'));
-              }}
-              className={`flex items-center gap-1.5 sm:gap-2 h-7 sm:h-8 rounded-full border px-2 sm:px-3 text-[10px] font-mono transition-all duration-200 backdrop-blur-xl cursor-pointer ${
-                activePopover === 'theme'
-                  ? 'border-white/30 bg-white/10 text-white'
-                  : 'border-white/10 bg-[#0A0C10]/70 text-neutral-300 hover:border-white/20 hover:text-white'
-              }`}
-              title="Select Visualizer Theme (shortcut: T)"
-            >
-              <Palette
-                size={12}
-                className="shrink-0"
-                style={{ color: activeTheme?.accentColor || '#1DB954' }}
-              />
-              <span className="max-w-[65px] sm:max-w-[110px] truncate">{activeTheme?.name}</span>
-              <ChevronDown size={10} className="text-neutral-400 shrink-0" />
-            </button>
+        {/* CENTER TOP: Futuristic Dynamic Interactive Theme Engine */}
+        <div className="pointer-events-auto absolute left-1/2 -translate-x-1/2 top-2 sm:top-2.5 z-50">
+          <InteractiveThemeCapsule onOpenGallery={onOpenThemeSelector} />
+        </div>
 
-            {/* Quick Theme Dropdown */}
-            <AnimatePresence>
-              {activePopover === 'theme' && (
-                <motion.div
-                  initial={{ opacity: 0, y: 6, scale: 0.98 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 6, scale: 0.98 }}
-                  transition={{ duration: 0.14 }}
-                  className="absolute right-0 top-full mt-2 w-64 rounded-2xl border border-white/15 bg-[#0C0D12]/95 p-2 shadow-2xl z-50 text-neutral-200 backdrop-blur-3xl"
-                >
-                  <div className="flex items-center justify-between px-2.5 py-1.5 border-b border-white/10 mb-1">
-                    <span className="text-[9px] font-bold uppercase tracking-widest text-neutral-400">
-                      THEME ENGINE ({VISUALIZER_THEMES.length})
-                    </span>
-                    <button
-                      onClick={() => {
-                        setActivePopover(null);
-                        onOpenThemeSelector();
-                      }}
-                      className="text-[9px] text-emerald-400 hover:underline cursor-pointer uppercase font-bold"
-                    >
-                      Gallery View
-                    </button>
-                  </div>
-                  <div className="max-h-60 overflow-y-auto divide-y divide-white/5">
-                    {VISUALIZER_THEMES.map((theme) => {
-                      const isSelected = theme.id === visualizerMode;
-                      const unlocked = isThemeUnlocked(theme.id);
-                      return (
-                        <button
-                          key={theme.id}
-                          onClick={() => {
-                            if (!unlocked) {
-                              setActivePopover(null);
-                              openUnlockModal(theme.id);
-                            } else {
-                              triggerHaptic('light');
-                              playModeWhoosh();
-                              setVisualizerMode(theme.id);
-                              setActivePopover(null);
-                            }
-                          }}
-                          className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-left transition cursor-pointer text-[10px] ${
-                            isSelected
-                              ? 'bg-white/10 text-white font-bold'
-                              : 'text-neutral-300 hover:bg-white/5 hover:text-white'
-                          }`}
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span
-                              className="h-1.5 w-1.5 rounded-full shrink-0"
-                              style={{ backgroundColor: theme.accentColor }}
-                            />
-                            <span className="truncate">{theme.name}</span>
-                          </div>
-
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            {!unlocked ? (
-                              <span className="flex items-center gap-1 text-[8px] font-mono px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20">
-                                <Lock size={8} />
-                                <span>SHARE</span>
-                              </span>
-                            ) : (
-                              <span className="text-[8px] text-neutral-500 uppercase">{theme.category}</span>
-                            )}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-
+        {/* TOP RIGHT: Spotify Connection & Shortcuts */}
+        <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
           {/* Spotify Connection Button */}
           <SpotifyLoginButton variant="compact" />
 

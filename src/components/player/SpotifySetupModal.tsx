@@ -241,14 +241,22 @@ export function SpotifySetupModal({ isOpen, onClose }: SpotifySetupModalProps) {
                   <span>{isSubmitting ? 'Opening Spotify…' : 'Connect with Spotify'}</span>
                 </button>
 
-                {/* Clickwrap Legal Notice */}
+                {/* Clickwrap Legal Notice with 10% Luminous Glow */}
                 <p className="text-[11px] text-center text-neutral-400/90 leading-relaxed font-sans px-2">
                   By connecting, you agree to our{' '}
-                  <Link href="/terms" className="text-neutral-200 underline hover:text-white" target="_blank">
+                  <Link
+                    href="/terms"
+                    className="text-emerald-300 underline hover:text-white drop-shadow-[0_0_8px_rgba(16,185,129,0.3)] transition-all"
+                    target="_blank"
+                  >
                     User Agreement
                   </Link>{' '}
                   &amp; acknowledge our{' '}
-                  <Link href="/privacy" className="text-neutral-200 underline hover:text-white" target="_blank">
+                  <Link
+                    href="/privacy"
+                    className="text-emerald-300 underline hover:text-white drop-shadow-[0_0_8px_rgba(16,185,129,0.3)] transition-all"
+                    target="_blank"
+                  >
                     Privacy Policy
                   </Link>
                   . Read-only playback scope, no passwords saved.
