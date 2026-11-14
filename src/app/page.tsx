@@ -114,7 +114,11 @@ export default function HomePage() {
       />
 
       {/* Minimal Footer Info */}
-      <footer className="fixed bottom-3 left-4 sm:left-8 z-20 text-[9px] font-mono text-neutral-500/60 uppercase tracking-widest pointer-events-auto">
+      <footer className="fixed bottom-3 left-4 sm:left-8 z-20 text-[9px] font-mono text-neutral-500/60 uppercase tracking-widest pointer-events-auto flex items-center gap-3">
+        <Link href="/terms" className="hover:text-neutral-300 transition-colors">
+          Terms
+        </Link>
+        <span>•</span>
         <Link href="/privacy" className="hover:text-neutral-300 transition-colors">
           Privacy
         </Link>

@@ -3,7 +3,8 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
-import { Sparkles, Music2, X, ArrowRight } from 'lucide-react';
+import { SpotifyBrandIcon } from '@/components/auth/SpotifyLoginButton';
+import { X, ArrowRight } from 'lucide-react';
 import { triggerHaptic } from '@/lib/haptics';
 
 export function SpotifyConnectBanner() {
@@ -40,8 +41,8 @@ export function SpotifyConnectBanner() {
 
           {/* Left Text */}
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center shrink-0 text-emerald-400">
-              <Music2 size={16} />
+            <div className="w-8 h-8 rounded-xl bg-[#1DB954]/15 border border-[#1DB954]/30 flex items-center justify-center shrink-0 shadow-[0_0_12px_rgba(29,185,84,0.2)]">
+              <SpotifyBrandIcon className="w-4 h-4" fill="#1DB954" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
