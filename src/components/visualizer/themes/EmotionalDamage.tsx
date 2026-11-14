@@ -15,14 +15,14 @@ interface MemoryEcho {
   opacity: number;
   rotation: number;
   fontSize: string;
-  layer: number;
+  driftX: number;
+  driftY: number;
 }
 
 export function EmotionalDamage({
   lyrics: propLyrics,
   onLineClick,
   className = '',
-  isStoryMode = false,
 }: VisualizerThemeProps) {
   const storeLyrics = usePlayerStore((s) => s.lyrics);
   const activeLineIndex = usePlayerStore((s) => s.activeLineIndex);
@@ -35,7 +35,7 @@ export function EmotionalDamage({
   const [isFractured, setIsFractured] = useState(false);
   const prevLineIndexRef = useRef(-1);
 
-  // Memory fragments history buffer
+  // Memory fragments history buffer (Lingering afterimages)
   const [memoryEchoes, setMemoryEchoes] = useState<MemoryEcho[]>([]);
 
   // Current line analysis
@@ -68,45 +68,51 @@ export function EmotionalDamage({
     return () => cancelAnimationFrame(animId);
   }, [lineWords]);
 
-  // Memory Fracture on line transition
+  // Emotional Collapse / Psychological Fracture on line transitions
   useEffect(() => {
     if (activeLineIndex >= 0 && activeLineIndex !== prevLineIndexRef.current) {
       const prevIdx = prevLineIndexRef.current;
       prevLineIndexRef.current = activeLineIndex;
       setIsFractured(true);
 
-      const collapseDuration = visualIntensity === 'high' ? 680 : visualIntensity === 'low' ? 380 : 520;
+      const collapseDuration = visualIntensity === 'high' ? 720 : visualIntensity === 'low' ? 400 : 560;
       const timer = setTimeout(() => {
         setIsFractured(false);
       }, collapseDuration);
 
-      // Accumulate previous line fragments into the lingering memory space
+      // Accumulate previous words into deterministic afterimages
       if (prevIdx >= 0 && prevIdx < lyrics.length) {
         const words = lyrics[prevIdx].text.split(/\s+/).filter(Boolean);
         const countToEcho = Math.min(3, words.length);
         const newEchoes: MemoryEcho[] = [];
 
+        // Deterministic quadrant placement so echoes haunt the periphery without blocking central focus
+        const quadrants = [
+          { x: 18, y: 24, rot: -5 },
+          { x: 78, y: 28, rot: 4 },
+          { x: 16, y: 72, rot: 3 },
+          { x: 80, y: 74, rot: -4 },
+        ];
+
         for (let i = 0; i < countToEcho; i++) {
-          const w = words[Math.floor(Math.random() * words.length)];
-          const x = 12 + Math.random() * 76;
-          const y = 18 + Math.random() * 64;
-          const rotation = (Math.random() - 0.5) * 16;
-          const opacity = 0.12 + Math.random() * 0.22;
+          const w = words[i % words.length];
+          const quad = quadrants[(prevIdx + i) % quadrants.length];
           newEchoes.push({
             id: `echo-${prevIdx}-${i}-${Date.now()}`,
             text: w,
-            x,
-            y,
-            opacity,
-            rotation,
-            fontSize: Math.random() > 0.5 ? 'text-lg sm:text-2xl' : 'text-sm sm:text-lg',
-            layer: (i % 3) + 1,
+            x: quad.x + ((i * 7) % 10),
+            y: quad.y + ((i * 5) % 8),
+            opacity: 0.22,
+            rotation: quad.rot,
+            fontSize: i === 0 ? 'text-lg sm:text-2xl font-serif italic' : 'text-sm sm:text-base font-mono',
+            driftX: (i % 2 === 0 ? -12 : 12),
+            driftY: (i % 2 === 0 ? 8 : -8),
           });
         }
 
         setMemoryEchoes((prev) => [...prev.slice(-6), ...newEchoes]);
 
-        // Progressive memory dissolution timer: old echoes fade away gradually
+        // Dissolution lifecycle: fades to faint ghost after 3.5s, dissolves after 8s
         setTimeout(() => {
           setMemoryEchoes((prev) =>
             prev.map((e) => (newEchoes.some((ne) => ne.id === e.id) ? { ...e, opacity: e.opacity * 0.4 } : e))
@@ -122,87 +128,90 @@ export function EmotionalDamage({
     }
   }, [activeLineIndex, lyrics, visualIntensity]);
 
-  // Chromatic displacement distance based on intensity & fracture
+  // Chromatic psychological displacement distance
   const chromaticShift = useMemo(() => {
-    const base = visualIntensity === 'high' ? 4 : visualIntensity === 'low' ? 1.5 : 2.5;
-    return isFractured ? base * 2.2 : base;
+    const base = visualIntensity === 'high' ? 4.5 : visualIntensity === 'low' ? 1.8 : 3.0;
+    return isFractured ? base * 2.5 : base;
   }, [visualIntensity, isFractured]);
 
   const activeWord = syncState.activeWord?.text;
 
   return (
     <div
-      className={`fixed inset-0 w-screen h-screen overflow-hidden bg-[#070306] text-white flex flex-col items-center justify-center select-none pt-24 sm:pt-28 pb-28 sm:pb-32 px-6 ${className}`}
+      className={`fixed inset-0 w-screen h-screen overflow-hidden bg-[#070306] text-white flex flex-col items-center justify-center select-none pt-20 pb-24 sm:pt-24 sm:pb-28 px-6 ${className}`}
     >
-      {/* 1. Psychological Crimson Ambient Vignette & Dissociation Fog */}
+      {/* 1. Psychological Burgundy Ambient Illumination & Atmospheric Dissociation Vignette */}
       <div
-        className="absolute inset-0 pointer-events-none opacity-45 z-0"
+        className="absolute inset-0 pointer-events-none opacity-50 z-0"
         style={{
-          background: 'radial-gradient(circle at 50% 50%, rgba(136,19,55,0.48) 0%, transparent 75%)',
+          background: 'radial-gradient(ellipse at 50% 50%, rgba(136,19,55,0.48) 0%, rgba(7,3,6,0.98) 75%)',
         }}
       />
-      <div className="absolute inset-0 pointer-events-none shadow-[inset_0_0_160px_rgba(0,0,0,0.96)] z-0" />
+      <div className="absolute inset-0 pointer-events-none shadow-[inset_0_0_180px_rgba(0,0,0,0.96)] z-0" />
 
-      {/* 2. Fractured Shard Lines & Polygons */}
+      {/* 2. Subconscious Tension Lines & Fractured Geometry */}
       <svg className="absolute inset-0 w-full h-full opacity-20 pointer-events-none z-0" xmlns="http://www.w3.org/2000/svg">
-        <line x1="0" y1="25%" x2="100%" y2="75%" stroke="#e11d48" strokeWidth="0.8" strokeDasharray="6 6" />
-        <line x1="30%" y1="0" x2="70%" y2="100%" stroke="#e11d48" strokeWidth="0.8" strokeDasharray="8 8" />
-        <line x1="85%" y1="15%" x2="15%" y2="85%" stroke="#ffffff" strokeWidth="0.5" opacity="0.3" />
+        <line x1="0" y1="20%" x2="100%" y2="80%" stroke="#e11d48" strokeWidth="0.75" strokeDasharray="6 6" />
+        <line x1="25%" y1="0" x2="75%" y2="100%" stroke="#e11d48" strokeWidth="0.75" strokeDasharray="8 8" />
+        <line x1="90%" y1="10%" x2="10%" y2="90%" stroke="#38bdf8" strokeWidth="0.5" opacity="0.3" strokeDasharray="4 4" />
       </svg>
 
-      {/* 3. Ghostly Album Art Silhouette */}
+      {/* 3. Ghostly Album Art Silhouette Remnant */}
       {Boolean(currentTrack?.albumArt) && (
-        <div className="absolute inset-0 pointer-events-none overflow-hidden select-none z-0 opacity-10">
+        <div className="absolute inset-0 pointer-events-none overflow-hidden select-none z-0 opacity-[0.09]">
           <div
-            className="w-full h-full bg-cover bg-center filter contrast-[200%] brightness-[0.2] saturate-200 scale-110"
+            className="w-full h-full bg-cover bg-center filter contrast-[220%] brightness-[0.25] saturate-200 scale-110"
             style={{
               backgroundImage: `url(${currentTrack.albumArt})`,
-              transform: isFractured ? 'scale(1.2) rotate(1.5deg)' : 'scale(1.1)',
-              transition: isFractured ? 'none' : 'transform 0.8s cubic-bezier(0.16, 1, 0.3, 1)',
+              transform: isFractured ? 'scale(1.18) rotate(1.5deg)' : 'scale(1.08)',
+              transition: isFractured ? 'none' : 'transform 0.9s cubic-bezier(0.16, 1, 0.3, 1)',
             }}
           />
         </div>
       )}
 
-      {/* 4. MEMORY FRACTURE: Lingering Memory Echo Remnants Surrounding the Stage */}
+      {/* 4. MEMORY ECHO ENGINE: Residual Typographic Ghosts in Periphery */}
       {memoryEchoes.map((echo) => (
         <motion.div
           key={echo.id}
-          initial={{ opacity: 0, scale: 0.8 }}
-          animate={{ opacity: echo.opacity, scale: 1 }}
-          exit={{ opacity: 0, scale: 0.9 }}
-          transition={{ duration: 0.8 }}
+          initial={{ opacity: 0, x: 0, y: 0, scale: 0.85 }}
+          animate={{
+            opacity: echo.opacity,
+            x: echo.driftX,
+            y: echo.driftY,
+            scale: 1,
+          }}
+          transition={{ duration: 1.2, ease: 'easeOut' }}
           style={{
             position: 'absolute',
             left: `${echo.x}%`,
             top: `${echo.y}%`,
             transform: `translate(-50%, -50%) rotate(${echo.rotation}deg)`,
           }}
-          className={`pointer-events-none select-none font-serif italic text-rose-300/30 ${echo.fontSize} filter blur-[0.8px] tracking-wider`}
+          className={`pointer-events-none select-none text-rose-300/35 ${echo.fontSize} filter blur-[0.8px] tracking-wider`}
         >
           <span>"{echo.text}"</span>
         </motion.div>
       ))}
 
-      {/* Subdued Editorial Atmosphere Badge (Safe from header collision) */}
+      {/* Editorial Status Stamp */}
       <div className="relative z-10 mb-6 flex items-center justify-center gap-2 opacity-50 text-[10px] uppercase tracking-[0.3em] text-rose-400 font-mono">
         <span className={`w-1.5 h-1.5 rounded-full ${isFractured ? 'bg-red-500 animate-ping' : 'bg-rose-600'}`} />
-        <span>FRACTURED MEMORY</span>
+        <span>FRACTURED MEMORY // DISSOCIATION</span>
       </div>
 
-      {/* 5. Main Psychological Fragmented Stage */}
-      <div className="relative z-20 max-w-5xl px-4 flex flex-col items-center justify-center text-center">
-        {/* Active Line with Chromatic Layer Misregistration */}
+      {/* 5. Main Psychological Fragmented Lyric Stage */}
+      <div className="relative z-20 max-w-5xl px-4 flex flex-col items-center justify-center text-center my-auto">
         <AnimatePresence mode="wait">
           {currentLine && currentLine.words.length > 0 ? (
             <motion.div
               key={`damage-${activeLineIndex}`}
-              initial={{ opacity: 0, scale: 0.92, filter: 'blur(8px)' }}
+              initial={{ opacity: 0, scale: 0.92, filter: 'blur(10px)' }}
               animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
-              exit={{ opacity: 0, scale: 1.08, filter: 'blur(12px)' }}
+              exit={{ opacity: 0, scale: 1.08, filter: 'blur(14px)' }}
               transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
               className={`relative flex flex-wrap items-baseline justify-center gap-x-3 sm:gap-x-5 md:gap-x-7 gap-y-2 sm:gap-y-4 max-w-4xl ${
-                isFractured ? 'translate-x-2 -rotate-1' : 'translate-x-0 rotate-0'
+                isFractured ? 'translate-x-1.5 -rotate-1' : 'translate-x-0 rotate-0'
               } transition-transform duration-300`}
             >
               {/* Layer 1: Misregistered Crimson Chromatic Offset */}
@@ -210,7 +219,7 @@ export function EmotionalDamage({
                 aria-hidden="true"
                 className="absolute inset-0 pointer-events-none flex flex-wrap items-baseline justify-center gap-x-3 sm:gap-x-5 md:gap-x-7 gap-y-2 sm:gap-y-4 select-none opacity-50 filter blur-[0.4px]"
                 style={{
-                  transform: `translate(${-chromaticShift}px, ${-chromaticShift * 0.5}px)`,
+                  transform: `translate(${-chromaticShift}px, ${-chromaticShift * 0.4}px)`,
                 }}
               >
                 {currentLine.words.map((w: TokenizedWord) => (
@@ -230,7 +239,7 @@ export function EmotionalDamage({
                 aria-hidden="true"
                 className="absolute inset-0 pointer-events-none flex flex-wrap items-baseline justify-center gap-x-3 sm:gap-x-5 md:gap-x-7 gap-y-2 sm:gap-y-4 select-none opacity-30 filter blur-[0.4px]"
                 style={{
-                  transform: `translate(${chromaticShift * 0.8}px, ${chromaticShift * 0.4}px)`,
+                  transform: `translate(${chromaticShift * 0.8}px, ${chromaticShift * 0.3}px)`,
                 }}
               >
                 {currentLine.words.map((w: TokenizedWord) => (
@@ -245,12 +254,12 @@ export function EmotionalDamage({
                 ))}
               </div>
 
-              {/* Layer 3: Main High-Contrast Legible Core */}
+              {/* Layer 3: Main High-Contrast Legible Core with Dissociation Jitter */}
               {currentLine.words.map((w: TokenizedWord, idx: number) => {
                 const isPunch = w.isPunch;
                 const isWordActive = activeWord && w.raw.toLowerCase().includes(activeWord.toLowerCase());
-                const verticalJitter = isFractured ? ((idx % 3) - 1) * 8 : 0;
-                const rot = isFractured ? ((idx % 5) - 2) * 2 : 0;
+                const verticalJitter = isFractured ? ((idx % 3) - 1) * 7 : 0;
+                const rot = isFractured ? ((idx % 5) - 2) * 2.2 : 0;
 
                 return (
                   <motion.div

@@ -50,7 +50,7 @@ export function RiotZone({
     if (activeLineIndex >= 0 && activeLineIndex !== prevLineIdxRef.current) {
       prevLineIdxRef.current = activeLineIndex;
       setPhotoFlash(true);
-      const timer = setTimeout(() => setPhotoFlash(false), 140);
+      const timer = setTimeout(() => setPhotoFlash(false), 120);
       return () => clearTimeout(timer);
     }
   }, [activeLineIndex]);
@@ -65,114 +65,252 @@ export function RiotZone({
     return lyrics[activeLineIndex - 1].text;
   }, [lyrics, activeLineIndex]);
 
+  const activeWordIndex = syncState.activeWordIndex;
   const activeWord = syncState.activeWord?.text;
 
   return (
     <div
-      className={`fixed inset-0 w-screen h-screen overflow-hidden bg-[#131313] text-white flex flex-col items-center justify-center select-none font-mono pt-24 sm:pt-28 pb-28 sm:pb-32 px-6 ${className}`}
+      className={`fixed inset-0 w-screen h-screen overflow-hidden bg-[#080808] text-[#E8E5DC] flex flex-col items-center justify-center select-none font-mono pt-16 pb-20 sm:pt-20 sm:pb-24 px-4 sm:px-8 ${className}`}
     >
-      {/* Photocopier Xenon Flash Bulb sweep on line transition */}
+      {/* 1. Photocopier Xenon Flash Bulb sweep on line transition */}
       <div
         className={`fixed inset-0 pointer-events-none z-50 bg-white transition-opacity duration-150 ${
           photoFlash ? 'opacity-85' : 'opacity-0'
         }`}
       />
 
-      {/* 1. Punk Zine Collage Cutout with Masking Tape */}
+      {/* 2. Heavy Underground Gig Flyer Wallpaper Collage (Wall of Anarchy) */}
+      <div className="absolute inset-0 pointer-events-none overflow-hidden select-none z-0">
+        {/* Layer 1: Grungy Halftone & Noise Screen */}
+        <div
+          className="absolute inset-0 opacity-30"
+          style={{
+            backgroundImage: `
+              radial-gradient(circle at 2px 2px, rgba(232,229,220,0.35) 1px, transparent 0),
+              repeating-linear-gradient(45deg, rgba(0,0,0,0.7) 0px, rgba(0,0,0,0.7) 2px, transparent 2px, transparent 8px)
+            `,
+            backgroundSize: '4px 4px, 12px 12px',
+          }}
+        />
+
+        {/* Layer 2: Ripped Concert Posters & Anarchy Flyer Fragments */}
+        <div className="absolute -top-12 -left-10 w-72 h-80 bg-[#161616] border-4 border-black rotate-[-8deg] opacity-40 shadow-2xl p-4 flex flex-col justify-between">
+          <div className="text-4xl font-black text-[#FF3028] tracking-tighter leading-none">CBGB / NYC<br/>LIVE '97</div>
+          <div className="text-[10px] text-neutral-400 font-bold uppercase tracking-widest border-t-2 border-dashed border-[#FF3028] pt-2">DOORS 8PM // $5 ADMISSION</div>
+        </div>
+
+        <div className="absolute -bottom-16 -right-12 w-80 h-96 bg-[#111111] border-4 border-black rotate-[6deg] opacity-35 shadow-2xl p-4 flex flex-col justify-between">
+          <div className="text-5xl font-black text-[#E8E5DC] tracking-tighter opacity-80">HARDCORE<br/><span className="text-[#FF3028]">PUNK ZINE</span></div>
+          <div className="text-xs text-neutral-500 font-mono tracking-widest border-b-2 border-white/20 pb-1">VOL. 04 // NO RULES</div>
+        </div>
+
+        {/* Layer 3: Massive Distressed Spraypaint Anarchy Watermark */}
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none select-none opacity-[0.07] text-[35vw] font-black text-[#FF3028] leading-none tracking-tighter -rotate-12">
+          Ⓐ
+        </div>
+
+        {/* Distressed Screenprint Frame Edges */}
+        <div className="absolute inset-0 border-[10px] sm:border-[16px] border-[#060606] shadow-[inset_0_0_120px_rgba(0,0,0,0.95)]" />
+      </div>
+
+      {/* 3. Micro-Annotations & Zine Details */}
+      <div className="absolute top-16 left-6 sm:left-12 opacity-80 text-[10px] uppercase tracking-[0.25em] font-mono text-[#E8E5DC] font-black z-10 flex items-center gap-2">
+        <span className="w-2.5 h-2.5 bg-[#FF3028] inline-block shadow-[2px_2px_0px_#000]" />
+        <span>RIOT ZONE // ZINE • ISSUE NO. 001</span>
+      </div>
+
+      <div className="absolute top-16 right-6 sm:right-12 opacity-80 text-[10px] uppercase tracking-[0.2em] font-mono text-[#FF3028] font-black z-10 hidden sm:flex items-center gap-2">
+        <span className="bg-black text-[#FF3028] px-2 py-0.5 border border-[#FF3028] shadow-[2px_2px_0px_#000]">
+          NO PERMISSION / NO RULES
+        </span>
+      </div>
+
+      <div className="absolute bottom-20 right-6 sm:right-12 opacity-60 text-[9px] uppercase tracking-[0.2em] font-mono text-[#777777] z-10 hidden sm:block">
+        SIDE A // 33⅓ RPM STEREO // HIGH GAIN
+      </div>
+
+      {/* 4. Layered Punk Gig Poster Collage: Masking Taped Album Artwork with Red Duotone Ink */}
       {Boolean(currentTrack?.albumArt) && (
-        <div className="absolute left-6 bottom-24 sm:left-12 sm:bottom-28 w-28 sm:w-40 p-2 bg-[#1C1C1C] border-2 border-dashed border-[#E60000] pointer-events-none z-0 transform -rotate-6 shadow-2xl">
+        <div className="absolute left-4 bottom-20 sm:left-10 sm:bottom-24 w-32 sm:w-48 p-2 bg-[#121212] border-4 border-black pointer-events-none z-10 transform -rotate-4 shadow-[6px_6px_0px_#000]">
           {/* Masking tape top strip */}
-          <div className="absolute -top-3 left-1/2 -translate-x-1/2 w-14 h-4 bg-[#F4E6BD]/80 border border-amber-300/40 transform rotate-2 shadow-sm" />
-          <div className="relative w-full aspect-square overflow-hidden bg-black">
+          <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 w-16 sm:w-20 h-4 bg-[#F4E6BD]/90 border border-amber-300/40 transform rotate-2 shadow-sm" />
+          
+          <div className="relative w-full aspect-square overflow-hidden bg-black border-2 border-black">
             <img
               src={currentTrack.albumArt}
               alt=""
               crossOrigin="anonymous"
-              className="w-full h-full object-cover filter contrast-[240%] grayscale brightness-90"
+              className="w-full h-full object-cover filter contrast-[280%] grayscale brightness-90"
             />
-            <div className="absolute inset-0 bg-[#E60000] mix-blend-color-burn opacity-35" />
+            <div className="absolute inset-0 bg-[#FF3028] mix-blend-color-burn opacity-45" />
           </div>
-          <span className="block mt-1 text-[8px] font-black tracking-widest text-white uppercase text-center bg-black px-1 truncate">
-            {currentTrack.title}
-          </span>
+
+          <div className="mt-2 flex items-center justify-between text-[9px] font-black tracking-widest text-[#E8E5DC] uppercase bg-black px-1.5 py-0.5 border-t border-white/20">
+            <span className="truncate max-w-[105px]">{currentTrack.title}</span>
+            <span className="text-[#FF3028] font-black">FIG. 01</span>
+          </div>
         </div>
       )}
 
-      {/* 2. Photocopier Halftone Texture & Raw Paper Edge */}
-      <div
-        className="absolute inset-0 pointer-events-none opacity-20 z-0"
-        style={{
-          backgroundImage: `radial-gradient(circle at 2px 2px, rgba(255,255,255,0.25) 1px, transparent 0)`,
-          backgroundSize: '4px 4px',
-        }}
-      />
-      <div className="absolute inset-0 pointer-events-none border-[12px] sm:border-[16px] border-[#0A0A0A] shadow-[inset_0_0_80px_rgba(0,0,0,0.95)] z-0" />
-
-      {/* Aesthetic Zine Header Watermark */}
-      <div className="relative z-10 mb-4 opacity-40 text-[9px] uppercase tracking-[0.3em] font-mono text-neutral-400">
-        RIOT ZONE // ZINE
-      </div>
-
-      {/* 3. Collage Typography Stage with Kinetic Stamped Paper Badges */}
-      <div className="relative z-20 max-w-5xl px-4 flex flex-col items-center justify-center text-center">
-        {/* Previous Line (Torn Tape Scrap) */}
+      {/* 5. Central High-Voltage Kinetic Typography Stage */}
+      <div className="relative z-20 max-w-5xl px-4 flex flex-col items-center justify-center text-center my-auto">
+        
+        {/* Previous Line (Faded Photocopied Impression with Red Underline) */}
         {prevLine && (
-          <div className="mb-5 opacity-40 select-none pointer-events-none transform -rotate-1">
-            <span className="bg-black/95 text-neutral-300 px-3 py-1 text-xs sm:text-sm uppercase tracking-wider border-b-2 border-[#E60000] shadow-[2px_2px_0px_#000]">
+          <div
+            onClick={() => {
+              if (onLineClick && activeLineIndex > 0) {
+                onLineClick(lyrics[activeLineIndex - 1].timeMs);
+              }
+            }}
+            className="mb-6 opacity-50 hover:opacity-90 transition-opacity cursor-pointer select-none pointer-events-auto transform -rotate-1"
+          >
+            <span className="bg-black/95 text-neutral-300 px-3.5 py-1 text-xs sm:text-sm uppercase tracking-wider border-b-2 border-[#FF3028] shadow-[3px_3px_0px_#000]">
               {prevLine}
             </span>
           </div>
         )}
 
-        {/* Current Line: Physical Slapped Paper Cutout Badges */}
+        {/* Current Line: Physical Slapped Paper Cutout Badges with Sequential 1-on-1 Fight Chain */}
         <AnimatePresence mode="wait">
           {currentLine && currentLine.words.length > 0 ? (
-            <motion.div
+            <div
               key={`riot-${activeLineIndex}`}
-              initial={{ opacity: 0, scale: 0.88, rotate: -2 }}
-              animate={{ opacity: 1, scale: 1, rotate: 0 }}
-              exit={{ opacity: 0, scale: 1.1, rotate: 2 }}
-              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-              className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-4 md:gap-5"
+              className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3.5 md:gap-5"
             >
               {currentLine.words.map((w: TokenizedWord, wIdx: number) => {
                 const isPunch = w.isPunch;
-                const isWordActive = activeWord && w.raw.toLowerCase().includes(activeWord.toLowerCase());
-                const rot = ((wIdx % 5) - 2) * 2.8;
+                const isWordActive =
+                  (activeWordIndex >= 0 && wIdx === activeWordIndex) ||
+                  Boolean(activeWord && w.raw.toLowerCase().includes(activeWord.toLowerCase()));
+                
+                // Real Sequential Word Riot Chain:
+                // Word N arrives to fight Word N-1 for the spotlight.
+                // Has this word entered the fight yet?
+                const hasEntered = activeWordIndex === -1 ? true : wIdx <= Math.max(activeWordIndex, 0);
+
+                // Is this the immediate previous word that just got dethroned by the active word?
+                const wasJustDefeated = activeWordIndex >= 0 && wIdx === activeWordIndex - 1;
+
+                // Is this a future word awaiting its turn to attack?
+                const isWaitingInWings = activeWordIndex >= 0 && wIdx > activeWordIndex;
+
+                // Word Combat Positional Calculations:
+                // When Word 2 arrives, it charges into Word 1. Word 1 gets knocked back and recoils.
+                // When Word 3 arrives, it charges into Word 2, knocking Word 2 back, and so on.
+                const baseRot = ((wIdx % 5) - 2) * 2.8;
+                let dynamicRot = baseRot;
+                let dynamicY = 0;
+                let dynamicX = 0;
+                let dynamicScale = 1.0;
+
+                if (isWordActive) {
+                  // Active challenger charging in to steal spotlight:
+                  // Leaps forward, angled aggressively towards the previous word
+                  dynamicRot = wIdx % 2 === 0 ? -6 : 6;
+                  dynamicY = -8;
+                  dynamicX = wIdx > 0 ? -4 : 0; // Leans slightly into the previous word to initiate combat
+                  dynamicScale = 1.22;
+                } else if (wasJustDefeated) {
+                  // The word that was just in spotlight, knocked back by the incoming word:
+                  // Tilts sharply away in recoil (-7 deg), shrinks slightly, pushed backward
+                  dynamicRot = wIdx % 2 === 0 ? 8 : -8;
+                  dynamicY = 4;
+                  dynamicX = -6; // Knocked away
+                  dynamicScale = 0.94;
+                } else if (isWaitingInWings) {
+                  // Word hasn't taken the stage yet
+                  dynamicScale = 0.85;
+                  dynamicY = 6;
+                }
+
+                // Dynamic Z-Index determines who stomps on top of who in the brawl
+                const zIndex = isWordActive ? 40 : wasJustDefeated ? 25 : isPunch ? 20 : 10;
+
+                // Flying Entrance: Dropping from ceiling / slapped onto wall
+                const entryX = (wIdx % 2 === 0 ? -70 : 70) * ((wIdx % 3) + 1);
+                const entryY = -90 - (wIdx % 4) * 25;
+                const entryRot = (wIdx % 2 === 0 ? -20 : 20);
 
                 return (
                   <motion.div
                     key={w.id}
-                    initial={{ opacity: 0, y: 14 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: wIdx * 0.025, duration: 0.15 }}
+                    initial={{
+                      opacity: 0,
+                      x: entryX,
+                      y: entryY,
+                      scale: 1.7,
+                      rotate: entryRot,
+                    }}
+                    animate={{
+                      opacity: hasEntered ? 1 : 0,
+                      x: dynamicX,
+                      y: dynamicY,
+                      scale: dynamicScale,
+                      rotate: dynamicRot,
+                    }}
+                    transition={{
+                      type: 'spring',
+                      stiffness: isWordActive ? 520 : wasJustDefeated ? 400 : 350,
+                      damping: isWordActive ? 20 : 26,
+                      delay: activeWordIndex === -1 ? wIdx * 0.08 : 0,
+                    }}
                     onClick={() => {
                       if (onLineClick && activeLineIndex >= 0) {
                         onLineClick(lyrics[activeLineIndex].timeMs);
                       }
                     }}
-                    className="cursor-pointer pointer-events-auto transform hover:scale-110 active:scale-95 transition-transform"
-                    style={{ transform: `rotate(${rot}deg)` }}
+                    className={`cursor-pointer pointer-events-auto transform transition-shadow relative ${
+                      isWordActive
+                        ? 'z-40'
+                        : wasJustDefeated
+                        ? 'z-25'
+                        : zIndex === 20
+                        ? 'z-20'
+                        : 'z-10'
+                    }`}
+                    style={{
+                      transform: `rotate(${dynamicRot}deg)`,
+                      display: hasEntered ? 'inline-block' : 'none',
+                    }}
                   >
-                    {isPunch || isWordActive ? (
-                      <span className="inline-block bg-[#E60000] text-black px-3 sm:px-5 py-1 text-3xl sm:text-5xl md:text-7xl font-black uppercase tracking-tighter shadow-[4px_4px_0px_#000] border-2 border-black scale-105">
+                    {isWordActive ? (
+                      /* Active Champion Word: Aggressive Red Ink Stamp, Physical Paper Punch */
+                      <motion.span
+                        initial={{ scale: 0.85, filter: 'brightness(1.8)' }}
+                        animate={{ scale: 1, filter: 'brightness(1)' }}
+                        transition={{ duration: 0.12 }}
+                        className="inline-block bg-[#FF3028] text-black px-4 sm:px-6 py-1.5 text-3xl sm:text-5xl md:text-7xl font-black uppercase tracking-tighter shadow-[6px_6px_0px_#000] border-4 border-black ring-4 ring-[#FF3028]/50"
+                      >
+                        {w.raw}
+                      </motion.span>
+                    ) : wasJustDefeated ? (
+                      /* Just-Defeated Word (Pushed Back to Yellow Contender Status) */
+                      <span className="inline-block bg-[#FFDE38] text-black px-3.5 sm:px-5 py-1 text-2xl sm:text-4xl md:text-6xl font-black uppercase tracking-tight shadow-[4px_4px_0px_#000] border-2 border-black opacity-90 transition-all">
+                        {w.raw}
+                      </span>
+                    ) : isPunch ? (
+                      /* Heavy Punch Word: Hot Photocopier Yellow */
+                      <span className="inline-block bg-[#FFDE38] text-black px-3.5 sm:px-5 py-1 text-2xl sm:text-4xl md:text-6xl font-black uppercase tracking-tight shadow-[4px_4px_0px_#000] border-2 border-black hover:scale-105 transition-transform">
                         {w.raw}
                       </span>
                     ) : wIdx % 2 === 0 ? (
-                      <span className="inline-block bg-[#F5F2EB] text-black px-3 sm:px-4 py-1 text-2xl sm:text-4xl md:text-6xl font-extrabold uppercase tracking-tight shadow-[4px_4px_0px_#000] border border-black">
+                      /* High-Contrast Newspaper Cutout White */
+                      <span className="inline-block bg-[#E8E5DC] text-black px-3.5 sm:px-4 py-1 text-2xl sm:text-4xl md:text-6xl font-extrabold uppercase tracking-tight shadow-[4px_4px_0px_#000] border-2 border-black hover:scale-105 transition-transform">
                         {w.raw}
                       </span>
                     ) : (
-                      <span className="inline-block bg-black text-white px-3 sm:px-4 py-1 border-2 border-white text-2xl sm:text-4xl md:text-6xl font-bold uppercase tracking-tight shadow-[4px_4px_0px_#000]">
+                      /* Raw Inverted Black Ink Badge */
+                      <span className="inline-block bg-black text-[#E8E5DC] px-3.5 sm:px-4 py-1 border-3 border-white text-2xl sm:text-4xl md:text-6xl font-bold uppercase tracking-tight shadow-[4px_4px_0px_#000] hover:scale-105 transition-transform">
                         {w.raw}
                       </span>
                     )}
                   </motion.div>
                 );
               })}
-            </motion.div>
+            </div>
           ) : (
-            <div className="font-mono text-xs uppercase tracking-[0.3em] bg-[#E60000] text-black font-black px-4 py-2 shadow-[4px_4px_0px_#000]">
+            <div className="font-mono text-xs uppercase tracking-[0.3em] bg-[#FF3028] text-black font-black px-5 py-2.5 shadow-[4px_4px_0px_#000]">
               [ FANZINE AMPLIFIED ]
             </div>
           )}

@@ -7,11 +7,13 @@ export default function ErrorBoundary({
   error,
   reset,
 }: {
-  error: Error & { digest?: string };
+  error?: (Error & { digest?: string }) | null;
   reset: () => void;
 }) {
   useEffect(() => {
-    console.error('App Router segment error:', error);
+    if (error) {
+      console.error('App Router segment error:', error);
+    }
   }, [error]);
 
   return (
@@ -37,10 +39,10 @@ export default function ErrorBoundary({
           Something went wrong
         </h2>
         <p className="text-sm text-neutral-400 mb-6">
-          {error.message || 'An unexpected application error occurred.'}
+          {error?.message || 'An unexpected application error occurred.'}
         </p>
 
-        {error.digest && (
+        {error?.digest && (
           <p className="text-xs font-mono text-neutral-500 mb-6 bg-black/40 px-3 py-1.5 rounded-md border border-white/5">
             Digest: {error.digest}
           </p>

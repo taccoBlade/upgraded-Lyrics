@@ -6,11 +6,13 @@ export default function GlobalError({
   error,
   reset,
 }: {
-  error: Error & { digest?: string };
+  error?: (Error & { digest?: string }) | null;
   reset: () => void;
 }) {
   useEffect(() => {
-    console.error('Root global error:', error);
+    if (error) {
+      console.error('Root global error:', error);
+    }
   }, [error]);
 
   return (
@@ -40,7 +42,7 @@ export default function GlobalError({
             A critical error interrupted GATEKEEP. You can try resetting the application state or reloading.
           </p>
 
-          {error.digest && (
+          {error?.digest && (
             <p className="text-xs font-mono text-neutral-500 mb-6 bg-black/40 px-3 py-1.5 rounded-md border border-white/5">
               Digest: {error.digest}
             </p>

@@ -155,9 +155,9 @@ export function LiquidType({
 
   return (
     <div
-      className={`fixed inset-0 w-screen h-screen overflow-hidden bg-[#06020E] text-white flex flex-col items-center justify-center select-none pt-24 sm:pt-28 pb-28 sm:pb-32 px-6 ${className}`}
+      className={`fixed inset-0 w-screen h-screen overflow-hidden bg-[#05020D] text-white flex flex-col items-center justify-center select-none pt-16 pb-20 sm:pt-20 sm:pb-24 px-6 ${className}`}
     >
-      {/* 1. Global Inline SVG Caustic Ripple & Viscous Fluid Filter */}
+      {/* 1. Global Inline SVG Caustic Ripple & Viscous Liquid Distortion Filter */}
       <svg className="hidden" aria-hidden="true">
         <defs>
           <filter id="liquid-displacement-filter" x="-20%" y="-20%" width="140%" height="140%">
@@ -181,25 +181,37 @@ export function LiquidType({
       {/* 2. Fluid Wave Simulation Canvas Backdrop */}
       <canvas
         ref={canvasRef}
-        className="absolute inset-0 w-full h-full object-cover opacity-30 pointer-events-none filter blur-md"
+        className="absolute inset-0 w-full h-full object-cover opacity-25 pointer-events-none filter blur-md"
       />
 
-      {/* 3. Deep Ambient Liquid Glow Backdrop */}
+      {/* 3. Deep Ambient Liquid Mercury Glow Backdrop */}
       <div
-        className="absolute inset-0 pointer-events-none opacity-30 z-0"
+        className="absolute inset-0 pointer-events-none opacity-40 z-0"
         style={{
           background:
-            'radial-gradient(circle at 50% 50%, rgba(168,85,247,0.3) 0%, rgba(6,2,14,0.9) 70%)',
+            'radial-gradient(ellipse at 50% 50%, rgba(168,85,247,0.25) 0%, rgba(5,2,13,0.95) 75%)',
         }}
       />
 
+      {/* Floating Mercury Droplet Accents */}
+      <div className="absolute top-1/4 left-1/6 w-32 h-32 rounded-full bg-gradient-to-tr from-purple-500/20 via-pink-400/10 to-transparent blur-2xl pointer-events-none animate-pulse" />
+      <div className="absolute bottom-1/3 right-1/5 w-40 h-40 rounded-full bg-gradient-to-bl from-indigo-500/15 via-purple-400/10 to-transparent blur-3xl pointer-events-none" />
+
       {/* 4. Main Fluid Lyric Stage with Elastic Viscous Text */}
-      <div className="relative z-20 max-w-5xl px-6 flex flex-col items-center justify-center text-center">
-        {/* Previous Line (Dissolving into fluid ripples) */}
+      <div className="relative z-20 max-w-5xl px-6 flex flex-col items-center justify-center text-center my-auto">
+        
+        {/* Previous Line (Dissolving into fluid mercury ripples) */}
         {prevLine && (
-          <div className="mb-6 opacity-30 select-none pointer-events-none">
+          <div
+            onClick={() => {
+              if (onLineClick && activeLineIndex > 0) {
+                onLineClick(lyrics[activeLineIndex - 1].timeMs);
+              }
+            }}
+            className="mb-6 opacity-35 hover:opacity-75 transition-opacity cursor-pointer select-none pointer-events-auto"
+          >
             <span
-              className="text-sm sm:text-base font-serif italic text-purple-300 tracking-wider"
+              className="text-sm sm:text-base font-serif italic text-purple-200 tracking-wider"
               style={{ filter: 'blur(0.5px)' }}
             >
               ~ {prevLine} ~
@@ -215,7 +227,7 @@ export function LiquidType({
               initial={{ opacity: 0, scale: 0.92, filter: 'blur(8px)' }}
               animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
               exit={{ opacity: 0, scale: 1.08, filter: 'blur(10px)' }}
-              transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
               className="flex flex-wrap items-center justify-center gap-3 sm:gap-5 md:gap-7"
               style={{ filter: prefersReducedMotion ? 'none' : 'url(#liquid-displacement-filter)' }}
             >
@@ -228,7 +240,7 @@ export function LiquidType({
                     key={w.id}
                     initial={{ opacity: 0, y: 14 }}
                     animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: wIdx * 0.03, duration: 0.2 }}
+                    transition={{ delay: wIdx * 0.025, duration: 0.18 }}
                     onClick={() => {
                       if (onLineClick && activeLineIndex >= 0) {
                         onLineClick(lyrics[activeLineIndex].timeMs);

@@ -165,25 +165,6 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
       // 2. Fine Astronomical Coordinate Graticule (RA Meridians & Dec Parallels)
       drawCelestialGrid(ctx, width, height, activeConstellation, celestialScale, celestialDriftAngle, 0.14);
 
-      // 3. Crisp Cartographic Header (Top-Left)
-      ctx.save();
-      ctx.font = 'bold 13px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillText(
-        `✦ CONSTELLATION: ${activeConstellation.name.toUpperCase()} (${activeConstellation.latinName.toUpperCase()})`,
-        24,
-        38
-      );
-      ctx.font = '10px monospace';
-      ctx.fillStyle = '#93C5FD';
-      ctx.globalAlpha = 0.85;
-      ctx.fillText(
-        `ASTRONOMICAL CHART // RA ${activeConstellation.centerRa.toFixed(1)}h  DEC ${activeConstellation.centerDec > 0 ? '+' : ''}${activeConstellation.centerDec.toFixed(1)}°`,
-        24,
-        52
-      );
-      ctx.restore();
-
       // Project Celestial Coordinates for all stars in this authentic constellation
       const projectedStarsMap = new Map<string, { x: number; y: number }>();
       for (const s of activeConstellation.stars) {
