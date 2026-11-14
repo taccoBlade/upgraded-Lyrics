@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1080" width="1080" height="1080">
+  <defs>
+    <!-- Background Gradient -->
+    <radialGradient id="bgGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#0E1612" />
+      <stop offset="60%" stop-color="#050708" />
+      <stop offset="100%" stop-color="#020303" />
+    </radialGradient>
+
+    <!-- Emerald Aura -->
+    <radialGradient id="emeraldAura" cx="50%" cy="50%" r="45%">
+      <stop offset="0%" stop-color="#1DB954" stop-opacity="0.35" />
+      <stop offset="50%" stop-color="#1ED760" stop-opacity="0.12" />
+      <stop offset="100%" stop-color="#000000" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Bevel Linear Gradients -->
+    <linearGradient id="metalBevel" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.95" />
+      <stop offset="35%" stop-color="#C5CED6" stop-opacity="0.8" />
+      <stop offset="70%" stop-color="#2A3036" stop-opacity="0.9" />
+      <stop offset="100%" stop-color="#0F1215" stop-opacity="1" />
+    </linearGradient>
+
+    <linearGradient id="emeraldGlowEdge" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#1DB954" />
+      <stop offset="60%" stop-color="#00FFA3" />
+      <stop offset="100%" stop-color="#FFFFFF" />
+    </linearGradient>
+
+    <filter id="softGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="16" result="blur" />
+      <feComposite in="SourceGraphic" in2="blur" operator="over" />
+    </filter>
+
+    <filter id="neonFlare" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="24" result="blur1" />
+      <feGaussianBlur stdDeviation="8" result="blur2" />
+      <feMerge>
+        <feMergeNode in="blur1" />
+        <feMergeNode in="blur2" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Deep Obsidian Canvas -->
+  <rect width="1080" height="1080" fill="url(#bgGlow)" />
+
+  <!-- Ambient Emerald Atmosphere -->
+  <circle cx="540" cy="540" r="460" fill="url(#emeraldAura)" />
+
+  <!-- Circular Outer Lens Rim (Visible when viewed square, blends on circular crop) -->
+  <circle cx="540" cy="540" r="420" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="1.5" stroke-dasharray="6 8" />
+  <circle cx="540" cy="540" r="380" fill="none" stroke="rgba(30,215,96,0.18)" stroke-width="1" />
+
+  <!-- Central Kinetic Gatekeep Geometric Emblem -->
+  <!-- Monogram: Precision engineered G / K aperture bracket -->
+  <g transform="translate(540, 540)">
+    <!-- Ambient Halo Glow behind Monogram -->
+    <circle cx="0" cy="0" r="160" fill="#1DB954" opacity="0.16" filter="url(#softGlow)" />
+
+    <!-- Left Bracket of the "G" Aperture -->
+    <path
+      d="M -110,-180 L 30,-180 C 130,-180 170,-130 170,-40 L 95,-40 C 95,-95 70,-115 20,-115 L -55,-115 C -105,-115 -130,-80 -130,0 C -130,80 -105,115 -55,115 L 40,115 C 80,115 110,95 110,40 L 10,40 L 10,-20 L 175,-20 L 175,50 C 175,130 120,180 25,180 L -110,180 C -190,180 -230,120 -230,0 C -230,-120 -190,-180 -110,-180 Z"
+      fill="url(#metalBevel)"
+      stroke="rgba(255,255,255,0.3)"
+      stroke-width="1"
+    />
+
+    <!-- Diagonal Dynamic Key Slash representing "K" / Starlight Ray -->
+    <path
+      d="M 60,-170 L 150,-170 L -40,170 L -130,170 Z"
+      fill="url(#emeraldGlowEdge)"
+      opacity="0.9"
+      filter="url(#neonFlare)"
+    />
+
+    <!-- Center Aperture Diamond Star Glint (✦) -->
+    <g transform="translate(10, 0)">
+      <!-- Radiant Horizontal Flare -->
+      <line x1="-120" y1="0" x2="120" y2="0" stroke="#FFFFFF" stroke-width="2" opacity="0.9" filter="url(#softGlow)" />
+      <line x1="-60" y1="0" x2="60" y2="0" stroke="#00FFA3" stroke-width="4" opacity="0.95" />
+
+      <!-- Radiant Vertical Flare -->
+      <line x1="0" y1="-80" x2="0" y2="80" stroke="#FFFFFF" stroke-width="1.5" opacity="0.75" />
+
+      <!-- Center Star Polygon -->
+      <polygon
+        points="0,-32 8,-8 32,0 8,8 0,32 -8,8 -32,0 -8,-8"
+        fill="#FFFFFF"
+        filter="url(#neonFlare)"
+      />
+      <circle cx="0" cy="0" r="7" fill="#00FFA3" />
+    </g>
+
+    <!-- Small Precision Radar Sub-Ticks -->
+    <g opacity="0.4" stroke="#FFFFFF" stroke-width="1.5">
+      <line x1="-280" y1="0" x2="-260" y2="0" />
+      <line x1="260" y1="0" x2="280" y2="0" />
+      <line x1="0" y1="-280" x2="0" y2="-260" />
+      <line x1="0" y1="260" x2="0" y2="280" />
+    </g>
+  </g>
+
+  <!-- Wordmark Sub-Stamp (Positioned safely above bottom circular crop) -->
+  <text
+    x="540"
+    y="890"
+    text-anchor="middle"
+    font-family="'SF Pro Display', -apple-system, 'Helvetica Neue', sans-serif"
+    font-weight="900"
+    font-size="28"
+    letter-spacing="0.45em"
+    fill="#FFFFFF"
+    opacity="0.9"
+  >
+    GATEKEEP
+  </text>
+  <text
+    x="540"
+    y="925"
+    text-anchor="middle"
+    font-family="ui-monospace, 'SF Mono', monospace"
+    font-weight="500"
+    font-size="14"
+    letter-spacing="0.3em"
+    fill="#1DB954"
+    opacity="0.8"
+  >
+    SYNCHRONIZED AUDIO VISUALS
+  </text>
+</svg>

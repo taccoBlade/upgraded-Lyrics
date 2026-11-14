@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" width="500" height="500">
+  <rect width="500" height="500" fill="#070A0C" />
+  <circle cx="250" cy="250" r="230" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="2" />
+  <!-- Terminal Code Icon -->
+  <g transform="translate(250, 250)" stroke="#1ED760" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <polyline points="-80,-45 -35,0 -80,45" />
+    <line x1="-15" y1="45" x2="45" y2="45" />
+  </g>
+</svg>
