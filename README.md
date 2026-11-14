@@ -17,7 +17,7 @@
 
 ## ⚡ Overview
 
-**GATEKEEP** is an experimental typography and kinetic motion engine designed for live music visualization. It connects directly with your active Spotify playback (via NextAuth or standard PKCE) and renders synchronized lyrics line-by-line and word-by-word across a curated collection of aesthetic visualizer themes.
+**GATEKEEP** is an experimental typography and kinetic motion engine designed for live music visualization. It connects directly with your active Spotify playback via client-side PKCE and renders synchronized lyrics line-by-line and word-by-word across a curated collection of aesthetic visualizer themes.
 
 - **Local-First & Privacy Conscious**: No backend tracking, no analytics, no external databases. All credentials remain in your local browser session.
 - **Dynamic Timing & Offset**: Fine-tune timestamp drift on the fly with keyboard nudging (`[` / `]`).
@@ -62,49 +62,35 @@ Switch themes on the fly by pressing `T` or clicking the theme selector in the t
 
 ---
 
-## 🔐 How to Login & Connect Spotify
+## 🔑 How to Connect Spotify (Step-by-Step Setup)
 
-### Option 1: One-Click OAuth Sign-In (For You & Visitors)
-1. Open **[gatekeep.saumya.space](https://gatekeep.saumya.space)**.
-2. Click **Connect Spotify** in the top navigation or dock.
-3. Spotify will present their official authorization consent prompt:
+To use GATEKEEP with your live Spotify playback, you use your own Spotify Developer App (Client ID) using Spotify's secure client-side PKCE authorization.
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                       Spotify                               │
-│                                                             │
-│   GATEKEEP wants access to your Spotify account:            │
-│                                                             │
-│   • View your currently playing track                       │
-│   • View playback state and devices                         │
-│   • Control playback on your devices (seek & sync)          │
-│                                                             │
-│             [ AGREE ]          [ Cancel ]                   │
-└─────────────────────────────────────────────────────────────┘
-```
-
-4. Click **Agree** — you'll be redirected back to GATEKEEP and lyrics will immediately sync with your music!
-
----
-
-### Option 2: Custom Spotify Developer App (Self-Hosted / BYOK)
-If you run your own instance or want to use your own Spotify Developer Client ID:
+### Step 1: Create a Spotify Developer App
+1. Go to the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) and log in with your Spotify account.
+2. Click **Create app** (top-right).
+3. Fill in the details:
+   - **App name**: `GATEKEEP` (or any name you like)
+   - **App description**: `Synced lyrics visualizer`
+   - **Redirect URIs**: Click **Add URI** and enter:
+     - `https://gatekeep.saumya.space/callback`
+     - *(Optional for local dev: `http://127.0.0.1:3000/callback`)*
+   - **Which API/SDKs are you planning to use?**: Select **Web API**.
+4. Check the terms checkbox and click **Save**.
 
 ![Spotify Developer Dashboard Settings](docs/images/spotify-app-settings.png)
 
-1. Open the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) and create an app.
-2. Go to **Settings** and copy your **Client ID**.
-3. Under **Redirect URIs**, add:
-   - For local development: `http://127.0.0.1:3000/callback`
-   - For production: `https://gatekeep.saumya.space/callback`
-4. Click **Save**.
-5. In GATEKEEP, click the settings modal, paste your Client ID, and authorize.
+### Step 2: Copy Your Client ID
+1. On your app's dashboard, click **Settings** (top-right).
+2. Copy the **Client ID** (a 32-character hex code, e.g., `d34e3ccc...`).
 
----
-
-### 🔄 Authorization Architecture
-
-![Spotify Authorization Flow](docs/images/spotify-oauth-flow.png)
+### Step 3: Connect in GATEKEEP
+1. Open **[gatekeep.saumya.space](https://gatekeep.saumya.space)**.
+2. Click the **Setup / Connect** button (or open the setup modal).
+3. Paste your **Client ID** into the input field.
+4. Click **Authorize with Spotify**.
+5. Spotify will open the permission prompt — click **Agree**.
+6. You will be redirected back to GATEKEEP — start playing music on your Spotify app (mobile, desktop, or web), and your lyrics will instantly sync!
 
 ---
 
