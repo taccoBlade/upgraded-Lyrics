@@ -19,10 +19,7 @@ export type ThemeId =
   | 'riot-zone'
   | 'xerox-89'
   | 'liquid-type'
-  | 'void'
-  | 'emotional-damage'
-  | 'video-edit'
-  | 'apple-spatial';
+  | 'void';
 
 export interface ThemeMeta {
   id: ThemeId;
@@ -105,30 +102,6 @@ export const VISUALIZER_THEMES: ThemeMeta[] = [
     tagline: 'Abyssal Black, Negative Space, Celestial Dust & Weightless Drift',
     accentColor: '#E2E8F0',
     bgPreviewClass: 'bg-black border border-white/10',
-  },
-  {
-    id: 'emotional-damage',
-    name: 'Emotional Damage',
-    category: 'Atmospheric',
-    tagline: 'Psychological Dissociation, Fractured Polygons & Memory Echos',
-    accentColor: '#881337',
-    bgPreviewClass: 'bg-[#0A0407] border border-rose-900/40',
-  },
-  {
-    id: 'video-edit',
-    name: 'Velocity 3D',
-    category: 'Experimental',
-    tagline: 'After Effects Camera Rig & Brutalist Kinetic Typography',
-    accentColor: '#FF003C',
-    bgPreviewClass: 'bg-gradient-to-br from-purple-900 to-black',
-  },
-  {
-    id: 'apple-spatial',
-    name: 'Spatial Lines',
-    category: 'Minimal',
-    tagline: 'VisionOS Parallax Layers, Blur Dissolve & Ambient Floating Type',
-    accentColor: '#38BDF8',
-    bgPreviewClass: 'bg-slate-950 border border-sky-500/20',
   },
 ];
 

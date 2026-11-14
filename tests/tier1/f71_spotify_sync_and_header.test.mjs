@@ -38,8 +38,8 @@ test('parseSpotifyUrl: successfully handles raw spotify: URI format', () => {
   expect(res.id).toBe('7qiZfU4dY1lWllzX7mPBI3');
 });
 
-test('ThemeRegistry: total theme count is 12 and getThemeMeta correctly looks up metadata', () => {
-  expect(VISUALIZER_THEMES).toHaveLength(12);
+test('ThemeRegistry: total theme count is 9 and getThemeMeta correctly looks up metadata', () => {
+  expect(VISUALIZER_THEMES).toHaveLength(9);
   const swiss = getThemeMeta('swiss-editorial');
   expect(swiss).not.toBe(undefined);
   expect(swiss.name).toBe('Swiss Editorial');
@@ -54,11 +54,13 @@ test('ThemeRegistry: total theme count is 12 and getThemeMeta correctly looks up
     'glitchcore',
     'heartbreak',
     'mirror-world',
+    'video-edit',
+    'apple-spatial',
+    'emotional-damage',
   ];
   for (const id of decommissioned) {
     expect(getThemeMeta(id)).toBe(undefined);
   }
-  expect(getThemeMeta('apple-spatial')?.name).toBe('Spatial Lines');
   expect(getThemeMeta('constellation')?.accentColor).toBe('#E2B857');
 });
 

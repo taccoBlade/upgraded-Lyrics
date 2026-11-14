@@ -36,10 +36,8 @@ const { SwissEditorial } = await import('../../src/components/visualizer/themes/
 const { LiquidType } = await import('../../src/components/visualizer/themes/LiquidType.tsx');
 const { VoidTheme } = await import('../../src/components/visualizer/themes/VoidTheme.tsx');
 const { RiotZone } = await import('../../src/components/visualizer/themes/RiotZone.tsx');
-const { EmotionalDamage } = await import('../../src/components/visualizer/themes/EmotionalDamage.tsx');
 const { JsTerminalLyrics } = await import('../../src/components/visualizer/themes/JsTerminalLyrics.tsx');
 const { SpotifyCard3d } = await import('../../src/components/visualizer/themes/SpotifyCard3d.tsx');
-const { AppleSpatial } = await import('../../src/components/visualizer/themes/AppleSpatial.tsx');
 const { VisualizerThemeSelector } = await import('../../src/components/visualizer/VisualizerThemeSelector.tsx');
 const {
   createLyricEntranceVariants,
@@ -51,7 +49,6 @@ const swissSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/visual
 const liquidSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/visualizer/themes/LiquidType.tsx'), 'utf-8');
 const voidSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/visualizer/themes/VoidTheme.tsx'), 'utf-8');
 const riotSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/visualizer/themes/RiotZone.tsx'), 'utf-8');
-const damageSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/visualizer/themes/EmotionalDamage.tsx'), 'utf-8');
 const jsTerminalSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/visualizer/themes/JsTerminalLyrics.tsx'), 'utf-8');
 const spotifyCardSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/visualizer/themes/SpotifyCard3d.tsx'), 'utf-8');
 const constellationCanvasSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/visualizer/themes/Constellation/ConstellationCanvas.tsx'), 'utf-8');
@@ -61,7 +58,7 @@ const pageSrc = fs.readFileSync(path.join(process.cwd(), 'src/app/page.tsx'), 'u
 // Suite 1: Clean Removal of Decommissioned Themes & Active Store Registry
 // =========================================================================
 suite('Master Expansion: Decommissioned Themes Removed & ThemeRegistry Active', () => {
-  test('T1.M01.1: LiquidChrome, Newspaper, VhsMemory, CRT Cathode, BouncingBall, Glitchcore, Heartbreak, MirrorWorld are cleanly removed', () => {
+  test('T1.M01.1: Decommissioned themes are cleanly removed from active registry', () => {
     const removedThemes = [
       'acid-chrome',
       'radar-atc',
@@ -73,6 +70,9 @@ suite('Master Expansion: Decommissioned Themes Removed & ThemeRegistry Active', 
       'glitchcore',
       'heartbreak',
       'mirror-world',
+      'video-edit',
+      'apple-spatial',
+      'emotional-damage',
     ];
     for (const id of removedThemes) {
       expect(THEME_MODES).not.toContain(id);
@@ -81,18 +81,15 @@ suite('Master Expansion: Decommissioned Themes Removed & ThemeRegistry Active', 
     }
   });
 
-  test('T1.M01.2: All active themes are present in THEME_MODES and VISUALIZER_THEMES', () => {
+  test('T1.M01.2: All curated active themes are present in THEME_MODES and VISUALIZER_THEMES', () => {
     const requiredThemes = [
       'constellation',
       'swiss-editorial',
       'thermal-flir',
       'riot-zone',
       'xerox-89',
-      'video-edit',
-      'apple-spatial',
       'liquid-type',
       'void',
-      'emotional-damage',
       'js-terminal',
       'spotify-card-3d',
     ];
@@ -102,7 +99,7 @@ suite('Master Expansion: Decommissioned Themes Removed & ThemeRegistry Active', 
     }
   });
 
-  test('T1.M01.3: cycleTheme traverses every registered theme and wraps after 12 states', () => {
+  test('T1.M01.3: cycleTheme traverses every registered theme and wraps after 9 states', () => {
     const store = usePlayerStore.getState();
     store.setVisualizerMode(THEME_MODES[0]);
     const visited = new Set();
@@ -110,8 +107,8 @@ suite('Master Expansion: Decommissioned Themes Removed & ThemeRegistry Active', 
       visited.add(usePlayerStore.getState().visualizerMode);
       store.cycleTheme();
     }
-    expect(THEME_MODES).toHaveLength(12);
-    expect(visited.size).toBe(12);
+    expect(THEME_MODES).toHaveLength(9);
+    expect(visited.size).toBe(9);
     expect(usePlayerStore.getState().visualizerMode).toBe(THEME_MODES[0]);
   });
 
@@ -147,7 +144,7 @@ suite('Theme: Liquid Type', () => {
 });
 
 // =========================================================================
-// Suite 4: Theme (VOID) & Theme (RIOT ZONE)
+// Suite 5: Theme (VOID) & Theme (RIOT ZONE)
 // =========================================================================
 suite('Themes: Void & Riot Zone', () => {
   test('T1.M04.1: Void theme enforces vast negative space and weightless celestial drift', () => {
@@ -161,18 +158,6 @@ suite('Themes: Void & Riot Zone', () => {
     expect(riotSrc).toContain('rotate(');
     expect(riotSrc).toContain('shadow-[4px_4px_0px_#000]');
     expect(typeof RiotZone).toBe('function');
-  });
-});
-
-// =========================================================================
-// Suite 5: Theme (EMOTIONAL DAMAGE)
-// =========================================================================
-suite('Theme: Emotional Damage', () => {
-  test('T1.M06.2: Emotional Damage implements psychological dissociation and fragmented typography', () => {
-    expect(damageSrc).toContain('isFractured');
-    expect(damageSrc).toContain('FRACTURED MEMORY');
-    expect(damageSrc).toContain('rgba(136,19,55');
-    expect(typeof EmotionalDamage).toBe('function');
   });
 });
 
@@ -199,22 +184,14 @@ suite('Modern Expansion: JavaScript Console, 3D Spotify Card & Constellation', (
     expect(constellationCanvasSrc).toContain('dissolveAlpha');
     expect(constellationCanvasSrc).toContain('maxCompletedIdx');
   });
-
-  test('T1.M07.5: AppleSpatial renders VisionOS Parallax Layers and is registered in ThemeRegistry', () => {
-    expect(typeof AppleSpatial).toBe('function');
-    const meta = getThemeMeta('apple-spatial');
-    expect(meta?.name).toBe('Spatial Lines');
-    expect(meta?.category).toBe('Minimal');
-  });
 });
 
 // =========================================================================
-// Suite 7: Vocal Word Synchronization, Verse Star Accumulation & Theme Scream
+// Suite 7: Vocal Word Synchronization, Verse Star Accumulation
 // =========================================================================
-suite('Word Sync Engine, Verse Constellation Accumulation & Theme Scream', async () => {
+suite('Word Sync Engine & Verse Constellation Accumulation', async () => {
   const { computeLineWordTimings, resolveWordSyncState } = await import('../../src/lib/wordSyncEngine.ts');
   const { getVerseForLineIndex } = await import('../../src/components/visualizer/themes/Constellation/wordTimingEngine.ts');
-  const { ThemeScreamOverlay } = await import('../../src/components/visualizer/ThemeScreamOverlay.tsx');
 
   test('T1.M08.1: Word sync engine delays initial word to prevent early pop-in before vocal attack', () => {
     const line = { timeMs: 10000, text: 'I see a constellation in the sky' };
@@ -264,9 +241,7 @@ suite('Word Sync Engine, Verse Constellation Accumulation & Theme Scream', async
     expect(verseChorus.verseId).not.toBe(verse1.verseId);
   });
 
-  test('T1.M08.4: ThemeScreamOverlay and bespoke theme coverage are verified in page shell', () => {
-    expect(typeof ThemeScreamOverlay).toBe('function');
-    expect(pageSrc).toContain('ThemeScreamOverlay');
+  test('T1.M08.4: Bespoke theme coverage is verified in page shell', () => {
     expect(pageSrc).toContain('isBespokeTheme');
   });
 

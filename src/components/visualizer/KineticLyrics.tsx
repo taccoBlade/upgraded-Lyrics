@@ -16,9 +16,6 @@ import { JsTerminalLyrics } from './themes/JsTerminalLyrics';
 import { SpotifyCard3d } from './themes/SpotifyCard3d';
 import { LiquidType } from './themes/LiquidType';
 import { VoidTheme } from './themes/VoidTheme';
-import { EmotionalDamage } from './themes/EmotionalDamage';
-import { VideoEditLyrics } from './VideoEditLyrics';
-import { AppleSpatial } from './themes/AppleSpatial';
 
 export const LYRIC_SPRING_CONFIG = {
   type: 'spring' as const,
@@ -178,9 +175,6 @@ export function KineticLyrics({
       {activeMode === 'xerox-89' && <Xerox89Lyrics customLyrics={lyrics} />}
       {activeMode === 'liquid-type' && <LiquidType lyrics={lyrics} />}
       {activeMode === 'void' && <VoidTheme lyrics={lyrics} />}
-      {activeMode === 'emotional-damage' && <EmotionalDamage lyrics={lyrics} />}
-      {activeMode === 'video-edit' && <VideoEditLyrics customLyrics={lyrics} />}
-      {activeMode === 'apple-spatial' && <AppleSpatial lyrics={lyrics} />}
     </div>
   );
 }

@@ -345,8 +345,32 @@ export function ThermalFlirLyrics({
         ref={canvasRef}
         width={560}
         height={360}
-        className="absolute inset-0 w-full h-full object-cover opacity-75 filter saturate-150 pointer-events-none"
+        className="absolute inset-0 w-full h-full object-cover opacity-85 filter saturate-150 pointer-events-none"
       />
+
+      {/* Prominent High-Contrast Thermal Album Art Centerpiece */}
+      {Boolean(currentTrack?.albumArt) && (
+        <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-0">
+          <div className="relative w-80 h-80 sm:w-[440px] sm:h-[440px] rounded-3xl overflow-hidden opacity-30 filter contrast-200 brightness-95 shadow-[0_0_100px_rgba(255,120,0,0.35)] border border-orange-500/30">
+            <img
+              src={currentTrack.albumArt}
+              alt=""
+              crossOrigin="anonymous"
+              className="w-full h-full object-cover filter contrast-175"
+            />
+            {/* Deep thermal flir color grade overlay */}
+            <div
+              className="absolute inset-0"
+              style={{
+                background:
+                  'radial-gradient(circle at center, transparent 35%, rgba(2,2,26,0.65) 75%, #02021A 100%)',
+                mixBlendMode: 'color',
+              }}
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-orange-600/30 via-purple-600/20 to-transparent mix-blend-screen" />
+          </div>
+        </div>
+      )}
 
       {/* 2. Expanding Thermal Dissipation Shockwave Ring */}
       {shockwave.progress > 0 && (

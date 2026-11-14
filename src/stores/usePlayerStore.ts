@@ -9,11 +9,8 @@ export type VisualizerMode =
   | 'thermal-flir'
   | 'riot-zone'
   | 'xerox-89'
-  | 'video-edit'
-  | 'apple-spatial'
   | 'liquid-type'
   | 'void'
-  | 'emotional-damage'
   | 'js-terminal'
   | 'spotify-card-3d';
 
@@ -23,11 +20,8 @@ export const THEME_MODES: VisualizerMode[] = [
   'thermal-flir',
   'riot-zone',
   'xerox-89',
-  'video-edit',
-  'apple-spatial',
   'liquid-type',
   'void',
-  'emotional-damage',
   'js-terminal',
   'spotify-card-3d',
 ];

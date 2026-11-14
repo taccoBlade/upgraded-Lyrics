@@ -36,9 +36,6 @@ export default function HomePage() {
     'void',
     'xerox-89',
     'liquid-type',
-    'emotional-damage',
-    'video-edit',
-    'apple-spatial',
   ].includes(visualizerMode);
 
   return (
