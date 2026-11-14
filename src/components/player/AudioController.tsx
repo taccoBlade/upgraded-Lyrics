@@ -20,6 +20,7 @@ export function AudioController() {
   const currentTrackIdRef = useRef<string>(currentTrack.id);
   const seekTarget = usePlayerStore((s) => s.seekTarget);
   const isAutoplayBlocked = usePlayerStore((s) => s.isAutoplayBlocked);
+  const lastTrackChangeTimeRef = useRef<number>(Date.now());
 
   const setCurrentTimeMs = usePlayerStore((s) => s.setCurrentTimeMs);
   const setIsPlaying = usePlayerStore((s) => s.setIsPlaying);
@@ -104,6 +105,7 @@ export function AudioController() {
     currentTrackIdRef.current = currentTrack.id;
 
     if (audio.src !== resolvedTarget || trackChanged) {
+      lastTrackChangeTimeRef.current = Date.now();
       audio.src = rawSrc;
       audio.load();
 
@@ -198,10 +200,40 @@ export function AudioController() {
     };
   }, [syncLoop]);
 
-  // Audio event listeners
+  // Resilient audio event listeners
   const handleEnded = useCallback(() => {
-    nextTrack();
+    const audio = audioRef.current;
+    if (!audio) return;
+
+    // Cooldown guard: prevent spurious skips right after track load
+    if (Date.now() - lastTrackChangeTimeRef.current < 2500) {
+      return;
+    }
+
+    // Progress guard: ignore ended event if audio played less than 2s (spurious browser event)
+    if (audio.currentTime < 2) {
+      return;
+    }
+
+    // Only advance when audio actually reached the end of the track
+    if (audio.duration && audio.currentTime >= audio.duration - 1.5) {
+      nextTrack();
+    }
   }, [nextTrack]);
+
+  const handleError = useCallback((e: React.SyntheticEvent<HTMLAudioElement, Event>) => {
+    console.warn('Demo audio error encountered:', e);
+    // CRITICAL: NEVER call nextTrack() on error to prevent cascading skip storms.
+    // If an external audio preview fails (CORS / network / expired CDN URL), fall back safely to a reliable local audio track:
+    const audio = audioRef.current;
+    if (audio && audio.src && audio.src.includes('audio-ssl.itunes.apple.com')) {
+      audio.src = '/demo/bathroom-vibes/somebody-else.mp3';
+      audio.load();
+      if (usePlayerStore.getState().isPlaying) {
+        audio.play().catch(() => {});
+      }
+    }
+  }, []);
 
   const handleManualUnmute = () => {
     if (audioRef.current) {
@@ -219,12 +251,13 @@ export function AudioController() {
 
   return (
     <>
-      {/* Hidden audio element for Demo playback */}
+      {/* Hidden audio element for Demo playback with CORS and resilience guards */}
       <audio
         ref={audioRef}
         preload="auto"
+        crossOrigin="anonymous"
         onEnded={handleEnded}
-        onError={(e) => console.error('Audio playback error:', e)}
+        onError={handleError}
       />
 
       {/* Autoplay Resilience Pill */}
