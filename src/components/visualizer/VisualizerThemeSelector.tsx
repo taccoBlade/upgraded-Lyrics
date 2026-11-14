@@ -237,21 +237,6 @@ export function VisualizerThemeSelector({ isOpen, onClose }: VisualizerThemeSele
                           V O I D
                         </span>
                       )}
-                      {th.id === 'emotional-damage' && (
-                        <span className="text-xs font-black uppercase tracking-widest text-rose-500">
-                          FRACTURED
-                        </span>
-                      )}
-                      {th.id === 'video-edit' && (
-                        <span className="text-sm font-black italic uppercase text-red-500 tracking-tight">
-                          VELOCITY 3D
-                        </span>
-                      )}
-                      {th.id === 'apple-spatial' && (
-                        <span className="text-xs font-semibold tracking-wider text-sky-400 uppercase">
-                          SPATIAL LINES
-                        </span>
-                      )}
                     </div>
 
                     {/* Mini Bottom Preview Status */}

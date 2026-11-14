@@ -5,9 +5,6 @@
  */
 
 export type WordRole = 'punch' | 'sideways' | 'badge' | 'standard' | 'stage_direction';
-export type VisualizerMode = 'video-edit' | 'apple-spatial';
-
-export const VISUALIZER_MODES: VisualizerMode[] = ['video-edit', 'apple-spatial'];
 
 export interface TokenizedWord {
   id: string;
@@ -73,15 +70,6 @@ export function formatTimecode(ms: number, fps = 30): string {
   return `${hours}:${mins}:${secs}:${frames}`;
 }
 
-/**
- * Cycle through visualizer modes in strict sequence:
- * video-edit -> apple-spatial -> video-edit
- */
-export function cycleVisualizerMode(current: VisualizerMode | string): VisualizerMode {
-  const currentIndex = VISUALIZER_MODES.indexOf(current as VisualizerMode);
-  if (currentIndex === -1) return 'video-edit';
-  return VISUALIZER_MODES[(currentIndex + 1) % VISUALIZER_MODES.length];
-}
 
 /**
  * Calculate adaptive font size scaling classes based on line word count

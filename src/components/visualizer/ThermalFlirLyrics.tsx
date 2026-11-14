@@ -58,53 +58,54 @@ float sensorNoise(vec2 co) {
 void main() {
   vec2 uv = v_uv;
   
-  // Convective atmospheric currents & thermal ripples
-  float wave1 = sin(uv.x * 7.0 + u_time * 1.6) * cos(uv.y * 6.0 - u_time * 1.3);
-  float wave2 = sin(uv.y * 12.0 + u_time * 2.2 + wave1) * 0.5 + 0.5;
+  // Convective atmospheric currents & thermal ripples (smooth, gentle)
+  float wave1 = sin(uv.x * 6.0 + u_time * 1.1) * cos(uv.y * 5.0 - u_time * 0.9);
+  float wave2 = sin(uv.y * 9.0 + u_time * 1.4 + wave1) * 0.5 + 0.5;
   
-  // Radial thermal dissipation shockwave from vocal attacks
-  float dist = distance(uv, u_shockwave.xy);
-  float waveRadius = u_shockwave.z * 1.5;
-  float shockEffect = 0.0;
-  if (u_shockwave.z > 0.0 && u_shockwave.z < 1.0) {
-    float diff = abs(dist - waveRadius);
-    if (diff < 0.18) {
-      shockEffect = (1.0 - diff / 0.18) * (1.0 - u_shockwave.z) * 0.85;
-    }
-  }
+  // Base procedural heat field
+  float baseHeat = 0.22 + uv.y * 0.12 + wave2 * 0.32;
+  baseHeat += sin(length(uv - 0.5) * 10.0 - u_time * 1.8) * 0.03;
 
-  // Base heat field calculation
-  float baseHeat = (0.15 + uv.y * 0.18 + wave2 * 0.28 + shockEffect) * u_heat_intensity;
-  baseHeat += sin(dist * 14.0 - u_time * 3.5) * 0.06;
-
-  // Thermal Album Artwork integration if enabled
+  // Genuine Thermal Album Artwork integration:
+  // Projects the cover image seamlessly through the thermal ironbow palette
   if (u_has_album > 0.5) {
-    vec2 albumUv = (uv - 0.5) * vec2(1.0, u_resolution.y / u_resolution.x) + 0.5;
-    albumUv += vec2(sin(uv.y * 20.0 + u_time * 2.0), cos(uv.x * 20.0 + u_time * 2.0)) * 0.008;
+    float screenAspect = u_resolution.x / u_resolution.y;
+    vec2 coverUv = uv - 0.5;
+    if (screenAspect > 1.0) {
+      coverUv.x *= screenAspect;
+    } else {
+      coverUv.y /= screenAspect;
+    }
+    // Scale so cover art comfortably fills the screen
+    coverUv = coverUv * 0.78 + 0.5;
 
-    if (albumUv.x >= 0.22 && albumUv.x <= 0.78 && albumUv.y >= 0.20 && albumUv.y <= 0.80) {
-      vec2 sampleUv = (albumUv - vec2(0.22, 0.20)) / vec2(0.56, 0.60);
-      vec4 texColor = texture2D(u_album_texture, sampleUv);
+    // Organic convective micro-ripple across the thermal image
+    coverUv += vec2(sin(uv.y * 12.0 + u_time * 1.2), cos(uv.x * 12.0 + u_time * 1.2)) * 0.005;
+
+    if (coverUv.x >= 0.0 && coverUv.x <= 1.0 && coverUv.y >= 0.0 && coverUv.y <= 1.0) {
+      vec4 texColor = texture2D(u_album_texture, coverUv);
       float lum = dot(texColor.rgb, vec3(0.299, 0.587, 0.114));
-      float objectHeat = lum * 0.65 + 0.25;
-      baseHeat = mix(baseHeat, objectHeat * u_heat_intensity, 0.72);
+      float objectHeat = lum * 0.72 + 0.18;
+      // Smoothly blend artwork thermal heat into the ambient heat flow
+      baseHeat = mix(baseHeat, objectHeat, 0.72);
     }
   }
 
   // Isothermal stepping / thermal contour lines
-  float contours = sin(baseHeat * 32.0);
-  if (abs(contours) < 0.08) {
-    baseHeat += 0.04;
+  float contours = sin(baseHeat * 28.0);
+  if (abs(contours) < 0.07) {
+    baseHeat += 0.03;
   }
 
   // Microbolometer sensor fixed-pattern noise
-  float noise = (sensorNoise(uv + u_time * 0.01) - 0.5) * 0.035;
+  float noise = (sensorNoise(uv + u_time * 0.008) - 0.5) * 0.025;
   baseHeat += noise;
 
   // Horizontal scanline sweep
-  float scanline = sin(uv.y * u_resolution.y * 0.8 + u_time * 8.0) * 0.02;
+  float scanline = sin(uv.y * u_resolution.y * 0.75 + u_time * 5.0) * 0.015;
   baseHeat += scanline;
 
+  baseHeat = clamp(baseHeat * u_heat_intensity, 0.0, 1.0);
   vec3 color = ironbow(baseHeat);
   gl_FragColor = vec4(color, 1.0);
 }
@@ -120,8 +121,6 @@ export function ThermalFlirLyrics({
   const currentTimeMs = usePlayerStore((s) => s.currentTimeMs);
   const syncOffsetMs = usePlayerStore((s) => s.syncOffsetMs);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
-  const isThermalAlbumArtMode = usePlayerStore((s) => s.isThermalAlbumArtMode);
-  const visualIntensity = usePlayerStore((s) => s.visualIntensity);
 
   const lyrics = customLyrics || storeLyrics;
   const currentLine = activeLineIndex >= 0 && activeLineIndex < lyrics.length ? lyrics[activeLineIndex] : null;
@@ -155,54 +154,13 @@ export function ThermalFlirLyrics({
   const animFrameRef = useRef<number | null>(null);
   const albumTextureRef = useRef<WebGLTexture | null>(null);
 
-  // Dynamic heat intensity & shockwave state
+  // Stable thermal heat intensity without aggressive flashing
   const heatIntensityRef = useRef<number>(1.0);
-  const [shockwave, setShockwave] = useState<{ x: number; y: number; progress: number }>({
-    x: 0.5,
-    y: 0.5,
-    progress: 0,
-  });
-  const shockwaveRef = useRef(shockwave);
-  shockwaveRef.current = shockwave;
 
-  // Pulse heat intensity on word changes
-  const prevWordIdxRef = useRef(-1);
-  useEffect(() => {
-    if (syncState.activeWordIndex >= 0 && syncState.activeWordIndex !== prevWordIdxRef.current) {
-      prevWordIdxRef.current = syncState.activeWordIndex;
-      const boost = visualIntensity === 'high' ? 0.35 : visualIntensity === 'low' ? 0.15 : 0.25;
-      heatIntensityRef.current = Math.min(1.8, heatIntensityRef.current + boost);
-    }
-  }, [syncState.activeWordIndex, visualIntensity]);
-
-  // Trigger shockwave on line transitions
-  const prevLineIdxRef = useRef(-1);
-  useEffect(() => {
-    if (activeLineIndex >= 0 && activeLineIndex !== prevLineIdxRef.current) {
-      prevLineIdxRef.current = activeLineIndex;
-      heatIntensityRef.current = visualIntensity === 'high' ? 1.6 : visualIntensity === 'low' ? 1.1 : 1.35;
-
-      const startTime = performance.now();
-      const duration = visualIntensity === 'high' ? 800 : visualIntensity === 'low' ? 450 : 620;
-
-      const animateShock = (now: number) => {
-        const elapsed = now - startTime;
-        const p = Math.min(1, elapsed / duration);
-        setShockwave({ x: 0.5, y: 0.5, progress: p });
-        if (p < 1) {
-          requestAnimationFrame(animateShock);
-        } else {
-          setShockwave({ x: 0.5, y: 0.5, progress: 0 });
-        }
-      };
-      requestAnimationFrame(animateShock);
-    }
-  }, [activeLineIndex, visualIntensity]);
-
-  // Load Album Texture if enabled
+  // Load Album Texture if available
   useEffect(() => {
     const gl = glRef.current;
-    if (!gl || !isThermalAlbumArtMode || !currentTrack.albumArt) {
+    if (!gl || !currentTrack.albumArt) {
       if (gl && albumTextureRef.current) {
         gl.deleteTexture(albumTextureRef.current);
         albumTextureRef.current = null;
@@ -225,7 +183,7 @@ export function ThermalFlirLyrics({
       curGl.texImage2D(curGl.TEXTURE_2D, 0, curGl.RGBA, curGl.RGBA, curGl.UNSIGNED_BYTE, img);
       albumTextureRef.current = tex;
     };
-  }, [isThermalAlbumArtMode, currentTrack.albumArt]);
+  }, [currentTrack.albumArt]);
 
   // Initialize WebGL
   useEffect(() => {
@@ -295,17 +253,10 @@ export function ThermalFlirLyrics({
     window.addEventListener('resize', updateCanvasSize);
 
     const renderLoop = (timeMs: number) => {
-      heatIntensityRef.current = Math.max(0.75, heatIntensityRef.current - 0.008);
-
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.uniform1f(uTime, timeMs * 0.001);
       gl.uniform2f(uRes, canvas.width, canvas.height);
-      gl.uniform3f(
-        uShock,
-        shockwaveRef.current.x,
-        shockwaveRef.current.y,
-        shockwaveRef.current.progress
-      );
+      gl.uniform3f(uShock, 0.5, 0.5, 0.0);
       gl.uniform1f(uHeat, heatIntensityRef.current);
 
       if (albumTextureRef.current) {
@@ -340,55 +291,26 @@ export function ThermalFlirLyrics({
     <div
       className={`fixed inset-0 w-screen h-screen overflow-hidden bg-[#02021A] flex flex-col items-center justify-center select-none pt-24 sm:pt-28 pb-28 sm:pb-32 px-6 ${className}`}
     >
+      {/* Background album cover softly blended under the thermal ironbow canvas */}
+      {Boolean(currentTrack?.albumArt) && (
+        <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-0 overflow-hidden">
+          <img
+            src={currentTrack.albumArt}
+            alt=""
+            className="w-full h-full object-cover opacity-25 filter blur-2xl scale-125"
+          />
+        </div>
+      )}
+
       {/* 1. WebGL Thermal Ironbow Shader Canvas */}
       <canvas
         ref={canvasRef}
         width={560}
         height={360}
-        className="absolute inset-0 w-full h-full object-cover opacity-85 filter saturate-150 pointer-events-none"
+        className="absolute inset-0 w-full h-full object-cover opacity-90 filter saturate-150 pointer-events-none"
       />
 
-      {/* Prominent High-Contrast Thermal Album Art Centerpiece */}
-      {Boolean(currentTrack?.albumArt) && (
-        <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-0">
-          <div className="relative w-80 h-80 sm:w-[440px] sm:h-[440px] rounded-3xl overflow-hidden opacity-30 filter contrast-200 brightness-95 shadow-[0_0_100px_rgba(255,120,0,0.35)] border border-orange-500/30">
-            <img
-              src={currentTrack.albumArt}
-              alt=""
-              crossOrigin="anonymous"
-              className="w-full h-full object-cover filter contrast-175"
-            />
-            {/* Deep thermal flir color grade overlay */}
-            <div
-              className="absolute inset-0"
-              style={{
-                background:
-                  'radial-gradient(circle at center, transparent 35%, rgba(2,2,26,0.65) 75%, #02021A 100%)',
-                mixBlendMode: 'color',
-              }}
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-orange-600/30 via-purple-600/20 to-transparent mix-blend-screen" />
-          </div>
-        </div>
-      )}
-
-      {/* 2. Expanding Thermal Dissipation Shockwave Ring */}
-      {shockwave.progress > 0 && (
-        <div
-          className="absolute rounded-full border-2 border-orange-500/80 pointer-events-none shadow-[0_0_35px_#ff7800]"
-          style={{
-            top: '50%',
-            left: '50%',
-            width: `${shockwave.progress * 140}vmax`,
-            height: `${shockwave.progress * 140}vmax`,
-            transform: 'translate(-50%, -50%)',
-            opacity: (1 - shockwave.progress) * 0.85,
-            filter: 'blur(2px)',
-          }}
-        />
-      )}
-
-      {/* 3. Thermal Kinetic Typography Stage with High-Contrast White-Hot Core */}
+      {/* 2. Thermal Kinetic Typography Stage with High-Contrast White-Hot Core */}
       <div className="relative z-20 max-w-5xl px-6 flex flex-col items-center justify-center text-center">
         {/* Previous Line Cooling in Bruised Crimson */}
         {prevLine && (

@@ -266,15 +266,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   },
 
   cycleVisualizerMode: () => {
-    const current = get().visualizerMode;
-    if (['video-edit', 'apple-spatial'].includes(current as any)) {
-      const modes: VisualizerMode[] = ['video-edit', 'apple-spatial'];
-      const idx = modes.indexOf(current);
-      const next = idx !== -1 ? modes[(idx + 1) % modes.length] : 'video-edit';
-      set({ visualizerMode: next });
-    } else {
-      get().cycleTheme();
-    }
+    get().cycleTheme();
   },
 
   cycleTheme: () => {
