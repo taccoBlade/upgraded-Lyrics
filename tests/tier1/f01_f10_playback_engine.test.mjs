@@ -18,8 +18,8 @@ suite('Feature 1: App Scaffolding & Shell', () => {
 
   test('T1.F01.2: Viewport and metadata define aesthetic branding', () => {
     const metadata = {
-      title: 'VibeSync — Synced Lyrics, Study HUD & Story Flex',
-      description: 'Production aesthetic lyrics visualizer, study HUD, and social card exporter',
+      title: 'VibeSync — Synced Lyrics',
+      description: 'A local-first synced lyrics visualizer',
     };
     expect(metadata.title).toContain('VibeSync');
     expect(metadata.description).toContain('lyrics');
@@ -211,7 +211,7 @@ suite('Feature 5: Spotify PKCE Auth Client', () => {
     const redirectUri = 'http://localhost:3000/callback';
     const challenge = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
     const state = 'random_state_val';
-    const scopes = 'user-read-currently-playing user-read-playback-state user-modify-playback-state';
+    const scopes = 'user-read-currently-playing user-read-playback-state';
 
     const params = new URLSearchParams({
       client_id: clientId,

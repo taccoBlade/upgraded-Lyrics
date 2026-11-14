@@ -17,14 +17,14 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'VibeSync — Aesthetic Synced Lyrics & Study HUD',
+  title: 'GATEKEEP. — Synced Lyrics',
   description:
-    'Production-ready aesthetic synced lyrics visualizer, study HUD, and social card exporter web application.',
+    'A local-first synced lyrics visualizer for your Spotify playback.',
   manifest: '/manifest.json',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',
-    title: 'VibeSync',
+    title: 'GATEKEEP.',
   },
   icons: {
     icon: '/icon.svg',

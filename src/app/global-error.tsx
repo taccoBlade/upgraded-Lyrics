@@ -37,7 +37,7 @@ export default function GlobalError({
             Critical Application Error
           </h2>
           <p className="text-sm text-neutral-400 mb-6">
-            A critical error interrupted VibeSync. You can try resetting the application state or reloading.
+            A critical error interrupted GATEKEEP. You can try resetting the application state or reloading.
           </p>
 
           {error.digest && (

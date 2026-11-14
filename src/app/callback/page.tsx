@@ -90,7 +90,7 @@ function CallbackContent() {
             onClick={() => router.replace('/')}
             className="mt-4 px-5 py-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white font-medium text-sm transition-colors"
           >
-            Return to VibeSync
+            Return to GATEKEEP.
           </button>
         </div>
       )}

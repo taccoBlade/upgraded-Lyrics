@@ -65,58 +65,72 @@ function applyFloydSteinbergDither(imageData: ImageData, contrast = 1.3): ImageD
 }
 
 /**
- * Generates deterministic ransom-note styling based on word content & index
+ * Generates deterministic ransom-note styling based on word content, index & total word count
  */
-function getRansomStyle(word: string, index: number, isPunch: boolean) {
+function getRansomStyle(word: string, index: number, isPunch: boolean, totalWords = 1) {
   const hash = (word.split('').reduce((acc, c) => acc + c.charCodeAt(0), 0) + index * 17) % 5;
   const rotation = ((index * 37) % 7) - 3; // -3 to +3 deg
   const skew = ((index * 19) % 5) - 2;
+
+  // Responsive font size scaling so long lyric lines never clip or overflow
+  const sizeClasses =
+    totalWords > 8
+      ? isPunch
+        ? 'text-2xl sm:text-4xl md:text-5xl'
+        : 'text-xl sm:text-2xl md:text-3xl'
+      : totalWords > 5
+      ? isPunch
+        ? 'text-3xl sm:text-5xl md:text-6xl'
+        : 'text-xl sm:text-3xl md:text-4xl'
+      : isPunch
+      ? 'text-4xl sm:text-6xl md:text-7xl'
+      : 'text-2xl sm:text-4xl md:text-5xl';
 
   switch (hash) {
     case 0:
       // Inverted tape block
       return {
         containerClass:
-          'bg-black text-white px-3 sm:px-4 py-1 sm:py-1.5 font-mono font-black uppercase tracking-widest shadow-[3px_3px_0px_#fff]',
+          'bg-black text-white px-2.5 sm:px-4 py-1 sm:py-1.5 font-mono font-black uppercase tracking-widest shadow-[3px_3px_0px_#fff]',
         rotation,
         skew,
-        fontSize: isPunch ? 'text-4xl sm:text-6xl md:text-7xl' : 'text-2xl sm:text-4xl md:text-5xl',
+        fontSize: sizeClasses,
       };
     case 1:
       // Typewriter off-white slip
       return {
         containerClass:
-          'bg-[#EAE5D8] text-black px-2.5 sm:px-3.5 py-0.5 sm:py-1 font-mono font-bold tracking-tight border-2 border-black shadow-[4px_4px_0px_#000]',
+          'bg-[#EAE5D8] text-black px-2 sm:px-3.5 py-0.5 sm:py-1 font-mono font-bold tracking-tight border-2 border-black shadow-[4px_4px_0px_#000]',
         rotation: -rotation,
         skew: -skew,
-        fontSize: isPunch ? 'text-4xl sm:text-6xl md:text-7xl' : 'text-2xl sm:text-4xl md:text-5xl',
+        fontSize: sizeClasses,
       };
     case 2:
       // Editorial gothic cutout
       return {
         containerClass:
-          'bg-white text-black px-3 sm:px-4 py-1 sm:py-2 font-serif font-black uppercase tracking-normal border-2 border-black shadow-[3px_3px_0px_rgba(255,255,255,0.7)]',
+          'bg-white text-black px-2.5 sm:px-4 py-1 sm:py-2 font-serif font-black uppercase tracking-normal border-2 border-black shadow-[3px_3px_0px_rgba(255,255,255,0.7)]',
         rotation: rotation * 0.8,
         skew,
-        fontSize: isPunch ? 'text-4xl sm:text-6xl md:text-7xl' : 'text-2xl sm:text-4xl md:text-5xl',
+        fontSize: sizeClasses,
       };
     case 3:
       // Signal red distress scrap
       return {
         containerClass:
-          'bg-[#E50000] text-white px-2.5 sm:px-3.5 py-0.5 sm:py-1 font-sans font-black uppercase tracking-tighter shadow-[3px_3px_0px_#000]',
+          'bg-[#E50000] text-white px-2 sm:px-3.5 py-0.5 sm:py-1 font-sans font-black uppercase tracking-tighter shadow-[3px_3px_0px_#000]',
         rotation: -rotation * 1.1,
         skew: -skew,
-        fontSize: isPunch ? 'text-4xl sm:text-6xl md:text-7xl' : 'text-2xl sm:text-4xl md:text-5xl',
+        fontSize: sizeClasses,
       };
     default:
       // Heavy Xerox reverse border
       return {
         containerClass:
-          'bg-black text-[#F4F4F4] px-3 sm:px-4 py-1 sm:py-1.5 font-mono font-bold uppercase tracking-wider border border-white/60 shadow-[4px_4px_0px_#fff]',
+          'bg-black text-[#F4F4F4] px-2.5 sm:px-4 py-1 sm:py-1.5 font-mono font-bold uppercase tracking-wider border border-white/60 shadow-[4px_4px_0px_#fff]',
         rotation: rotation * 0.5,
         skew: 0,
-        fontSize: isPunch ? 'text-4xl sm:text-6xl md:text-7xl' : 'text-2xl sm:text-4xl md:text-5xl',
+        fontSize: sizeClasses,
       };
   }
 }
@@ -216,28 +230,37 @@ export function Xerox89Lyrics({
       />
       <div className="absolute inset-0 pointer-events-none border-[12px] border-black/80 shadow-[inset_0_0_80px_rgba(0,0,0,0.95)]" />
 
-      {/* 3. 120ms Vertical White Scanner Sweep Line & Horizontal Pixel Drag */}
+      {/* 3. 120ms Vertical White Scanner Sweep Line, Exposure Flash & Horizontal Pixel Drag */}
       <AnimatePresence>
         {isScanning && (
-          <motion.div
-            initial={{ top: '-10%', opacity: 1 }}
-            animate={{ top: '110%', opacity: [1, 0.9, 0.4] }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.12, ease: 'linear' }}
-            className="absolute left-0 right-0 h-20 bg-gradient-to-b from-transparent via-white to-transparent shadow-[0_0_60px_#ffffff] z-30 pointer-events-none"
-          />
+          <>
+            <motion.div
+              initial={{ opacity: 0.65 }}
+              animate={{ opacity: 0 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.14, ease: 'easeOut' }}
+              className="absolute inset-0 bg-white pointer-events-none z-30 mix-blend-screen"
+            />
+            <motion.div
+              initial={{ top: '-10%', opacity: 1 }}
+              animate={{ top: '110%', opacity: [1, 0.9, 0.4] }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.12, ease: 'linear' }}
+              className="absolute left-0 right-0 h-24 bg-gradient-to-b from-transparent via-white to-transparent shadow-[0_0_80px_#ffffff] z-40 pointer-events-none"
+            />
+          </>
         )}
       </AnimatePresence>
 
       {/* 4. Ransom-Note Kinetic Typography Stage */}
       <div
-        className={`relative z-20 max-w-5xl px-6 py-12 flex flex-col items-center justify-center text-center transition-transform duration-75 ${
+        className={`relative z-20 max-w-5xl px-4 sm:px-6 py-8 sm:py-12 flex flex-col items-center justify-center text-center transition-transform duration-75 ${
           isScanning ? 'skew-x-[-7deg] translate-x-3 filter blur-[0.6px]' : 'skew-x-0 translate-x-0'
         }`}
       >
         {/* Previous Lyric Line (Fading Decay) */}
         {prevLine && (
-          <div className="mb-6 opacity-25 filter blur-[1px] transform scale-90 select-none pointer-events-none">
+          <div className="mb-4 sm:mb-6 opacity-25 filter blur-[1px] transform scale-90 select-none pointer-events-none">
             <span className="font-mono text-xs sm:text-sm uppercase tracking-widest text-neutral-400 bg-black/60 px-3 py-1 border border-white/20">
               {prevLine}
             </span>
@@ -256,7 +279,7 @@ export function Xerox89Lyrics({
               className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 md:gap-4.5 max-w-4xl"
             >
               {currentLine.words.map((w: TokenizedWord, idx: number) => {
-                const style = getRansomStyle(w.cleaned, idx, w.isPunch);
+                const style = getRansomStyle(w.cleaned, idx, w.isPunch, currentLine.words.length);
 
                 return (
                   <motion.div

@@ -139,6 +139,7 @@ export function VideoEditLyrics({
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const seekTo = usePlayerStore((s) => s.seekTo);
+  const isHudVisible = usePlayerStore((s) => s.isHudVisible);
 
   const lyrics = customLyrics || storeLyrics;
   const prefersReducedMotion = useReducedMotion() ?? false;
@@ -176,7 +177,12 @@ export function VideoEditLyrics({
     return activeLine ? analyzeLyricLine(activeLine.text) : null;
   }, [activeLine]);
 
-  // After-Effects 3D Camera Rig: Whip-pan rotateZ (-4 to +4 deg), zoom punch (1.18 -> 1.0), and x/y tracking shift
+  // Bounded camera rig safe area calculation based on text bounds & word density
+  const wordCount = analyzed?.words?.length || 1;
+  const isLongPhrase = wordCount > 4;
+  const isVeryLongPhrase = wordCount > 8;
+
+  // After-Effects 3D Camera Rig with Bounded Safe Area Re-Framing
   useEffect(() => {
     if (prefersReducedMotion || activeLineIndex < 0) return;
 
@@ -196,7 +202,7 @@ export function VideoEditLyrics({
         }, 1500);
       }
 
-      // Check for impact frame trigger (final word of line or words > 5 letters)
+      // Check for impact frame trigger
       const words = analyzed?.words || [];
       const hasLongWord = words.some((w) => w.cleaned.length > 5);
       if (hasLongWord || words.length > 0) {
@@ -207,14 +213,14 @@ export function VideoEditLyrics({
         }, 55);
       }
 
-      // Whip-pan rotation randomly bounded between -4deg and +4deg
-      const randomAngle = (Math.random() > 0.5 ? 1 : -1) * (2 + Math.random() * 2);
-      const shiftX = (Math.random() - 0.5) * 40;
-      const shiftY = (Math.random() - 0.5) * 25;
+      // Bounded whip-pan rotation & bounded dolly scale preventing viewport clipping
+      const randomAngle = (Math.random() > 0.5 ? 1 : -1) * (1.5 + Math.random() * 1.5);
+      const shiftX = (Math.random() - 0.5) * 25;
+      const shiftY = (Math.random() - 0.5) * 15;
+      const targetScale = isVeryLongPhrase ? 0.62 : isLongPhrase ? 0.78 : 0.98;
 
-      // Aggressive spring camera impulse (stiffness: 450, damping: 22, mass: 0.6)
       cameraRigControls.start({
-        scale: [1.18, 1.0],
+        scale: [targetScale * 1.12, targetScale],
         rotateZ: [randomAngle, 0],
         x: [shiftX, 0],
         y: [shiftY, 0],
@@ -238,7 +244,7 @@ export function VideoEditLyrics({
         },
       });
     }
-  }, [activeLineIndex, analyzed, cameraRigControls, cameraControls, lyrics, prefersReducedMotion]);
+  }, [activeLineIndex, analyzed, cameraRigControls, cameraControls, lyrics, prefersReducedMotion, isLongPhrase, isVeryLongPhrase]);
 
   // Clean up timers on unmount
   useEffect(() => {
@@ -277,7 +283,7 @@ export function VideoEditLyrics({
 
   return (
     <div
-      className={`fixed inset-0 w-screen h-screen overflow-hidden flex flex-col items-center justify-center select-none z-10 ${className}`}
+      className={`fixed inset-0 w-screen h-screen overflow-hidden flex flex-col items-center justify-center pt-24 sm:pt-28 pb-28 sm:pb-32 px-4 sm:px-8 select-none z-10 ${className}`}
       style={{
         transform: isImpactFrame ? 'scaleX(1.08)' : 'scaleX(1)',
         filter: isImpactFrame ? 'invert(1) contrast(250%) blur(4px)' : 'blur(0px)',
@@ -295,67 +301,23 @@ export function VideoEditLyrics({
         />
       )}
 
-      {/* 1. Retro Viewfinder Overlays (Edge-Pinned Full Viewport) */}
+      {/* 1. Cinematic Framing Overlays (Edge-Pinned Full Viewport) */}
       {showOverlays && (
         <div className="fixed inset-0 pointer-events-none select-none z-20">
-          {/* Top-left [● REC] */}
-          <div className="absolute top-4 left-6 flex items-center space-x-2 font-mono text-xs">
-            <span className="relative flex h-2.5 w-2.5">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
-              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-500" />
-            </span>
-            <span className="text-red-500 font-bold tracking-widest text-[11px] sm:text-xs">● REC</span>
-            <span className="hidden sm:inline text-neutral-500 text-[10px] tracking-wider">
-              RAW 4K 60FPS
-            </span>
-          </div>
-
-          {/* Top-right Running Timecode (Isolated 60fps Micro-component) */}
-          <div className="absolute top-4 right-6 font-mono text-xs text-white/80 tracking-widest tabular-nums flex items-center space-x-1.5">
-            <span className="text-cyan-400 text-[10px] font-bold">TC</span>
-            <ViewfinderTimecode />
-          </div>
-
           {/* Full-Viewport Corner Framing Tick Marks & Center Crosshair */}
-          <div className="absolute inset-4 pointer-events-none">
-            <div className="absolute -top-1 -left-1 w-5 h-5 border-t-2 border-l-2 border-white/60" />
-            <div className="absolute -top-1 -right-1 w-5 h-5 border-t-2 border-r-2 border-white/60" />
-            <div className="absolute -bottom-1 -left-1 w-5 h-5 border-b-2 border-l-2 border-white/60" />
-            <div className="absolute -bottom-1 -right-1 w-5 h-5 border-b-2 border-r-2 border-white/60" />
+          <div className="absolute inset-4 sm:inset-6 pointer-events-none">
+            <div className="absolute -top-1 -left-1 w-5 h-5 border-t-2 border-l-2 border-white/50" />
+            <div className="absolute -top-1 -right-1 w-5 h-5 border-t-2 border-r-2 border-white/50" />
+            <div className="absolute -bottom-1 -left-1 w-5 h-5 border-b-2 border-l-2 border-white/50" />
+            <div className="absolute -bottom-1 -right-1 w-5 h-5 border-b-2 border-r-2 border-white/50" />
 
-            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-6 h-6 pointer-events-none opacity-25 flex items-center justify-center">
+            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-6 h-6 pointer-events-none opacity-20 flex items-center justify-center">
               <div className="w-full h-[1px] bg-white absolute" />
               <div className="h-full w-[1px] bg-white absolute" />
             </div>
           </div>
-
-          {/* Bottom-left Audio Level VU Meter */}
-          <div className="absolute bottom-16 left-6 flex items-end space-x-1.5">
-            <span className="font-mono text-[9px] text-neutral-500 mr-1 self-center">
-              VU METER
-            </span>
-            <AudioMeterBars isPlaying={isPlaying} />
-          </div>
-
-          {/* Bottom-right Scene Tag */}
-          <div className="absolute bottom-16 right-6 font-mono text-[10px] text-neutral-400 uppercase tracking-widest hidden sm:flex items-center space-x-1.5">
-            <Activity size={10} className="text-cyan-400 animate-pulse" />
-            <span>
-              SCENE {String(Math.max(1, activeLineIndex + 1)).padStart(2, '0')} // KINETIC 3D
-            </span>
-          </div>
         </div>
       )}
-
-      {/* Overlay Toggle Button */}
-      <button
-        onClick={() => setShowOverlays(!showOverlays)}
-        className="pointer-events-auto fixed top-4 left-1/2 -translate-x-1/2 z-30 p-1 rounded-none bg-black/60 hover:bg-black/90 text-neutral-400 hover:text-white border border-white/15 text-[10px] font-mono flex items-center space-x-1 px-2.5 transition-colors cursor-pointer"
-        title="Toggle Viewfinder Overlays"
-      >
-        {showOverlays ? <EyeOff size={11} /> : <Eye size={11} />}
-        <span>{showOverlays ? 'HUD OFF' : 'HUD ON'}</span>
-      </button>
 
       {/* 2. Decaying Z-Space Background Words (Drifting backward in 3D for 1.5s with subtle vertical motion blur) */}
       {decayingContext && (
@@ -404,7 +366,7 @@ export function VideoEditLyrics({
                 initial={prefersReducedMotion ? false : 'initial'}
                 animate="animate"
                 exit={prefersReducedMotion ? undefined : 'exit'}
-                className="relative z-10 flex flex-wrap items-center justify-center gap-x-4 sm:gap-x-7 gap-y-3 sm:gap-y-5 px-6 max-w-6xl [transform-style:preserve-3d] pointer-events-auto"
+                className="relative z-10 flex flex-wrap items-center justify-center gap-x-4 sm:gap-x-7 gap-y-3 sm:gap-y-5 px-6 max-w-5xl w-full break-words [transform-style:preserve-3d] pointer-events-auto"
                 style={{ transformStyle: 'preserve-3d' }}
               >
                 {analyzed.isStageDirection ? (

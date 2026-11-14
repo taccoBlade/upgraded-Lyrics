@@ -26,10 +26,9 @@ suite('Feature 56: NextAuth Spotify Provider Configuration', () => {
     expect(provider.type).toBe('oauth');
   });
 
-  test('T1.F56.2: Requests all 5 mandatory playback and user scopes', () => {
+  test('T1.F56.2: Requests only read-only playback and user scopes', () => {
     const requiredScopes = [
       'user-read-playback-state',
-      'user-modify-playback-state',
       'user-read-currently-playing',
       'user-read-email',
       'user-read-private',
@@ -49,9 +48,9 @@ suite('Feature 56: NextAuth Spotify Provider Configuration', () => {
   test('T1.F56.4: SPOTIFY_SCOPES is a space-delimited string containing all required scopes', () => {
     expect(typeof SPOTIFY_SCOPES).toBe('string');
     const scopesList = SPOTIFY_SCOPES.split(' ');
-    expect(scopesList.length).toBe(5);
+    expect(scopesList.length).toBe(4);
     expect(scopesList).toContain('user-read-playback-state');
-    expect(scopesList).toContain('user-modify-playback-state');
+    expect(scopesList).not.toContain('user-modify-playback-state');
     expect(scopesList).toContain('user-read-currently-playing');
     expect(scopesList).toContain('user-read-email');
     expect(scopesList).toContain('user-read-private');

@@ -176,52 +176,6 @@ suite('Feature 22 Boundaries: Liquid LERP Color Crossfading', () => {
   });
 });
 
-// Feature 23: WebGL Snapshot Bridge Boundaries
-suite('Feature 23 Boundaries: WebGL Snapshot Bridge', () => {
-  test('T2.F23.1: Snapshot requested during context loss returns fallback radial gradient', () => {
-    const gl = createMockWebGLContext();
-    gl.simulateContextLoss();
-    const getSnapshot = () => (gl.isContextLost() ? 'fallback_gradient' : gl.canvas.toDataURL());
-    expect(getSnapshot()).toBe('fallback_gradient');
-  });
-
-  test('T2.F23.2: Snapshot requested before first frame render returns valid empty or initial canvas data URL', () => {
-    const gl = createMockWebGLContext();
-    const dataUrl = gl.canvas.toDataURL();
-    expect(dataUrl.startsWith('data:image/')).toBe(true);
-  });
-
-  test('T2.F23.3: Canvas taint error (SecurityError on toDataURL) caught and handled with fallback', () => {
-    let caughtSecurityError = false;
-    const safeDataUrl = () => {
-      try {
-        throw new Error('Failed to execute toDataURL on HTMLCanvasElement: Tainted canvases may not be exported');
-      } catch (err) {
-        if (err.message.includes('Tainted canvases')) {
-          caughtSecurityError = true;
-          return null;
-        }
-      }
-    };
-    const result = safeDataUrl();
-    expect(caughtSecurityError).toBe(true);
-    expect(result).toBe(null);
-  });
-
-  test('T2.F23.4: High-resolution snapshot memory limits: handles large canvas without browser crash', () => {
-    const maxDimension = 4096;
-    const isValidDimension = (dim) => dim <= maxDimension;
-    expect(isValidDimension(1920)).toBe(true);
-    expect(isValidDimension(8192)).toBe(false);
-  });
-
-  test('T2.F23.5: Snapshot data URL payload truncation check validates completeness', () => {
-    const dataUrl = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
-    expect(dataUrl.length).toBeGreaterThan(50);
-    expect(dataUrl.endsWith('==') || /[A-Za-z0-9]$/.test(dataUrl)).toBe(true);
-  });
-});
-
 // Feature 24: Context Loss & Resilience Boundaries
 suite('Feature 24 Boundaries: WebGL Context Resilience & Fallback', () => {
   test('T2.F24.1: Rapid consecutive context losses within 500ms do not leak listeners', () => {

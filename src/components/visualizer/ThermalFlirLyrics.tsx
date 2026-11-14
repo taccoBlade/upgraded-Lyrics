@@ -1,10 +1,10 @@
 'use client';
 
-import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
+import React, { useEffect, useRef, useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { LyricLine } from '@/lib/lrclib';
-import { analyzeLyricLine, TokenizedWord } from '@/components/visualizer/keywordPuncher';
+import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
 
 export interface ThermalFlirLyricsProps {
   className?: string;
@@ -29,43 +29,81 @@ uniform float u_time;
 uniform vec2 u_resolution;
 uniform vec3 u_shockwave; // x, y, progress (0..1)
 uniform float u_heat_intensity;
+uniform sampler2D u_album_texture;
+uniform float u_has_album;
 
-// Ironbow thermal gradient mapping: deep navy -> crimson -> orange -> hot white
+// Genuine Ironbow thermal gradient mapping:
+// 0.0: deep midnight navy/purple -> 0.25: bruised crimson -> 0.50: vibrant orange -> 0.75: vivid yellow -> 1.0: white-hot
 vec3 ironbow(float t) {
   t = clamp(t, 0.0, 1.0);
-  vec3 c0 = vec3(0.01, 0.01, 0.12); // deep navy
-  vec3 c1 = vec3(0.24, 0.0, 0.38);  // bruised violet
-  vec3 c2 = vec3(0.82, 0.05, 0.12); // crimson
-  vec3 c3 = vec3(1.0, 0.52, 0.0);   // electric orange
-  vec3 c4 = vec3(1.0, 1.0, 1.0);    // hot white
+  vec3 c0 = vec3(0.01, 0.01, 0.14); // deep navy
+  vec3 c1 = vec3(0.26, 0.0, 0.42);  // bruised violet
+  vec3 c2 = vec3(0.85, 0.08, 0.12); // crimson
+  vec3 c3 = vec3(1.0, 0.55, 0.0);   // electric orange
+  vec3 c4 = vec3(1.0, 0.95, 0.35);  // vibrant yellow
+  vec3 c5 = vec3(1.0, 1.0, 1.0);    // hot white
 
-  if (t < 0.25) return mix(c0, c1, t / 0.25);
-  if (t < 0.50) return mix(c1, c2, (t - 0.25) / 0.25);
-  if (t < 0.75) return mix(c2, c3, (t - 0.50) / 0.25);
-  return mix(c3, c4, (t - 0.75) / 0.25);
+  if (t < 0.20) return mix(c0, c1, t / 0.20);
+  if (t < 0.40) return mix(c1, c2, (t - 0.20) / 0.20);
+  if (t < 0.65) return mix(c2, c3, (t - 0.40) / 0.25);
+  if (t < 0.85) return mix(c3, c4, (t - 0.65) / 0.20);
+  return mix(c4, c5, (t - 0.85) / 0.15);
+}
+
+// Pseudo-random microbolometer sensor noise
+float sensorNoise(vec2 co) {
+  return fract(sin(dot(co.xy, vec2(12.9898, 78.233))) * 43758.5453);
 }
 
 void main() {
   vec2 uv = v_uv;
   
-  // Ambient thermal convective currents
-  float wave1 = sin(uv.x * 6.0 + u_time * 1.5) * cos(uv.y * 5.0 - u_time * 1.2);
-  float wave2 = sin(uv.y * 10.0 + u_time * 2.0 + wave1) * 0.5 + 0.5;
+  // Convective atmospheric currents & thermal ripples
+  float wave1 = sin(uv.x * 7.0 + u_time * 1.6) * cos(uv.y * 6.0 - u_time * 1.3);
+  float wave2 = sin(uv.y * 12.0 + u_time * 2.2 + wave1) * 0.5 + 0.5;
   
-  // Radial thermal dissipation shockwave from bass hits
+  // Radial thermal dissipation shockwave from vocal attacks
   float dist = distance(uv, u_shockwave.xy);
-  float waveRadius = u_shockwave.z * 1.4;
+  float waveRadius = u_shockwave.z * 1.5;
   float shockEffect = 0.0;
   if (u_shockwave.z > 0.0 && u_shockwave.z < 1.0) {
     float diff = abs(dist - waveRadius);
-    if (diff < 0.15) {
-      shockEffect = (1.0 - diff / 0.15) * (1.0 - u_shockwave.z) * 0.7;
+    if (diff < 0.18) {
+      shockEffect = (1.0 - diff / 0.18) * (1.0 - u_shockwave.z) * 0.85;
     }
   }
 
-  // Base heat field
-  float baseHeat = (uv.y * 0.2 + wave2 * 0.35 + shockEffect) * u_heat_intensity;
-  baseHeat += sin(dist * 12.0 - u_time * 3.0) * 0.08;
+  // Base heat field calculation
+  float baseHeat = (0.15 + uv.y * 0.18 + wave2 * 0.28 + shockEffect) * u_heat_intensity;
+  baseHeat += sin(dist * 14.0 - u_time * 3.5) * 0.06;
+
+  // Thermal Album Artwork integration if enabled
+  if (u_has_album > 0.5) {
+    vec2 albumUv = (uv - 0.5) * vec2(1.0, u_resolution.y / u_resolution.x) + 0.5;
+    albumUv += vec2(sin(uv.y * 20.0 + u_time * 2.0), cos(uv.x * 20.0 + u_time * 2.0)) * 0.008;
+
+    if (albumUv.x >= 0.22 && albumUv.x <= 0.78 && albumUv.y >= 0.20 && albumUv.y <= 0.80) {
+      vec2 sampleUv = (albumUv - vec2(0.22, 0.20)) / vec2(0.56, 0.60);
+      vec4 texColor = texture2D(u_album_texture, sampleUv);
+      float lum = dot(texColor.rgb, vec3(0.299, 0.587, 0.114));
+      float objectHeat = lum * 0.65 + 0.25;
+      baseHeat = mix(baseHeat, objectHeat * u_heat_intensity, 0.72);
+    }
+  }
+
+  // Isothermal stepping / thermal contour lines
+  float contours = sin(baseHeat * 32.0);
+  if (abs(contours) < 0.08) {
+    baseHeat += 0.04;
+  }
+
+  // Microbolometer sensor fixed-pattern noise
+  float noise = (sensorNoise(uv + u_time * 0.01) - 0.5) * 0.035;
+  baseHeat += noise;
+
+  // Horizontal scanline sweep
+  float scanline = sin(uv.y * u_resolution.y * 0.8 + u_time * 8.0) * 0.02;
+  baseHeat += scanline;
 
   vec3 color = ironbow(baseHeat);
   gl_FragColor = vec4(color, 1.0);
@@ -79,68 +117,140 @@ export function ThermalFlirLyrics({
 }: ThermalFlirLyricsProps) {
   const storeLyrics = usePlayerStore((s) => s.lyrics);
   const activeLineIndex = usePlayerStore((s) => s.activeLineIndex);
+  const currentTimeMs = usePlayerStore((s) => s.currentTimeMs);
+  const syncOffsetMs = usePlayerStore((s) => s.syncOffsetMs);
+  const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const isThermalAlbumArtMode = usePlayerStore((s) => s.isThermalAlbumArtMode);
+  const visualIntensity = usePlayerStore((s) => s.visualIntensity);
+
   const lyrics = customLyrics || storeLyrics;
+  const currentLine = activeLineIndex >= 0 && activeLineIndex < lyrics.length ? lyrics[activeLineIndex] : null;
+  const prevLine = activeLineIndex > 0 ? lyrics[activeLineIndex - 1]?.text : null;
+  const nextLine = activeLineIndex + 1 < lyrics.length ? lyrics[activeLineIndex + 1] : null;
+
+  // Calibrated word-level vocal timings
+  const lineWords = useMemo(() => {
+    if (!currentLine) return [];
+    return computeLineWordTimings(currentLine, nextLine ? nextLine.timeMs : undefined, currentTrack.durationMs);
+  }, [currentLine, nextLine, currentTrack.durationMs]);
+
+  // High-frequency 60fps word sync state
+  const [syncState, setSyncState] = useState(() => resolveWordSyncState(lineWords, currentTimeMs + syncOffsetMs));
+
+  useEffect(() => {
+    let animId: number;
+    const updateSync = () => {
+      const state = usePlayerStore.getState();
+      const effectiveMs = state.currentTimeMs + state.syncOffsetMs;
+      setSyncState(resolveWordSyncState(lineWords, effectiveMs));
+      animId = requestAnimationFrame(updateSync);
+    };
+    animId = requestAnimationFrame(updateSync);
+    return () => cancelAnimationFrame(animId);
+  }, [lineWords]);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const glRef = useRef<WebGLRenderingContext | null>(null);
   const programRef = useRef<WebGLProgram | null>(null);
   const animFrameRef = useRef<number | null>(null);
+  const albumTextureRef = useRef<WebGLTexture | null>(null);
 
-  const [shockwave, setShockwave] = useState({ x: 0.5, y: 0.5, progress: 0 });
-  const shockwaveRef = useRef({ x: 0.5, y: 0.5, progress: 0 });
-  const heatIntensityRef = useRef(0.8);
-  const prevLineIndexRef = useRef(-1);
+  // Dynamic heat intensity & shockwave state
+  const heatIntensityRef = useRef<number>(1.0);
+  const [shockwave, setShockwave] = useState<{ x: number; y: number; progress: number }>({
+    x: 0.5,
+    y: 0.5,
+    progress: 0,
+  });
+  const shockwaveRef = useRef(shockwave);
+  shockwaveRef.current = shockwave;
 
-  // Trigger shockwave & heat spike on lyric transition / bass hit
+  // Pulse heat intensity on word changes
+  const prevWordIdxRef = useRef(-1);
   useEffect(() => {
-    if (activeLineIndex >= 0 && activeLineIndex !== prevLineIndexRef.current) {
-      prevLineIndexRef.current = activeLineIndex;
-      heatIntensityRef.current = 1.35;
+    if (syncState.activeWordIndex >= 0 && syncState.activeWordIndex !== prevWordIdxRef.current) {
+      prevWordIdxRef.current = syncState.activeWordIndex;
+      const boost = visualIntensity === 'high' ? 0.35 : visualIntensity === 'low' ? 0.15 : 0.25;
+      heatIntensityRef.current = Math.min(1.8, heatIntensityRef.current + boost);
+    }
+  }, [syncState.activeWordIndex, visualIntensity]);
+
+  // Trigger shockwave on line transitions
+  const prevLineIdxRef = useRef(-1);
+  useEffect(() => {
+    if (activeLineIndex >= 0 && activeLineIndex !== prevLineIdxRef.current) {
+      prevLineIdxRef.current = activeLineIndex;
+      heatIntensityRef.current = visualIntensity === 'high' ? 1.6 : visualIntensity === 'low' ? 1.1 : 1.35;
 
       const startTime = performance.now();
-      const duration = 650; // ms
+      const duration = visualIntensity === 'high' ? 800 : visualIntensity === 'low' ? 450 : 620;
 
-      const updateShockwave = (now: number) => {
+      const animateShock = (now: number) => {
         const elapsed = now - startTime;
-        const p = Math.min(1.0, elapsed / duration);
-        shockwaveRef.current = { x: 0.5, y: 0.5, progress: p };
+        const p = Math.min(1, elapsed / duration);
         setShockwave({ x: 0.5, y: 0.5, progress: p });
-        heatIntensityRef.current = Math.max(0.75, 1.35 - p * 0.6);
-
-        if (p < 1.0) {
-          requestAnimationFrame(updateShockwave);
+        if (p < 1) {
+          requestAnimationFrame(animateShock);
         } else {
-          shockwaveRef.current = { x: 0.5, y: 0.5, progress: 0 };
           setShockwave({ x: 0.5, y: 0.5, progress: 0 });
         }
       };
-      requestAnimationFrame(updateShockwave);
+      requestAnimationFrame(animateShock);
     }
-  }, [activeLineIndex]);
+  }, [activeLineIndex, visualIntensity]);
 
-  // Initialize WebGL Ironbow shader with robust fallback
+  // Load Album Texture if enabled
+  useEffect(() => {
+    const gl = glRef.current;
+    if (!gl || !isThermalAlbumArtMode || !currentTrack.albumArt) {
+      if (gl && albumTextureRef.current) {
+        gl.deleteTexture(albumTextureRef.current);
+        albumTextureRef.current = null;
+      }
+      return;
+    }
+
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.src = currentTrack.albumArt;
+    img.onload = () => {
+      if (!glRef.current) return;
+      const curGl = glRef.current;
+      const tex = curGl.createTexture();
+      curGl.bindTexture(curGl.TEXTURE_2D, tex);
+      curGl.texParameteri(curGl.TEXTURE_2D, curGl.TEXTURE_WRAP_S, curGl.CLAMP_TO_EDGE);
+      curGl.texParameteri(curGl.TEXTURE_2D, curGl.TEXTURE_WRAP_T, curGl.CLAMP_TO_EDGE);
+      curGl.texParameteri(curGl.TEXTURE_2D, curGl.TEXTURE_MIN_FILTER, curGl.LINEAR);
+      curGl.texParameteri(curGl.TEXTURE_2D, curGl.TEXTURE_MAG_FILTER, curGl.LINEAR);
+      curGl.texImage2D(curGl.TEXTURE_2D, 0, curGl.RGBA, curGl.RGBA, curGl.UNSIGNED_BYTE, img);
+      albumTextureRef.current = tex;
+    };
+  }, [isThermalAlbumArtMode, currentTrack.albumArt]);
+
+  // Initialize WebGL
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    let gl: WebGLRenderingContext | null = null;
-    try {
-      gl = canvas.getContext('webgl', { preserveDrawingBuffer: true, antialias: false });
-    } catch {
-      gl = null;
-    }
+    const gl = canvas.getContext('webgl', { alpha: false, depth: false, antialias: false });
     if (!gl) return;
     glRef.current = gl;
 
-    // Compile shaders
-    const vs = gl.createShader(gl.VERTEX_SHADER);
-    const fs = gl.createShader(gl.FRAGMENT_SHADER);
-    if (!vs || !fs) return;
+    const createShader = (type: number, src: string) => {
+      const shader = gl.createShader(type);
+      if (!shader) return null;
+      gl.shaderSource(shader, src);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+        gl.deleteShader(shader);
+        return null;
+      }
+      return shader;
+    };
 
-    gl.shaderSource(vs, VERTEX_SHADER_SRC);
-    gl.compileShader(vs);
-    gl.shaderSource(fs, FRAGMENT_SHADER_SRC);
-    gl.compileShader(fs);
+    const vs = createShader(gl.VERTEX_SHADER, VERTEX_SHADER_SRC);
+    const fs = createShader(gl.FRAGMENT_SHADER, FRAGMENT_SHADER_SRC);
+    if (!vs || !fs) return;
 
     const prog = gl.createProgram();
     if (!prog) return;
@@ -149,15 +259,15 @@ export function ThermalFlirLyrics({
     gl.linkProgram(prog);
 
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-      console.warn('Thermal FLIR shader link failed');
+      gl.deleteProgram(prog);
       return;
     }
+    gl.useProgram(prog);
     programRef.current = prog;
 
-    // Full-screen quad geometry
     const quad = new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]);
-    const buffer = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, quad, gl.STATIC_DRAW);
 
     const aPos = gl.getAttribLocation(prog, 'a_position');
@@ -168,17 +278,27 @@ export function ThermalFlirLyrics({
     const uRes = gl.getUniformLocation(prog, 'u_resolution');
     const uShock = gl.getUniformLocation(prog, 'u_shockwave');
     const uHeat = gl.getUniformLocation(prog, 'u_heat_intensity');
+    const uAlbum = gl.getUniformLocation(prog, 'u_album_texture');
+    const uHasAlbum = gl.getUniformLocation(prog, 'u_has_album');
 
-    let startTime = performance.now();
+    const updateCanvasSize = () => {
+      if (!canvas) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.floor((window.innerWidth || 800) * dpr);
+      const h = Math.floor((window.innerHeight || 600) * dpr);
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = Math.max(320, w);
+        canvas.height = Math.max(240, h);
+      }
+    };
+    updateCanvasSize();
+    window.addEventListener('resize', updateCanvasSize);
 
-    const renderLoop = (time: number) => {
-      if (!gl || !prog) return;
-      const elapsed = (time - startTime) * 0.001;
+    const renderLoop = (timeMs: number) => {
+      heatIntensityRef.current = Math.max(0.75, heatIntensityRef.current - 0.008);
 
       gl.viewport(0, 0, canvas.width, canvas.height);
-      gl.useProgram(prog);
-
-      gl.uniform1f(uTime, elapsed);
+      gl.uniform1f(uTime, timeMs * 0.001);
       gl.uniform2f(uRes, canvas.width, canvas.height);
       gl.uniform3f(
         uShock,
@@ -188,6 +308,15 @@ export function ThermalFlirLyrics({
       );
       gl.uniform1f(uHeat, heatIntensityRef.current);
 
+      if (albumTextureRef.current) {
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, albumTextureRef.current);
+        gl.uniform1i(uAlbum, 0);
+        gl.uniform1f(uHasAlbum, 1.0);
+      } else {
+        gl.uniform1f(uHasAlbum, 0.0);
+      }
+
       gl.drawArrays(gl.TRIANGLES, 0, 6);
       animFrameRef.current = requestAnimationFrame(renderLoop);
     };
@@ -195,39 +324,34 @@ export function ThermalFlirLyrics({
     animFrameRef.current = requestAnimationFrame(renderLoop);
 
     return () => {
+      window.removeEventListener('resize', updateCanvasSize);
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
       if (gl && prog) {
+        gl.deleteBuffer(buf);
         gl.deleteProgram(prog);
+      }
+      if (albumTextureRef.current) {
+        gl.deleteTexture(albumTextureRef.current);
       }
     };
   }, []);
 
-  const currentLine = useMemo(() => {
-    if (activeLineIndex < 0 || activeLineIndex >= lyrics.length) return null;
-    return analyzeLyricLine(lyrics[activeLineIndex].text);
-  }, [lyrics, activeLineIndex]);
-
-  const prevLine = useMemo(() => {
-    if (activeLineIndex <= 0 || activeLineIndex - 1 >= lyrics.length) return null;
-    return lyrics[activeLineIndex - 1].text;
-  }, [lyrics, activeLineIndex]);
-
   return (
     <div
-      className={`fixed inset-0 w-screen h-screen overflow-hidden bg-[#02021A] flex items-center justify-center select-none ${className}`}
+      className={`fixed inset-0 w-screen h-screen overflow-hidden bg-[#02021A] flex flex-col items-center justify-center select-none pt-24 sm:pt-28 pb-28 sm:pb-32 px-6 ${className}`}
     >
       {/* 1. WebGL Thermal Ironbow Shader Canvas */}
       <canvas
         ref={canvasRef}
-        width={480}
-        height={320}
-        className="absolute inset-0 w-full h-full object-cover opacity-60 filter saturate-150 pointer-events-none"
+        width={560}
+        height={360}
+        className="absolute inset-0 w-full h-full object-cover opacity-75 filter saturate-150 pointer-events-none"
       />
 
       {/* 2. Expanding Thermal Dissipation Shockwave Ring */}
       {shockwave.progress > 0 && (
         <div
-          className="absolute rounded-full border-2 border-orange-500/80 pointer-events-none shadow-[0_0_30px_#ff7800]"
+          className="absolute rounded-full border-2 border-orange-500/80 pointer-events-none shadow-[0_0_35px_#ff7800]"
           style={{
             top: '50%',
             left: '50%',
@@ -240,42 +364,9 @@ export function ThermalFlirLyrics({
         />
       )}
 
-      {/* 3. FLIR Crosshair & Range Scale Overlay */}
-      <div className="absolute inset-0 pointer-events-none z-10 flex flex-col justify-between p-6">
-        {/* Top FLIR Telemetry */}
-        <div className="flex items-center justify-between font-mono text-[10px] tracking-widest text-[#FF7800] uppercase opacity-85">
-          <div className="flex items-center space-x-3">
-            <span className="bg-[#1F0038] px-2 py-0.5 border border-purple-500/40">FLIR INFRARED CAM 08</span>
-            <span>EMISSIVITY: 0.96</span>
-          </div>
-          <div className="flex items-center space-x-3">
-            <span className="text-white bg-red-600 px-2 py-0.5 font-bold animate-pulse">REC IR</span>
-            <span>+142.8°C MAX</span>
-          </div>
-        </div>
-
-        {/* Center Crosshair */}
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none opacity-40">
-          <div className="w-12 h-12 border border-[#FF7800]/50 relative">
-            <div className="absolute top-1/2 left-0 right-0 h-[1px] bg-[#FF7800]/70" />
-            <div className="absolute top-0 bottom-0 left-1/2 w-[1px] bg-[#FF7800]/70" />
-          </div>
-          <span className="block mt-1 font-mono text-[9px] text-[#FF7800] text-center tracking-wider">
-            ⌖ +118.4°C
-          </span>
-        </div>
-
-        {/* Right Edge Temperature Ladder */}
-        <div className="absolute right-6 top-1/2 -translate-y-1/2 flex flex-col items-center gap-1 font-mono text-[9px] text-neutral-300 pointer-events-none opacity-80">
-          <span className="text-white font-bold">150°C</span>
-          <div className="w-2.5 h-36 rounded-sm bg-gradient-to-t from-[#02021E] via-[#C80032] via-[#FF7800] to-white border border-white/20 shadow-md" />
-          <span className="text-blue-300">18°C</span>
-        </div>
-      </div>
-
-      {/* 4. Thermal Kinetic Typography Stage */}
-      <div className="relative z-20 max-w-5xl px-6 py-12 flex flex-col items-center justify-center text-center">
-        {/* Inactive Previous Line (Cooling into Bruised Crimson/Violet) */}
+      {/* 3. Thermal Kinetic Typography Stage with High-Contrast White-Hot Core */}
+      <div className="relative z-20 max-w-5xl px-6 flex flex-col items-center justify-center text-center">
+        {/* Previous Line Cooling in Bruised Crimson */}
         {prevLine && (
           <motion.div
             initial={{ opacity: 0.6 }}
@@ -283,61 +374,58 @@ export function ThermalFlirLyrics({
             transition={{ duration: 0.4 }}
             className="mb-6 pointer-events-none select-none"
           >
-            <span className="font-mono text-sm sm:text-lg uppercase tracking-wider text-[#A020F0] drop-shadow-[0_0_10px_#4B0082]">
+            <span className="font-mono text-sm sm:text-base uppercase tracking-wider text-[#D8B4FE] drop-shadow-[0_0_8px_#9333EA]">
               {prevLine}
             </span>
           </motion.div>
         )}
 
-        {/* Active Line (Blazing Hot White / Electric Orange Core) */}
+        {/* Active Line with Synchronized White-Hot Plasma Vocal Heat */}
         <AnimatePresence mode="wait">
-          {currentLine && currentLine.words.length > 0 ? (
+          {lineWords.length > 0 ? (
             <motion.div
               key={`thermal-${activeLineIndex}`}
               initial={{ opacity: 0, scale: 0.94, filter: 'blur(8px)' }}
               animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
               exit={{ opacity: 0, scale: 1.08, filter: 'blur(12px)' }}
               transition={{ duration: 0.22, ease: 'easeOut' }}
-              className="flex flex-wrap items-center justify-center gap-3 sm:gap-4 md:gap-5 max-w-4xl"
+              className="flex flex-wrap items-center justify-center gap-3 sm:gap-4 md:gap-6 max-w-4xl"
             >
-              {currentLine.words.map((w: TokenizedWord, idx: number) => {
-                const isPunch = w.isPunch;
+              {lineWords.map((w, idx) => {
+                const isCurrent = idx === syncState.activeWordIndex;
+                const isPast = syncState.activeWordIndex >= 0 && idx < syncState.activeWordIndex;
 
                 return (
                   <motion.div
                     key={w.id}
-                    initial={{ opacity: 0, y: 15 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{
-                      delay: idx * 0.035,
-                      type: 'spring',
-                      stiffness: 350,
-                      damping: 22,
-                    }}
                     onClick={() => {
                       if (onLineClick && activeLineIndex >= 0) {
-                        onLineClick(lyrics[activeLineIndex].timeMs);
+                        onLineClick(w.startMs);
                       }
                     }}
-                    className={`cursor-pointer pointer-events-auto transition-transform hover:scale-105 active:scale-95 ${
-                      isPunch
-                        ? 'text-4xl sm:text-6xl md:text-7xl font-black uppercase tracking-tight text-white drop-shadow-[0_0_20px_#FFFFFF] shadow-[0_0_45px_#FF7800]'
-                        : 'text-3xl sm:text-5xl md:text-6xl font-extrabold uppercase tracking-tight text-[#FFF4E0] drop-shadow-[0_0_15px_#FF7800]'
+                    className={`cursor-pointer pointer-events-auto transition-transform leading-tight ${
+                      isCurrent
+                        ? 'text-4xl sm:text-6xl md:text-7xl font-black uppercase tracking-tight text-white scale-110 drop-shadow-[0_0_35px_#FFFFFF]'
+                        : isPast
+                        ? 'text-3xl sm:text-5xl md:text-6xl font-extrabold uppercase tracking-tight text-[#FFDE38] opacity-85 drop-shadow-[0_0_15px_#FF7800]'
+                        : 'text-3xl sm:text-5xl md:text-6xl font-medium uppercase tracking-tight text-[#C026D3] opacity-40'
                     }`}
                     style={{
-                      textShadow: isPunch
-                        ? '0 0 10px #FFFFFF, 0 0 25px #FF7800, 0 0 50px #C80032'
-                        : '0 0 10px #FFEA00, 0 0 20px #FF7800, 0 0 35px #C80032',
+                      textShadow: isCurrent
+                        ? '0 0 15px #FFFFFF, 0 0 35px #FF7800, 0 0 65px #C80032'
+                        : isPast
+                        ? '0 0 10px #FF7800, 0 0 20px #C80032'
+                        : 'none',
                     }}
                   >
-                    <span>{w.raw}</span>
+                    <span>{w.text}</span>
                   </motion.div>
                 );
               })}
             </motion.div>
           ) : (
-            <div className="font-mono text-xs uppercase tracking-[0.3em] text-[#FF7800] bg-black/80 px-4 py-2 border border-[#FF7800]/30 shadow-[0_0_20px_#FF7800]">
-              [ THERMAL FLIR // ACTIVE SENSING ]
+            <div className="font-mono text-xs uppercase tracking-[0.3em] text-[#FF7800]/60">
+              —
             </div>
           )}
         </AnimatePresence>

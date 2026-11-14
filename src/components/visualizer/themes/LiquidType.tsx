@@ -1,15 +1,23 @@
 'use client';
 
 import React, { useMemo, useEffect, useState, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { VisualizerThemeProps } from './ThemeRegistry';
 import { analyzeLyricLine, TokenizedWord } from '@/components/visualizer/keywordPuncher';
+import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
 
-export function LiquidType({ lyrics: propLyrics, onLineClick, className = '', isStoryMode = false }: VisualizerThemeProps) {
+export function LiquidType({
+  lyrics: propLyrics,
+  onLineClick,
+  className = '',
+}: VisualizerThemeProps) {
   const storeLyrics = usePlayerStore((s) => s.lyrics);
   const activeLineIndex = usePlayerStore((s) => s.activeLineIndex);
+  const currentTimeMs = usePlayerStore((s) => s.currentTimeMs);
+  const syncOffsetMs = usePlayerStore((s) => s.syncOffsetMs);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const prefersReducedMotion = useReducedMotion() ?? false;
   const lyrics = propLyrics || storeLyrics;
 
   const [isViscousStretch, setIsViscousStretch] = useState(false);
@@ -22,10 +30,34 @@ export function LiquidType({ lyrics: propLyrics, onLineClick, className = '', is
       setIsViscousStretch(true);
       const timer = setTimeout(() => {
         setIsViscousStretch(false);
-      }, 400);
+      }, 450);
       return () => clearTimeout(timer);
     }
   }, [activeLineIndex]);
+
+  const currentRawLine = activeLineIndex >= 0 && activeLineIndex < lyrics.length ? lyrics[activeLineIndex] : null;
+  const nextRawLine = activeLineIndex + 1 < lyrics.length ? lyrics[activeLineIndex + 1] : null;
+
+  // Calibrated word-level vocal timings
+  const lineWords = useMemo(() => {
+    if (!currentRawLine) return [];
+    return computeLineWordTimings(currentRawLine, nextRawLine ? nextRawLine.timeMs : undefined, currentTrack.durationMs);
+  }, [currentRawLine, nextRawLine, currentTrack.durationMs]);
+
+  // High-frequency 60fps word sync state
+  const [syncState, setSyncState] = useState(() => resolveWordSyncState(lineWords, currentTimeMs + syncOffsetMs));
+
+  useEffect(() => {
+    let animId: number;
+    const updateSync = () => {
+      const state = usePlayerStore.getState();
+      const effectiveMs = state.currentTimeMs + state.syncOffsetMs;
+      setSyncState(resolveWordSyncState(lineWords, effectiveMs));
+      animId = requestAnimationFrame(updateSync);
+    };
+    animId = requestAnimationFrame(updateSync);
+    return () => cancelAnimationFrame(animId);
+  }, [lineWords]);
 
   const currentLine = useMemo(() => {
     if (activeLineIndex < 0 || activeLineIndex >= lyrics.length) return null;
@@ -37,16 +69,98 @@ export function LiquidType({ lyrics: propLyrics, onLineClick, className = '', is
     return lyrics[activeLineIndex - 1].text;
   }, [lyrics, activeLineIndex]);
 
+  // 60fps Fluid Ripple Simulation Canvas
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || prefersReducedMotion) return;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    let animId: number;
+    const width = 240;
+    const height = 160;
+    canvas.width = width;
+    canvas.height = height;
+
+    // Dual buffer heightfields for wave propagation
+    let currentWave = new Float32Array(width * height);
+    let previousWave = new Float32Array(width * height);
+    const damping = 0.965;
+
+    const addDrop = (x: number, y: number, radius = 6, strength = 180) => {
+      const startX = Math.max(1, x - radius);
+      const endX = Math.min(width - 2, x + radius);
+      const startY = Math.max(1, y - radius);
+      const endY = Math.min(height - 2, y + radius);
+
+      for (let j = startY; j <= endY; j++) {
+        for (let i = startX; i <= endX; i++) {
+          const dist = Math.hypot(i - x, j - y);
+          if (dist < radius) {
+            currentWave[j * width + i] += Math.cos((dist / radius) * Math.PI) * strength;
+          }
+        }
+      }
+    };
+
+    // Inject drops on word transition
+    addDrop(Math.floor(width * 0.5), Math.floor(height * 0.5), 10, 220);
+
+    const imgData = ctx.createImageData(width, height);
+    const data = imgData.data;
+
+    const updateFluid = () => {
+      for (let y = 1; y < height - 1; y++) {
+        const row = y * width;
+        for (let x = 1; x < width - 1; x++) {
+          const idx = row + x;
+          const val =
+            (previousWave[idx - 1] +
+              previousWave[idx + 1] +
+              previousWave[idx - width] +
+              previousWave[idx + width]) *
+              0.5 -
+            currentWave[idx];
+
+          currentWave[idx] = val * damping;
+        }
+      }
+
+      const temp = previousWave;
+      previousWave = currentWave;
+      currentWave = temp;
+
+      for (let i = 0; i < currentWave.length; i++) {
+        const px = i * 4;
+        const val = currentWave[i];
+        const highlight = Math.max(0, Math.min(255, val * 1.5));
+        data[px] = 168; // Violet R
+        data[px + 1] = 85;  // G
+        data[px + 2] = 247; // B
+        data[px + 3] = highlight * 0.35; // Alpha
+      }
+
+      ctx.putImageData(imgData, 0, 0);
+      animId = requestAnimationFrame(updateFluid);
+    };
+
+    animId = requestAnimationFrame(updateFluid);
+
+    return () => cancelAnimationFrame(animId);
+  }, [activeLineIndex, prefersReducedMotion]);
+
+  const activeWord = syncState.activeWord?.text;
+
   return (
     <div
-      className={`fixed inset-0 w-screen h-screen overflow-hidden bg-[#06020D] text-white flex items-center justify-center select-none font-sans ${className} ${
-        isStoryMode ? 'p-8' : 'p-6 sm:p-12'
-      }`}
+      className={`fixed inset-0 w-screen h-screen overflow-hidden bg-[#06020E] text-white flex flex-col items-center justify-center select-none pt-24 sm:pt-28 pb-28 sm:pb-32 px-6 ${className}`}
     >
-      {/* 1. Global Inline SVG Caustic Ripple Filter */}
-      <svg className="hidden">
+      {/* 1. Global Inline SVG Caustic Ripple & Viscous Fluid Filter */}
+      <svg className="hidden" aria-hidden="true">
         <defs>
-          <filter id="liquid-displacement-filter" x="0%" y="0%" width="100%" height="100%">
+          <filter id="liquid-displacement-filter" x="-20%" y="-20%" width="140%" height="140%">
             <feTurbulence
               type="fractalNoise"
               baseFrequency={isViscousStretch ? '0.035 0.04' : '0.015 0.02'}
@@ -56,7 +170,7 @@ export function LiquidType({ lyrics: propLyrics, onLineClick, className = '', is
             <feDisplacementMap
               in="SourceGraphic"
               in2="noise"
-              scale={isViscousStretch ? 26 : 8}
+              scale={isViscousStretch ? 22 : 6}
               xChannelSelector="R"
               yChannelSelector="G"
             />
@@ -64,86 +178,73 @@ export function LiquidType({ lyrics: propLyrics, onLineClick, className = '', is
         </defs>
       </svg>
 
-      {/* 2. Warped Liquid Album Art Backdrop with Caustic Distortion */}
-      {Boolean(currentTrack?.albumArt) && (
-        <div className="absolute inset-0 pointer-events-none overflow-hidden select-none z-0">
-          <div
-            className="w-full h-full bg-cover bg-center filter contrast-[180%] brightness-[0.22] saturate-150 scale-125"
-            style={{
-              backgroundImage: `url(${currentTrack.albumArt})`,
-              filter: 'url(#liquid-displacement-filter) brightness(0.22) saturate(1.8)',
-            }}
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#06020D] via-transparent to-[#06020D] opacity-80" />
-        </div>
-      )}
+      {/* 2. Fluid Wave Simulation Canvas Backdrop */}
+      <canvas
+        ref={canvasRef}
+        className="absolute inset-0 w-full h-full object-cover opacity-30 pointer-events-none filter blur-md"
+      />
 
-      {/* 3. Viscous Fluid Surface Sheen Overlay */}
+      {/* 3. Deep Ambient Liquid Glow Backdrop */}
       <div
-        className="absolute inset-0 pointer-events-none opacity-20 z-0"
+        className="absolute inset-0 pointer-events-none opacity-30 z-0"
         style={{
           background:
-            'radial-gradient(circle at 50% 40%, rgba(168,85,247,0.2) 0%, rgba(6,2,13,0.8) 70%)',
+            'radial-gradient(circle at 50% 50%, rgba(168,85,247,0.3) 0%, rgba(6,2,14,0.9) 70%)',
         }}
       />
 
-      {/* 4. Top Liquid Status Indicator */}
-      <div className="absolute top-6 left-6 right-6 flex items-center justify-between text-xs font-mono tracking-widest text-purple-400 uppercase pointer-events-none z-10">
-        <div className="flex items-center gap-2">
-          <span className="w-2.5 h-2.5 rounded-full bg-purple-500 animate-pulse" />
-          <span>VISCOUS ENGINE // CAUSTIC 4K</span>
-        </div>
-        <div className="flex items-center gap-4 text-[10px]">
-          <span>VISCOSITY: {isViscousStretch ? 'HIGH' : 'REST'}</span>
-          <span className="text-neutral-400">FPS: 60</span>
-        </div>
-      </div>
-
-      {/* 5. Main Fluid Lyric Stage with Elastic Viscous Text */}
+      {/* 4. Main Fluid Lyric Stage with Elastic Viscous Text */}
       <div className="relative z-20 max-w-5xl px-6 flex flex-col items-center justify-center text-center">
-        {/* Previous Line (Dissolved fluid echo) */}
+        {/* Previous Line (Dissolving into fluid ripples) */}
         {prevLine && (
           <div className="mb-6 opacity-30 select-none pointer-events-none">
             <span
-              className="text-sm sm:text-base font-sans italic text-purple-300"
-              style={{ filter: 'blur(1px)' }}
+              className="text-sm sm:text-base font-serif italic text-purple-300 tracking-wider"
+              style={{ filter: 'blur(0.5px)' }}
             >
               ~ {prevLine} ~
             </span>
           </div>
         )}
 
-        {/* Current Active Line */}
+        {/* Current Active Line with Elastic Fluid Transitions */}
         <AnimatePresence mode="wait">
           {currentLine && currentLine.words.length > 0 ? (
             <motion.div
               key={`liquid-${activeLineIndex}`}
-              initial={{ opacity: 0, scale: 0.85, filter: 'blur(10px)' }}
+              initial={{ opacity: 0, scale: 0.92, filter: 'blur(8px)' }}
               animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
-              exit={{ opacity: 0, scale: 1.15, filter: 'blur(14px)' }}
-              transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-              className="flex flex-wrap items-center justify-center gap-3 sm:gap-5 md:gap-6"
-              style={{ filter: 'url(#liquid-displacement-filter)' }}
+              exit={{ opacity: 0, scale: 1.08, filter: 'blur(10px)' }}
+              transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+              className="flex flex-wrap items-center justify-center gap-3 sm:gap-5 md:gap-7"
+              style={{ filter: prefersReducedMotion ? 'none' : 'url(#liquid-displacement-filter)' }}
             >
               {currentLine.words.map((w: TokenizedWord, wIdx: number) => {
                 const isPunch = w.isPunch;
+                const isWordActive = activeWord && w.raw.toLowerCase().includes(activeWord.toLowerCase());
 
                 return (
                   <motion.div
                     key={w.id}
-                    initial={{ opacity: 0, y: 20 }}
+                    initial={{ opacity: 0, y: 14 }}
                     animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: wIdx * 0.04, duration: 0.2 }}
+                    transition={{ delay: wIdx * 0.03, duration: 0.2 }}
                     onClick={() => {
                       if (onLineClick && activeLineIndex >= 0) {
                         onLineClick(lyrics[activeLineIndex].timeMs);
                       }
                     }}
-                    className={`cursor-pointer pointer-events-auto transition-transform hover:scale-110 active:scale-95 ${
-                      isPunch
-                        ? 'text-4xl sm:text-6xl md:text-8xl font-black italic tracking-tight text-white drop-shadow-[0_0_25px_rgba(168,85,247,0.8)]'
-                        : 'text-3xl sm:text-5xl md:text-7xl font-extrabold tracking-normal text-purple-200 drop-shadow-[0_0_15px_rgba(168,85,247,0.4)]'
+                    className={`cursor-pointer pointer-events-auto transition-all duration-200 leading-tight ${
+                      isWordActive || isPunch
+                        ? 'text-4xl sm:text-6xl md:text-8xl font-black italic tracking-tight text-white scale-105 drop-shadow-[0_0_35px_rgba(168,85,247,0.95)]'
+                        : 'text-3xl sm:text-5xl md:text-7xl font-extrabold tracking-tight text-neutral-200 opacity-80 hover:opacity-100 hover:scale-105'
                     }`}
+                    style={{
+                      textShadow:
+                        isWordActive || isPunch
+                          ? '0 0 20px #FFFFFF, 0 0 35px #A855F7, 0 0 65px #EC4899'
+                          : '0 0 10px rgba(168,85,247,0.3)',
+                    }}
                   >
                     <span>{w.raw}</span>
                   </motion.div>
@@ -151,17 +252,11 @@ export function LiquidType({ lyrics: propLyrics, onLineClick, className = '', is
               })}
             </motion.div>
           ) : (
-            <div className="font-mono text-xs uppercase tracking-[0.3em] text-purple-400 bg-black/60 px-4 py-2 border border-purple-500/30">
-              [ SURFACE EQUILIBRIUM ]
+            <div className="font-mono text-xs uppercase tracking-[0.3em] text-purple-400/50">
+              —
             </div>
           )}
         </AnimatePresence>
-      </div>
-
-      {/* 6. Bottom Caustic Status */}
-      <div className="absolute bottom-6 left-6 right-6 flex items-center justify-between text-[9px] font-mono tracking-widest text-neutral-500 uppercase pointer-events-none z-10">
-        <span>REFRACTION: 1.333 [WATER]</span>
-        <span>DISPLACEMENT: DYNAMIC</span>
       </div>
     </div>
   );

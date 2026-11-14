@@ -127,7 +127,7 @@ export function SpotifySetupModal({ isOpen, onClose }: SpotifySetupModalProps) {
               <div>
                 <p className="text-sm font-semibold text-emerald-300">Connected to Spotify</p>
                 <p className="text-xs text-emerald-200/80">
-                  VibeSync is live-syncing timestamps &amp; lyrics with your active Spotify playback.
+                  GATEKEEP. is live-syncing timestamps &amp; lyrics with your active Spotify playback.
                 </p>
               </div>
             </div>

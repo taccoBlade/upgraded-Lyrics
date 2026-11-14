@@ -205,36 +205,6 @@ suite('Feature 22: Liquid LERP Color Crossfading', () => {
   });
 });
 
-// Feature 23: WebGL Snapshot Bridge
-suite('Feature 23: WebGL Snapshot Bridge', () => {
-  test('T1.F23.1: captureVisualizerSnapshot returns non-empty base64 data URL', () => {
-    const gl = createMockWebGLContext({ preserveDrawingBuffer: true });
-    const snapshotUrl = gl.canvas.toDataURL('image/png');
-    expect(snapshotUrl.startsWith('data:image/png;base64,')).toBe(true);
-  });
-
-  test('T1.F23.2: Export format specifies image/png for lossless quality', () => {
-    const format = 'image/png';
-    expect(format).toBe('image/png');
-  });
-
-  test('T1.F23.3: Snapshot capture preserves shader visual state without blank frame', () => {
-    const gl = createMockWebGLContext({ preserveDrawingBuffer: true });
-    expect(gl.preserveDrawingBuffer).toBe(true);
-  });
-
-  test('T1.F23.4: Snapshot bridge provides fallback when WebGL is uninitialized', () => {
-    const getSnapshot = (gl) => (gl ? gl.canvas.toDataURL() : null);
-    expect(getSnapshot(null)).toBe(null);
-  });
-
-  test('T1.F23.5: Snapshot payload integrates with Story Card background container', () => {
-    const snapshotUrl = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
-    const cardStyle = { backgroundImage: `url(${snapshotUrl})` };
-    expect(cardStyle.backgroundImage).toContain(snapshotUrl);
-  });
-});
-
 // Feature 24: Context Resilience & Fallback
 suite('Feature 24: Context Resilience & Fallback', () => {
   test('T1.F24.1: Listens to webglcontextlost event and invokes preventDefault()', () => {

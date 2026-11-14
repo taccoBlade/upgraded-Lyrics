@@ -5,9 +5,9 @@
  */
 
 export type WordRole = 'punch' | 'sideways' | 'badge' | 'standard' | 'stage_direction';
-export type VisualizerMode = 'video-edit' | 'apple-spatial' | 'cyberpunk';
+export type VisualizerMode = 'video-edit' | 'apple-spatial';
 
-export const VISUALIZER_MODES: VisualizerMode[] = ['video-edit', 'apple-spatial', 'cyberpunk'];
+export const VISUALIZER_MODES: VisualizerMode[] = ['video-edit', 'apple-spatial'];
 
 export interface TokenizedWord {
   id: string;
@@ -75,7 +75,7 @@ export function formatTimecode(ms: number, fps = 30): string {
 
 /**
  * Cycle through visualizer modes in strict sequence:
- * video-edit -> apple-spatial -> cyberpunk -> video-edit
+ * video-edit -> apple-spatial -> video-edit
  */
 export function cycleVisualizerMode(current: VisualizerMode | string): VisualizerMode {
   const currentIndex = VISUALIZER_MODES.indexOf(current as VisualizerMode);
@@ -347,9 +347,9 @@ export function generateMeterHeights(bandCount = 16, seed = 42, isPlaying = true
 }
 
 /**
- * Helper to compute glitch displacement and styles for Cyberpunk visualizer
+ * Helper to compute displacement and styles for monospace telemetry lines
  */
-export function getCyberpunkGlitchParams(lineIndex: number, activeIndex: number, isGlitching: boolean) {
+export function getTerminalGlitchParams(lineIndex: number, activeIndex: number, isGlitching: boolean) {
   const isActive = lineIndex === activeIndex;
   const distance = Math.abs(lineIndex - activeIndex);
   return {
@@ -362,3 +362,8 @@ export function getCyberpunkGlitchParams(lineIndex: number, activeIndex: number,
     opacity: isActive ? 1.0 : Math.max(0.2, 0.6 - distance * 0.15),
   };
 }
+
+/**
+ * @deprecated Legacy alias retained for backwards compatibility
+ */
+export const getCyberpunkGlitchParams = getTerminalGlitchParams;

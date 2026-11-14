@@ -8,7 +8,6 @@ const EXPIRY_KEY = 'spotify_token_expiry';
 export const SPOTIFY_SCOPES = [
   'user-read-currently-playing',
   'user-read-playback-state',
-  'user-modify-playback-state',
 ].join(' ');
 
 export function getStoredClientId(): string {
@@ -198,4 +197,12 @@ export function clearStoredTokens() {
   localStorage.removeItem(ACCESS_TOKEN_KEY);
   localStorage.removeItem(REFRESH_TOKEN_KEY);
   localStorage.removeItem(EXPIRY_KEY);
+}
+
+/** Remove every browser-side credential or PKCE artifact associated with Spotify. */
+export function clearSpotifyStorage() {
+  if (typeof window === 'undefined') return;
+  [CLIENT_ID_STORAGE_KEY, VERIFIER_STORAGE_KEY, STATE_STORAGE_KEY, ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY, EXPIRY_KEY].forEach((key) => localStorage.removeItem(key));
+  sessionStorage.removeItem(VERIFIER_STORAGE_KEY);
+  sessionStorage.removeItem(STATE_STORAGE_KEY);
 }

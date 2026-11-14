@@ -38,16 +38,28 @@ test('parseSpotifyUrl: successfully handles raw spotify: URI format', () => {
   expect(res.id).toBe('7qiZfU4dY1lWllzX7mPBI3');
 });
 
-test('ThemeRegistry: total theme count is 15 and getThemeMeta correctly looks up metadata', () => {
-  expect(VISUALIZER_THEMES).toHaveLength(15);
+test('ThemeRegistry: total theme count is 12 and getThemeMeta correctly looks up metadata', () => {
+  expect(VISUALIZER_THEMES).toHaveLength(12);
   const swiss = getThemeMeta('swiss-editorial');
   expect(swiss).not.toBe(undefined);
   expect(swiss.name).toBe('Swiss Editorial');
   expect(swiss.accentColor).toBe('#FF3B30');
 
-  const glitch = getThemeMeta('glitchcore');
-  expect(glitch).not.toBe(undefined);
-  expect(glitch.accentColor).toBe('#00F0FF');
+  const decommissioned = [
+    'liquid-chrome',
+    'newspaper',
+    'vhs-memory',
+    'cyberpunk',
+    'bouncing-ball',
+    'glitchcore',
+    'heartbreak',
+    'mirror-world',
+  ];
+  for (const id of decommissioned) {
+    expect(getThemeMeta(id)).toBe(undefined);
+  }
+  expect(getThemeMeta('apple-spatial')?.name).toBe('Spatial Lines');
+  expect(getThemeMeta('constellation')?.accentColor).toBe('#E2B857');
 });
 
 test('useSpotifyStore: initAuth automatically switches to spotify mode when credentials exist', () => {
@@ -60,4 +72,21 @@ test('useSpotifyStore: initAuth automatically switches to spotify mode when cred
   expect(spotify.isPolling).toBe(true);
 
   spotify.stopPolling();
+});
+
+test('ControlBar & Player Actions: HUD, Playback Toggle and Visual Intensity', () => {
+  const player = usePlayerStore.getState();
+  const initHud = player.isHudVisible;
+  player.toggleHud();
+  expect(usePlayerStore.getState().isHudVisible).toBe(!initHud);
+  player.toggleHud(); // revert
+
+  const initPlaying = player.isPlaying;
+  player.togglePlay();
+  expect(usePlayerStore.getState().isPlaying).toBe(!initPlaying);
+  player.togglePlay(); // revert
+
+  player.setVisualIntensity('high');
+  expect(usePlayerStore.getState().visualIntensity).toBe('high');
+  player.setVisualIntensity('medium'); // revert
 });

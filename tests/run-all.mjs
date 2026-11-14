@@ -41,47 +41,36 @@ console.log('----------------------------------------------------------------\n'
 async function loadSuites() {
   const suitesToLoad = [];
 
-  // Tier 1: Feature Coverage (Features 1 - 65)
+  // Tier 1: Core playback, lyrics, rendering, themes, and authentication
   if (!tierFilter || tierFilter === 1) {
     suitesToLoad.push(
       import('./tier1/f01_f10_playback_engine.test.mjs'),
       import('./tier1/f11_f18_lyrics_sync.test.mjs'),
       import('./tier1/f19_f24_webgl_shader.test.mjs'),
-      import('./tier1/f25_f32_story_flex.test.mjs'),
-      import('./tier1/f33_f42_study_hud_audio.test.mjs'),
-      import('./tier1/f43_f48_pip_e2e_hardening.test.mjs'),
       import('./tier1/f49_f56_video_edit_and_nextauth.test.mjs'),
       import('./tier1/f49_f55_video_edit_visualizer.test.mjs'),
       import('./tier1/f56_f60_nextauth_spotify.test.mjs'),
-      import('./tier1/f61_f65_study_hud_pip_verification.test.mjs'),
       import('./tier1/f66_f70_new_themes.test.mjs'),
       import('./tier1/f71_spotify_sync_and_header.test.mjs')
     );
   }
 
-  // Tier 2: Boundary & Corner Cases (Features 1 - 65)
+  // Tier 2: Core boundary and adversarial cases
   if (!tierFilter || tierFilter === 2) {
     suitesToLoad.push(
       import('./tier2/b01_b10_playback_boundaries.test.mjs'),
       import('./tier2/b11_b18_lyrics_boundaries.test.mjs'),
       import('./tier2/b19_b24_shader_boundaries.test.mjs'),
-      import('./tier2/b25_b32_story_boundaries.test.mjs'),
-      import('./tier2/b33_b42_study_boundaries.test.mjs'),
-      import('./tier2/b43_b48_pip_adversarial.test.mjs'),
       import('./tier2/b49_b55_visualizer_boundaries.test.mjs'),
       import('./tier2/b56_b60_nextauth_boundaries.test.mjs'),
       import('./tier2/b56_b60_adversarial_stress.test.mjs'),
-      import('./tier2/b61_b65_study_hud_pip_boundaries.test.mjs')
     );
   }
 
   // Tier 3: Cross-Feature Interactions
   if (!tierFilter || tierFilter === 3) {
     suitesToLoad.push(
-      import('./tier3/cross_playback_lyrics_sync.test.mjs'),
-      import('./tier3/cross_palette_shader_story.test.mjs'),
-      import('./tier3/cross_study_pomodoro_audio.test.mjs'),
-      import('./tier3/cross_pip_portal_lifecycle.test.mjs')
+      import('./tier3/cross_playback_lyrics_sync.test.mjs')
     );
   }
 
@@ -89,10 +78,7 @@ async function loadSuites() {
   if (!tierFilter || tierFilter === 4) {
     suitesToLoad.push(
       import('./tier4/scenario_demo_flow.test.mjs'),
-      import('./tier4/scenario_spotify_pkce_flow.test.mjs'),
-      import('./tier4/scenario_lyric_custom_offset_export.test.mjs'),
-      import('./tier4/scenario_study_pomodoro_session.test.mjs'),
-      import('./tier4/scenario_pip_second_screen_drift.test.mjs')
+      import('./tier4/scenario_spotify_pkce_flow.test.mjs')
     );
   }
 

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePlayerStore, VisualizerMode } from '@/stores/usePlayerStore';
 import { VISUALIZER_THEMES, ThemeMeta } from './themes/ThemeRegistry';
@@ -35,6 +35,18 @@ export function VisualizerThemeSelector({ isOpen, onClose }: VisualizerThemeSele
     setVisualizerMode(id);
     onClose();
   };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        playMechanicalClick();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -99,7 +111,7 @@ export function VisualizerThemeSelector({ isOpen, onClose }: VisualizerThemeSele
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search styles, retro, glitch..."
+                placeholder="Search styles, retro, minimal..."
                 className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-xs font-mono text-white placeholder-neutral-500 focus:outline-none focus:border-cyan-400 transition"
               />
             </div>
@@ -167,14 +179,32 @@ export function VisualizerThemeSelector({ isOpen, onClose }: VisualizerThemeSele
 
                     {/* Signature Aesthetic Wordmark / Live Typographic Preview */}
                     <div className="relative z-10 my-auto text-center flex flex-col items-center justify-center py-1">
-                      {th.id === 'video-edit' && (
-                        <span className="text-2xl font-black italic tracking-tighter uppercase drop-shadow-[0_0_15px_rgba(255,0,60,0.8)] text-white group-hover:scale-110 transition-transform">
-                          VELOCITY <span className="text-red-500">3D</span>
+                      {th.id === 'constellation' && (
+                        <div className="flex items-center gap-1.5">
+                          <span className="w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_8px_#E2B857]" />
+                          <span className="text-base font-serif italic text-amber-200 tracking-wider">
+                            CONSTELLATION
+                          </span>
+                        </div>
+                      )}
+                      {th.id === 'swiss-editorial' && (
+                        <div className="text-left w-full pl-2">
+                          <span className="text-lg font-sans font-black tracking-tighter uppercase text-white leading-none block">
+                            SWISS
+                          </span>
+                          <span className="text-[10px] font-mono tracking-widest text-[#FF3B30] uppercase">
+                            MODERNIST GRID
+                          </span>
+                        </div>
+                      )}
+                      {th.id === 'thermal-flir' && (
+                        <span className="text-lg font-black tracking-widest uppercase bg-gradient-to-r from-red-500 via-orange-400 to-yellow-200 bg-clip-text text-transparent group-hover:scale-105 transition-transform">
+                          THERMAL FLIR
                         </span>
                       )}
-                      {th.id === 'cyberpunk' && (
-                        <span className="text-xl font-mono font-bold tracking-widest text-[#00FFAA] drop-shadow-[0_0_10px_#00FFAA] group-hover:tracking-[0.2em] transition-all">
-                          &lt;CRT_CATHODE/&gt;
+                      {th.id === 'riot-zone' && (
+                        <span className="text-lg font-black tracking-tight uppercase bg-red-600 text-black px-2 py-0.5 -rotate-3 group-hover:rotate-0 transition-transform">
+                          RIOT//PUNK
                         </span>
                       )}
                       {th.id === 'xerox-89' && (
@@ -187,83 +217,40 @@ export function VisualizerThemeSelector({ isOpen, onClose }: VisualizerThemeSele
                           </span>
                         </div>
                       )}
-                      {th.id === 'thermal-flir' && (
-                        <span className="text-lg font-black tracking-widest uppercase bg-gradient-to-r from-red-500 via-orange-400 to-yellow-200 bg-clip-text text-transparent group-hover:scale-105 transition-transform">
-                          THERMAL FLIR
+                      {th.id === 'js-terminal' && (
+                        <span className="text-xs font-mono font-bold text-[#00FF66] tracking-wider">
+                          &gt; node vocal.ast
                         </span>
                       )}
-                      {th.id === 'glitchcore' && (
-                        <span className="text-xl font-mono font-black tracking-wider text-cyan-400 drop-shadow-[2px_0_0_#ff0055] group-hover:skew-x-6 transition-transform">
-                          GL!TCHC0RE
+                      {th.id === 'spotify-card-3d' && (
+                        <span className="text-sm font-black uppercase text-[#1DB954] tracking-tight">
+                          3D SPATIAL
                         </span>
-                      )}
-                      {th.id === 'swiss-editorial' && (
-                        <div className="text-left w-full pl-2">
-                          <span className="text-lg font-sans font-black tracking-tighter uppercase text-white leading-none block">
-                            SWISS
-                          </span>
-                          <span className="text-[10px] font-mono tracking-widest text-[#FF3B30] uppercase">
-                            MODERNIST GRID
-                          </span>
-                        </div>
-                      )}
-                      {th.id === 'vhs-memory' && (
-                        <div className="flex items-center gap-2">
-                          <span className="w-2 h-2 rounded-full bg-red-600 animate-pulse" />
-                          <span className="text-lg font-mono font-bold tracking-wider text-[#FFF8B0] drop-shadow-[2px_2px_0_#000]">
-                            REC [SP] 1994
-                          </span>
-                        </div>
                       )}
                       {th.id === 'liquid-type' && (
-                        <span className="text-xl font-black italic tracking-wide text-purple-300 drop-shadow-[0_0_12px_rgba(168,85,247,0.7)] group-hover:scale-105 transition-transform">
+                        <span className="text-sm font-bold italic text-purple-400 tracking-wide">
                           LIQUID TYPE
                         </span>
                       )}
                       {th.id === 'void' && (
-                        <span className="text-base font-light tracking-[0.4em] uppercase text-neutral-300">
+                        <span className="text-xs font-light tracking-[0.3em] text-neutral-300 uppercase">
                           V O I D
                         </span>
                       )}
-                      {th.id === 'riot-zone' && (
-                        <span className="text-lg font-black tracking-tight uppercase bg-red-600 text-black px-2 py-0.5 -rotate-3 group-hover:rotate-0 transition-transform">
-                          RIOT//PUNK
-                        </span>
-                      )}
-                      {th.id === 'heartbreak' && (
-                        <span className="text-lg font-serif italic text-amber-200 tracking-wide">
-                          Heartbreak Memory
-                        </span>
-                      )}
-                      {th.id === 'bouncing-ball' && (
-                        <div className="flex items-center gap-1.5">
-                          <span className="w-3 h-3 rounded-full bg-yellow-400 animate-bounce shadow-md shadow-yellow-400/50" />
-                          <span className="text-base font-mono font-bold text-yellow-300">
-                            SING-ALONG
-                          </span>
-                        </div>
-                      )}
-                      {th.id === 'mirror-world' && (
-                        <div className="flex flex-col items-center">
-                          <span className="text-base font-bold tracking-widest text-sky-300 uppercase">
-                            MIRROR
-                          </span>
-                          <span className="text-[10px] font-bold tracking-widest text-sky-500 uppercase scale-y-[-1] opacity-60">
-                            MIRROR
-                          </span>
-                        </div>
-                      )}
                       {th.id === 'emotional-damage' && (
-                        <span className="text-base font-black tracking-wider text-rose-500 uppercase drop-shadow-[0_0_8px_rgba(244,63,94,0.6)]">
-                          EMOTIONAL DAMAGE
+                        <span className="text-xs font-black uppercase tracking-widest text-rose-500">
+                          FRACTURED
                         </span>
                       )}
-                      {th.id === 'newspaper' && (
-                        <div className="border-t border-b border-stone-500/50 py-0.5 px-3">
-                          <span className="text-sm font-serif font-black tracking-tight uppercase text-stone-200">
-                            THE DAILY GAZETTE
-                          </span>
-                        </div>
+                      {th.id === 'video-edit' && (
+                        <span className="text-sm font-black italic uppercase text-red-500 tracking-tight">
+                          VELOCITY 3D
+                        </span>
+                      )}
+                      {th.id === 'apple-spatial' && (
+                        <span className="text-xs font-semibold tracking-wider text-sky-400 uppercase">
+                          SPATIAL LINES
+                        </span>
                       )}
                     </div>
 
@@ -308,8 +295,7 @@ export function VisualizerThemeSelector({ isOpen, onClose }: VisualizerThemeSele
           {/* Footer Bar */}
           <div className="p-3.5 sm:p-4 border-t border-white/10 bg-black/60 flex items-center justify-between text-xs font-mono text-neutral-400">
             <span className="flex items-center gap-1.5">
-              <span className="px-1.5 py-0.5 rounded bg-white/10 text-white font-bold text-[10px]">V</span>
-              <span>to cycle themes instantly</span>
+              <span>Click any theme card to activate</span>
             </span>
             <span className="flex items-center gap-1.5">
               <span className="px-1.5 py-0.5 rounded bg-white/10 text-white font-bold text-[10px]">ESC</span>

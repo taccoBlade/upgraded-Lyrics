@@ -3,7 +3,7 @@ import {
   getStoredClientId,
   setStoredClientId,
   getStoredTokens,
-  clearStoredTokens,
+  clearSpotifyStorage,
   refreshSpotifyToken,
 } from '@/lib/spotifyAuth';
 import { usePlayerStore } from '@/stores/usePlayerStore';
@@ -126,15 +126,21 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
 
   logout: () => {
     get().stopPolling();
-    clearStoredTokens();
+    clearSpotifyStorage();
     set({
+      clientId: '',
       accessToken: null,
       refreshToken: null,
       tokenExpiry: null,
       isAuthenticated: false,
       hasActiveDevice: false,
       currentDevice: null,
+      observerMode: false,
+      lastPollTimestamp: 0,
+      spotifyProgressMs: 0,
     });
+    usePlayerStore.getState().selectDemoTrack(0);
+    usePlayerStore.setState({ isPlaying: false, seekTarget: null });
   },
 
   startPolling: () => {

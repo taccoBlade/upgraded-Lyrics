@@ -4,39 +4,32 @@ import { LyricLine } from '@/lib/lrclib';
 
 export type PlaybackMode = 'demo' | 'spotify';
 export type VisualizerMode =
+  | 'constellation'
+  | 'swiss-editorial'
+  | 'thermal-flir'
+  | 'riot-zone'
+  | 'xerox-89'
   | 'video-edit'
   | 'apple-spatial'
-  | 'cyberpunk'
-  | 'xerox-89'
-  | 'thermal-flir'
-  | 'glitchcore'
-  | 'swiss-editorial'
-  | 'vhs-memory'
   | 'liquid-type'
   | 'void'
-  | 'riot-zone'
-  | 'heartbreak'
-  | 'bouncing-ball'
-  | 'mirror-world'
   | 'emotional-damage'
-  | 'newspaper';
+  | 'js-terminal'
+  | 'spotify-card-3d';
 
 export const THEME_MODES: VisualizerMode[] = [
-  'video-edit',
-  'cyberpunk',
-  'xerox-89',
-  'thermal-flir',
-  'glitchcore',
+  'constellation',
   'swiss-editorial',
-  'vhs-memory',
+  'thermal-flir',
+  'riot-zone',
+  'xerox-89',
+  'video-edit',
+  'apple-spatial',
   'liquid-type',
   'void',
-  'riot-zone',
-  'heartbreak',
-  'bouncing-ball',
-  'mirror-world',
   'emotional-damage',
-  'newspaper',
+  'js-terminal',
+  'spotify-card-3d',
 ];
 
 export interface CurrentTrack {
@@ -55,23 +48,21 @@ export interface CurrentTrack {
 
 export function findActiveLineIndex(lyrics: LyricLine[], effectiveTimeMs: number): number {
   if (!lyrics || lyrics.length === 0) return -1;
-  if (effectiveTimeMs < lyrics[0].timeMs) return -1;
-
   let low = 0;
   let high = lyrics.length - 1;
-  let best = 0;
+  let bestIdx = -1;
 
   while (low <= high) {
     const mid = Math.floor((low + high) / 2);
     if (lyrics[mid].timeMs <= effectiveTimeMs) {
-      best = mid;
+      bestIdx = mid;
       low = mid + 1;
     } else {
       high = mid - 1;
     }
   }
 
-  return best;
+  return bestIdx;
 }
 
 function demoTrackToCurrentTrack(demo: DemoTrack): CurrentTrack {
@@ -108,10 +99,13 @@ export interface PlayerState {
 
   // Visualizer Mode
   visualizerMode: VisualizerMode;
+  isHudVisible: boolean;
+  visualIntensity: 'low' | 'medium' | 'high';
+  isThermalAlbumArtMode: boolean;
 
   // Actions
   setMode: (mode: PlaybackMode) => void;
-  setIsPlaying: (playing: boolean) => void;
+  setIsPlaying: (isPlaying: boolean) => void;
   togglePlay: () => void;
   setCurrentTimeMs: (ms: number) => void;
   setDurationMs: (ms: number) => void;
@@ -130,6 +124,9 @@ export interface PlayerState {
   setVisualizerMode: (mode: VisualizerMode) => void;
   cycleVisualizerMode: () => void;
   cycleTheme: () => void;
+  toggleHud: () => void;
+  setVisualIntensity: (intensity: 'low' | 'medium' | 'high') => void;
+  toggleThermalAlbumArt: () => void;
 }
 
 export const EMPTY_TRACK: CurrentTrack = {
@@ -159,7 +156,10 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   demoTrackIndex: 0,
   lyrics: [],
   activeLineIndex: -1,
-  visualizerMode: 'video-edit',
+  visualizerMode: 'constellation',
+  isHudVisible: true,
+  visualIntensity: 'medium',
+  isThermalAlbumArtMode: true,
 
   setMode: (mode) => set({ mode }),
 
@@ -195,10 +195,10 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   setTrack: (track) => {
     set({
       currentTrack: track,
-      durationMs: track.durationMs,
+      durationMs: track.durationMs || 0,
       currentTimeMs: 0,
-      activeLineIndex: 0,
-      seekTarget: 0,
+      activeLineIndex: -1,
+      seekTarget: null,
     });
   },
 
@@ -208,77 +208,89 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     set({ lyrics, activeLineIndex: newActiveIndex });
   },
 
-  selectDemoTrack: (index) => {
-    const validIdx = ((index % DEMO_TRACKS.length) + DEMO_TRACKS.length) % DEMO_TRACKS.length;
-    const track = DEMO_TRACKS[validIdx];
-    const newActiveIndex = findActiveLineIndex(track.lyrics, 0);
+  selectDemoTrack: (index: number) => {
+    const safeIndex = Math.max(0, Math.min(DEMO_TRACKS.length - 1, index));
+    const demo = DEMO_TRACKS[safeIndex];
+    const track = demoTrackToCurrentTrack(demo);
+
     set({
-      demoTrackIndex: validIdx,
-      currentTrack: demoTrackToCurrentTrack(track),
-      durationMs: track.durationMs,
-      lyrics: track.lyrics,
+      mode: 'demo',
+      demoTrackIndex: safeIndex,
+      currentTrack: track,
+      lyrics: demo.lyrics,
+      durationMs: demo.durationMs,
       currentTimeMs: 0,
-      activeLineIndex: newActiveIndex,
+      activeLineIndex: 0,
+      isPlaying: true,
       seekTarget: 0,
     });
   },
 
-  loadCustomTrack: (track) => {
-    const newActiveIndex = findActiveLineIndex(track.lyrics, 0);
+  loadCustomTrack: (track: DemoTrack) => {
+    const current = demoTrackToCurrentTrack(track);
     set({
       mode: 'demo',
-      currentTrack: demoTrackToCurrentTrack(track),
-      durationMs: track.durationMs,
+      currentTrack: current,
       lyrics: track.lyrics,
+      durationMs: track.durationMs,
       currentTimeMs: 0,
-      activeLineIndex: newActiveIndex,
-      seekTarget: 0,
+      activeLineIndex: 0,
       isPlaying: true,
+      seekTarget: 0,
     });
   },
 
   nextTrack: () => {
-    const { mode, demoTrackIndex, selectDemoTrack } = get();
-    if (mode === 'demo') {
-      selectDemoTrack(demoTrackIndex + 1);
-    }
+    const { demoTrackIndex, selectDemoTrack } = get();
+    const nextIndex = (demoTrackIndex + 1) % DEMO_TRACKS.length;
+    selectDemoTrack(nextIndex);
   },
 
   prevTrack: () => {
-    const { mode, demoTrackIndex, selectDemoTrack } = get();
-    if (mode === 'demo') {
-      selectDemoTrack(demoTrackIndex - 1);
-    }
+    const { demoTrackIndex, selectDemoTrack } = get();
+    const prevIndex = (demoTrackIndex - 1 + DEMO_TRACKS.length) % DEMO_TRACKS.length;
+    selectDemoTrack(prevIndex);
   },
 
-  seekTo: (timeMs) => {
-    const { lyrics, syncOffsetMs, durationMs } = get();
-    const clamped = Math.max(0, Math.min(durationMs, timeMs));
-    const newActiveIndex = findActiveLineIndex(lyrics, clamped + syncOffsetMs);
+  seekTo: (timeMs: number) => {
+    const maxDuration = get().durationMs !== undefined && get().durationMs !== null ? get().durationMs : Infinity;
+    const clamped = Math.max(0, Math.min(maxDuration, timeMs));
+    const { lyrics, syncOffsetMs } = get();
+    const activeLineIndex = findActiveLineIndex(lyrics, clamped + syncOffsetMs);
     set({
       currentTimeMs: clamped,
+      activeLineIndex,
       seekTarget: clamped,
-      activeLineIndex: newActiveIndex,
     });
   },
 
   clearSeekTarget: () => set({ seekTarget: null }),
 
-  setVisualizerMode: (visualizerMode) => set({ visualizerMode }),
+  setVisualizerMode: (mode) => {
+    const validMode = THEME_MODES.includes(mode) ? mode : 'constellation';
+    set({ visualizerMode: validMode });
+  },
 
   cycleVisualizerMode: () => {
-    const modes: VisualizerMode[] = ['video-edit', 'apple-spatial', 'cyberpunk'];
     const current = get().visualizerMode;
-    const idx = modes.indexOf(current);
-    const next = idx !== -1 ? modes[(idx + 1) % modes.length] : 'video-edit';
-    set({ visualizerMode: next });
+    if (['video-edit', 'apple-spatial'].includes(current as any)) {
+      const modes: VisualizerMode[] = ['video-edit', 'apple-spatial'];
+      const idx = modes.indexOf(current);
+      const next = idx !== -1 ? modes[(idx + 1) % modes.length] : 'video-edit';
+      set({ visualizerMode: next });
+    } else {
+      get().cycleTheme();
+    }
   },
 
   cycleTheme: () => {
-    const themes = THEME_MODES;
     const current = get().visualizerMode;
-    const idx = themes.indexOf(current);
-    const next = idx !== -1 ? themes[(idx + 1) % themes.length] : themes[0];
-    set({ visualizerMode: next });
+    const currentIndex = THEME_MODES.indexOf(current);
+    const nextIndex = currentIndex === -1 ? 0 : (currentIndex + 1) % THEME_MODES.length;
+    set({ visualizerMode: THEME_MODES[nextIndex] });
   },
+
+  toggleHud: () => set((state) => ({ isHudVisible: !state.isHudVisible })),
+  setVisualIntensity: (visualIntensity) => set({ visualIntensity }),
+  toggleThermalAlbumArt: () => set((state) => ({ isThermalAlbumArtMode: !state.isThermalAlbumArtMode })),
 }));

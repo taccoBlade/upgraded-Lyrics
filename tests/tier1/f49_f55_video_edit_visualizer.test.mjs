@@ -23,24 +23,18 @@ try {
   // Already registered in runner context
 }
 
-const { LINE_3D_VARIANTS, WORD_3D_VARIANTS, ViewfinderTimecode } = await import(
+const { LINE_3D_VARIANTS, WORD_3D_VARIANTS } = await import(
   '../../src/components/visualizer/VideoEditLyrics.tsx'
-);
-const { CYBER_GLITCH_VARIANTS, formatTerminalTime, CyberTerminalTimecode } = await import(
-  '../../src/components/visualizer/CyberpunkLyrics.tsx'
 );
 const { LYRIC_SPRING_CONFIG, getLyricVisualHierarchy } = await import(
   '../../src/components/visualizer/KineticLyrics.tsx'
 );
 const { usePlayerStore } = await import('../../src/stores/usePlayerStore.ts');
 const {
-  formatTimecode,
   tokenizeAndPunchLine,
   getAdaptiveFontScale,
   cycleVisualizerMode,
-  generateMeterHeights,
   calculateWordImpactScore,
-  getCyberpunkGlitchParams,
   VISUALIZER_MODES,
   STOP_WORDS,
   HIGH_ENERGY_PUNCH_TERMS,
@@ -49,10 +43,6 @@ const { DEMO_TRACKS } = await import('../../src/data/demoTracks.ts');
 
 const videoEditSrc = fs.readFileSync(
   path.join(process.cwd(), 'src/components/visualizer/VideoEditLyrics.tsx'),
-  'utf-8'
-);
-const cyberpunkSrc = fs.readFileSync(
-  path.join(process.cwd(), 'src/components/visualizer/CyberpunkLyrics.tsx'),
   'utf-8'
 );
 
@@ -292,54 +282,12 @@ suite('Feature 52: Camera Shake & Beat Bounce', () => {
   });
 });
 
-// Feature 53: Video Edit Viewfinder Overlays
-suite('Feature 53: Video Edit Viewfinder Overlays', () => {
-  test('T1.F53.1: Formats running timecode accurately (102650ms -> 00:01:42:19 at 30fps)', () => {
-    const tc = formatTimecode(102650, 30);
-    expect(tc).toBe('00:01:42:19');
-    expect(formatTimecode(0, 30)).toBe('00:00:00:00');
-  });
-
-  test('T1.F53.2: Renders blinking [● REC] indicator with red radar pulse', () => {
-    expect(videoEditSrc).toContain('● REC');
-    expect(videoEditSrc).toContain('bg-red-500');
-    expect(videoEditSrc).toContain('animate-ping');
-    expect(videoEditSrc).toContain('RAW 4K 60FPS');
-    expect(typeof ViewfinderTimecode).toBe('function');
-  });
-
-  test('T1.F53.3: Renders corner framing tick marks and center crosshair +', () => {
-    expect(videoEditSrc).toContain('border-t-2 border-l-2 border-white/60');
-    expect(videoEditSrc).toContain('border-t-2 border-r-2 border-white/60');
-    expect(videoEditSrc).toContain('border-b-2 border-l-2 border-white/60');
-    expect(videoEditSrc).toContain('border-b-2 border-r-2 border-white/60');
-    expect(videoEditSrc).toContain('w-6 h-6 pointer-events-none opacity-25 flex items-center justify-center');
-  });
-
-  test('T1.F53.4: Renders animated audio VU meter level bars (12 to 16 bands)', () => {
-    const barsPlaying = generateMeterHeights(16, 42, true);
-    expect(barsPlaying.length).toBe(16);
-    for (const h of barsPlaying) {
-      expect(h).toBeGreaterThanOrEqual(10);
-      expect(h).toBeLessThanOrEqual(100);
-    }
-
-    const barsPaused = generateMeterHeights(16, 42, false);
-    expect(barsPaused.every((h) => h === 10)).toBe(true);
-  });
-
-  test('T1.F53.5: All viewfinder overlay containers apply pointer-events-none', () => {
-    expect(videoEditSrc).toContain('pointer-events-none select-none z-20');
-  });
-});
-
 // Feature 54: Visualizer Mode Switcher
 suite('Feature 54: Visualizer Mode Switcher', () => {
-  test('T1.F54.1: Supports 3 distinct modes (video-edit, apple-spatial, cyberpunk)', () => {
-    expect(VISUALIZER_MODES.length).toBe(3);
+  test('T1.F54.1: Supports 2 distinct modes (video-edit, apple-spatial)', () => {
+    expect(VISUALIZER_MODES.length).toBe(2);
     expect(VISUALIZER_MODES).toContain('video-edit');
     expect(VISUALIZER_MODES).toContain('apple-spatial');
-    expect(VISUALIZER_MODES).toContain('cyberpunk');
   });
 
   test('T1.F54.2: Default initial mode is video-edit', () => {
@@ -348,13 +296,10 @@ suite('Feature 54: Visualizer Mode Switcher', () => {
     expect(VISUALIZER_MODES[0]).toBe('video-edit');
   });
 
-  test('T1.F54.3: Mode cycle function advances in strict order: video-edit -> apple-spatial -> cyberpunk -> video-edit', () => {
+  test('T1.F54.3: Mode cycle function advances in strict order: video-edit -> apple-spatial -> video-edit', () => {
     usePlayerStore.getState().setVisualizerMode('video-edit');
     usePlayerStore.getState().cycleVisualizerMode();
     expect(usePlayerStore.getState().visualizerMode).toBe('apple-spatial');
-
-    usePlayerStore.getState().cycleVisualizerMode();
-    expect(usePlayerStore.getState().visualizerMode).toBe('cyberpunk');
 
     usePlayerStore.getState().cycleVisualizerMode();
     expect(usePlayerStore.getState().visualizerMode).toBe('video-edit');
@@ -363,23 +308,18 @@ suite('Feature 54: Visualizer Mode Switcher', () => {
   test('T1.F54.4: Pressing V key triggers mode cycling', () => {
     usePlayerStore.getState().setVisualizerMode('video-edit');
     expect(cycleVisualizerMode('video-edit')).toBe('apple-spatial');
-    expect(cycleVisualizerMode('apple-spatial')).toBe('cyberpunk');
-    expect(cycleVisualizerMode('cyberpunk')).toBe('video-edit');
+    expect(cycleVisualizerMode('apple-spatial')).toBe('video-edit');
 
     usePlayerStore.getState().cycleVisualizerMode();
     expect(usePlayerStore.getState().visualizerMode).toBe('apple-spatial');
   });
 
-  test('T1.F54.5: Pressing V while typing in input or textarea is safely ignored', () => {
+  test('T1.F54.5: The lyrics-only page has no keyboard playback controls', () => {
     const pageSrc = fs.readFileSync(path.join(process.cwd(), 'src/app/page.tsx'), 'utf-8');
-    expect(pageSrc).toContain('target instanceof HTMLInputElement');
-    expect(pageSrc).toContain('target instanceof HTMLTextAreaElement');
-    expect(pageSrc).toContain('target instanceof HTMLSelectElement');
-    expect(pageSrc).toContain('target?.isContentEditable');
-    expect(pageSrc).toContain("target?.closest?.('input, textarea, select, [contenteditable=\"true\"]')");
+    expect(pageSrc).not.toContain("addEventListener('keydown'");
   });
 
-  test('T1.F54.6: KineticLyrics does not register duplicate window keydown listener and page.tsx guards with !e.repeat', () => {
+  test('T1.F54.6: KineticLyrics and the page do not register keyboard listeners', () => {
     const kineticSrc = fs.readFileSync(
       path.join(process.cwd(), 'src/components/visualizer/KineticLyrics.tsx'),
       'utf-8'
@@ -391,71 +331,6 @@ suite('Feature 54: Visualizer Mode Switcher', () => {
       path.join(process.cwd(), 'src/app/page.tsx'),
       'utf-8'
     );
-    expect(pageSrc).toContain("e.key.toLowerCase() === 'v' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat");
-  });
-});
-
-// Feature 55: Cyberpunk Glitch Visualizer
-suite('Feature 55: Cyberpunk Glitch Visualizer', () => {
-  test('T1.F55.1: Renders CRT scanline overlay via repeating linear gradient', () => {
-    expect(cyberpunkSrc).toContain('repeating-linear-gradient');
-    expect(cyberpunkSrc).toContain('rgba(0, 0, 0, 0.45) 2px, rgba(0, 0, 0, 0.45) 4px');
-    expect(cyberpunkSrc).toContain('radial-gradient(ellipse at center, transparent 65%, rgba(5, 5, 10, 0.85) 100%)');
-  });
-
-  test('T1.F55.2: Monospace typography uses font-mono uppercase tracking-wider', () => {
-    expect(cyberpunkSrc).toContain('font-mono select-none');
-    expect(cyberpunkSrc).toContain('font-black text-2xl sm:text-4xl md:text-5xl uppercase tracking-wider');
-    expect(cyberpunkSrc).toContain('text-[#00ff88]');
-  });
-
-  test('T1.F55.3: RGB chromatic displacement applies magenta layer [-2.5px] and cyan layer [+2.5px]', () => {
-    const calmParams = getCyberpunkGlitchParams(0, 0, false);
-    expect(calmParams.magentaShift).toBe(-2.5);
-    expect(calmParams.cyanShift).toBe(2.5);
-
-    const glitchParams = getCyberpunkGlitchParams(0, 0, true);
-    expect(glitchParams.magentaShift).toBe(-3.5);
-    expect(glitchParams.cyanShift).toBe(3.5);
-
-    expect(cyberpunkSrc).toContain('-translate-x-[2.5px] translate-y-[0.5px]');
-    expect(cyberpunkSrc).toContain('translate-x-[2.5px] -translate-y-[0.5px]');
-  });
-
-  test('T1.F55.4: Neon cyber lime/cyan styling incorporates drop-shadow glow and terminal badge borders', () => {
-    expect(CYBER_GLITCH_VARIANTS.animate.transition.stiffness).toBe(350);
-    expect(CYBER_GLITCH_VARIANTS.animate.transition.damping).toBe(22);
-    expect(cyberpunkSrc).toContain('border border-lime-500/40 bg-lime-950/20');
-    expect(cyberpunkSrc).toContain('shadow-[0_0_35px_rgba(0,255,136,0.15)]');
-  });
-
-  test('T1.F55.5: Renders terminal telemetry status bar (SYS.ID, sample rate, buffer status)', () => {
-    const params0 = getCyberpunkGlitchParams(0, 0, false);
-    expect(params0.hexLabel).toBe('[0x00]');
-    const params15 = getCyberpunkGlitchParams(15, 0, false);
-    expect(params15.hexLabel).toBe('[0x0F]');
-
-    expect(cyberpunkSrc).toContain('BUFFER: 100%');
-    expect(cyberpunkSrc).toContain('DECODE: OK');
-    expect(cyberpunkSrc).toContain('LATENCY: 0.12ms');
-    expect(cyberpunkSrc).toContain('MODE: CYBERPUNK_GLITCH');
-  });
-
-  test('T1.F55.6: Cyberpunk running timecode is isolated into CyberTerminalTimecode micro-component', () => {
-    expect(cyberpunkSrc).toContain('export function CyberTerminalTimecode');
-    expect(cyberpunkSrc).toContain('formatTerminalTime(currentTimeMs)');
-    expect(cyberpunkSrc).toContain('tabular-nums');
-    // Confirm root CyberpunkLyrics does not select currentTimeMs
-    expect(cyberpunkSrc).not.toMatch(/export function CyberpunkLyrics[\s\S]*?usePlayerStore\(\(s\)\s*=>\s*s\.currentTimeMs\)/);
-  });
-
-  test('T1.F55.7: formatTerminalTime formats millisecond timestamps to [MM:SS.xx]', () => {
-    expect(formatTerminalTime(0)).toBe('[00:00.00]');
-    expect(formatTerminalTime(999)).toBe('[00:00.99]');
-    expect(formatTerminalTime(1000)).toBe('[00:01.00]');
-    expect(formatTerminalTime(102650)).toBe('[01:42.65]');
-    expect(formatTerminalTime(3600000)).toBe('[60:00.00]');
-    expect(formatTerminalTime(-50)).toBe('[00:00.00]');
-    expect(formatTerminalTime(NaN)).toBe('[00:00.00]');
+    expect(pageSrc).not.toContain("addEventListener('keydown'");
   });
 });

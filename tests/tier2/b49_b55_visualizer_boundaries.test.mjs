@@ -25,26 +25,19 @@ try {
 const { LINE_3D_VARIANTS, WORD_3D_VARIANTS } = await import(
   '../../src/components/visualizer/VideoEditLyrics.tsx'
 );
-const { CYBER_GLITCH_VARIANTS } = await import(
-  '../../src/components/visualizer/CyberpunkLyrics.tsx'
-);
 const { usePlayerStore } = await import('../../src/stores/usePlayerStore.ts');
 const {
   formatTimecode,
   tokenizeAndPunchLine,
   getAdaptiveFontScale,
   cycleVisualizerMode,
-  getCyberpunkGlitchParams,
+  getTerminalGlitchParams,
   VISUALIZER_MODES,
 } = await import('../../src/components/visualizer/keywordPuncher.ts');
 const { DEMO_TRACKS } = await import('../../src/data/demoTracks.ts');
 
 const videoEditSrc = fs.readFileSync(
   path.join(process.cwd(), 'src/components/visualizer/VideoEditLyrics.tsx'),
-  'utf-8'
-);
-const cyberpunkSrc = fs.readFileSync(
-  path.join(process.cwd(), 'src/components/visualizer/CyberpunkLyrics.tsx'),
   'utf-8'
 );
 const kineticSrc = fs.readFileSync(
@@ -239,10 +232,7 @@ suite('Feature 52 Boundaries: Camera Recoil & Beat Jitter Safety', () => {
   });
 
   test('T2.F52.5: High refresh rate monitors (120Hz/144Hz) clamp bounce timeout accurately', () => {
-    expect(CYBER_GLITCH_VARIANTS.glitchBurst.transition.duration).toBe(0.22);
-    expect(CYBER_GLITCH_VARIANTS.exit.transition.duration).toBe(0.15);
     expect(videoEditSrc).toContain('duration: 0.12');
-    expect(cyberpunkSrc).toContain('setTimeout(() => setIsGlitching(false), 240)');
   });
 });
 
@@ -281,30 +271,25 @@ suite('Feature 54 Boundaries: Visualizer Mode Cycling Edge Cases', () => {
     for (let i = 0; i < 100; i++) {
       mode = cycleVisualizerMode(mode);
     }
-    // 100 % 3 = 1 -> 'apple-spatial'
-    expect(mode).toBe('apple-spatial');
+    // 100 % 2 = 0 -> 'video-edit'
+    expect(mode).toBe('video-edit');
 
     usePlayerStore.getState().setVisualizerMode('video-edit');
     for (let i = 0; i < 100; i++) {
       usePlayerStore.getState().cycleVisualizerMode();
     }
-    expect(usePlayerStore.getState().visualizerMode).toBe('apple-spatial');
+    expect(usePlayerStore.getState().visualizerMode).toBe('video-edit');
   });
 
-  test('T2.F54.3: Modifier keys (Ctrl+V, Cmd+V, Alt+V) do not trigger mode switcher', () => {
+  test('T2.F54.3: The passive viewer does not register a mode-switcher shortcut', () => {
     const pageSrc = fs.readFileSync(path.join(process.cwd(), 'src/app/page.tsx'), 'utf-8');
-    expect(pageSrc).toContain("e.key.toLowerCase() === 'v'");
-    expect(pageSrc).toContain('!e.metaKey');
-    expect(pageSrc).toContain('!e.ctrlKey');
-    expect(pageSrc).toContain('!e.altKey');
-    expect(pageSrc).toContain('!e.repeat');
+    expect(pageSrc).not.toContain("addEventListener('keydown'");
   });
 
   test('T2.F54.4: Mode state persists in localStorage key vibesync_visualizer_mode', () => {
     expect(kineticSrc).toContain("localStorage.setItem('vibesync_visualizer_mode', activeMode)");
     expect(VISUALIZER_MODES).toContain('video-edit');
     expect(VISUALIZER_MODES).toContain('apple-spatial');
-    expect(VISUALIZER_MODES).toContain('cyberpunk');
   });
 
   test('T2.F54.5: Quick switching between modes during active line transition unmounts cleanly', () => {
@@ -316,8 +301,8 @@ suite('Feature 54 Boundaries: Visualizer Mode Cycling Edge Cases', () => {
     expect(usePlayerStore.getState().visualizerMode).toBe('video-edit');
     expect(usePlayerStore.getState().currentTimeMs).toBe(15000);
 
-    store.setVisualizerMode('cyberpunk');
-    expect(usePlayerStore.getState().visualizerMode).toBe('cyberpunk');
+    store.setVisualizerMode('swiss-editorial');
+    expect(usePlayerStore.getState().visualizerMode).toBe('swiss-editorial');
     expect(usePlayerStore.getState().currentTimeMs).toBe(15000);
 
     store.setVisualizerMode('apple-spatial');
@@ -326,27 +311,27 @@ suite('Feature 54 Boundaries: Visualizer Mode Cycling Edge Cases', () => {
   });
 });
 
-suite('Feature 55 Boundaries: Cyberpunk Glitch & Monospace Terminal', () => {
+suite('Feature 55 Boundaries: Monospace Terminal Params', () => {
   test('T2.F55.1: Terminal hex line counter formats zero-padded hex [0x00] to [0xFF]', () => {
-    expect(getCyberpunkGlitchParams(0, 0, false).hexLabel).toBe('[0x00]');
-    expect(getCyberpunkGlitchParams(15, 0, false).hexLabel).toBe('[0x0F]');
-    expect(getCyberpunkGlitchParams(255, 0, false).hexLabel).toBe('[0xFF]');
+    expect(getTerminalGlitchParams(0, 0, false).hexLabel).toBe('[0x00]');
+    expect(getTerminalGlitchParams(15, 0, false).hexLabel).toBe('[0x0F]');
+    expect(getTerminalGlitchParams(255, 0, false).hexLabel).toBe('[0xFF]');
   });
 
   test('T2.F55.2: Terminal log history limits rendered preceding lines to prevent unbounded DOM growth', () => {
-    const p0 = getCyberpunkGlitchParams(5, 5, false);
+    const p0 = getTerminalGlitchParams(5, 5, false);
     expect(p0.isActive).toBe(true);
     expect(p0.distance).toBe(0);
     expect(p0.blurAmount).toBe(0);
     expect(p0.opacity).toBe(1.0);
 
-    const p1 = getCyberpunkGlitchParams(4, 5, false);
+    const p1 = getTerminalGlitchParams(4, 5, false);
     expect(p1.isActive).toBe(false);
     expect(p1.distance).toBe(1);
     expect(p1.blurAmount).toBe(2);
     expect(p1.opacity).toBeCloseTo(0.45);
 
-    const p10 = getCyberpunkGlitchParams(15, 5, false);
+    const p10 = getTerminalGlitchParams(15, 5, false);
     expect(p10.blurAmount).toBe(6);
     expect(p10.opacity).toBe(0.2);
   });
@@ -356,27 +341,5 @@ suite('Feature 55 Boundaries: Cyberpunk Glitch & Monospace Terminal', () => {
     expect(DEMO_TRACKS[0].palette[2]).toBe('#7C3AED');
     expect(DEMO_TRACKS[0].palette[3]).toBe('#06B6D4');
     expect(usePlayerStore.getState().currentTrack.palette).toHaveLength(4);
-  });
-
-  test('T2.F55.4: Glitch burst keyframes clamp within +/-6px avoiding seizure risk', () => {
-    const burst = CYBER_GLITCH_VARIANTS.glitchBurst;
-    for (const x of burst.x) {
-      expect(Math.abs(x)).toBeLessThanOrEqual(6);
-    }
-    for (const y of burst.y) {
-      expect(Math.abs(y)).toBeLessThanOrEqual(6);
-    }
-    for (const s of burst.skewX) {
-      expect(Math.abs(s)).toBeLessThanOrEqual(6);
-    }
-    expect(burst.transition.duration).toBe(0.22);
-    expect(burst.transition.ease).toBe('easeInOut');
-  });
-
-  test('T2.F55.5: Monospace character decode timer stops cleanly after 120ms', () => {
-    expect(CYBER_GLITCH_VARIANTS.exit.transition.duration).toBe(0.15);
-    expect(CYBER_GLITCH_VARIANTS.initial.skewX).toBe(-8);
-    expect(CYBER_GLITCH_VARIANTS.exit.skewX).toBe(6);
-    expect(cyberpunkSrc).toContain('Math.min(text.length, 8)');
   });
 });

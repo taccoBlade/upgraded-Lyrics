@@ -28,9 +28,9 @@ export function SpotifyLoginButton({ className = '', variant = 'full' }: Spotify
   if (status === 'loading') {
     return (
       <div
-        className={`flex items-center space-x-2 px-3.5 py-1.5 rounded-xl bg-white/5 border border-white/10 text-xs text-neutral-400 select-none ${className}`}
+        className={`flex items-center space-x-2 px-3 py-1.5 rounded-full bg-white/5 border border-white/10 text-[10px] font-mono text-neutral-400 select-none ${className}`}
       >
-        <Radio size={13} className="animate-spin text-emerald-400" />
+        <Radio size={12} className="animate-spin text-emerald-400" />
         <span>Connecting...</span>
       </div>
     );
@@ -45,7 +45,7 @@ export function SpotifyLoginButton({ className = '', variant = 'full' }: Spotify
       <div className={`flex items-center space-x-1.5 ${className}`}>
         <div
           onClick={openSetupModal}
-          className={`flex items-center space-x-2 px-3 py-1.5 rounded-xl border text-xs font-medium cursor-pointer transition-colors ${
+          className={`flex items-center space-x-2 px-3 py-1.5 rounded-full border text-[10px] font-mono font-medium cursor-pointer transition-colors ${
             hasError
               ? 'bg-amber-500/10 border-amber-500/30 text-amber-300 hover:bg-amber-500/20'
               : 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300 hover:bg-emerald-500/15'
@@ -56,24 +56,24 @@ export function SpotifyLoginButton({ className = '', variant = 'full' }: Spotify
             <img
               src={userImage}
               alt={userName}
-              className="w-5 h-5 rounded-full object-cover border border-emerald-400/30"
+              className="w-4 h-4 rounded-full object-cover border border-emerald-400/30"
               crossOrigin="anonymous"
             />
           ) : (
-            <User size={13} className={hasError ? 'text-amber-400' : 'text-emerald-400'} />
+            <User size={12} className={hasError ? 'text-amber-400' : 'text-emerald-400'} />
           )}
 
-          <span className="truncate max-w-[110px]">{userName}</span>
+          <span className="truncate max-w-[100px]">{userName}</span>
           <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
         </div>
 
         <button
           onClick={handleSignOut}
-          className="p-1.5 rounded-xl bg-white/5 hover:bg-red-500/15 border border-white/10 hover:border-red-500/25 text-neutral-400 hover:text-red-400 transition-colors cursor-pointer"
+          className="p-1.5 rounded-full bg-white/5 hover:bg-red-500/15 border border-white/10 hover:border-red-500/25 text-neutral-400 hover:text-red-400 transition-colors cursor-pointer"
           title="Sign out / Disconnect"
           aria-label="Sign out of Spotify"
         >
-          <LogOut size={13} />
+          <LogOut size={12} />
         </button>
       </div>
     );
@@ -82,10 +82,10 @@ export function SpotifyLoginButton({ className = '', variant = 'full' }: Spotify
   return (
     <button
       onClick={openSetupModal}
-      className={`group flex items-center space-x-2 px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-semibold text-xs transition-all shadow-md shadow-emerald-500/20 active:scale-95 cursor-pointer ${className}`}
+      className={`group flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-emerald-500 hover:bg-emerald-400 text-black font-semibold text-[10px] font-mono uppercase tracking-wider transition-all shadow-md shadow-emerald-500/20 active:scale-95 cursor-pointer ${className}`}
       title="Connect Spotify Account"
     >
-      <Radio size={14} className="group-hover:scale-110 transition-transform" />
+      <Radio size={13} className="group-hover:scale-110 transition-transform" />
       <span>Connect Spotify</span>
     </button>
   );

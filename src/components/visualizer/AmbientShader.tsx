@@ -4,46 +4,6 @@ import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { hexToRgb, type RGBColor, type Palette } from '@/lib/colorExtractor';
 
-// Singleton reference to the active visualizer canvas for snapshot bridge export
-let activeVisualizerCanvas: HTMLCanvasElement | null = null;
-let activeVisualizerGl: WebGLRenderingContext | null = null;
-
-/**
- * Returns the currently active WebGL visualizer canvas element, or null if unmounted.
- */
-export function getVisualizerCanvas(): HTMLCanvasElement | null {
-  return activeVisualizerCanvas;
-}
-
-/**
- * Captures a lossless PNG data URL snapshot from the WebGL drawing buffer.
- * Retains buffer because preserveDrawingBuffer: true is enabled on context creation.
- * Returns null if WebGL is unavailable, context is lost, or canvas is tainted.
- */
-export function captureVisualizerSnapshot(): string | null {
-  if (!activeVisualizerCanvas) return null;
-  if (activeVisualizerGl && activeVisualizerGl.isContextLost()) {
-    return null;
-  }
-  try {
-    return activeVisualizerCanvas.toDataURL('image/png');
-  } catch (err) {
-    console.error('Failed to capture visualizer snapshot:', err);
-    return null;
-  }
-}
-
-/**
- * Helper to programmatically override the active visualizer canvas (useful in headless tests/mocks).
- */
-export function setActiveVisualizerCanvas(
-  canvas: HTMLCanvasElement | null,
-  gl: WebGLRenderingContext | null = null
-): void {
-  activeVisualizerCanvas = canvas;
-  activeVisualizerGl = gl;
-}
-
 const VERTEX_SHADER_SOURCE = `
 attribute vec2 a_position;
 varying vec2 v_uv;
@@ -237,9 +197,7 @@ export function AmbientShader() {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    // Initialize WebGL context with preserveDrawingBuffer: true for snapshot capture
     const gl = canvas.getContext('webgl', {
-      preserveDrawingBuffer: true,
       alpha: false,
       antialias: false,
       depth: false,
@@ -254,8 +212,6 @@ export function AmbientShader() {
     }
 
     glRef.current = gl;
-    activeVisualizerCanvas = canvas;
-    activeVisualizerGl = gl;
 
     // Fullscreen quad geometry (6 vertices forming 2 NDC triangles)
     const quadVertices = new Float32Array([
@@ -397,10 +353,6 @@ export function AmbientShader() {
       if (glRef.current) {
         if (programRef.current) glRef.current.deleteProgram(programRef.current);
         if (bufferRef.current) glRef.current.deleteBuffer(bufferRef.current);
-      }
-      if (activeVisualizerCanvas === canvas) {
-        activeVisualizerCanvas = null;
-        activeVisualizerGl = null;
       }
     };
   }, [initWebGL]);

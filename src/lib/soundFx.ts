@@ -98,7 +98,7 @@ export function playModeWhoosh(volume = 0.06): void {
 }
 
 /**
- * Satisfying harmonic chime for clipboard copy or Pomodoro completion (180ms).
+ * Satisfying harmonic confirmation chime (180ms).
  */
 export function playSuccessChime(volume = 0.1): void {
   if (isSfxMuted()) return;
