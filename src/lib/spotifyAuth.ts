@@ -8,6 +8,7 @@ const EXPIRY_KEY = 'spotify_token_expiry';
 export const SPOTIFY_SCOPES = [
   'user-read-currently-playing',
   'user-read-playback-state',
+  'user-modify-playback-state',
 ].join(' ');
 
 export function getStoredClientId(): string {

@@ -220,6 +220,13 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
         return;
       }
 
+      if (res.status === 429) {
+        const retryAfterSec = parseInt(res.headers.get('Retry-After') || '5', 10);
+        get().stopPolling();
+        setTimeout(() => get().startPolling(), Math.max(1, retryAfterSec) * 1000);
+        return;
+      }
+
       if (res.status === 401) {
         const storedTokens = getStoredTokens();
         if (storedTokens.refreshToken) {

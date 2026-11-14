@@ -5,7 +5,7 @@
 
 import { suite, test, expect } from '../helpers/test-harness.mjs';
 import { createMockWebGLContext } from '../helpers/mocks.mjs';
-import { hexToRgb } from '../../src/lib/utils.ts';
+import { hexToRgb } from '../../src/lib/colorExtractor.ts';
 import { liquidLerpStep, simulateLiquidLerp } from '../helpers/test-utils.mjs';
 
 // Feature 19: Fullscreen WebGL Quad Pipeline

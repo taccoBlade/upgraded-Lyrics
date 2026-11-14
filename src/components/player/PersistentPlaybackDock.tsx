@@ -8,8 +8,9 @@ import { Music, Play, Pause, SkipForward, SkipBack } from 'lucide-react';
 
 export function PersistentPlaybackDock() {
   const currentTrack = usePlayerStore((s) => s.currentTrack);
-  const currentTimeMs = usePlayerStore((s) => s.currentTimeMs);
-  const durationMs = currentTrack.durationMs || 1;
+  // Re-render once per second instead of 60fps to eliminate CPU thrashing
+  const currentSec = usePlayerStore((s) => Math.floor(s.currentTimeMs / 1000));
+  const durationSec = Math.floor((currentTrack.durationMs || 1000) / 1000);
   const isHudVisible = usePlayerStore((s) => s.isHudVisible);
   const mode = usePlayerStore((s) => s.mode);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
@@ -48,17 +49,16 @@ export function PersistentPlaybackDock() {
     }
   };
 
-  const progressPct = Math.max(0, Math.min(100, (currentTimeMs / durationMs) * 100));
+  const progressPct = Math.max(0, Math.min(100, (currentSec / Math.max(1, durationSec)) * 100));
 
-  const formatTime = (ms: number) => {
-    const totalSec = Math.floor(ms / 1000);
+  const formatTime = (totalSec: number) => {
     const m = Math.floor(totalSec / 60);
     const s = totalSec % 60;
     return `${m}:${s.toString().padStart(2, '0')}`;
   };
 
-  const totalTime = formatTime(durationMs);
-  const elapsedTime = formatTime(currentTimeMs);
+  const totalTime = formatTime(durationSec);
+  const elapsedTime = formatTime(currentSec);
 
   return (
     <aside

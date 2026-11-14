@@ -153,36 +153,16 @@ export function ThermalFlirLyrics({
   const programRef = useRef<WebGLProgram | null>(null);
   const animFrameRef = useRef<number | null>(null);
   const albumTextureRef = useRef<WebGLTexture | null>(null);
+  const loadTextureRef = useRef<((url?: string | null) => void) | null>(null);
 
   // Stable thermal heat intensity without aggressive flashing
   const heatIntensityRef = useRef<number>(1.0);
 
-  // Load Album Texture if available
+  // Synchronize album artwork texture when track album art changes
   useEffect(() => {
-    const gl = glRef.current;
-    if (!gl || !currentTrack.albumArt) {
-      if (gl && albumTextureRef.current) {
-        gl.deleteTexture(albumTextureRef.current);
-        albumTextureRef.current = null;
-      }
-      return;
+    if (loadTextureRef.current) {
+      loadTextureRef.current(currentTrack.albumArt);
     }
-
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.src = currentTrack.albumArt;
-    img.onload = () => {
-      if (!glRef.current) return;
-      const curGl = glRef.current;
-      const tex = curGl.createTexture();
-      curGl.bindTexture(curGl.TEXTURE_2D, tex);
-      curGl.texParameteri(curGl.TEXTURE_2D, curGl.TEXTURE_WRAP_S, curGl.CLAMP_TO_EDGE);
-      curGl.texParameteri(curGl.TEXTURE_2D, curGl.TEXTURE_WRAP_T, curGl.CLAMP_TO_EDGE);
-      curGl.texParameteri(curGl.TEXTURE_2D, curGl.TEXTURE_MIN_FILTER, curGl.LINEAR);
-      curGl.texParameteri(curGl.TEXTURE_2D, curGl.TEXTURE_MAG_FILTER, curGl.LINEAR);
-      curGl.texImage2D(curGl.TEXTURE_2D, 0, curGl.RGBA, curGl.RGBA, curGl.UNSIGNED_BYTE, img);
-      albumTextureRef.current = tex;
-    };
   }, [currentTrack.albumArt]);
 
   // Initialize WebGL
@@ -193,6 +173,67 @@ export function ThermalFlirLyrics({
     const gl = canvas.getContext('webgl', { alpha: false, depth: false, antialias: false });
     if (!gl) return;
     glRef.current = gl;
+
+    let destroyed = false;
+
+    const updateTexture = (url?: string | null) => {
+      if (!glRef.current) return;
+      const curGl = glRef.current;
+
+      if (albumTextureRef.current) {
+        curGl.deleteTexture(albumTextureRef.current);
+        albumTextureRef.current = null;
+      }
+
+      if (!url) return;
+
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+
+      let applied = false;
+      const applyTexture = (imageSource: HTMLImageElement) => {
+        if (applied || destroyed || !glRef.current || glRef.current !== curGl) return;
+        applied = true;
+
+        if (albumTextureRef.current) {
+          curGl.deleteTexture(albumTextureRef.current);
+          albumTextureRef.current = null;
+        }
+
+        const tex = curGl.createTexture();
+        if (!tex) return;
+        curGl.bindTexture(curGl.TEXTURE_2D, tex);
+        curGl.texParameteri(curGl.TEXTURE_2D, curGl.TEXTURE_WRAP_S, curGl.CLAMP_TO_EDGE);
+        curGl.texParameteri(curGl.TEXTURE_2D, curGl.TEXTURE_WRAP_T, curGl.CLAMP_TO_EDGE);
+        curGl.texParameteri(curGl.TEXTURE_2D, curGl.TEXTURE_MIN_FILTER, curGl.LINEAR);
+        curGl.texParameteri(curGl.TEXTURE_2D, curGl.TEXTURE_MAG_FILTER, curGl.LINEAR);
+        try {
+          curGl.texImage2D(curGl.TEXTURE_2D, 0, curGl.RGBA, curGl.RGBA, curGl.UNSIGNED_BYTE, imageSource);
+          albumTextureRef.current = tex;
+        } catch {
+          curGl.deleteTexture(tex);
+        }
+      };
+
+      img.onload = () => applyTexture(img);
+      img.onerror = () => {
+        if (img.crossOrigin) {
+          const fallback = new Image();
+          fallback.onload = () => applyTexture(fallback);
+          fallback.src = url;
+        }
+      };
+
+      img.src = url;
+      if (img.complete && img.naturalWidth > 0) {
+        applyTexture(img);
+      }
+    };
+
+    loadTextureRef.current = updateTexture;
+    if (currentTrack.albumArt) {
+      updateTexture(currentTrack.albumArt);
+    }
 
     const createShader = (type: number, src: string) => {
       const shader = gl.createShader(type);
@@ -275,15 +316,22 @@ export function ThermalFlirLyrics({
     animFrameRef.current = requestAnimationFrame(renderLoop);
 
     return () => {
+      destroyed = true;
+      loadTextureRef.current = null;
       window.removeEventListener('resize', updateCanvasSize);
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
-      if (gl && prog) {
-        gl.deleteBuffer(buf);
-        gl.deleteProgram(prog);
+      if (gl) {
+        if (buf) gl.deleteBuffer(buf);
+        if (vs) gl.deleteShader(vs);
+        if (fs) gl.deleteShader(fs);
+        if (prog) gl.deleteProgram(prog);
+        if (albumTextureRef.current) {
+          gl.deleteTexture(albumTextureRef.current);
+          albumTextureRef.current = null;
+        }
       }
-      if (albumTextureRef.current) {
-        gl.deleteTexture(albumTextureRef.current);
-      }
+      glRef.current = null;
+      programRef.current = null;
     };
   }, []);
 

@@ -3,7 +3,6 @@
  * Authoritative reference implementations for algorithmic assertions across the 4-tier test suite.
  */
 
-import { hexToRgb } from '../../src/lib/utils.ts';
 
 /**
  * Authoritative Binary Search Active Lyric Detector.

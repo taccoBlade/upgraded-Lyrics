@@ -169,11 +169,15 @@ export function Xerox89Lyrics({
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (!ctx) return;
 
+    let cancelled = false;
     const img = new Image();
     img.crossOrigin = 'anonymous';
-    img.src = currentTrack.albumArt;
 
-    img.onload = () => {
+    let applied = false;
+    const renderDithered = () => {
+      if (applied || cancelled) return;
+      applied = true;
+
       // Downsample to 280x280 for authentic retro copy resolution
       const targetW = 280;
       const targetH = Math.round((280 * canvas.height) / (canvas.width || 1)) || 280;
@@ -193,6 +197,41 @@ export function Xerox89Lyrics({
       ctx.imageSmoothingEnabled = false;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(offscreen, 0, 0, canvas.width, canvas.height);
+    };
+
+    img.onload = renderDithered;
+    img.onerror = () => {
+      if (img.crossOrigin) {
+        const fallback = new Image();
+        fallback.onload = () => {
+          if (applied || cancelled) return;
+          applied = true;
+          const targetW = 280;
+          const targetH = Math.round((280 * canvas.height) / (canvas.width || 1)) || 280;
+          const offscreen = document.createElement('canvas');
+          offscreen.width = targetW;
+          offscreen.height = targetH;
+          const offCtx = offscreen.getContext('2d');
+          if (!offCtx) return;
+          offCtx.drawImage(fallback, 0, 0, targetW, targetH);
+          const imgData = offCtx.getImageData(0, 0, targetW, targetH);
+          const dithered = applyFloydSteinbergDither(imgData, 1.4);
+          offCtx.putImageData(dithered, 0, 0);
+          ctx.imageSmoothingEnabled = false;
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(offscreen, 0, 0, canvas.width, canvas.height);
+        };
+        fallback.src = currentTrack.albumArt;
+      }
+    };
+
+    img.src = currentTrack.albumArt;
+    if (img.complete && img.naturalWidth > 0) {
+      renderDithered();
+    }
+
+    return () => {
+      cancelled = true;
     };
   }, [currentTrack.albumArt]);
 
