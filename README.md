@@ -21,74 +21,90 @@
 
 - **Local-First & Privacy Conscious**: No backend tracking, no analytics, no external databases. All credentials remain in your local browser session.
 - **Dynamic Timing & Offset**: Fine-tune timestamp drift on the fly with keyboard nudging (`[` / `]`).
-- **Comprehensive Verification**: 378 unit and boundary tests ensuring complete playback resilience.
+- **Comprehensive Verification**: 373 unit and boundary tests ensuring complete playback resilience.
 
 ---
 
 ## 🎨 Visualizer Themes
 
-Switch themes on the fly by pressing `T` or clicking the theme button in the top control bar:
+Switch themes on the fly by pressing `T` or clicking the theme selector in the top bar:
 
-1. **Emotional Damage 2.0 (Psychological Memory Echo)**
-   - Typographic fragmentation, residual afterimages, and controlled red/cyan chromatic aberration.
-   - Three dynamic states: **Calm**, **Unstable**, and **Collapse** reacting to playback tension.
+1. **Riot Zone (Punk Anarchy & Word Combat)**
+   - High-voltage punk zine typography with burnt edges, warm embers, and floating fire cinders.
+   - Incoming words violently tackle and knock previous words aside in aggressive 1-on-1 combat.
 
-2. **Riot Zone (Sequential Word Combat)**
-   - High-energy punk zine collage typography.
-   - Words dynamically fly in and fight one-on-one for the spotlight with spring rotations and physical impacts.
+2. **JS Terminal / v8-vocal-runtime**
+   - Retro CRT developer terminal with live AST token execution and real-time stdout streams.
+   - Square CRT spectrogram raster canvas with dynamic color-palette syncing from active album art.
 
-3. **JS Terminal / v8-vocal-runtime**
-   - Retro CRT developer terminal visualizer with real-time stdout streams.
-   - Includes a responsive, square CRT spectrogram raster canvas and adaptive color-palette extraction from active album art.
+3. **Void Theme (Minimal Celestial Planetary)**
+   - Deep minimalist aesthetic featuring a centered, gently blurred monochrome album artwork planetoid.
+   - Weightless starlight points and static, crisp typography with a subtle 5% micro-glow.
 
-4. **Void Theme**
-   - Deep minimalist aesthetic featuring centered, faded monochrome album artwork.
-   - Static, high-readability typography with a subtle 5% ambient micro-glow.
+4. **Liquid Type (Viscous Fluid Simulation)**
+   - Viscous SVG displacement shader distorting typographic contours with rhythmic wave physics.
+   - Features a submerged, rotating album cover distorted through real-time caustic water ripples.
 
 5. **Swiss Editorial**
    - High-end graphic design monograph layout with stark monochrome typography, strict grid alignment, and subtle metadata counters.
 
-6. **Apple Spatial**
-   - Fluid typography with frosted glass textures, spatial depth, and gentle ambient light reflections.
-
-7. **Constellation**
+6. **Constellation**
    - Word-by-word kinetic star charting with celestial coordinate lines and luminous orbital trails.
 
-8. **Thermal FLIR**
+7. **Thermal FLIR**
    - False-color thermal camera imagery with heatmap chromatic dispersion and HUD telemetry.
 
-9. **Liquid Type**
-   - Viscous, fluid displacement shaders distorting typographic contours with rhythmic wave physics.
+8. **Xerox '89**
+   - High-contrast photocopy art with halftone dots, mechanical paper degradation, and tape artifacts.
 
-10. **Xerox '89**
-    - High-contrast photocopy art with halftone dots, mechanical paper degradation, and tape artifacts.
-
-11. **Spotify 3D Card**
-    - Tilt-reactive, depth-mapped 3D perspective album artwork card with ambient color-glow projection.
-
-12. **Kinetic Puncher / Video Edit**
-    - AMV / kinetic typography engine scoring syllables, punch words, and focal impact scales.
+9. **Spotify 3D Card**
+   - Tilt-reactive, depth-mapped 3D perspective album artwork card with ambient color-glow projection.
 
 ---
 
 ## 🔐 How to Login & Connect Spotify
 
-### Option 1: Automatic OAuth Sign-In (Recommended)
-1. Visit **[gatekeep.saumya.space](https://gatekeep.saumya.space)**.
+### Option 1: One-Click OAuth Sign-In (For You & Visitors)
+1. Open **[gatekeep.saumya.space](https://gatekeep.saumya.space)**.
 2. Click **Connect Spotify** in the top navigation or dock.
-3. You will be redirected to the secure Spotify authorization screen.
-4. Click **Agree** to authorize live playback reading permissions (`user-read-playback-state`, `user-modify-playback-state`, `user-read-currently-playing`).
-5. You'll be redirected back to GATEKEEP — start playback on any Spotify app (desktop, mobile, or web), and lyrics will immediately sync!
+3. Spotify will present their official authorization consent prompt:
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                       Spotify                               │
+│                                                             │
+│   GATEKEEP wants access to your Spotify account:            │
+│                                                             │
+│   • View your currently playing track                       │
+│   • View playback state and devices                         │
+│   • Control playback on your devices (seek & sync)          │
+│                                                             │
+│             [ AGREE ]          [ Cancel ]                   │
+└─────────────────────────────────────────────────────────────┘
+```
+
+4. Click **Agree** — you'll be redirected back to GATEKEEP and lyrics will immediately sync with your music!
+
+---
 
 ### Option 2: Custom Spotify Developer App (Self-Hosted / BYOK)
-If you are hosting your own instance or want to use your personal Spotify Developer Client ID:
-1. Go to the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard).
-2. Create an App and copy your **Client ID**.
+If you run your own instance or want to use your own Spotify Developer Client ID:
+
+![Spotify Developer Dashboard Settings](docs/images/spotify-app-settings.png)
+
+1. Open the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) and create an app.
+2. Go to **Settings** and copy your **Client ID**.
 3. Under **Redirect URIs**, add:
-   - For local development: `http://127.0.0.1:3000/callback` (or `http://localhost:3000/callback`)
-   - For your production domain: `https://your-domain.com/callback` (e.g. `https://gatekeep.saumya.space/callback`)
-4. In GATEKEEP, click the settings gear / setup modal and paste your custom Client ID.
-5. Authorize using direct PKCE.
+   - For local development: `http://127.0.0.1:3000/callback`
+   - For production: `https://gatekeep.saumya.space/callback`
+4. Click **Save**.
+5. In GATEKEEP, click the settings modal, paste your Client ID, and authorize.
+
+---
+
+### 🔄 Authorization Architecture
+
+![Spotify Authorization Flow](docs/images/spotify-oauth-flow.png)
 
 ---
 
@@ -139,7 +155,7 @@ NEXTAUTH_SECRET=your_nextauth_secret_hash
 # Start Next.js development server
 npm run dev
 
-# Run comprehensive 4-tier test suite (378 tests)
+# Run comprehensive test suite (373 tests)
 npm test
 
 # Build for production
