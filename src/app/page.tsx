@@ -10,7 +10,6 @@ import { SpotifySetupModal } from '@/components/player/SpotifySetupModal';
 import { KineticLyrics } from '@/components/visualizer/KineticLyrics';
 import { AmbientShader } from '@/components/visualizer/AmbientShader';
 import { ParticleDust } from '@/components/visualizer/ParticleDust';
-import { ThemeScreamOverlay } from '@/components/visualizer/ThemeScreamOverlay';
 import { VisualizerThemeSelector } from '@/components/visualizer/VisualizerThemeSelector';
 import { ControlBar } from '@/components/navigation/ControlBar';
 import { PersistentPlaybackDock } from '@/components/player/PersistentPlaybackDock';
@@ -78,9 +77,6 @@ export default function HomePage() {
           <KineticLyrics showModeSwitcher={false} />
         </div>
       </section>
-
-      {/* Cinematic Theme Scream Splash Overlay */}
-      <ThemeScreamOverlay currentMode={visualizerMode} />
 
       {/* Redesigned Compact Persistent Playback Dock */}
       <PersistentPlaybackDock />

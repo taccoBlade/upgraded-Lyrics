@@ -184,6 +184,41 @@ export function LiquidType({
         className="absolute inset-0 w-full h-full object-cover opacity-25 pointer-events-none filter blur-md"
       />
 
+      {/* Dynamic Submerged Liquid Artwork Backdrop */}
+      {Boolean(currentTrack?.albumArt) && (
+        <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-0 overflow-hidden">
+          <motion.div
+            animate={{
+              scale: isViscousStretch ? 1.08 : 1.0,
+              rotate: [0, 1.5, -1.5, 0],
+            }}
+            transition={{
+              rotate: { repeat: Infinity, duration: 18, ease: 'easeInOut' },
+              scale: { duration: 0.45, ease: 'easeOut' },
+            }}
+            className="relative w-88 h-88 sm:w-[480px] sm:h-[480px] rounded-[36px] overflow-hidden opacity-35 filter blur-[2px] shadow-[0_0_80px_rgba(168,85,247,0.3)] border border-purple-500/20"
+            style={{
+              filter: 'url(#liquid-displacement-filter) contrast(115%) saturate(130%)',
+            }}
+          >
+            <img
+              src={currentTrack.albumArt}
+              alt={currentTrack.album || currentTrack.title}
+              crossOrigin="anonymous"
+              className="w-full h-full object-cover"
+            />
+            {/* Fluid deep-sea purple caustic overlay */}
+            <div
+              className="absolute inset-0"
+              style={{
+                background:
+                  'radial-gradient(circle at center, transparent 30%, rgba(5,2,13,0.7) 70%, #05020D 100%)',
+              }}
+            />
+          </motion.div>
+        </div>
+      )}
+
       {/* 3. Deep Ambient Liquid Mercury Glow Backdrop */}
       <div
         className="absolute inset-0 pointer-events-none opacity-40 z-0"

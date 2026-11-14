@@ -27,18 +27,18 @@ export function VoidTheme({
       {/* 1. Ghostly Cosmic Planetary Silhouette of Album Art (Blurred B&W in the Center) */}
       {Boolean(currentTrack?.albumArt) && (
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-0">
-          <div className="relative w-80 h-80 sm:w-[480px] sm:h-[480px] rounded-full overflow-hidden opacity-25 filter blur-md">
+          <div className="relative w-80 h-80 sm:w-[480px] sm:h-[480px] rounded-full overflow-hidden opacity-30 filter blur-xs">
             <img
               src={currentTrack.albumArt}
               alt={currentTrack.album || currentTrack.title}
               crossOrigin="anonymous"
-              className="w-full h-full object-cover filter grayscale contrast-150"
+              className="w-full h-full object-cover filter grayscale contrast-125"
             />
-            {/* Deep celestial radial vignette mask fading into void */}
+            {/* Soft celestial radial vignette mask fading smoothly into void */}
             <div
               className="absolute inset-0"
               style={{
-                background: 'radial-gradient(circle, transparent 25%, rgba(0,0,0,0.85) 68%, #000 100%)',
+                background: 'radial-gradient(circle, transparent 40%, rgba(0,0,0,0.6) 72%, #000 100%)',
               }}
             />
           </div>
