@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Sparkles, Music, Share2, Check, ArrowRight, RotateCcw, X } from 'lucide-react';
 import { ALL_DEMO_TRACKS, DemoTrack } from '@/data/demoTracks';
 import { usePlayerStore, VisualizerMode } from '@/stores/usePlayerStore';
+import { useSpotifyStore } from '@/stores/useSpotifyStore';
 import { useThemeUnlockStore } from '@/stores/useThemeUnlockStore';
 import { getThemeMeta } from '@/components/visualizer/themes/ThemeRegistry';
 import { playMechanicalClick, playModeWhoosh } from '@/lib/soundFx';
@@ -124,12 +125,26 @@ export function VibeQuizModal({ isOpen, onClose }: VibeQuizModalProps) {
   const [selectedAffinities, setSelectedAffinities] = useState<VisualizerMode[]>([]);
   const [resultTheme, setResultTheme] = useState<VisualizerMode | null>(null);
   const [copiedShare, setCopiedShare] = useState(false);
+  const [isSelfOpen, setIsSelfOpen] = useState(false);
 
   const setVisualizerMode = usePlayerStore((s) => s.setVisualizerMode);
   const loadCustomTrack = usePlayerStore((s) => s.loadCustomTrack);
   const unlockTheme = useThemeUnlockStore((s) => s.unlockTheme);
 
-  if (!isOpen) return null;
+  // Allow opening via global event
+  React.useEffect(() => {
+    const handleOpenEvent = () => setIsSelfOpen(true);
+    window.addEventListener('gatekeep:open-vibe-quiz', handleOpenEvent);
+    return () => window.removeEventListener('gatekeep:open-vibe-quiz', handleOpenEvent);
+  }, []);
+
+  const effectivelyOpen = isOpen || isSelfOpen;
+  const handleClose = () => {
+    setIsSelfOpen(false);
+    onClose();
+  };
+
+  if (!effectivelyOpen) return null;
 
   const handleSelectOption = (affinity: VisualizerMode) => {
     triggerHaptic('light');
@@ -167,19 +182,42 @@ export function VibeQuizModal({ isOpen, onClose }: VibeQuizModalProps) {
     setCopiedShare(false);
   };
 
-  const handleApplyAndPlay = () => {
+  const handleApplyAndPlay = async () => {
     if (!resultTheme) return;
     playModeWhoosh();
     triggerHaptic('medium');
     setVisualizerMode(resultTheme);
 
-    // Pick a fitting demo track from ALL_DEMO_TRACKS
-    const track = ALL_DEMO_TRACKS[Math.floor(Math.random() * ALL_DEMO_TRACKS.length)];
-    if (track) {
-      loadCustomTrack(track);
+    if (typeof window !== 'undefined') {
+      sessionStorage.setItem('gatekeep_vibe_chosen', 'true');
     }
 
-    onClose();
+    const isAuthed = useSpotifyStore.getState().isAuthenticated;
+    if (isAuthed) {
+      usePlayerStore.getState().setMode('spotify');
+
+      // Check if last played song is loaded; if not, query Spotify
+      let currentTrack = usePlayerStore.getState().currentTrack;
+      if (!currentTrack.id) {
+        await useSpotifyStore.getState().fetchRecentlyPlayedTrack();
+        currentTrack = usePlayerStore.getState().currentTrack;
+      }
+
+      // Try playing on Spotify
+      const started = await useSpotifyStore.getState().executePlaybackCommand('play', currentTrack.spotifyUri);
+      if (!started) {
+        // Open the device launch guide so user can open Spotify on phone / web and press play
+        useSpotifyStore.getState().openNoDeviceModal();
+      }
+    } else {
+      // Pick a fitting demo track from ALL_DEMO_TRACKS
+      const track = ALL_DEMO_TRACKS[Math.floor(Math.random() * ALL_DEMO_TRACKS.length)];
+      if (track) {
+        loadCustomTrack(track);
+      }
+    }
+
+    handleClose();
     handleReset();
   };
 
@@ -219,7 +257,7 @@ export function VibeQuizModal({ isOpen, onClose }: VibeQuizModalProps) {
         onClick={(e) => {
           if (e.target === e.currentTarget) {
             playMechanicalClick();
-            onClose();
+            handleClose();
           }
         }}
         className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-2xl select-none cursor-pointer"
@@ -252,7 +290,7 @@ export function VibeQuizModal({ isOpen, onClose }: VibeQuizModalProps) {
             <button
               onClick={() => {
                 playMechanicalClick();
-                onClose();
+                handleClose();
               }}
               className="p-1.5 rounded-full text-neutral-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
             >

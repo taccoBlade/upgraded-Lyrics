@@ -52,6 +52,7 @@ interface SpotifyState {
   executePlaybackCommand: (action: 'play' | 'pause' | 'next' | 'previous' | 'seek', param?: any) => Promise<boolean>;
   playTrackUri: (spotifyUri: string) => Promise<boolean>;
   fetchAndPlayItem: (type: SpotifyItemType, id: string) => Promise<boolean>;
+  fetchRecentlyPlayedTrack: () => Promise<boolean>;
   pollCurrentlyPlaying: () => Promise<void>;
 }
 
@@ -98,6 +99,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
     // When valid credentials exist, automatically switch to Spotify mode and start live sync
     if (isValid) {
       usePlayerStore.getState().setMode('spotify');
+      get().fetchRecentlyPlayedTrack();
       if (!get().isPolling) {
         get().startPolling();
       }
@@ -363,6 +365,91 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
     }
   },
 
+  fetchRecentlyPlayedTrack: async (): Promise<boolean> => {
+    const { accessToken } = get();
+    if (!accessToken) return false;
+
+    try {
+      // 1. Check currently-playing first
+      let res = await fetch('https://api.spotify.com/v1/me/player/currently-playing', {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+
+      let trackItem: any = null;
+      if (res.ok && res.status !== 204) {
+        const data = await res.json();
+        trackItem = data?.item;
+      }
+
+      // 2. Fallback to full player endpoint
+      if (!trackItem) {
+        const playerRes = await fetch('https://api.spotify.com/v1/me/player', {
+          headers: { Authorization: `Bearer ${accessToken}` },
+        });
+        if (playerRes.ok && playerRes.status !== 204) {
+          const playerData = await playerRes.json();
+          trackItem = playerData?.item;
+        }
+      }
+
+      // 3. Fallback to recently-played endpoint
+      if (!trackItem) {
+        const recentRes = await fetch('https://api.spotify.com/v1/me/player/recently-played?limit=1', {
+          headers: { Authorization: `Bearer ${accessToken}` },
+        });
+        if (recentRes.ok && recentRes.status !== 204) {
+          const recentData = await recentRes.json();
+          trackItem = recentData?.items?.[0]?.track;
+        }
+      }
+
+      if (trackItem && trackItem.id) {
+        const artistNames = trackItem.artists?.map((a: any) => a.name).join(', ') || 'Unknown Artist';
+        const albumArt = trackItem.album?.images?.[0]?.url || '/demo/covers/neo-tokyo.svg';
+
+        const playerStore = usePlayerStore.getState();
+        playerStore.setTrack({
+          id: trackItem.id,
+          title: trackItem.name,
+          artist: artistNames,
+          album: trackItem.album?.name || '',
+          albumArt: albumArt,
+          durationMs: trackItem.duration_ms,
+          palette: ['#05050A', '#1E1B4B', '#7C3AED', '#38BDF8'],
+          vibeTag: 'Spotify Stream',
+          storyQuote: `${trackItem.name} — ${artistNames}`,
+          spotifyUri: trackItem.uri,
+        });
+
+        // 4. Pre-fetch synchronized lyrics
+        fetchLyricsFromLrclib(trackItem.name, artistNames, trackItem.duration_ms / 1000).then((lyricsResult) => {
+          if (usePlayerStore.getState().currentTrack.id === trackItem.id) {
+            if (lyricsResult && lyricsResult.synced.length > 0) {
+              playerStore.setLyrics(lyricsResult.synced);
+            } else if (lyricsResult && lyricsResult.plain) {
+              const plainLines = lyricsResult.plain
+                .split(/\r?\n/)
+                .map((l) => l.trim())
+                .filter(Boolean);
+              if (plainLines.length > 0) {
+                const stepMs = trackItem.duration_ms / plainLines.length;
+                playerStore.setLyrics(
+                  plainLines.map((text, i) => ({ timeMs: Math.round(i * stepMs), text }))
+                );
+              }
+            }
+          }
+        });
+
+        return true;
+      }
+      return false;
+    } catch (err) {
+      console.warn('Spotify fetchRecentlyPlayedTrack notice:', err);
+      return false;
+    }
+  },
+
   executePlaybackCommand: async (action, param) => {
     const { accessToken } = get();
     if (!accessToken) return false;
@@ -373,6 +460,9 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
 
     if (action === 'play') {
       url = `${url}/play`;
+      if (typeof param === 'string' && param.startsWith('spotify:')) {
+        body = param.startsWith('spotify:track:') ? { uris: [param] } : { context_uri: param };
+      }
     } else if (action === 'pause') {
       url = `${url}/pause`;
     } else if (action === 'next') {

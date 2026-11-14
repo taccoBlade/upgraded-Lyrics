@@ -23,6 +23,15 @@ export function SpotifyAuthSync() {
 
       setToken(session.accessToken, remainingSeconds);
       setMode('spotify');
+      useSpotifyStore.getState().fetchRecentlyPlayedTrack();
+
+      // Upon successful login, guide user to pick their vibe experience
+      const vibeChosen = typeof window !== 'undefined' ? sessionStorage.getItem('gatekeep_vibe_chosen') : null;
+      if (!vibeChosen) {
+        setTimeout(() => {
+          window.dispatchEvent(new CustomEvent('gatekeep:open-vibe-quiz'));
+        }, 300);
+      }
     } else if (status === 'unauthenticated' && nextAuthActive.current) {
       nextAuthActive.current = false;
       logout();

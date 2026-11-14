@@ -18,6 +18,8 @@ import { SpotifyConnectBanner } from '@/components/landing/SpotifyConnectBanner'
 import { FirstTimeShortcutToast } from '@/components/overlays/FirstTimeShortcutToast';
 import { ThemeUnlockModal } from '@/components/modals/ThemeUnlockModal';
 import { NoDeviceModal } from '@/components/modals/NoDeviceModal';
+import { LoginGateModal } from '@/components/modals/LoginGateModal';
+import { VibeQuizModal } from '@/components/modals/VibeQuizModal';
 import { SpotifyWebPlayer } from '@/components/player/SpotifyWebPlayer';
 
 export default function HomePage() {
@@ -137,6 +139,7 @@ export default function HomePage() {
       <SpotifySetupModal isOpen={isSetupModalOpen} onClose={closeSetupModal} />
       <ThemeUnlockModal />
       <NoDeviceModal />
+      <LoginGateModal />
     </main>
   );
 }
