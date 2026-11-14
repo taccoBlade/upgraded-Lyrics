@@ -4,6 +4,10 @@ import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePlayerStore, THEME_MODES } from '@/stores/usePlayerStore';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
+import { useThemeUnlockStore } from '@/stores/useThemeUnlockStore';
+import { useFullscreen } from '@/hooks/useFullscreen';
+import { triggerHaptic } from '@/lib/haptics';
+import { playMechanicalClick, playModeWhoosh } from '@/lib/soundFx';
 import { VISUALIZER_THEMES, getThemeMeta } from '@/components/visualizer/themes/ThemeRegistry';
 import {
   ChevronDown,
@@ -13,8 +17,15 @@ import {
   ExternalLink,
   Coffee,
   Palette,
+  Maximize2,
+  Minimize2,
+  Sparkles,
+  Lock,
+  Command,
 } from 'lucide-react';
 import { SpotifyLoginButton } from '@/components/auth/SpotifyLoginButton';
+import { KeyboardShortcutOverlay } from '@/components/overlays/KeyboardShortcutOverlay';
+import { VibeQuizModal } from '@/components/modals/VibeQuizModal';
 
 interface ControlBarProps {
   onOpenThemeSelector: () => void;
@@ -25,16 +36,28 @@ export function ControlBar({ onOpenThemeSelector }: ControlBarProps) {
   const setVisualizerMode = usePlayerStore((s) => s.setVisualizerMode);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
   const toggleHud = usePlayerStore((s) => s.toggleHud);
+  const nextTrack = usePlayerStore((s) => s.nextTrack);
+  const prevTrack = usePlayerStore((s) => s.prevTrack);
+  const mode = usePlayerStore((s) => s.mode);
 
   const openSetupModal = useSpotifyStore((s) => s.openSetupModal);
 
-  // Active popovers
+  // Theme unlocking
+  const isThemeUnlocked = useThemeUnlockStore((s) => s.isThemeUnlocked);
+  const openUnlockModal = useThemeUnlockStore((s) => s.openUnlockModal);
+
+  // Fullscreen
+  const { isFullscreen, toggleFullscreen } = useFullscreen();
+
+  // Modals & Popovers
   const [activePopover, setActivePopover] = useState<'theme' | null>(null);
   const [isTutorialOpen, setIsTutorialOpen] = useState(false);
+  const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
+  const [isVibeQuizOpen, setIsVibeQuizOpen] = useState(false);
 
   const activeTheme = getThemeMeta(visualizerMode);
 
-  // Handle outside click & Esc
+  // Handle outside click & Keyboard Shortcuts
   const containerRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -42,44 +65,90 @@ export function ControlBar({ onOpenThemeSelector }: ControlBarProps) {
         setActivePopover(null);
       }
     };
+
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
         if (e.key === 'Escape') {
           setActivePopover(null);
           setIsTutorialOpen(false);
+          setIsShortcutsOpen(false);
+          setIsVibeQuizOpen(false);
         }
         return;
       }
+
       if (e.key === 'Escape') {
         setActivePopover(null);
         setIsTutorialOpen(false);
+        setIsShortcutsOpen(false);
+        setIsVibeQuizOpen(false);
       } else if (e.code === 'Space' || e.key === ' ') {
         e.preventDefault();
+        triggerHaptic('light');
         togglePlay();
       } else if (e.key === 'h' || e.key === 'H') {
+        triggerHaptic('light');
         toggleHud();
+      } else if (e.key === 'f' || e.key === 'F') {
+        e.preventDefault();
+        toggleFullscreen();
+      } else if (e.key === '?' || (e.shiftKey && e.key === '/')) {
+        e.preventDefault();
+        triggerHaptic('light');
+        setIsShortcutsOpen((prev) => !prev);
       } else if (e.key === 't' || e.key === 'T') {
-        const idx = THEME_MODES.indexOf(visualizerMode);
-        const next = THEME_MODES[(idx + 1) % THEME_MODES.length];
-        setVisualizerMode(next);
+        triggerHaptic('light');
+        playModeWhoosh();
+        const currentIdx = THEME_MODES.indexOf(visualizerMode);
+        // Find next unlocked theme
+        for (let i = 1; i <= THEME_MODES.length; i++) {
+          const candidate = THEME_MODES[(currentIdx + i) % THEME_MODES.length];
+          if (isThemeUnlocked(candidate)) {
+            setVisualizerMode(candidate);
+            break;
+          }
+        }
+      } else if (e.key === 'ArrowRight' && mode === 'demo') {
+        e.preventDefault();
+        triggerHaptic('light');
+        nextTrack();
+      } else if (e.key === 'ArrowLeft' && mode === 'demo') {
+        e.preventDefault();
+        triggerHaptic('light');
+        prevTrack();
       }
     };
+
     window.addEventListener('mousedown', handleClickOutside);
     window.addEventListener('keydown', handleKeyDown);
+    const handleOpenShortcutsEvent = () => setIsShortcutsOpen(true);
+    window.addEventListener('gatekeep:open-shortcuts', handleOpenShortcutsEvent);
+
     return () => {
       window.removeEventListener('mousedown', handleClickOutside);
       window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('gatekeep:open-shortcuts', handleOpenShortcutsEvent);
     };
-  }, [toggleHud, togglePlay, visualizerMode, setVisualizerMode]);
+  }, [
+    toggleHud,
+    togglePlay,
+    visualizerMode,
+    setVisualizerMode,
+    toggleFullscreen,
+    isThemeUnlocked,
+    mode,
+    nextTrack,
+    prevTrack,
+  ]);
 
   return (
     <>
       {/* Refined Fixed Top Navigation Grid */}
-      <header className="fixed inset-x-0 top-0 z-40 select-none px-4 py-3 sm:px-8 sm:py-4 pointer-events-none flex items-center justify-between">
-        {/* TOP LEFT: Refined Brand & Elegant Text Support */}
-        <div className="pointer-events-auto flex items-center gap-2.5 sm:gap-3.5">
-          <div className="flex items-center gap-2">
-            {/* Circular High-Res Brand Emblem */}
+      <header className="fixed inset-x-0 top-0 z-40 select-none px-3 py-2.5 sm:px-8 sm:py-4 pointer-events-none flex items-center justify-between">
+        {/* TOP LEFT: Brand, Support, & Vibe Quiz */}
+        <div className="pointer-events-auto flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            {/* Brand Emblem */}
             <div className="relative w-5 h-5 sm:w-5.5 sm:h-5.5 rounded-full overflow-hidden border border-white/20 shadow-[0_0_12px_rgba(255,255,255,0.15)] shrink-0 bg-black">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
@@ -94,12 +163,25 @@ export function ControlBar({ onOpenThemeSelector }: ControlBarProps) {
 
           <span className="text-white/20 font-mono text-xs select-none">/</span>
 
-          {/* Understated, Elegant Support Link (No heavy button styling) */}
+          {/* Vibe Quiz Launcher Button */}
+          <button
+            onClick={() => {
+              triggerHaptic('light');
+              setIsVibeQuizOpen(true);
+            }}
+            className="flex items-center gap-1 px-2 py-1 rounded-full bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/30 text-[10px] sm:text-[11px] font-mono text-purple-300 hover:text-purple-200 transition cursor-pointer"
+            title="What's Your Vibe? Mini Quiz"
+          >
+            <Sparkles size={11} className="text-purple-400 animate-pulse" />
+            <span className="hidden xs:inline">Vibe Match</span>
+          </button>
+
+          {/* Support Link */}
           <a
             href="https://topmate.io/saumya_parekh/2408148"
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center gap-1.5 text-[10px] sm:text-[11px] font-mono tracking-wider text-amber-300/80 hover:text-amber-200 transition-colors cursor-pointer group"
+            className="hidden sm:flex items-center gap-1.5 text-[10px] sm:text-[11px] font-mono tracking-wider text-amber-300/80 hover:text-amber-200 transition-colors cursor-pointer group"
             title="Support GATEKEEP via UPI / Cards on Topmate"
           >
             <Coffee size={11} className="text-amber-400 group-hover:scale-110 transition-transform" />
@@ -107,13 +189,16 @@ export function ControlBar({ onOpenThemeSelector }: ControlBarProps) {
           </a>
         </div>
 
-        {/* TOP RIGHT: Compact Instruments & Consolidated Theme Control */}
-        <div ref={containerRef} className="pointer-events-auto flex items-center gap-2 sm:gap-2.5">
+        {/* TOP RIGHT: Theme Selector, Spotify, Fullscreen & Instruments */}
+        <div ref={containerRef} className="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
           {/* Consolidated Theme Selector */}
           <div className="relative">
             <button
-              onClick={() => setActivePopover((prev) => (prev === 'theme' ? null : 'theme'))}
-              className={`flex items-center gap-1.5 sm:gap-2 h-7 sm:h-8 rounded-full border px-2.5 sm:px-3 text-[10px] font-mono transition-all duration-200 backdrop-blur-xl cursor-pointer ${
+              onClick={() => {
+                triggerHaptic('light');
+                setActivePopover((prev) => (prev === 'theme' ? null : 'theme'));
+              }}
+              className={`flex items-center gap-1.5 sm:gap-2 h-7 sm:h-8 rounded-full border px-2 sm:px-3 text-[10px] font-mono transition-all duration-200 backdrop-blur-xl cursor-pointer ${
                 activePopover === 'theme'
                   ? 'border-white/30 bg-white/10 text-white'
                   : 'border-white/10 bg-[#0A0C10]/70 text-neutral-300 hover:border-white/20 hover:text-white'
@@ -125,7 +210,7 @@ export function ControlBar({ onOpenThemeSelector }: ControlBarProps) {
                 className="shrink-0"
                 style={{ color: activeTheme?.accentColor || '#1DB954' }}
               />
-              <span className="max-w-[70px] sm:max-w-[120px] truncate">{activeTheme?.name}</span>
+              <span className="max-w-[65px] sm:max-w-[110px] truncate">{activeTheme?.name}</span>
               <ChevronDown size={10} className="text-neutral-400 shrink-0" />
             </button>
 
@@ -156,12 +241,20 @@ export function ControlBar({ onOpenThemeSelector }: ControlBarProps) {
                   <div className="max-h-60 overflow-y-auto divide-y divide-white/5">
                     {VISUALIZER_THEMES.map((theme) => {
                       const isSelected = theme.id === visualizerMode;
+                      const unlocked = isThemeUnlocked(theme.id);
                       return (
                         <button
                           key={theme.id}
                           onClick={() => {
-                            setVisualizerMode(theme.id);
-                            setActivePopover(null);
+                            if (!unlocked) {
+                              setActivePopover(null);
+                              openUnlockModal(theme.id);
+                            } else {
+                              triggerHaptic('light');
+                              playModeWhoosh();
+                              setVisualizerMode(theme.id);
+                              setActivePopover(null);
+                            }
                           }}
                           className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-left transition cursor-pointer text-[10px] ${
                             isSelected
@@ -169,14 +262,24 @@ export function ControlBar({ onOpenThemeSelector }: ControlBarProps) {
                               : 'text-neutral-300 hover:bg-white/5 hover:text-white'
                           }`}
                         >
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
                             <span
                               className="h-1.5 w-1.5 rounded-full shrink-0"
                               style={{ backgroundColor: theme.accentColor }}
                             />
-                            <span>{theme.name}</span>
+                            <span className="truncate">{theme.name}</span>
                           </div>
-                          <span className="text-[8px] text-neutral-500 uppercase">{theme.category}</span>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {!unlocked ? (
+                              <span className="flex items-center gap-1 text-[8px] font-mono px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                                <Lock size={8} />
+                                <span>SHARE</span>
+                              </span>
+                            ) : (
+                              <span className="text-[8px] text-neutral-500 uppercase">{theme.category}</span>
+                            )}
+                          </div>
                         </button>
                       );
                     })}
@@ -186,22 +289,51 @@ export function ControlBar({ onOpenThemeSelector }: ControlBarProps) {
             </AnimatePresence>
           </div>
 
-          {/* Spotify Connection State */}
+          {/* Spotify Connection Button */}
           <SpotifyLoginButton variant="compact" />
+
+          {/* Fullscreen Button */}
+          <button
+            onClick={toggleFullscreen}
+            className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#0A0C10]/70 hover:bg-white/10 border border-white/10 text-neutral-300 hover:text-white transition flex items-center justify-center cursor-pointer backdrop-blur-xl"
+            title={isFullscreen ? 'Exit Fullscreen (F / ESC)' : 'Fullscreen Visualizer (F)'}
+            aria-label="Toggle Fullscreen"
+          >
+            {isFullscreen ? <Minimize2 size={12} /> : <Maximize2 size={12} />}
+          </button>
+
+          {/* Shortcuts Icon */}
+          <button
+            onClick={() => {
+              triggerHaptic('light');
+              setIsShortcutsOpen(true);
+            }}
+            className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#0A0C10]/70 hover:bg-white/10 border border-white/10 text-neutral-300 hover:text-white transition flex items-center justify-center cursor-pointer backdrop-blur-xl"
+            title="Keyboard Shortcuts (?)"
+            aria-label="Keyboard Shortcuts"
+          >
+            <Command size={12} />
+          </button>
 
           {/* Help / Guide Icon */}
           <button
-            onClick={() => setIsTutorialOpen(true)}
-            className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#0A0C10]/70 hover:bg-white/10 border border-white/10 text-neutral-400 hover:text-white transition flex items-center justify-center cursor-pointer backdrop-blur-xl"
+            onClick={() => {
+              triggerHaptic('light');
+              setIsTutorialOpen(true);
+            }}
+            className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#0A0C10]/70 hover:bg-white/10 border border-white/10 text-neutral-400 hover:text-white transition flex items-center justify-center cursor-pointer backdrop-blur-xl hidden xs:flex"
             title="Spotify Connection Guide"
             aria-label="Spotify Guide"
           >
-            <HelpCircle size={13} />
+            <HelpCircle size={12} />
           </button>
 
           {/* Settings Sliders */}
           <button
-            onClick={openSetupModal}
+            onClick={() => {
+              triggerHaptic('light');
+              openSetupModal();
+            }}
             className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#0A0C10]/70 hover:bg-white/10 border border-white/10 text-neutral-400 hover:text-white transition flex items-center justify-center cursor-pointer backdrop-blur-xl"
             title="Settings & Diagnostics"
             aria-label="Settings"
@@ -210,6 +342,18 @@ export function ControlBar({ onOpenThemeSelector }: ControlBarProps) {
           </button>
         </div>
       </header>
+
+      {/* Keyboard Shortcuts Overlay Modal */}
+      <KeyboardShortcutOverlay
+        isOpen={isShortcutsOpen}
+        onClose={() => setIsShortcutsOpen(false)}
+      />
+
+      {/* What's Your Vibe Modal */}
+      <VibeQuizModal
+        isOpen={isVibeQuizOpen}
+        onClose={() => setIsVibeQuizOpen(false)}
+      />
 
       {/* Tutorial Modal */}
       <AnimatePresence>

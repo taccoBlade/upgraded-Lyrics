@@ -32,6 +32,8 @@ interface SpotifyState {
   lastPollTimestamp: number;
   spotifyProgressMs: number;
   isSetupModalOpen: boolean;
+  webPlaybackDeviceId: string | null;
+  isNoDeviceModalOpen: boolean;
 
   // Actions
   initAuth: () => void;
@@ -44,6 +46,9 @@ interface SpotifyState {
   stopPolling: () => void;
   openSetupModal: () => void;
   closeSetupModal: () => void;
+  openNoDeviceModal: () => void;
+  closeNoDeviceModal: () => void;
+  setWebPlaybackDeviceId: (id: string | null) => void;
   executePlaybackCommand: (action: 'play' | 'pause' | 'next' | 'previous' | 'seek', param?: any) => Promise<boolean>;
   playTrackUri: (spotifyUri: string) => Promise<boolean>;
   fetchAndPlayItem: (type: SpotifyItemType, id: string) => Promise<boolean>;
@@ -51,6 +56,7 @@ interface SpotifyState {
 }
 
 let pollingIntervalId: NodeJS.Timeout | null = null;
+let retryTimeoutId: NodeJS.Timeout | null = null;
 let listenersAttached = false;
 
 export const useSpotifyStore = create<SpotifyState>((set, get) => ({
@@ -67,9 +73,14 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
   lastPollTimestamp: 0,
   spotifyProgressMs: 0,
   isSetupModalOpen: false,
+  webPlaybackDeviceId: null,
+  isNoDeviceModalOpen: false,
 
   openSetupModal: () => set({ isSetupModalOpen: true }),
   closeSetupModal: () => set({ isSetupModalOpen: false }),
+  openNoDeviceModal: () => set({ isNoDeviceModalOpen: true }),
+  closeNoDeviceModal: () => set({ isNoDeviceModalOpen: false }),
+  setWebPlaybackDeviceId: (id) => set({ webPlaybackDeviceId: id, hasActiveDevice: Boolean(id) }),
 
   initAuth: () => {
     const clientId = getStoredClientId();
@@ -126,6 +137,10 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
 
   logout: () => {
     get().stopPolling();
+    if (retryTimeoutId) {
+      clearTimeout(retryTimeoutId);
+      retryTimeoutId = null;
+    }
     clearSpotifyStorage();
     set({
       clientId: '',
@@ -138,6 +153,8 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
       observerMode: false,
       lastPollTimestamp: 0,
       spotifyProgressMs: 0,
+      webPlaybackDeviceId: null,
+      isNoDeviceModalOpen: false,
     });
     usePlayerStore.getState().selectDemoTrack(0);
     usePlayerStore.setState({ isPlaying: false, seekTarget: null });
@@ -145,6 +162,10 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
 
   startPolling: () => {
     if (pollingIntervalId) return;
+    if (retryTimeoutId) {
+      clearTimeout(retryTimeoutId);
+      retryTimeoutId = null;
+    }
     set({ isPolling: true });
 
     // Immediate poll
@@ -176,6 +197,10 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
     if (pollingIntervalId) {
       clearInterval(pollingIntervalId);
       pollingIntervalId = null;
+    }
+    if (retryTimeoutId) {
+      clearTimeout(retryTimeoutId);
+      retryTimeoutId = null;
     }
     set({ isPolling: false });
   },
@@ -223,7 +248,15 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
       if (res.status === 429) {
         const retryAfterSec = parseInt(res.headers.get('Retry-After') || '5', 10);
         get().stopPolling();
-        setTimeout(() => get().startPolling(), Math.max(1, retryAfterSec) * 1000);
+        if (retryTimeoutId) {
+          clearTimeout(retryTimeoutId);
+        }
+        retryTimeoutId = setTimeout(() => {
+          retryTimeoutId = null;
+          if (get().isAuthenticated && usePlayerStore.getState().mode === 'spotify') {
+            get().startPolling();
+          }
+        }, Math.max(1, retryAfterSec) * 1000);
         return;
       }
 
@@ -348,7 +381,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
     }
 
     try {
-      const res = await fetch(url, {
+      let res = await fetch(url, {
         method,
         headers: {
           Authorization: `Bearer ${accessToken}`,
@@ -356,6 +389,61 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
         },
         body: body ? JSON.stringify(body) : undefined,
       });
+
+      // If 404 on play command, try waking web player or finding active device
+      if (res.status === 404 && action === 'play') {
+        const { webPlaybackDeviceId } = get();
+        if (webPlaybackDeviceId) {
+          res = await fetch(`https://api.spotify.com/v1/me/player/play?device_id=${webPlaybackDeviceId}`, {
+            method: 'PUT',
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+              'Content-Type': 'application/json',
+            },
+          });
+        }
+
+        if (res.status === 404) {
+          try {
+            const devRes = await fetch('https://api.spotify.com/v1/me/player/devices', {
+              headers: { Authorization: `Bearer ${accessToken}` },
+            });
+            if (devRes.ok) {
+              const devData = await devRes.json();
+              const devices = devData.devices || [];
+              if (devices.length > 0) {
+                const target = devices.find((d: any) => d.is_active) || devices[0];
+                res = await fetch(`https://api.spotify.com/v1/me/player/play?device_id=${target.id}`, {
+                  method: 'PUT',
+                  headers: {
+                    Authorization: `Bearer ${accessToken}`,
+                    'Content-Type': 'application/json',
+                  },
+                });
+              } else {
+                set({ isNoDeviceModalOpen: true });
+                return false;
+              }
+            } else {
+              set({ isNoDeviceModalOpen: true });
+              return false;
+            }
+          } catch {
+            set({ isNoDeviceModalOpen: true });
+            return false;
+          }
+        }
+      }
+
+      if (res.status === 404 && action === 'play') {
+        set({ isNoDeviceModalOpen: true });
+        return false;
+      }
+
+      if (res.status === 404) {
+        set({ isNoDeviceModalOpen: true });
+        return false;
+      }
 
       if (res.status === 403) {
         set({ isPremium: false, observerMode: true });
@@ -419,6 +507,11 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
         } catch (devErr) {
           console.warn('Device wake fallback error:', devErr);
         }
+      }
+
+      if (res.status === 404) {
+        set({ isNoDeviceModalOpen: true });
+        return false;
       }
 
       if (res.status === 403) {

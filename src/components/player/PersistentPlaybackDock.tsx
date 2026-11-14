@@ -4,7 +4,9 @@ import React from 'react';
 import { motion } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
-import { Music, Play, Pause, SkipForward, SkipBack } from 'lucide-react';
+import { useFullscreen } from '@/hooks/useFullscreen';
+import { triggerHaptic } from '@/lib/haptics';
+import { Music, Play, Pause, SkipForward, SkipBack, Maximize2, Minimize2 } from 'lucide-react';
 
 export function PersistentPlaybackDock() {
   const currentTrack = usePlayerStore((s) => s.currentTrack);
@@ -19,10 +21,12 @@ export function PersistentPlaybackDock() {
   const prevTrack = usePlayerStore((s) => s.prevTrack);
   const executePlaybackCommand = useSpotifyStore((s) => s.executePlaybackCommand);
   const pollCurrentlyPlaying = useSpotifyStore((s) => s.pollCurrentlyPlaying);
+  const { isFullscreen, toggleFullscreen } = useFullscreen();
 
   if (!isHudVisible) return null;
 
   const handleTogglePlay = async () => {
+    triggerHaptic('light');
     if (mode === 'spotify') {
       await executePlaybackCommand(isPlaying ? 'pause' : 'play');
       setTimeout(pollCurrentlyPlaying, 250);
@@ -32,6 +36,7 @@ export function PersistentPlaybackDock() {
   };
 
   const handleNext = async () => {
+    triggerHaptic('light');
     if (mode === 'spotify') {
       await executePlaybackCommand('next');
       setTimeout(pollCurrentlyPlaying, 350);
@@ -41,6 +46,7 @@ export function PersistentPlaybackDock() {
   };
 
   const handlePrev = async () => {
+    triggerHaptic('light');
     if (mode === 'spotify') {
       await executePlaybackCommand('previous');
       setTimeout(pollCurrentlyPlaying, 350);
@@ -71,7 +77,7 @@ export function PersistentPlaybackDock() {
           <motion.div
             className="h-full bg-emerald-400/90 shadow-[0_0_8px_#10B981]"
             style={{ width: `${progressPct}%` }}
-            transition={{ ease: 'linear', duration: 0.1 }}
+            transition={{ ease: 'linear', duration: 1 }}
           />
         </div>
 
@@ -133,11 +139,22 @@ export function PersistentPlaybackDock() {
             </button>
           </div>
 
-          {/* Clean Timecode Display (Elapsed / Total) */}
-          <div className="flex items-center gap-1 font-mono text-[10px] sm:text-[11px] text-neutral-400 bg-white/[0.04] px-2.5 py-1 rounded-full border border-white/5 shrink-0">
-            <span className="text-white font-medium">{elapsedTime}</span>
-            <span className="text-neutral-600">/</span>
-            <span className="text-neutral-500">{totalTime}</span>
+          {/* Timecode & Fullscreen Trigger */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1 font-mono text-[10px] sm:text-[11px] text-neutral-400 bg-white/[0.04] px-2.5 py-1 rounded-full border border-white/5">
+              <span className="text-white font-medium">{elapsedTime}</span>
+              <span className="text-neutral-600">/</span>
+              <span className="text-neutral-500">{totalTime}</span>
+            </div>
+
+            <button
+              onClick={toggleFullscreen}
+              className="w-7 h-7 rounded-full bg-white/5 hover:bg-white/15 text-neutral-400 hover:text-white flex items-center justify-center transition cursor-pointer"
+              title={isFullscreen ? 'Exit Fullscreen (F)' : 'Fullscreen (F)'}
+              aria-label="Toggle Fullscreen"
+            >
+              {isFullscreen ? <Minimize2 size={11} /> : <Maximize2 size={11} />}
+            </button>
           </div>
         </div>
       </div>

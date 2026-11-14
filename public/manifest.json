@@ -1,11 +1,11 @@
 {
-  "name": "VibeSync — Synced Lyrics & Study HUD",
-  "short_name": "VibeSync",
-  "description": "Ultra-aesthetic synced lyrics visualizer, study companion HUD, and 9:16 story flex card generator.",
+  "name": "GATEKEEP — Spotify Synced Lyrics Visualizer",
+  "short_name": "GATEKEEP",
+  "description": "Aesthetic Spotify synced lyrics visualizer with 9 bespoke kinetic shader engines and ambient audio immersion.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#05050A",
-  "theme_color": "#05050A",
+  "background_color": "#050608",
+  "theme_color": "#050608",
   "icons": [
     {
       "src": "/icon.svg",

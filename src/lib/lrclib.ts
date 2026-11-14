@@ -116,12 +116,12 @@ export async function fetchLyricsFromLrclib(
     const cleanTitle = cleanTrackTitle(trackName);
     const primaryArtist = cleanArtistName(artistName);
 
-    const fetchOpts = {
+    const getFetchOpts = () => ({
       headers: {
         'User-Agent': 'VibeSync/1.0 (https://github.com/vibesync)',
       },
-      signal: AbortSignal.timeout(4000),
-    };
+      signal: AbortSignal.timeout(3500),
+    });
 
     // 1. Try exact match with duration
     const params = new URLSearchParams({
@@ -132,12 +132,12 @@ export async function fetchLyricsFromLrclib(
       params.set('duration', Math.round(durationSeconds).toString());
     }
 
-    let res = await fetch(`https://lrclib.net/api/get?${params.toString()}`, fetchOpts);
+    let res = await fetch(`https://lrclib.net/api/get?${params.toString()}`, getFetchOpts());
 
     // 2. If exact match with duration failed (due to album/single duration delta), try without duration parameter
     if (!res.ok && durationSeconds) {
       params.delete('duration');
-      res = await fetch(`https://lrclib.net/api/get?${params.toString()}`, fetchOpts);
+      res = await fetch(`https://lrclib.net/api/get?${params.toString()}`, getFetchOpts());
     }
 
     // Also try with original trackName if cleanTitle differed
@@ -146,7 +146,7 @@ export async function fetchLyricsFromLrclib(
         track_name: trackName,
         artist_name: primaryArtist,
       });
-      res = await fetch(`https://lrclib.net/api/get?${origParams.toString()}`, fetchOpts);
+      res = await fetch(`https://lrclib.net/api/get?${origParams.toString()}`, getFetchOpts());
     }
 
     if (res.ok) {
@@ -169,7 +169,7 @@ export async function fetchLyricsFromLrclib(
     for (const query of searchQueries) {
       const searchRes = await fetch(
         `https://lrclib.net/api/search?q=${encodeURIComponent(query)}`,
-        fetchOpts
+        getFetchOpts()
       );
 
       if (searchRes.ok) {

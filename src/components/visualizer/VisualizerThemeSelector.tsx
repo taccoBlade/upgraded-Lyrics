@@ -3,9 +3,11 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePlayerStore, VisualizerMode } from '@/stores/usePlayerStore';
+import { useThemeUnlockStore } from '@/stores/useThemeUnlockStore';
 import { VISUALIZER_THEMES, ThemeMeta } from './themes/ThemeRegistry';
 import { playModeWhoosh, playMechanicalClick } from '@/lib/soundFx';
-import { X, Search, Sparkles, Check, Flame, Film, Terminal, Eye, Layers } from 'lucide-react';
+import { triggerHaptic } from '@/lib/haptics';
+import { X, Search, Sparkles, Check, Flame, Film, Terminal, Eye, Layers, Lock, Share2 } from 'lucide-react';
 
 interface VisualizerThemeSelectorProps {
   isOpen: boolean;
@@ -16,6 +18,9 @@ export function VisualizerThemeSelector({ isOpen, onClose }: VisualizerThemeSele
   const visualizerMode = usePlayerStore((s) => s.visualizerMode);
   const setVisualizerMode = usePlayerStore((s) => s.setVisualizerMode);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const isThemeUnlocked = useThemeUnlockStore((s) => s.isThemeUnlocked);
+  const openUnlockModal = useThemeUnlockStore((s) => s.openUnlockModal);
+
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
 
@@ -30,7 +35,16 @@ export function VisualizerThemeSelector({ isOpen, onClose }: VisualizerThemeSele
     return matchesCat && matchesSearch;
   });
 
+  const unlockedCount = VISUALIZER_THEMES.filter((t) => isThemeUnlocked(t.id as VisualizerMode)).length;
+
   const handleSelectTheme = (id: VisualizerMode) => {
+    if (!isThemeUnlocked(id)) {
+      triggerHaptic('medium');
+      openUnlockModal(id);
+      return;
+    }
+
+    triggerHaptic('light');
     playModeWhoosh();
     setVisualizerMode(id);
     onClose();
@@ -80,8 +94,8 @@ export function VisualizerThemeSelector({ isOpen, onClose }: VisualizerThemeSele
                   <h3 className="text-base sm:text-lg font-bold font-sans tracking-tight text-white">
                     Visualizer Theme Engines
                   </h3>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/10 text-neutral-300 font-semibold">
-                    {VISUALIZER_THEMES.length} MODES
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-semibold">
+                    {unlockedCount} / {VISUALIZER_THEMES.length} UNLOCKED
                   </span>
                 </div>
                 <p className="text-xs font-mono text-neutral-400 mt-0.5">
@@ -141,6 +155,7 @@ export function VisualizerThemeSelector({ isOpen, onClose }: VisualizerThemeSele
           <div className="flex-1 overflow-y-auto p-4 sm:p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 no-scrollbar">
             {filteredThemes.map((th) => {
               const isActive = visualizerMode === th.id;
+              const isUnlocked = isThemeUnlocked(th.id as VisualizerMode);
 
               return (
                 <div
@@ -149,14 +164,16 @@ export function VisualizerThemeSelector({ isOpen, onClose }: VisualizerThemeSele
                   className={`group relative rounded-2xl border transition-all cursor-pointer flex flex-col overflow-hidden ${
                     isActive
                       ? 'border-white/80 bg-white/[0.08] shadow-[0_0_30px_rgba(255,255,255,0.12)] scale-[1.01]'
-                      : 'border-white/10 bg-white/[0.02] hover:border-white/30 hover:bg-white/[0.05] hover:scale-[1.01]'
+                      : isUnlocked
+                      ? 'border-white/10 bg-white/[0.02] hover:border-white/30 hover:bg-white/[0.05] hover:scale-[1.01]'
+                      : 'border-white/5 bg-black/40 hover:border-amber-500/30 hover:bg-white/[0.03]'
                   }`}
                 >
                   {/* Top Glowing Color Accent Bar */}
                   <div
                     className="w-full h-1"
                     style={{
-                      backgroundColor: th.accentColor,
+                      backgroundColor: isUnlocked ? th.accentColor : '#444',
                       boxShadow: isActive ? `0 0 10px ${th.accentColor}` : undefined,
                     }}
                   />
@@ -174,7 +191,14 @@ export function VisualizerThemeSelector({ isOpen, onClose }: VisualizerThemeSele
                     {/* Mini Header Inside Preview */}
                     <div className="relative z-10 flex items-center justify-between text-[10px] font-mono tracking-wider opacity-80">
                       <span className="uppercase text-neutral-400 font-bold">{th.category}</span>
-                      <span className="text-neutral-400">FX // {th.id}</span>
+                      {!isUnlocked ? (
+                        <span className="flex items-center gap-1 text-[9px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                          <Lock size={9} />
+                          LOCKED
+                        </span>
+                      ) : (
+                        <span className="text-neutral-400">FX // {th.id}</span>
+                      )}
                     </div>
 
                     {/* Signature Aesthetic Wordmark / Live Typographic Preview */}
@@ -264,12 +288,21 @@ export function VisualizerThemeSelector({ isOpen, onClose }: VisualizerThemeSele
                           ACTIVE
                         </span>
                       )}
+
+                      {!isUnlocked && (
+                        <span className="shrink-0 flex items-center gap-1 text-[10px] font-mono text-amber-300 font-semibold bg-amber-950/60 px-2 py-0.5 rounded-full border border-amber-500/40">
+                          <Share2 size={10} />
+                          SHARE TO UNLOCK
+                        </span>
+                      )}
                     </div>
 
                     {/* Footer Row */}
                     <div className="flex items-center justify-between pt-2 border-t border-white/5 text-[10px] font-mono text-neutral-400">
                       <span className="uppercase tracking-wider">{th.category}</span>
-                      <span className="group-hover:text-white transition-colors">Click to Apply →</span>
+                      <span className="group-hover:text-white transition-colors">
+                        {isUnlocked ? 'Click to Apply →' : 'Share to Unlock →'}
+                      </span>
                     </div>
                   </div>
                 </div>

@@ -3,8 +3,9 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import Link from 'next/link';
-import { usePlayerStore } from '@/stores/usePlayerStore';
+import { usePlayerStore, VisualizerMode } from '@/stores/usePlayerStore';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
+import { ALL_DEMO_TRACKS } from '@/data/demoTracks';
 import { AudioController } from '@/components/player/AudioController';
 import { SpotifySetupModal } from '@/components/player/SpotifySetupModal';
 import { KineticLyrics } from '@/components/visualizer/KineticLyrics';
@@ -13,6 +14,11 @@ import { ParticleDust } from '@/components/visualizer/ParticleDust';
 import { VisualizerThemeSelector } from '@/components/visualizer/VisualizerThemeSelector';
 import { ControlBar } from '@/components/navigation/ControlBar';
 import { PersistentPlaybackDock } from '@/components/player/PersistentPlaybackDock';
+import { SpotifyConnectBanner } from '@/components/landing/SpotifyConnectBanner';
+import { FirstTimeShortcutToast } from '@/components/overlays/FirstTimeShortcutToast';
+import { ThemeUnlockModal } from '@/components/modals/ThemeUnlockModal';
+import { NoDeviceModal } from '@/components/modals/NoDeviceModal';
+import { SpotifyWebPlayer } from '@/components/player/SpotifyWebPlayer';
 
 export default function HomePage() {
   const [isThemeSelectorOpen, setIsThemeSelectorOpen] = useState(false);
@@ -24,7 +30,39 @@ export default function HomePage() {
 
   useEffect(() => {
     initAuth();
+
+    // Cinematic auto-playing demo experience before Spotify auth
+    const isAuthed = useSpotifyStore.getState().isAuthenticated;
+    const playerMode = usePlayerStore.getState().mode;
+    const currentTrackId = usePlayerStore.getState().currentTrack.id;
+
+    if (!isAuthed && (!currentTrackId || playerMode === 'spotify')) {
+      const randomIdx = Math.floor(Math.random() * ALL_DEMO_TRACKS.length);
+      const chosenTrack = ALL_DEMO_TRACKS[randomIdx];
+      const starterThemes: VisualizerMode[] = [
+        'thermal-flir',
+        'constellation',
+        'swiss-editorial',
+        'riot-zone',
+        'spotify-card-3d',
+      ];
+      const randomTheme = starterThemes[Math.floor(Math.random() * starterThemes.length)];
+      usePlayerStore.getState().setVisualizerMode(randomTheme);
+      usePlayerStore.getState().loadCustomTrack(chosenTrack);
+      usePlayerStore.getState().setIsPlaying(true);
+    }
   }, [initAuth]);
+
+  // Theme auto-cycles every 30s in demo mode to show off all 9 themes
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const { mode, isPlaying, cycleVisualizerMode } = usePlayerStore.getState();
+      if (mode === 'demo' && isPlaying) {
+        cycleVisualizerMode();
+      }
+    }, 30000);
+    return () => clearInterval(interval);
+  }, []);
 
   const isBespokeTheme = [
     'constellation',
@@ -75,8 +113,16 @@ export default function HomePage() {
         </div>
       </section>
 
+      {/* Bottom Floating Prompt: Connect Spotify */}
+      <SpotifyConnectBanner />
+
       {/* Redesigned Compact Persistent Playback Dock */}
       <PersistentPlaybackDock />
+
+      {/* First-time Pro Tip Shortcut Toast */}
+      <FirstTimeShortcutToast
+        onOpenShortcuts={() => window.dispatchEvent(new CustomEvent('gatekeep:open-shortcuts'))}
+      />
 
       {/* Minimal Footer Info */}
       <footer className="fixed bottom-3 left-4 sm:left-8 z-20 text-[9px] font-mono text-neutral-500/60 uppercase tracking-widest pointer-events-auto">
@@ -87,8 +133,11 @@ export default function HomePage() {
 
       {/* Background Audio Engine & Modals */}
       <AudioController />
+      <SpotifyWebPlayer />
       <VisualizerThemeSelector isOpen={isThemeSelectorOpen} onClose={() => setIsThemeSelectorOpen(false)} />
       <SpotifySetupModal isOpen={isSetupModalOpen} onClose={closeSetupModal} />
+      <ThemeUnlockModal />
+      <NoDeviceModal />
     </main>
   );
 }
