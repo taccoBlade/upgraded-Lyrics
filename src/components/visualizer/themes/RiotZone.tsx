@@ -128,12 +128,12 @@ export function RiotZone({
         />
 
         {/* Layer 2: Ripped Concert Posters & Anarchy Flyer Fragments */}
-        <div className="absolute -top-12 -left-10 w-72 h-80 bg-[#161616] border-4 border-black rotate-[-8deg] opacity-40 shadow-2xl p-4 flex flex-col justify-between">
+        <div className="absolute top-28 sm:top-32 -left-12 w-64 sm:w-72 h-72 sm:h-80 bg-[#161616] border-4 border-black rotate-[-8deg] opacity-35 shadow-2xl p-4 flex flex-col justify-between pointer-events-none">
           <div className="text-4xl font-black text-[#FF3028] tracking-tighter leading-none">CBGB / NYC<br/>LIVE '97</div>
           <div className="text-[10px] text-neutral-400 font-bold uppercase tracking-widest border-t-2 border-dashed border-[#FF3028] pt-2">DOORS 8PM // $5 ADMISSION</div>
         </div>
 
-        <div className="absolute -bottom-16 -right-12 w-80 h-96 bg-[#111111] border-4 border-black rotate-[6deg] opacity-35 shadow-2xl p-4 flex flex-col justify-between">
+        <div className="absolute -bottom-16 -right-12 w-80 h-96 bg-[#111111] border-4 border-black rotate-[6deg] opacity-35 shadow-2xl p-4 flex flex-col justify-between pointer-events-none">
           <div className="text-5xl font-black text-[#E8E5DC] tracking-tighter opacity-80">HARDCORE<br/><span className="text-[#FF3028]">PUNK ZINE</span></div>
           <div className="text-xs text-neutral-500 font-mono tracking-widest border-b-2 border-white/20 pb-1">VOL. 04 // NO RULES</div>
         </div>
@@ -148,12 +148,12 @@ export function RiotZone({
       </div>
 
       {/* 3. Micro-Annotations & Zine Details */}
-      <div className="absolute top-16 left-6 sm:left-12 opacity-80 text-[10px] uppercase tracking-[0.25em] font-mono text-[#E8E5DC] font-black z-10 flex items-center gap-2">
+      <div className="absolute top-24 sm:top-28 left-6 sm:left-12 opacity-80 text-[10px] uppercase tracking-[0.25em] font-mono text-[#E8E5DC] font-black z-10 flex items-center gap-2 pointer-events-none">
         <span className="w-2.5 h-2.5 bg-[#FF3028] inline-block shadow-[2px_2px_0px_#000]" />
         <span>RIOT ZONE // ZINE • ISSUE NO. 001</span>
       </div>
 
-      <div className="absolute top-16 right-6 sm:right-12 opacity-80 text-[10px] uppercase tracking-[0.2em] font-mono text-[#FF3028] font-black z-10 hidden sm:flex items-center gap-2">
+      <div className="absolute top-24 sm:top-28 right-6 sm:right-12 opacity-80 text-[10px] uppercase tracking-[0.2em] font-mono text-[#FF3028] font-black z-10 hidden sm:flex items-center gap-2 pointer-events-none">
         <span className="bg-black text-[#FF3028] px-2 py-0.5 border border-[#FF3028] shadow-[2px_2px_0px_#000]">
           NO PERMISSION / NO RULES
         </span>

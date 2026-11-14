@@ -1985,4 +1985,10 @@ export const DEMO_TRACKS: DemoTrack[] = [
   }
 ];
 
-export const ALL_DEMO_TRACKS: DemoTrack[] = [...DEMO_TRACKS, ...BATHROOM_VIBES_TRACKS];
+import { PERSONAL_SITE_TRACKS } from './personalSiteTracks';
+
+export const ALL_DEMO_TRACKS: DemoTrack[] = [
+  ...PERSONAL_SITE_TRACKS,
+  ...BATHROOM_VIBES_TRACKS,
+  ...DEMO_TRACKS,
+];

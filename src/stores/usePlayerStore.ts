@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { DEMO_TRACKS, DemoTrack } from '@/data/demoTracks';
+import { DEMO_TRACKS, ALL_DEMO_TRACKS, DemoTrack } from '@/data/demoTracks';
 import { LyricLine } from '@/lib/lrclib';
 
 export type PlaybackMode = 'demo' | 'spotify';
@@ -235,15 +235,25 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   },
 
   nextTrack: () => {
-    const { demoTrackIndex, selectDemoTrack } = get();
-    const nextIndex = (demoTrackIndex + 1) % DEMO_TRACKS.length;
-    selectDemoTrack(nextIndex);
+    const { currentTrack, loadCustomTrack } = get();
+    const allIndex = ALL_DEMO_TRACKS.findIndex((t) => t.id === currentTrack.id);
+    if (allIndex !== -1) {
+      const nextAllIndex = (allIndex + 1) % ALL_DEMO_TRACKS.length;
+      loadCustomTrack(ALL_DEMO_TRACKS[nextAllIndex]);
+      return;
+    }
+    loadCustomTrack(ALL_DEMO_TRACKS[0]);
   },
 
   prevTrack: () => {
-    const { demoTrackIndex, selectDemoTrack } = get();
-    const prevIndex = (demoTrackIndex - 1 + DEMO_TRACKS.length) % DEMO_TRACKS.length;
-    selectDemoTrack(prevIndex);
+    const { currentTrack, loadCustomTrack } = get();
+    const allIndex = ALL_DEMO_TRACKS.findIndex((t) => t.id === currentTrack.id);
+    if (allIndex !== -1) {
+      const prevAllIndex = (allIndex - 1 + ALL_DEMO_TRACKS.length) % ALL_DEMO_TRACKS.length;
+      loadCustomTrack(ALL_DEMO_TRACKS[prevAllIndex]);
+      return;
+    }
+    loadCustomTrack(ALL_DEMO_TRACKS[ALL_DEMO_TRACKS.length - 1]);
   },
 
   seekTo: (timeMs: number) => {

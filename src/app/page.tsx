@@ -53,17 +53,6 @@ export default function HomePage() {
     }
   }, [initAuth]);
 
-  // Theme auto-cycles every 30s in demo mode to show off all 9 themes
-  useEffect(() => {
-    const interval = setInterval(() => {
-      const { mode, isPlaying, cycleVisualizerMode } = usePlayerStore.getState();
-      if (mode === 'demo' && isPlaying) {
-        cycleVisualizerMode();
-      }
-    }, 30000);
-    return () => clearInterval(interval);
-  }, []);
-
   const isBespokeTheme = [
     'constellation',
     'js-terminal',

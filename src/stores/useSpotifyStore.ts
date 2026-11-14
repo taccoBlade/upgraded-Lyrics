@@ -291,6 +291,11 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
         const playerStore = usePlayerStore.getState();
         const currentId = playerStore.currentTrack.id;
 
+        // Switch to Spotify mode ONLY if Spotify is actively playing music!
+        if (data.is_playing && playerStore.mode !== 'spotify') {
+          playerStore.setMode('spotify');
+        }
+
         // If new track detected on Spotify (user changed track in Spotify app)
         if (item.id && item.id !== currentId) {
           const artistNames = item.artists?.map((a: any) => a.name).join(', ') || 'Unknown Artist';

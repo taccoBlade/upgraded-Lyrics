@@ -85,7 +85,13 @@ export function ControlBar({ onOpenThemeSelector }: ControlBarProps) {
       } else if (e.code === 'Space' || e.key === ' ') {
         e.preventDefault();
         triggerHaptic('light');
-        togglePlay();
+        if (mode === 'spotify') {
+          const currentIsPlaying = usePlayerStore.getState().isPlaying;
+          useSpotifyStore.getState().executePlaybackCommand(currentIsPlaying ? 'pause' : 'play');
+          setTimeout(() => useSpotifyStore.getState().pollCurrentlyPlaying(), 250);
+        } else {
+          togglePlay();
+        }
       } else if (e.key === 'h' || e.key === 'H') {
         triggerHaptic('light');
         toggleHud();
@@ -108,14 +114,24 @@ export function ControlBar({ onOpenThemeSelector }: ControlBarProps) {
             break;
           }
         }
-      } else if (e.key === 'ArrowRight' && mode === 'demo') {
+      } else if (e.key === 'ArrowRight') {
         e.preventDefault();
         triggerHaptic('light');
-        nextTrack();
-      } else if (e.key === 'ArrowLeft' && mode === 'demo') {
+        if (mode === 'spotify') {
+          useSpotifyStore.getState().executePlaybackCommand('next');
+          setTimeout(() => useSpotifyStore.getState().pollCurrentlyPlaying(), 350);
+        } else {
+          nextTrack();
+        }
+      } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
         triggerHaptic('light');
-        prevTrack();
+        if (mode === 'spotify') {
+          useSpotifyStore.getState().executePlaybackCommand('previous');
+          setTimeout(() => useSpotifyStore.getState().pollCurrentlyPlaying(), 350);
+        } else {
+          prevTrack();
+        }
       }
     };
 
@@ -291,16 +307,6 @@ export function ControlBar({ onOpenThemeSelector }: ControlBarProps) {
 
           {/* Spotify Connection Button */}
           <SpotifyLoginButton variant="compact" />
-
-          {/* Fullscreen Button */}
-          <button
-            onClick={toggleFullscreen}
-            className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#0A0C10]/70 hover:bg-white/10 border border-white/10 text-neutral-300 hover:text-white transition flex items-center justify-center cursor-pointer backdrop-blur-xl"
-            title={isFullscreen ? 'Exit Fullscreen (F / ESC)' : 'Fullscreen Visualizer (F)'}
-            aria-label="Toggle Fullscreen"
-          >
-            {isFullscreen ? <Minimize2 size={12} /> : <Maximize2 size={12} />}
-          </button>
 
           {/* Shortcuts Icon */}
           <button

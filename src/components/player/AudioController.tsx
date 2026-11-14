@@ -17,6 +17,7 @@ export function AudioController() {
   const volume = usePlayerStore((s) => s.volume);
   const isMuted = usePlayerStore((s) => s.isMuted);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const currentTrackIdRef = useRef<string>(currentTrack.id);
   const seekTarget = usePlayerStore((s) => s.seekTarget);
   const isAutoplayBlocked = usePlayerStore((s) => s.isAutoplayBlocked);
 
@@ -76,13 +77,34 @@ export function AudioController() {
     }
   }, []);
 
+  // Immediately pause HTML audio when switching away from demo mode or when no audio source
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (mode !== 'demo' || !currentTrack.audioSrc) {
+      if (!audio.paused) {
+        audio.pause();
+      }
+    }
+  }, [mode, currentTrack.audioSrc]);
+
   // Handle track changes in Demo mode
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio || mode !== 'demo') return;
 
-    if (currentTrack.audioSrc && audio.src !== window.location.origin + currentTrack.audioSrc) {
-      audio.src = currentTrack.audioSrc;
+    const rawSrc = currentTrack.audioSrc;
+    if (!rawSrc) {
+      if (!audio.paused) audio.pause();
+      return;
+    }
+
+    const resolvedTarget = new URL(rawSrc, window.location.origin).href;
+    const trackChanged = currentTrackIdRef.current !== currentTrack.id;
+    currentTrackIdRef.current = currentTrack.id;
+
+    if (audio.src !== resolvedTarget || trackChanged) {
+      audio.src = rawSrc;
       audio.load();
 
       if (isPlaying) {
@@ -101,31 +123,40 @@ export function AudioController() {
           });
       }
     }
-  }, [currentTrack.audioSrc, mode, isPlaying, setIsAutoplayBlocked, ensureAudioNodes]);
+  }, [currentTrack.id, currentTrack.audioSrc, mode, isPlaying, setIsAutoplayBlocked, ensureAudioNodes]);
 
   // Handle Play / Pause commands in Demo mode
   useEffect(() => {
     const audio = audioRef.current;
-    if (!audio || mode !== 'demo') return;
+    if (!audio) return;
+
+    if (mode !== 'demo' || !currentTrack.audioSrc) {
+      if (!audio.paused) audio.pause();
+      return;
+    }
 
     if (isPlaying) {
-      audio
-        .play()
-        .then(() => {
-          setIsAutoplayBlocked(false);
-          ensureAudioNodes();
-        })
-        .catch((err) => {
-          if (err.name === 'NotAllowedError') {
-            setIsAutoplayBlocked(true);
-          } else {
-            console.warn('Audio play failed:', err);
-          }
-        });
+      if (audio.paused) {
+        audio
+          .play()
+          .then(() => {
+            setIsAutoplayBlocked(false);
+            ensureAudioNodes();
+          })
+          .catch((err) => {
+            if (err.name === 'NotAllowedError') {
+              setIsAutoplayBlocked(true);
+            } else {
+              console.warn('Audio play failed:', err);
+            }
+          });
+      }
     } else {
-      audio.pause();
+      if (!audio.paused) {
+        audio.pause();
+      }
     }
-  }, [isPlaying, mode, setIsAutoplayBlocked, ensureAudioNodes]);
+  }, [isPlaying, mode, currentTrack.audioSrc, setIsAutoplayBlocked, ensureAudioNodes]);
 
   // High-frequency 60fps requestAnimationFrame synchronization loop
   const syncLoop = useCallback(() => {
@@ -150,6 +181,8 @@ export function AudioController() {
           Math.max(0, Math.round(baseProgress + elapsed))
         );
         playerState.setCurrentTimeMs(interpolated);
+      } else if (!playerState.isPlaying && baseProgress > 0 && playerState.currentTimeMs !== baseProgress) {
+        playerState.setCurrentTimeMs(baseProgress);
       }
     }
 

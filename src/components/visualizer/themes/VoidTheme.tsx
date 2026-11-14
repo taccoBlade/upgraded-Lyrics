@@ -24,22 +24,22 @@ export function VoidTheme({
     <div
       className={`fixed inset-0 w-screen h-screen overflow-hidden bg-[#000000] text-white flex flex-col items-center justify-center select-none pt-24 sm:pt-28 pb-28 sm:pb-32 px-6 ${className}`}
     >
-      {/* 1. High-Fidelity Sharp Monochrome Circular Artwork Planetoid */}
+      {/* 1. Ethereal Dim Monochrome Circular Artwork Planetoid with Void Vignette */}
       {Boolean(currentTrack?.albumArt) && (
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-0">
-          <div className="relative w-80 h-80 sm:w-[500px] sm:h-[500px] md:w-[540px] md:h-[540px] rounded-full overflow-hidden opacity-45 border border-white/10 shadow-[0_0_60px_rgba(255,255,255,0.08)]">
+          <div className="relative w-80 h-80 sm:w-[500px] sm:h-[500px] md:w-[540px] md:h-[540px] rounded-full overflow-hidden opacity-25 border border-white/5 shadow-[0_0_80px_rgba(0,0,0,0.95)]">
             <img
               src={currentTrack.albumArt}
               alt={currentTrack.album || currentTrack.title}
               crossOrigin="anonymous"
-              className="w-full h-full object-cover filter grayscale contrast-140 brightness-90"
+              className="w-full h-full object-cover filter grayscale contrast-125 brightness-55 blur-[2px]"
             />
-            {/* Crisp circular edge feathering without muddy interior blur */}
+            {/* Deep void radial black fade */}
             <div
               className="absolute inset-0"
               style={{
                 background:
-                  'radial-gradient(circle at center, transparent 65%, rgba(0,0,0,0.55) 88%, #000000 100%)',
+                  'radial-gradient(circle at center, rgba(0,0,0,0.2) 25%, rgba(0,0,0,0.7) 65%, #000000 95%)',
               }}
             />
           </div>
