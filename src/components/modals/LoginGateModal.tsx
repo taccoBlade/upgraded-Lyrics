@@ -5,35 +5,26 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { signIn, useSession } from 'next-auth/react';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
 import { SpotifyBrandIcon } from '@/components/auth/SpotifyLoginButton';
-import { ArrowRight, Sparkles, Key, Radio, Music, X } from 'lucide-react';
+import { ArrowRight, Key } from 'lucide-react';
 import { triggerHaptic } from '@/lib/haptics';
 import { playMechanicalClick, playModeWhoosh } from '@/lib/soundFx';
 
 export function LoginGateModal() {
-  const { data: session, status } = useSession();
+  const { data: session } = useSession();
   const isAuthenticated = useSpotifyStore((s) => s.isAuthenticated);
+  const isSetupModalOpen = useSpotifyStore((s) => s.isSetupModalOpen);
   const openSetupModal = useSpotifyStore((s) => s.openSetupModal);
 
-  const [isOpen, setIsOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     setMounted(true);
-    const dismissed = sessionStorage.getItem('gatekeep_login_gate_dismissed');
-    const isAuthed = Boolean(session?.user || isAuthenticated);
-    if (!dismissed && !isAuthed) {
-      setIsOpen(true);
-    }
-  }, [session, isAuthenticated]);
+  }, []);
 
-  // If user becomes authenticated, immediately close gate modal
-  useEffect(() => {
-    if (session?.user || isAuthenticated) {
-      setIsOpen(false);
-    }
-  }, [session, isAuthenticated]);
+  const isAuthed = Boolean(session?.user || isAuthenticated);
 
-  if (!mounted || !isOpen) return null;
+  // If already authenticated or not yet mounted or setup modal is currently open, don't show login gate
+  if (!mounted || isAuthed || isSetupModalOpen) return null;
 
   const handleSpotifyLogin = () => {
     triggerHaptic('medium');
@@ -44,21 +35,13 @@ export function LoginGateModal() {
   const handleCustomSetup = () => {
     triggerHaptic('light');
     playMechanicalClick();
-    setIsOpen(false);
     openSetupModal();
-  };
-
-  const handleDismissDemo = () => {
-    triggerHaptic('success');
-    playMechanicalClick();
-    sessionStorage.setItem('gatekeep_login_gate_dismissed', 'true');
-    setIsOpen(false);
   };
 
   return (
     <AnimatePresence>
       <div
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-2xl select-none"
+        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90 backdrop-blur-2xl select-none"
       >
         <motion.div
           initial={{ opacity: 0, scale: 0.94, y: 16 }}
@@ -69,15 +52,6 @@ export function LoginGateModal() {
         >
           {/* Subtle Ambient Glow */}
           <div className="absolute -top-24 -right-24 w-52 h-52 rounded-full bg-emerald-500/20 blur-[70px] pointer-events-none" />
-
-          {/* Close / Dismiss button */}
-          <button
-            onClick={handleDismissDemo}
-            className="absolute top-4 right-4 p-1.5 rounded-full text-neutral-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
-            title="Explore Demo Mode"
-          >
-            <X size={16} />
-          </button>
 
           {/* Icon & Title */}
           <div className="flex flex-col items-center text-center">
