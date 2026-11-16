@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { LyricLine } from '@/lib/lrclib';
+import { useThemeTransition } from './ThemeTransitionOrchestrator';
 import { analyzeLyricLine, TokenizedWord } from '@/components/visualizer/keywordPuncher';
 
 export interface Xerox89LyricsProps {
@@ -143,6 +144,9 @@ export function Xerox89Lyrics({
   const storeLyrics = usePlayerStore((s) => s.lyrics);
   const activeLineIndex = usePlayerStore((s) => s.activeLineIndex);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const transition = useThemeTransition();
+  const activeTrack = transition.displayedTrack || currentTrack;
+  const phase = transition.phase;
   const lyrics = customLyrics || storeLyrics;
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -164,7 +168,7 @@ export function Xerox89Lyrics({
   // Floyd-Steinberg canvas background rendering
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || !currentTrack.albumArt) return;
+    if (!canvas || !activeTrack.albumArt) return;
 
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (!ctx) return;
@@ -221,11 +225,11 @@ export function Xerox89Lyrics({
           ctx.clearRect(0, 0, canvas.width, canvas.height);
           ctx.drawImage(offscreen, 0, 0, canvas.width, canvas.height);
         };
-        fallback.src = currentTrack.albumArt;
+        fallback.src = activeTrack.albumArt;
       }
     };
 
-    img.src = currentTrack.albumArt;
+    img.src = activeTrack.albumArt;
     if (img.complete && img.naturalWidth > 0) {
       renderDithered();
     }
@@ -233,7 +237,7 @@ export function Xerox89Lyrics({
     return () => {
       cancelled = true;
     };
-  }, [currentTrack.albumArt]);
+  }, [activeTrack.albumArt]);
 
   // Analyzed current and neighbor lines
   const currentLine = useMemo(() => {
@@ -255,9 +259,21 @@ export function Xerox89Lyrics({
         ref={canvasRef}
         width={560}
         height={560}
-        className="absolute inset-0 w-full h-full object-cover opacity-20 filter contrast-200 grayscale pointer-events-none"
+        className={`absolute inset-0 w-full h-full object-cover opacity-20 filter contrast-200 grayscale pointer-events-none transition-all duration-500 ${
+          phase === 'exit' ? 'filter invert contrast-300 opacity-5' : 'opacity-20'
+        }`}
         style={{ imageRendering: 'pixelated' }}
       />
+
+      {/* Photocopier Exposure Lamp Sweep on Song Transition */}
+      {phase === 'enter' && (
+        <motion.div
+          initial={{ top: '-10%', opacity: 1 }}
+          animate={{ top: '110%', opacity: [1, 0.9, 0.2] }}
+          transition={{ duration: 0.85, ease: 'linear' }}
+          className="absolute inset-x-0 h-4 bg-gradient-to-b from-white via-cyan-100 to-transparent shadow-[0_0_30px_#FFFFFF] pointer-events-none z-30"
+        />
+      )}
 
       {/* 2. Photocopy Grain, Halftone Dots & Paper Creases Overlay */}
       <div

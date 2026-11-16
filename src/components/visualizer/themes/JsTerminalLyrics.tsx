@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { VisualizerThemeProps } from './ThemeRegistry';
+import { useThemeTransition } from '../ThemeTransitionOrchestrator';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
 import { getAlbumArtConfig } from '@/lib/albumArtDirectionEngine';
 import { Terminal, Cpu, Play, Activity, Binary, Disc3, ShieldAlert, Sparkles, Hash } from 'lucide-react';
@@ -26,6 +27,8 @@ export function JsTerminalLyrics({
   const currentTimeMs = usePlayerStore((s) => s.currentTimeMs);
   const syncOffsetMs = usePlayerStore((s) => s.syncOffsetMs);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const transition = useThemeTransition();
+  const activeTrack = transition.displayedTrack || currentTrack;
   const isPlaying = usePlayerStore((s) => s.isPlaying);
 
   const lyrics = propLyrics || storeLyrics;
@@ -39,8 +42,8 @@ export function JsTerminalLyrics({
 
   useEffect(() => {
     let isMounted = true;
-    if (currentTrack?.albumArt) {
-      getAlbumArtConfig(currentTrack.albumArt, currentTrack.palette).then((config) => {
+    if (activeTrack?.albumArt) {
+      getAlbumArtConfig(activeTrack.albumArt, activeTrack.palette).then((config) => {
         if (isMounted && config?.palette) {
           setAccentColor(config.palette.accent || '#00FF66');
           setAmbientBg(config.palette.background || '#05070B');
@@ -53,7 +56,7 @@ export function JsTerminalLyrics({
     return () => {
       isMounted = false;
     };
-  }, [currentTrack?.albumArt, currentTrack?.palette]);
+  }, [activeTrack?.albumArt, activeTrack?.palette]);
 
   // Calibrated word-level vocal timings
   const lineWords = useMemo(() => {
@@ -143,6 +146,17 @@ export function JsTerminalLyrics({
     return () => clearInterval(interval);
   }, []);
 
+  // Real-time ASCII audio frequency spectrogram bars for terminal buffer
+  const [asciiEq, setAsciiEq] = useState(' ▂▃▅▆▇█▇▆▅▃▂ ');
+  useEffect(() => {
+    const chars = [' ', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
+    const interval = setInterval(() => {
+      const bars = Array.from({ length: 12 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+      setAsciiEq(bars);
+    }, 140);
+    return () => clearInterval(interval);
+  }, []);
+
   return (
     <div
       className={`fixed inset-0 w-screen h-screen overflow-hidden text-[#D1D5DB] select-none font-mono flex flex-col justify-between pt-16 pb-20 sm:pt-20 sm:pb-24 px-3 sm:px-6 md:px-10 transition-colors duration-700 ${className}`}
@@ -201,16 +215,16 @@ export function JsTerminalLyrics({
         <div className="flex-1 flex flex-col md:flex-row overflow-hidden divide-y md:divide-y-0 md:divide-x divide-white/10">
           
           {/* LEFT PANE: System State & Binary Matrix Cover Art Display */}
-          <div className="hidden lg:flex w-72 flex-col justify-between p-3.5 bg-[#06080F]/70 text-[10px] space-y-3 overflow-hidden select-none shrink-0 h-full">
-            <div className="flex-1 flex flex-col space-y-3 min-h-0">
+          <div className="hidden lg:flex w-72 flex-col justify-between p-3.5 bg-[#06080F]/70 text-[10px] space-y-2.5 overflow-hidden select-none shrink-0 h-full">
+            <div className="flex flex-col space-y-2.5 min-h-0">
               
               {/* Thread Telemetry */}
               <div className="shrink-0">
-                <div className="text-[9px] font-bold text-neutral-400 uppercase tracking-widest mb-1.5 flex items-center gap-1.5">
+                <div className="text-[9px] font-bold text-neutral-400 uppercase tracking-widest mb-1 flex items-center gap-1.5">
                   <Cpu size={11} className="text-cyan-400" />
                   <span>THREAD TELEMETRY</span>
                 </div>
-                <div className="bg-black/50 p-2.5 rounded border border-white/5 space-y-1 font-mono text-[10px]">
+                <div className="bg-black/50 p-2 rounded border border-white/5 space-y-0.5 font-mono text-[9.5px]">
                   <p className="text-neutral-400 truncate">
                     <span className="text-neutral-500">TRACK: </span>
                     <span className="text-white font-semibold">{currentTrack.title || 'Live Stream'}</span>
@@ -228,11 +242,11 @@ export function JsTerminalLyrics({
 
               {/* Output Stream Buffer */}
               <div className="shrink-0">
-                <div className="text-[9px] font-bold text-neutral-400 uppercase tracking-widest mb-1.5 flex items-center gap-1.5">
+                <div className="text-[9px] font-bold text-neutral-400 uppercase tracking-widest mb-1 flex items-center gap-1.5">
                   <Activity size={11} style={{ color: accentColor }} />
                   <span>OUTPUT STREAM BUFFER</span>
                 </div>
-                <div className="bg-black/50 p-2 rounded border border-white/5 space-y-1 font-mono text-[9px] text-neutral-400">
+                <div className="bg-black/50 p-1.5 rounded border border-white/5 space-y-0.5 font-mono text-[8.5px] text-neutral-400">
                   {logHistory.length > 0 ? (
                     logHistory.slice(-2).map((entry) => (
                       <div key={entry.id} className="truncate">
@@ -248,36 +262,51 @@ export function JsTerminalLyrics({
               </div>
 
               {/* Perfectly Proportioned Square Album Art Spectrogram Module */}
-              <div className="flex-1 flex flex-col justify-center py-1">
-                <div className="text-[9px] font-bold text-neutral-400 uppercase tracking-widest mb-1.5 flex items-center justify-between shrink-0">
-                  <span className="flex items-center gap-1.5">
-                    <Binary size={11} style={{ color: accentColor }} />
-                    <span>AUDIO RASTER // CRT SPECTROGRAM</span>
-                  </span>
-                  <span className="text-[8px] font-mono text-neutral-500">256x256</span>
-                </div>
-
-                {/* 1:1 Square Card with Cyberpunk CRT Glitch & Phosphor Sheen */}
+              <div className="shrink-0 flex flex-col justify-center py-1">
+                {/* Fixed Square 1:1 Card */}
                 <div
-                  className="relative w-full aspect-square rounded-xl border border-white/15 bg-black overflow-hidden flex flex-col justify-between p-2.5 shadow-2xl group transition-all duration-300"
+                  className="relative w-44 h-44 sm:w-48 sm:h-48 aspect-square mx-auto rounded-xl border border-white/15 bg-black overflow-hidden shadow-2xl group transition-all duration-300 shrink-0"
                   style={{
                     borderColor: `${accentColor}40`,
                     boxShadow: `0 0 20px ${accentColor}15, inset 0 0 15px rgba(0,0,0,0.8)`,
                   }}
                 >
-                  {/* Clean Cover Art Layer */}
-                  {currentTrack.albumArt ? (
-                    <img
-                      src={currentTrack.albumArt}
-                      alt={currentTrack.album || currentTrack.title}
-                      crossOrigin="anonymous"
-                      className="absolute inset-0 w-full h-full object-cover opacity-75 filter contrast-125 saturate-125 transition-transform duration-700 group-hover:scale-105"
-                    />
-                  ) : (
-                    <div className="absolute inset-0 flex items-center justify-center text-neutral-700">
-                      <Disc3 size={44} className="animate-spin opacity-20" />
-                    </div>
-                  )}
+                  {/* Clean Cover Art Layer with Terminal ASCII Decode Transition */}
+                  <AnimatePresence mode="wait">
+                    {activeTrack.albumArt ? (
+                      <motion.div
+                        key={activeTrack.albumArt}
+                        initial={{ opacity: 0, clipPath: 'inset(0 100% 0 0)', filter: 'contrast(300%) brightness(0.2)' }}
+                        animate={{ opacity: 0.85, clipPath: 'inset(0 0% 0 0)', filter: 'contrast(125%) brightness(1)' }}
+                        exit={{
+                          opacity: [0.85, 0.9, 0],
+                          clipPath: 'inset(0 0 100% 0)',
+                          filter: 'contrast(400%) hue-rotate(90deg)',
+                          transition: { duration: 0.35, ease: 'easeIn' },
+                        }}
+                        transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+                        className="absolute inset-0 w-full h-full"
+                      >
+                        <img
+                          src={activeTrack.albumArt}
+                          alt={activeTrack.album || activeTrack.title}
+                          crossOrigin="anonymous"
+                          className="w-full h-full object-cover saturate-125 transition-transform duration-700 group-hover:scale-105"
+                        />
+                        {/* Terminal Micro Scan Beam on Enter */}
+                        <motion.div
+                          initial={{ top: '0%' }}
+                          animate={{ top: '100%' }}
+                          transition={{ duration: 0.5, ease: 'linear' }}
+                          className="absolute inset-x-0 h-1 bg-[#00FF66] shadow-[0_0_8px_#00FF66] pointer-events-none"
+                        />
+                      </motion.div>
+                    ) : (
+                      <div className="absolute inset-0 flex items-center justify-center text-neutral-700">
+                        <Disc3 size={44} className="animate-spin opacity-20" />
+                      </div>
+                    )}
+                  </AnimatePresence>
 
                   {/* Cyberpunk Phosphor Color Wash Reactive to Song Accent */}
                   <div
@@ -301,25 +330,6 @@ export function JsTerminalLyrics({
                   <div className="absolute top-1.5 right-1.5 w-2 h-2 border-t-2 border-r-2 pointer-events-none" style={{ borderColor: accentColor }} />
                   <div className="absolute bottom-1.5 left-1.5 w-2 h-2 border-b-2 border-l-2 pointer-events-none" style={{ borderColor: accentColor }} />
                   <div className="absolute bottom-1.5 right-1.5 w-2 h-2 border-b-2 border-r-2 pointer-events-none" style={{ borderColor: accentColor }} />
-
-                  {/* Header: Memory Dump Status Bar */}
-                  <div className="relative z-10 flex items-center justify-between text-[8px] font-mono shrink-0 bg-black/60 backdrop-blur-md px-1.5 py-0.5 rounded border border-white/10">
-                    <span className="font-bold tracking-wider" style={{ color: accentColor }}>
-                      RAM: 0x8F94
-                    </span>
-                    <span className="text-white/80 font-mono tracking-widest animate-pulse">
-                      {binaryTicker.slice(0, 8)}
-                    </span>
-                  </div>
-
-                  {/* Footer: Crisp Audio Spectrum Wave HUD */}
-                  <div className="relative z-10 flex items-center justify-between text-[8px] font-mono border border-white/10 text-neutral-300 bg-black/75 backdrop-blur-md px-2 py-1 rounded shrink-0">
-                    <span className="truncate max-w-[120px] text-white font-semibold">{currentTrack.title || 'NO_SRC'}</span>
-                    <div className="flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full animate-ping" style={{ backgroundColor: accentColor }} />
-                      <span className="font-bold" style={{ color: accentColor }}>SYNC</span>
-                    </div>
-                  </div>
                 </div>
               </div>
             </div>
@@ -397,12 +407,12 @@ export function JsTerminalLyrics({
                         <span
                           key={word.id}
                           onClick={() => onLineClick?.(word.startMs)}
-                          className={`cursor-pointer transition-all duration-100 inline-flex items-center leading-none ${
+                          className={`cursor-pointer transition-all duration-100 inline-flex items-center leading-none text-xl sm:text-3xl md:text-4xl ${
                             isCurrent
-                              ? 'text-2xl sm:text-4xl md:text-5xl font-black drop-shadow-[0_0_24px_currentColor] scale-105 z-10'
+                              ? 'font-black drop-shadow-[0_0_24px_currentColor] z-10'
                               : isPast
-                              ? 'text-xl sm:text-3xl md:text-4xl font-bold opacity-90'
-                              : 'text-xl sm:text-3xl md:text-4xl font-medium text-neutral-600 opacity-40 hover:opacity-75'
+                              ? 'font-bold opacity-90'
+                              : 'font-medium text-neutral-600 opacity-40 hover:opacity-75'
                           }`}
                           style={{
                             color: isCurrent ? accentColor : isPast ? '#A6E22E' : undefined,
@@ -417,7 +427,7 @@ export function JsTerminalLyrics({
                           )}
                           {isCurrent && (
                             <span
-                              className={`ml-1.5 inline-block w-2 sm:w-2.5 h-5 sm:h-8 ${
+                              className={`ml-1.5 inline-block w-2 sm:w-2.5 h-5 sm:h-7 ${
                                 cursorBlink ? 'opacity-100' : 'opacity-0'
                               }`}
                               style={{ backgroundColor: accentColor, boxShadow: `0 0 10px ${accentColor}` }}

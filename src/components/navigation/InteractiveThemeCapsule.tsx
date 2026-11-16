@@ -116,13 +116,6 @@ export function InteractiveThemeCapsule({ onOpenGallery, className = '' }: Inter
   };
 
   const handleSelectTheme = (themeId: VisualizerMode) => {
-    const unlocked = isThemeUnlocked(themeId);
-    if (!unlocked) {
-      setIsHovered(false);
-      openUnlockModal(themeId);
-      return;
-    }
-
     triggerHaptic('medium');
     playModeWhoosh();
     setVisualizerMode(themeId);
@@ -281,13 +274,6 @@ export function InteractiveThemeCapsule({ onOpenGallery, className = '' }: Inter
                     >
                       {preview.displayName}
                     </span>
-
-                    {/* Lock Indicator */}
-                    {!unlocked && (
-                      <div className="absolute top-1 right-1 text-amber-400/90 bg-black/60 rounded-full p-0.5 backdrop-blur-sm">
-                        <Lock size={8} />
-                      </div>
-                    )}
                   </button>
                 );
               })}

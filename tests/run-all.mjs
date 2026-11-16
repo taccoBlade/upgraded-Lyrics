@@ -49,7 +49,8 @@ async function loadSuites() {
       import('./tier1/f19_f24_webgl_shader.test.mjs'),
       import('./tier1/f56_f60_nextauth_spotify.test.mjs'),
       import('./tier1/f66_f70_new_themes.test.mjs'),
-      import('./tier1/f71_spotify_sync_and_header.test.mjs')
+      import('./tier1/f71_spotify_sync_and_header.test.mjs'),
+      import('./tier1/f72_theme_cover_transitions.test.mjs')
     );
   }
 

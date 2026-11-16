@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { LyricLine } from '@/lib/lrclib';
+import { useThemeTransition } from './ThemeTransitionOrchestrator';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
 
 export interface ThermalFlirLyricsProps {
@@ -66,30 +67,9 @@ void main() {
   float baseHeat = 0.22 + uv.y * 0.12 + wave2 * 0.32;
   baseHeat += sin(length(uv - 0.5) * 10.0 - u_time * 1.8) * 0.03;
 
-  // Genuine Thermal Album Artwork integration:
-  // Projects the cover image seamlessly through the thermal ironbow palette
-  if (u_has_album > 0.5) {
-    float screenAspect = u_resolution.x / u_resolution.y;
-    vec2 coverUv = uv - 0.5;
-    if (screenAspect > 1.0) {
-      coverUv.x *= screenAspect;
-    } else {
-      coverUv.y /= screenAspect;
-    }
-    // Scale so cover art comfortably fills the screen
-    coverUv = coverUv * 0.78 + 0.5;
-
-    // Organic convective micro-ripple across the thermal image
-    coverUv += vec2(sin(uv.y * 12.0 + u_time * 1.2), cos(uv.x * 12.0 + u_time * 1.2)) * 0.005;
-
-    if (coverUv.x >= 0.0 && coverUv.x <= 1.0 && coverUv.y >= 0.0 && coverUv.y <= 1.0) {
-      vec4 texColor = texture2D(u_album_texture, coverUv);
-      float lum = dot(texColor.rgb, vec3(0.299, 0.587, 0.114));
-      float objectHeat = lum * 0.72 + 0.18;
-      // Smoothly blend artwork thermal heat into the ambient heat flow
-      baseHeat = mix(baseHeat, objectHeat, 0.72);
-    }
-  }
+  // Atmospheric convective thermal circulation
+  float thermalRipples = sin(uv.y * 14.0 + u_time * 1.6) * cos(uv.x * 12.0 - u_time * 1.2) * 0.04;
+  baseHeat += thermalRipples;
 
   // Isothermal stepping / thermal contour lines
   float contours = sin(baseHeat * 28.0);
@@ -121,6 +101,9 @@ export function ThermalFlirLyrics({
   const currentTimeMs = usePlayerStore((s) => s.currentTimeMs);
   const syncOffsetMs = usePlayerStore((s) => s.syncOffsetMs);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const transition = useThemeTransition();
+  const activeTrack = transition.displayedTrack || currentTrack;
+  const phase = transition.phase;
 
   const lyrics = customLyrics || storeLyrics;
   const currentLine = activeLineIndex >= 0 && activeLineIndex < lyrics.length ? lyrics[activeLineIndex] : null;
@@ -158,12 +141,40 @@ export function ThermalFlirLyrics({
   // Stable thermal heat intensity without aggressive flashing
   const heatIntensityRef = useRef<number>(1.0);
 
-  // Synchronize album artwork texture when track album art changes
+  // Synchronize album artwork texture and heat bloom when track changes
   useEffect(() => {
     if (loadTextureRef.current) {
-      loadTextureRef.current(currentTrack.albumArt);
+      loadTextureRef.current(activeTrack.albumArt);
     }
-  }, [currentTrack.albumArt]);
+  }, [activeTrack.albumArt]);
+
+  // Dynamic heat bloom modulation during track transition
+  useEffect(() => {
+    if (phase === 'exit') {
+      heatIntensityRef.current = 2.4;
+      const t = setTimeout(() => {
+        heatIntensityRef.current = 0.2;
+      }, 350);
+      return () => clearTimeout(t);
+    } else if (phase === 'enter') {
+      heatIntensityRef.current = 0.3;
+      const startTime = performance.now();
+      let reqId: number;
+      const ramp = (now: number) => {
+        const elapsed = (now - startTime) / 900;
+        if (elapsed < 1) {
+          heatIntensityRef.current = 0.3 + elapsed * 0.7;
+          reqId = requestAnimationFrame(ramp);
+        } else {
+          heatIntensityRef.current = 1.0;
+        }
+      };
+      reqId = requestAnimationFrame(ramp);
+      return () => cancelAnimationFrame(reqId);
+    } else {
+      heatIntensityRef.current = 1.0;
+    }
+  }, [phase]);
 
   // Initialize WebGL
   useEffect(() => {
@@ -339,16 +350,75 @@ export function ThermalFlirLyrics({
     <div
       className={`fixed inset-0 w-screen h-screen overflow-hidden bg-[#02021A] flex flex-col items-center justify-center select-none pt-24 sm:pt-28 pb-28 sm:pb-32 px-6 ${className}`}
     >
-      {/* Background album cover softly blended under the thermal ironbow canvas */}
-      {Boolean(currentTrack?.albumArt) && (
-        <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-0 overflow-hidden">
-          <img
-            src={currentTrack.albumArt}
-            alt=""
-            className="w-full h-full object-cover opacity-25 filter blur-2xl scale-125"
-          />
-        </div>
-      )}
+      {/* 1. Seamless Anti-Thermal Radiometric Square Anomaly (Pure, Clean Blend without pill headers) */}
+      <AnimatePresence mode="wait">
+        {Boolean(activeTrack?.albumArt) && (
+          <motion.div
+            key={activeTrack.albumArt}
+            initial={{ scale: 0.8, opacity: 0, filter: 'blur(10px) brightness(2.5)' }}
+            animate={{ scale: 1, opacity: 1, filter: 'blur(0px) brightness(1)' }}
+            exit={{
+              scale: 0.75,
+              opacity: 0,
+              filter: 'brightness(4) hue-rotate(180deg) blur(12px)',
+              transition: { duration: 0.32, ease: 'easeIn' },
+            }}
+            transition={{ type: 'spring', stiffness: 280, damping: 22 }}
+            className="absolute top-14 right-4 sm:top-18 sm:right-8 md:top-20 md:right-14 z-30 pointer-events-auto select-none"
+          >
+            {/* Square Radiometric Anomaly Node - Seamlessly Blends with Heatfield */}
+            <div className="relative w-36 sm:w-44 md:w-52 aspect-square flex items-center justify-center group transition-transform duration-500 hover:scale-105">
+              
+              {/* Soft Ambient Radiance Bleeding Outward */}
+              <div className="absolute -inset-4 rounded-3xl bg-cyan-400/20 blur-2xl pointer-events-none mix-blend-screen" />
+
+              {/* The Seamless Cover Image Core with Square Vignetted / Feathered Edge Mask */}
+              <div
+                className="relative w-full h-full overflow-hidden transition-transform duration-500"
+                style={{
+                  maskImage: `
+                    linear-gradient(to bottom, transparent, black 15%, black 85%, transparent),
+                    linear-gradient(to right, transparent, black 15%, black 85%, transparent)
+                  `,
+                  WebkitMaskImage: `
+                    linear-gradient(to bottom, transparent, black 15%, black 85%, transparent),
+                    linear-gradient(to right, transparent, black 15%, black 85%, transparent)
+                  `,
+                  maskComposite: 'intersect',
+                  WebkitMaskComposite: 'destination-in',
+                }}
+              >
+                {/* Cryogenic Inverted Heat-Sink Filter Bleeding Directly into Background */}
+                <img
+                  src={activeTrack.albumArt}
+                  alt={activeTrack.album || activeTrack.title}
+                  crossOrigin="anonymous"
+                  className="w-full h-full object-cover filter invert hue-rotate-[185deg] contrast-[175%] saturate-[150%] brightness-[1.05] mix-blend-screen transition-all duration-700"
+                />
+
+                {/* Sub-Zero Cryogenic Core Glow */}
+                <div className="absolute inset-0 bg-gradient-to-tr from-cyan-500/25 via-transparent to-blue-600/30 mix-blend-color-dodge pointer-events-none" />
+
+                {/* Precision Crosshair Target Reticle directly over core */}
+                <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-40 group-hover:opacity-80 transition-opacity">
+                  <div className="w-7 h-7 border border-cyan-400/60 rounded-full flex items-center justify-center">
+                    <span className="w-2.5 h-[1px] bg-cyan-300" />
+                    <span className="h-2.5 w-[1px] bg-cyan-300 absolute" />
+                  </div>
+                </div>
+
+                {/* Sweeping Microbolometer Laser Line */}
+                <motion.div
+                  initial={{ top: '-10%' }}
+                  animate={{ top: '110%' }}
+                  transition={{ duration: 2.2, repeat: Infinity, ease: 'linear' }}
+                  className="absolute inset-x-0 h-[1.5px] bg-gradient-to-r from-transparent via-cyan-300 to-transparent shadow-[0_0_10px_#00F0FF] pointer-events-none opacity-70"
+                />
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* 1. WebGL Thermal Ironbow Shader Canvas */}
       <canvas

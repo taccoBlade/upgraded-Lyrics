@@ -4,7 +4,7 @@
  * and punctuation cadence so lyrics align precisely when the singer articulates.
  */
 
-import { LyricLine } from '@/lib/lrclib';
+import { LyricLine, cleanLyricText, parseEnhancedWordTimings } from '@/lib/lrclib';
 
 export interface SyncedWord {
   id: string;
@@ -32,16 +32,20 @@ export interface WordSyncState {
 /**
  * Segment phrase text into words or semantic units.
  * Supports CJK (Chinese, Japanese, Korean) scripts via Intl.Segmenter where available.
+ * Automatically cleans any residual metadata tags, voice tags (v1:), or enhanced LRC timestamps (<mm:ss.xxx>).
  */
 export function segmentWords(text: string): string[] {
   if (!text) return [];
 
-  const hasCJK = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/.test(text);
+  const clean = cleanLyricText(text);
+  if (!clean) return [];
+
+  const hasCJK = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/.test(clean);
 
   if (hasCJK && typeof Intl !== 'undefined' && 'Segmenter' in Intl) {
     try {
       const segmenter = new (Intl as any).Segmenter(['ja', 'zh'], { granularity: 'word' });
-      const segments = Array.from(segmenter.segment(text));
+      const segments = Array.from(segmenter.segment(clean));
       return segments
         .map((s: any) => s.segment.trim())
         .filter(Boolean);
@@ -50,7 +54,7 @@ export function segmentWords(text: string): string[] {
     }
   }
 
-  return text.trim().split(/\s+/).filter(Boolean);
+  return clean.trim().split(/\s+/).filter(Boolean);
 }
 
 /**
@@ -67,15 +71,34 @@ export function computeLineWordTimings(
   // If explicit word timestamps are already present on the line, preserve them
   const lineAny = line as any;
   if (lineAny.words && Array.isArray(lineAny.words) && lineAny.words.length > 0) {
-    return lineAny.words.map((w: any, idx: number) => ({
-      id: w.id || `${line.timeMs}-${idx}-${w.text}`,
-      text: w.text,
-      startMs: w.startMs ?? w.timeMs ?? line.timeMs,
-      endMs: w.endMs ?? (w.startMs ? w.startMs + 400 : line.timeMs + 500),
-      charCount: w.charCount ?? w.text.length,
-      isPunch: w.isPunch ?? false,
-      isEstimated: false,
-    }));
+    return lineAny.words.map((w: any, idx: number) => {
+      const cleanText = cleanLyricText(w.text);
+      return {
+        id: w.id || `${line.timeMs}-${idx}-${cleanText}`,
+        text: cleanText,
+        startMs: w.startMs ?? w.timeMs ?? line.timeMs,
+        endMs: w.endMs ?? (w.startMs ? w.startMs + 400 : line.timeMs + 500),
+        charCount: w.charCount ?? cleanText.length,
+        isPunch: w.isPunch ?? false,
+        isEstimated: false,
+      };
+    }).filter((w: SyncedWord) => Boolean(w.text));
+  }
+
+  // If line.text contains raw enhanced word timestamps (<mm:ss.xxx>), parse them directly
+  if (/<\s*\d{1,3}:\d{2}/.test(line.text)) {
+    const parsed = parseEnhancedWordTimings(line.text, line.timeMs);
+    if (parsed.length > 0) {
+      return parsed.map((w, idx) => ({
+        id: `${line.timeMs}-${idx}-${w.text}`,
+        text: w.text,
+        startMs: w.startMs,
+        endMs: w.endMs ?? (w.startMs + 400),
+        charCount: w.charCount ?? w.text.length,
+        isPunch: false,
+        isEstimated: false,
+      }));
+    }
   }
 
   const rawWords = segmentWords(line.text);

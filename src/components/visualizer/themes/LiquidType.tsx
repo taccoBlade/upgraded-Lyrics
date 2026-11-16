@@ -4,6 +4,7 @@ import React, { useMemo, useEffect, useState, useRef } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { VisualizerThemeProps } from './ThemeRegistry';
+import { useThemeTransition } from '../ThemeTransitionOrchestrator';
 import { analyzeLyricLine, TokenizedWord } from '@/components/visualizer/keywordPuncher';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
 
@@ -17,6 +18,8 @@ export function LiquidType({
   const currentTimeMs = usePlayerStore((s) => s.currentTimeMs);
   const syncOffsetMs = usePlayerStore((s) => s.syncOffsetMs);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const transition = useThemeTransition();
+  const activeTrack = transition.displayedTrack || currentTrack;
   const prefersReducedMotion = useReducedMotion() ?? false;
   const lyrics = propLyrics || storeLyrics;
 
@@ -198,37 +201,58 @@ export function LiquidType({
         className="absolute inset-0 w-full h-full object-cover opacity-25 pointer-events-none filter blur-md"
       />
 
-      {/* Dynamic Submerged Liquid Artwork Backdrop */}
-      {Boolean(currentTrack?.albumArt) && (
-        <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-0 overflow-hidden">
-          <motion.div
-            animate={{
-              scale: isViscousStretch ? 1.05 : [1.0, 1.03, 0.99, 1.0],
-            }}
-            transition={{
-              duration: isViscousStretch ? 0.35 : 12,
-              repeat: isViscousStretch ? 0 : Infinity,
-              ease: 'easeInOut',
-            }}
-            className="relative w-80 h-80 sm:w-[480px] sm:h-[480px] md:w-[520px] md:h-[520px] rounded-[42px] overflow-hidden opacity-30 shadow-[0_0_120px_rgba(168,85,247,0.35)] border border-purple-500/20"
-          >
-            <img
-              src={currentTrack.albumArt}
-              alt={currentTrack.album || currentTrack.title}
-              crossOrigin="anonymous"
-              className="w-full h-full object-cover filter contrast-125 brightness-75"
-            />
-            {/* Deep fluid purple-black vignette matching the dark atmospheric background */}
-            <div
-              className="absolute inset-0"
-              style={{
-                background:
-                  'radial-gradient(circle at center, transparent 35%, rgba(5,2,13,0.7) 75%, #05020D 100%)',
+      {/* Dynamic Submerged Liquid Artwork Backdrop with Viscous Transition */}
+      <AnimatePresence mode="wait">
+        {Boolean(activeTrack?.albumArt) && (
+          <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-0 overflow-hidden">
+            <motion.div
+              key={activeTrack.albumArt}
+              initial={{ y: 90, scaleY: 0.6, opacity: 0, filter: 'blur(10px)' }}
+              animate={{
+                y: 0,
+                scaleY: 1,
+                opacity: 0.3,
+                filter: 'blur(0px)',
+                scale: isViscousStretch ? 1.05 : [1.0, 1.03, 0.99, 1.0],
               }}
-            />
-          </motion.div>
-        </div>
-      )}
+              exit={{
+                y: 80,
+                scaleY: 2.2,
+                opacity: 0,
+                filter: 'blur(12px)',
+                transition: { duration: 0.42, ease: 'easeIn' },
+              }}
+              transition={{
+                y: { type: 'spring', stiffness: 280, damping: 20 },
+                scaleY: { type: 'spring', stiffness: 280, damping: 20 },
+                opacity: { duration: 0.4 },
+                filter: { duration: 0.4 },
+                scale: {
+                  duration: isViscousStretch ? 0.35 : 12,
+                  repeat: isViscousStretch ? 0 : Infinity,
+                  ease: 'easeInOut',
+                },
+              }}
+              className="relative w-80 h-80 sm:w-[480px] sm:h-[480px] md:w-[520px] md:h-[520px] rounded-[42px] overflow-hidden shadow-[0_0_120px_rgba(168,85,247,0.35)] border border-purple-500/20"
+            >
+              <img
+                src={activeTrack.albumArt}
+                alt={activeTrack.album || activeTrack.title}
+                crossOrigin="anonymous"
+                className="w-full h-full object-cover filter contrast-125 brightness-75"
+              />
+              {/* Deep fluid purple-black vignette matching the dark atmospheric background */}
+              <div
+                className="absolute inset-0"
+                style={{
+                  background:
+                    'radial-gradient(circle at center, transparent 35%, rgba(5,2,13,0.7) 75%, #05020D 100%)',
+                }}
+              />
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
 
       {/* 3. Deep Ambient Liquid Mercury Glow Backdrop */}
       <div

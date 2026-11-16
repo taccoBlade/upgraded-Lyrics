@@ -4,6 +4,7 @@ import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { VisualizerThemeProps } from './ThemeRegistry';
+import { useThemeTransition } from '../ThemeTransitionOrchestrator';
 import { analyzeLyricLine, TokenizedWord } from '@/components/visualizer/keywordPuncher';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
 
@@ -17,6 +18,8 @@ export function RiotZone({
   const currentTimeMs = usePlayerStore((s) => s.currentTimeMs);
   const syncOffsetMs = usePlayerStore((s) => s.syncOffsetMs);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const transition = useThemeTransition();
+  const activeTrack = transition.displayedTrack || currentTrack;
   const lyrics = propLyrics || storeLyrics;
 
   const currentRawLine = activeLineIndex >= 0 && activeLineIndex < lyrics.length ? lyrics[activeLineIndex] : null;
@@ -164,27 +167,49 @@ export function RiotZone({
       </div>
 
       {/* 4. Layered Punk Gig Poster Collage: Masking Taped Album Artwork with Red Duotone Ink */}
-      {Boolean(currentTrack?.albumArt) && (
-        <div className="absolute left-4 bottom-20 sm:left-10 sm:bottom-24 w-32 sm:w-48 p-2 bg-[#121212] border-4 border-black pointer-events-none z-10 transform -rotate-4 shadow-[6px_6px_0px_#000]">
-          {/* Masking tape top strip */}
-          <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 w-16 sm:w-20 h-4 bg-[#F4E6BD]/90 border border-amber-300/40 transform rotate-2 shadow-sm" />
-          
-          <div className="relative w-full aspect-square overflow-hidden bg-black border-2 border-black">
-            <img
-              src={currentTrack.albumArt}
-              alt=""
-              crossOrigin="anonymous"
-              className="w-full h-full object-cover filter contrast-[280%] grayscale brightness-90"
-            />
-            <div className="absolute inset-0 bg-[#FF3028] mix-blend-color-burn opacity-45" />
-          </div>
+      <AnimatePresence mode="wait">
+        {Boolean(activeTrack?.albumArt) && (
+          <motion.div
+            key={activeTrack.albumArt}
+            initial={{ scale: 1.45, rotate: -12, opacity: 0, y: 30 }}
+            animate={{ scale: 1, rotate: -4, opacity: 1, y: 0 }}
+            exit={{
+              x: [0, -6, 6, -5, 5, 0],
+              y: 40,
+              opacity: 0,
+              clipPath: 'polygon(0 0, 100% 0, 100% 45%, 0 100%)',
+              transition: { duration: 0.28, ease: 'easeIn' },
+            }}
+            transition={{ type: 'spring', stiffness: 550, damping: 22 }}
+            className="absolute left-4 bottom-20 sm:left-10 sm:bottom-24 w-32 sm:w-48 p-2 bg-[#121212] border-4 border-black pointer-events-none z-10 shadow-[6px_6px_0px_#000]"
+          >
+            {/* Masking tape top strip */}
+            <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 w-16 sm:w-20 h-4 bg-[#F4E6BD]/90 border border-amber-300/40 transform rotate-2 shadow-sm" />
 
-          <div className="mt-2 flex items-center justify-between text-[9px] font-black tracking-widest text-[#E8E5DC] uppercase bg-black px-1.5 py-0.5 border-t border-white/20">
-            <span className="truncate max-w-[105px]">{currentTrack.title}</span>
-            <span className="text-[#FF3028] font-black">FIG. 01</span>
-          </div>
-        </div>
-      )}
+            <div className="relative w-full aspect-square overflow-hidden bg-black border-2 border-black">
+              <img
+                src={activeTrack.albumArt}
+                alt=""
+                crossOrigin="anonymous"
+                className="w-full h-full object-cover filter contrast-[280%] grayscale brightness-90"
+              />
+              <div className="absolute inset-0 bg-[#FF3028] mix-blend-color-burn opacity-45" />
+              {/* Flash burst impact on enter */}
+              <motion.div
+                initial={{ opacity: 0.8 }}
+                animate={{ opacity: 0 }}
+                transition={{ duration: 0.22 }}
+                className="absolute inset-0 bg-red-600 mix-blend-screen pointer-events-none"
+              />
+            </div>
+
+            <div className="mt-2 flex items-center justify-between text-[9px] font-black tracking-widest text-[#E8E5DC] uppercase bg-black px-1.5 py-0.5 border-t border-white/20">
+              <span className="truncate max-w-[105px]">{activeTrack.title}</span>
+              <span className="text-[#FF3028] font-black">FIG. 01</span>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* 5. Central High-Voltage Kinetic Typography Stage */}
       <div className="relative z-20 max-w-5xl px-4 flex flex-col items-center justify-center text-center my-auto">
@@ -269,11 +294,11 @@ export function RiotZone({
                 return (
                   <motion.div
                     key={w.id}
+                    layout="position"
                     initial={{
                       opacity: 0,
-                      x: entryX,
+                      scale: 1.3,
                       y: entryY,
-                      scale: 1.7,
                       rotate: entryRot,
                     }}
                     animate={{
@@ -285,16 +310,17 @@ export function RiotZone({
                     }}
                     transition={{
                       type: 'spring',
-                      stiffness: isWordActive ? 680 : wasJustDefeated ? 500 : 380,
-                      damping: isWordActive ? 18 : 22,
-                      delay: activeWordIndex === -1 ? wIdx * 0.08 : 0,
+                      stiffness: 420,
+                      damping: 26,
+                      mass: 0.6,
+                      delay: activeWordIndex === -1 ? wIdx * 0.05 : 0,
                     }}
                     onClick={() => {
                       if (onLineClick && activeLineIndex >= 0) {
                         onLineClick(lyrics[activeLineIndex].timeMs);
                       }
                     }}
-                    className={`cursor-pointer pointer-events-auto transform transition-shadow relative ${
+                    className={`cursor-pointer pointer-events-auto transform transition-shadow relative will-change-transform ${
                       isWordActive
                         ? 'z-40'
                         : wasJustDefeated

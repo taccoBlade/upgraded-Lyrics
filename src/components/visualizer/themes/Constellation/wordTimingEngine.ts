@@ -4,7 +4,7 @@
  * verse/section constellation accumulation, and authoritative clock derivation.
  */
 
-import { LyricLine } from '@/lib/lrclib';
+import { LyricLine, cleanLyricText, parseEnhancedWordTimings } from '@/lib/lrclib';
 
 export interface LyricWord {
   id: string;
@@ -31,16 +31,20 @@ export interface VerseSection {
 /**
  * Segment phrase text into words or semantic units.
  * Supports CJK (Chinese, Japanese, Korean) scripts via Intl.Segmenter where available.
+ * Automatically cleans any residual metadata tags, voice tags (v1:), or enhanced LRC timestamps (<mm:ss.xxx>).
  */
 export function segmentWords(text: string): string[] {
   if (!text) return [];
 
-  const hasCJK = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/.test(text);
+  const clean = cleanLyricText(text);
+  if (!clean) return [];
+
+  const hasCJK = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/.test(clean);
 
   if (hasCJK && typeof Intl !== 'undefined' && 'Segmenter' in Intl) {
     try {
       const segmenter = new (Intl as any).Segmenter(['ja', 'zh'], { granularity: 'word' });
-      const segments = Array.from(segmenter.segment(text));
+      const segments = Array.from(segmenter.segment(clean));
       return segments
         .map((s: any) => s.segment.trim())
         .filter(Boolean);
@@ -50,7 +54,7 @@ export function segmentWords(text: string): string[] {
   }
 
   // Standard whitespace tokenization for space-separated languages
-  return text.trim().split(/\s+/).filter(Boolean);
+  return clean.trim().split(/\s+/).filter(Boolean);
 }
 
 /**
@@ -65,18 +69,37 @@ export function estimateWordTimings(
 ): LyricWord[] {
   if (!line || !line.text) return [];
 
-  // If genuine word timestamps exist, preserve them
+  // If genuine word timestamps exist, preserve them with cleaned text
   const lineAny = line as any;
   if (lineAny.words && Array.isArray(lineAny.words) && lineAny.words.length > 0) {
-    return lineAny.words.map((w: any, idx: number) => ({
-      id: w.id || `${line.timeMs}-${idx}-${w.text}`,
-      text: w.text,
-      startMs: w.startMs ?? w.timeMs ?? line.timeMs,
-      endMs: w.endMs ?? (w.startMs ? w.startMs + 400 : line.timeMs + 500),
-      charCount: w.charCount ?? w.text.length,
-      isEstimated: w.isEstimated ?? false,
-      lineIndex,
-    }));
+    return lineAny.words.map((w: any, idx: number) => {
+      const cleanWord = cleanLyricText(w.text);
+      return {
+        id: w.id || `${line.timeMs}-${idx}-${cleanWord}`,
+        text: cleanWord,
+        startMs: w.startMs ?? w.timeMs ?? line.timeMs,
+        endMs: w.endMs ?? (w.startMs ? w.startMs + 400 : line.timeMs + 500),
+        charCount: w.charCount ?? cleanWord.length,
+        isEstimated: w.isEstimated ?? false,
+        lineIndex,
+      };
+    }).filter((w: LyricWord) => Boolean(w.text));
+  }
+
+  // If line.text contains raw enhanced word timestamps (<mm:ss.xxx>), parse them directly
+  if (/<\s*\d{1,3}:\d{2}/.test(line.text)) {
+    const parsed = parseEnhancedWordTimings(line.text, line.timeMs);
+    if (parsed.length > 0) {
+      return parsed.map((w, idx) => ({
+        id: `${line.timeMs}-${idx}-${w.text}`,
+        text: w.text,
+        startMs: w.startMs,
+        endMs: w.endMs ?? (w.startMs + 400),
+        charCount: w.charCount ?? w.text.length,
+        isEstimated: false,
+        lineIndex,
+      }));
+    }
   }
 
   const rawWords = segmentWords(line.text);
@@ -92,34 +115,33 @@ export function estimateWordTimings(
     lineGap = Math.min(6000, trackDurationMs - lineStart);
   }
 
-  // Vocal onset lead-in margin:
-  // Calibrated between 260ms and 380ms so words do not fire prematurely before vocal articulation.
-  const onsetMarginMs = Math.min(380, Math.max(260, Math.round(lineGap * 0.075)));
-  const vocalStart = lineStart + onsetMarginMs;
+  // Zero-onset delay: Vocal starts singing immediately at line.timeMs (LRC timestamp = vocal start)
+  const vocalStart = lineStart;
 
-  // Vocal span calculation: singing covers the duration after onset margin with natural breath trailing
+  // Vocal span calculation: singing covers the duration with natural breath trailing before next line
   let vocalSpan: number;
-  if (lineGap <= 7500) {
-    vocalSpan = Math.max(900, lineGap - onsetMarginMs - 320);
+  if (lineGap <= 6500) {
+    vocalSpan = Math.max(800, lineGap - 180);
   } else {
-    vocalSpan = Math.min(lineGap - onsetMarginMs - 700, Math.min(3200, Math.max(1500, rawWords.length * 520)));
+    vocalSpan = Math.min(lineGap - 300, Math.max(2200, rawWords.length * 480));
   }
 
-  // Weight words by clean character length + phonetic weighting + trailing punctuation cadence
+  // Weight words by clean character length + phonetic syllables + punctuation cadence
   const weights = rawWords.map((word) => {
     const cleanWord = word.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
-    let weight = Math.max(1, cleanWord.length);
+    const vowelCount = (cleanWord.match(/[aeiouy]/gi) || []).length;
+    let weight = Math.max(1.2, cleanWord.length * 0.7 + vowelCount * 0.8);
 
     // Fast monosyllabic function words receive lighter weight
     if (['i', 'a', 'an', 'the', 'to', 'in', 'it', 'at', 'on', 'my', 'me', 'of', 'so', 'we', 'he', 'as', 'and', 'is', 'be'].includes(cleanWord)) {
-      weight = Math.min(weight, 1.6);
+      weight = Math.min(weight, 1.4);
     } else if (cleanWord.length >= 7) {
-      weight = weight * 1.25;
+      weight = weight * 1.3;
     }
 
     const isSentenceEnd = /[.!?]["'\)\]}]*$/.test(word);
     const isComma = /[,;:]["'\)\]}]*$/.test(word);
-    const punctuationBonus = isSentenceEnd ? 2.4 : isComma ? 1.6 : 0;
+    const punctuationBonus = isSentenceEnd ? 2.0 : isComma ? 1.2 : 0;
     return weight + punctuationBonus;
   });
 
@@ -127,8 +149,9 @@ export function estimateWordTimings(
 
   let currentStart = vocalStart;
   return rawWords.map((word, idx) => {
+    const isLast = idx === rawWords.length - 1;
     const duration = (weights[idx] / totalWeight) * vocalSpan;
-    const end = currentStart + duration;
+    const end = isLast ? vocalStart + vocalSpan : currentStart + duration;
     const result: LyricWord = {
       id: `${line.timeMs}-${idx}-${word}`,
       text: word,
@@ -228,10 +251,7 @@ export function findActiveWordIndex(words: LyricWord[], currentTimeMs: number): 
 
   if (currentTimeMs < firstWord.startMs) return -1;
   if (currentTimeMs >= lastWord.endMs) {
-    if (currentTimeMs <= lastWord.endMs + 1400) {
-      return words.length - 1;
-    }
-    return -1;
+    return words.length - 1;
   }
 
   let low = 0;
@@ -249,5 +269,6 @@ export function findActiveWordIndex(words: LyricWord[], currentTimeMs: number): 
     }
   }
 
-  return Math.max(0, Math.min(words.length - 1, low));
+  // During an inter-word gap, the previous word (high) remains active until the next word articulates
+  return Math.max(0, Math.min(words.length - 1, high));
 }

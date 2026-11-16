@@ -179,10 +179,31 @@ suite('Modern Expansion: JavaScript Console, 3D Spotify Card & Constellation', (
     expect(typeof SpotifyCard3d).toBe('function');
   });
 
-  test('T1.M07.4: ConstellationCanvas persists real-life star trails across words and dissolves after verse', () => {
+  test('T1.M07.4: ConstellationCanvas persists real-life star trails across words and dissolves after verse', async () => {
     expect(constellationCanvasSrc).toContain('Real-Life Constellation Accumulation & Dissolution Engine');
     expect(constellationCanvasSrc).toContain('dissolveAlpha');
     expect(constellationCanvasSrc).toContain('maxCompletedIdx');
+
+    // Verify spacious layout with collision clearance
+    const { generateNodeLayout } = await import('../../src/components/visualizer/themes/Constellation/constellationLayout.ts');
+    const words = [
+      { id: '1', text: 'strawberries', startMs: 1000, endMs: 2000, charCount: 12, isEstimated: false },
+      { id: '2', text: 'and', startMs: 2000, endMs: 2400, charCount: 3, isEstimated: false },
+      { id: '3', text: 'cigarettes', startMs: 2400, endMs: 3500, charCount: 10, isEstimated: false },
+      { id: '4', text: 'always', startMs: 3500, endMs: 4200, charCount: 6, isEstimated: false },
+      { id: '5', text: 'taste', startMs: 4200, endMs: 4800, charCount: 5, isEstimated: false },
+      { id: '6', text: 'like', startMs: 4800, endMs: 5200, charCount: 4, isEstimated: false },
+      { id: '7', text: 'you', startMs: 5200, endMs: 6000, charCount: 3, isEstimated: false },
+    ];
+    const nodes = generateNodeLayout(words, 1280, 800, 42);
+    expect(nodes.length).toBe(7);
+    for (let i = 0; i < nodes.length; i++) {
+      for (let j = i + 1; j < nodes.length; j++) {
+        const dx = Math.abs(nodes[i].x - nodes[j].x);
+        const dy = Math.abs(nodes[i].y - nodes[j].y);
+        expect(dx >= 80 || dy >= 30).toBe(true);
+      }
+    }
   });
 });
 

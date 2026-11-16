@@ -1,8 +1,10 @@
 'use client';
 
 import React, { useMemo } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { VisualizerThemeProps } from './ThemeRegistry';
+import { useThemeTransition } from '../ThemeTransitionOrchestrator';
 import { analyzeLyricLine, TokenizedWord } from '@/components/visualizer/keywordPuncher';
 
 export function VoidTheme({
@@ -13,6 +15,9 @@ export function VoidTheme({
   const storeLyrics = usePlayerStore((s) => s.lyrics);
   const activeLineIndex = usePlayerStore((s) => s.activeLineIndex);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const transition = useThemeTransition();
+  const activeTrack = transition.displayedTrack || currentTrack;
+  const phase = transition.phase;
   const lyrics = propLyrics || storeLyrics;
 
   const currentLine = useMemo(() => {
@@ -24,27 +29,52 @@ export function VoidTheme({
     <div
       className={`fixed inset-0 w-screen h-screen overflow-hidden bg-[#000000] text-white flex flex-col items-center justify-center select-none pt-24 sm:pt-28 pb-28 sm:pb-32 px-6 ${className}`}
     >
-      {/* 1. Ethereal Dim Monochrome Circular Artwork Planetoid with Void Vignette */}
-      {Boolean(currentTrack?.albumArt) && (
-        <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-0">
-          <div className="relative w-80 h-80 sm:w-[500px] sm:h-[500px] md:w-[540px] md:h-[540px] rounded-full overflow-hidden opacity-25 border border-white/5 shadow-[0_0_80px_rgba(0,0,0,0.95)]">
-            <img
-              src={currentTrack.albumArt}
-              alt={currentTrack.album || currentTrack.title}
-              crossOrigin="anonymous"
-              className="w-full h-full object-cover filter grayscale contrast-125 brightness-55 blur-[2px]"
-            />
-            {/* Deep void radial black fade */}
-            <div
-              className="absolute inset-0"
-              style={{
-                background:
-                  'radial-gradient(circle at center, rgba(0,0,0,0.2) 25%, rgba(0,0,0,0.7) 65%, #000000 95%)',
+      {/* 1. Ethereal Dim Monochrome Circular Artwork Planetoid with Singularity Collapse & Star Birth Transition */}
+      <AnimatePresence mode="wait">
+        {Boolean(activeTrack?.albumArt) && (
+          <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-0">
+            {/* Concentric Celestial Shockwave Ring on Star Birth */}
+            {phase === 'enter' && (
+              <motion.div
+                initial={{ scale: 0, opacity: 0.9 }}
+                animate={{ scale: [0, 4.5], opacity: [0.9, 0] }}
+                transition={{ duration: 1.5, ease: [0.1, 0.8, 0.2, 1] }}
+                className="absolute w-48 h-48 rounded-2xl border border-white/60 shadow-[0_0_80px_rgba(255,255,255,0.7)] pointer-events-none"
+              />
+            )}
+
+            <motion.div
+              key={activeTrack.albumArt}
+              initial={{ scale: 0.08, opacity: 0, filter: 'brightness(300%) contrast(200%)' }}
+              animate={{ scale: 1, opacity: 0.25, filter: 'brightness(55%) contrast(125%)' }}
+              exit={{
+                scale: 0.02,
+                opacity: 0,
+                filter: 'brightness(500%) contrast(300%)',
+                boxShadow: '0 0 150px rgba(255,255,255,0.9)',
+                transition: { duration: 0.85, ease: [0.4, 0, 1, 1] },
               }}
-            />
+              transition={{ duration: 1.4, ease: [0.16, 1, 0.3, 1] }}
+              className="relative w-80 h-80 sm:w-[500px] sm:h-[500px] md:w-[540px] md:h-[540px] rounded-3xl overflow-hidden border border-white/5 shadow-[0_0_80px_rgba(0,0,0,0.95)]"
+            >
+              <img
+                src={activeTrack.albumArt}
+                alt={activeTrack.album || activeTrack.title}
+                crossOrigin="anonymous"
+                className="w-full h-full object-cover filter grayscale blur-[2px]"
+              />
+              {/* Deep void radial black fade */}
+              <div
+                className="absolute inset-0"
+                style={{
+                  background:
+                    'radial-gradient(circle at center, rgba(0,0,0,0.2) 25%, rgba(0,0,0,0.7) 65%, #000000 95%)',
+                }}
+              />
+            </motion.div>
           </div>
-        </div>
-      )}
+        )}
+      </AnimatePresence>
 
       {/* 2. Weightless Distant Starlight Points */}
       <div className="absolute inset-0 pointer-events-none opacity-20 z-0">

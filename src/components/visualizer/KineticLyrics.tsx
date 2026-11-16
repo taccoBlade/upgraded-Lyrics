@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useRef, useState, useEffect, useCallback } from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { usePlayerStore, VisualizerMode, THEME_MODES } from '@/stores/usePlayerStore';
+import { useThemeTransition } from './ThemeTransitionOrchestrator';
 import { LyricLine } from '@/lib/lrclib';
 import { Terminal } from 'lucide-react';
 
@@ -99,8 +100,10 @@ export function KineticLyrics({
   const storeLyrics = usePlayerStore((s) => s.lyrics);
   const storeVisualizerMode = usePlayerStore((s) => s.visualizerMode);
   const setVisualizerMode = usePlayerStore((s) => s.setVisualizerMode);
+  const transition = useThemeTransition();
 
-  const rawMode = propMode || storeVisualizerMode || 'constellation';
+  const transitionMode = transition?.displayedMode;
+  const rawMode = propMode || transitionMode || storeVisualizerMode || 'constellation';
   const activeMode: VisualizerMode = THEME_MODES.includes(rawMode as VisualizerMode)
     ? (rawMode as VisualizerMode)
     : 'constellation';
@@ -165,16 +168,29 @@ export function KineticLyrics({
         </div>
       )}
 
-      {/* Render Active Visualizer Theme */}
-      {activeMode === 'constellation' && <ConstellationTheme lyrics={lyrics} />}
-      {activeMode === 'js-terminal' && <JsTerminalLyrics lyrics={lyrics} />}
-      {activeMode === 'spotify-card-3d' && <SpotifyCard3d lyrics={lyrics} />}
-      {activeMode === 'swiss-editorial' && <SwissEditorial lyrics={lyrics} />}
-      {activeMode === 'thermal-flir' && <ThermalFlirLyrics customLyrics={lyrics} />}
-      {activeMode === 'riot-zone' && <RiotZone lyrics={lyrics} />}
-      {activeMode === 'xerox-89' && <Xerox89Lyrics customLyrics={lyrics} />}
-      {activeMode === 'liquid-type' && <LiquidType lyrics={lyrics} />}
-      {activeMode === 'void' && <VoidTheme lyrics={lyrics} />}
+      {/* Seamless Cinematic Crossfade (Zero Snapping, Overlapping Dissolve) */}
+      <div className="relative w-full h-full flex items-center justify-center">
+        <AnimatePresence>
+          <motion.div
+            key={activeMode}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+            className="absolute inset-0 w-full h-full flex flex-col items-center justify-center pointer-events-auto"
+          >
+            {activeMode === 'constellation' && <ConstellationTheme lyrics={lyrics} />}
+            {activeMode === 'js-terminal' && <JsTerminalLyrics lyrics={lyrics} />}
+            {activeMode === 'spotify-card-3d' && <SpotifyCard3d lyrics={lyrics} />}
+            {activeMode === 'swiss-editorial' && <SwissEditorial lyrics={lyrics} />}
+            {activeMode === 'thermal-flir' && <ThermalFlirLyrics customLyrics={lyrics} />}
+            {activeMode === 'riot-zone' && <RiotZone lyrics={lyrics} />}
+            {activeMode === 'xerox-89' && <Xerox89Lyrics customLyrics={lyrics} />}
+            {activeMode === 'liquid-type' && <LiquidType lyrics={lyrics} />}
+            {activeMode === 'void' && <VoidTheme lyrics={lyrics} />}
+          </motion.div>
+        </AnimatePresence>
+      </div>
     </div>
   );
 }

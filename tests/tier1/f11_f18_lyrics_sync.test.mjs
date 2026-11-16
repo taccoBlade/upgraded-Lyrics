@@ -4,7 +4,8 @@
  */
 
 import { suite, test, expect } from '../helpers/test-harness.mjs';
-import { parseLrc } from '../../src/lib/lrclib.ts';
+import { parseLrc, cleanLyricText, parseEnhancedWordTimings } from '../../src/lib/lrclib.ts';
+import { findActiveWordIndex } from '../../src/components/visualizer/themes/Constellation/wordTimingEngine.ts';
 import { findActiveLyricIndexOracle } from '../helpers/test-utils.mjs';
 
 // Feature 11: Enhanced LRCLIB Parser
@@ -57,6 +58,37 @@ suite('Feature 11: Enhanced LRCLIB Parser', () => {
     const parsed = parseLrc(lrc);
     expect(parsed.length).toBe(1);
     expect(parsed[0].text).toBe('Spaces around text');
+
+    // Enhanced word tags and voice prefixes are cleanly stripped and parsed into line.words
+    const enhancedLrc = '[00:30.00]v1: <00:30.835>कि <00:31.166>अब <00:31.504>आदत <00:32.220>ना <00:32.640>बने <00:33.785>';
+    const parsedEnhanced = parseLrc(enhancedLrc);
+    expect(parsedEnhanced.length).toBe(1);
+    expect(parsedEnhanced[0].text).toBe('कि अब आदत ना बने');
+    expect(parsedEnhanced[0].words.length).toBe(5);
+    expect(parsedEnhanced[0].words[0].text).toBe('कि');
+    expect(parsedEnhanced[0].words[0].startMs).toBe(30835);
+    expect(parsedEnhanced[0].words[0].endMs).toBe(31166);
+    expect(parsedEnhanced[0].words[4].text).toBe('बने');
+    expect(parsedEnhanced[0].words[4].startMs).toBe(32640);
+    expect(parsedEnhanced[0].words[4].endMs).toBe(33785);
+
+    // Advanced tag stripping edge cases: spaced voice tags, quad decimals, unclosed tags
+    expect(cleanLyricText('v1 : Spaced voice tag')).toBe('Spaced voice tag');
+    expect(cleanLyricText('V1: <00:24.790> रखता <00:25.788> मैं')).toBe('रखता मैं');
+    expect(cleanLyricText('<00:12.3456> Quad decimal text')).toBe('Quad decimal text');
+    expect(cleanLyricText('Unclosed trailing <00:30.123')).toBe('Unclosed trailing');
+
+    // Inter-word gap active word retention: does NOT prematurely jump to next word before onset
+    const wordsWithGap = [
+      { id: '1', text: 'strawberries', startMs: 1000, endMs: 1500, charCount: 12, isEstimated: false },
+      { id: '2', text: 'and', startMs: 2500, endMs: 3000, charCount: 3, isEstimated: false },
+    ];
+    // In the gap at 1800ms, word 0 remains the active word
+    expect(findActiveWordIndex(wordsWithGap, 1800)).toBe(0);
+    // At 2500ms, word 1 activates
+    expect(findActiveWordIndex(wordsWithGap, 2500)).toBe(1);
+    // Before line starts
+    expect(findActiveWordIndex(wordsWithGap, 500)).toBe(-1);
   });
 });
 

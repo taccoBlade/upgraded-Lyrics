@@ -29,6 +29,12 @@ export interface StarNode {
   cp2Y?: number;
   // Subtle artistic font scale nuance (Part 11.B3)
   scaleFactor?: number;
+  starName?: string;
+  starId?: string;
+  bayer?: string;
+  color?: string;
+  mag?: number;
+  isElevated?: boolean;
 }
 
 export interface ConstellationEdge {

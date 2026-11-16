@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { VisualizerThemeProps } from './ThemeRegistry';
+import { useThemeTransition } from '../ThemeTransitionOrchestrator';
 import { getAudioEnergy } from '@/lib/audioAnalysis';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
 import {
@@ -23,6 +24,8 @@ export function SpotifyCard3d({
   const currentTimeMs = usePlayerStore((s) => s.currentTimeMs);
   const syncOffsetMs = usePlayerStore((s) => s.syncOffsetMs);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const transition = useThemeTransition();
+  const activeTrack = transition.displayedTrack || currentTrack;
   const isPlaying = usePlayerStore((s) => s.isPlaying);
 
   const lyrics = propLyrics || storeLyrics;
@@ -84,8 +87,8 @@ export function SpotifyCard3d({
   const tiltY = mouseTilt.y + (energy.overall - 0.5) * 0.7;
 
   // Artwork & dynamic art-direction config
-  const albumArtUrl = currentTrack?.albumArt;
-  const trackPalette = currentTrack?.palette;
+  const albumArtUrl = activeTrack?.albumArt;
+  const trackPalette = activeTrack?.palette;
 
   const [artConfig, setArtConfig] = useState<AlbumArtConfig>(() => {
     return trackPalette ? deriveConfigFromPalette(trackPalette) : DEFAULT_ALBUM_CONFIG;
@@ -169,62 +172,98 @@ export function SpotifyCard3d({
             <div
               className="absolute top-0 right-0 bottom-0 w-full sm:w-[62%] md:w-[56%] pointer-events-none overflow-hidden rounded-r-3xl sm:rounded-r-[36px] z-0"
               style={{
+                perspective: '1000px',
                 maskImage:
                   'linear-gradient(to right, transparent 0%, rgba(0,0,0,0.1) 15%, rgba(0,0,0,0.75) 45%, black 75%)',
                 WebkitMaskImage:
                   'linear-gradient(to right, transparent 0%, rgba(0,0,0,0.1) 15%, rgba(0,0,0,0.75) 45%, black 75%)',
               }}
             >
-              {/* Prismatic Dispersion Halo */}
-              <motion.img
-                src={albumArtUrl}
-                alt=""
-                crossOrigin="anonymous"
-                animate={{
-                  x: [0, 5, 0],
-                  opacity: [0.3, 0.45, 0.3],
-                }}
-                transition={{ duration: 7, repeat: Infinity, ease: 'easeInOut' }}
-                className="absolute inset-0 w-full h-full object-cover object-center filter blur-[12px] saturate-200 mix-blend-screen scale-105"
-                style={{ filter: `drop-shadow(6px 0 14px ${accent}) blur(12px)` }}
-              />
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={albumArtUrl}
+                  initial={{
+                    scale: 1.05,
+                    opacity: 0,
+                    filter: 'blur(8px)',
+                    rotateY: transition?.isThemeSwitching ? 0 : -75, // rotateY: -75
+                  }}
+                  animate={{ scale: 1, opacity: 1, filter: 'blur(0px)', rotateY: 0 }}
+                  exit={{
+                    scale: 0.95,
+                    opacity: 0,
+                    filter: 'blur(8px)',
+                    rotateY: transition?.isThemeSwitching ? 0 : 75, // rotateY: 75
+                    transition: { duration: 0.35, ease: [0.4, 0, 1, 1] },
+                  }}
+                  transition={{ type: 'spring', stiffness: 180, damping: 22, mass: 0.9 }}
+                  className="relative w-full h-full"
+                  style={{ transformStyle: 'preserve-3d' }}
+                >
+                  {/* Prismatic Dispersion Halo */}
+                  <motion.img
+                    src={albumArtUrl}
+                    alt=""
+                    crossOrigin="anonymous"
+                    animate={{
+                      x: [0, 5, 0],
+                      opacity: [0.3, 0.45, 0.3],
+                    }}
+                    transition={{ duration: 7, repeat: Infinity, ease: 'easeInOut' }}
+                    className="absolute inset-0 w-full h-full object-cover object-center filter blur-[12px] saturate-200 mix-blend-screen scale-105"
+                    style={{ filter: `drop-shadow(6px 0 14px ${accent}) blur(12px)` }}
+                  />
 
-              {/* Holographic Light-Sheen Sweep */}
-              <motion.div
-                className="absolute inset-0 z-10 pointer-events-none mix-blend-overlay opacity-25"
-                animate={{
-                  backgroundPosition: ['0% 0%', '200% 200%'],
-                }}
-                transition={{
-                  duration: 8,
-                  repeat: Infinity,
-                  ease: 'linear',
-                }}
-                style={{
-                  backgroundImage: `linear-gradient(115deg, transparent 20%, ${highlight} 45%, transparent 60%)`,
-                  backgroundSize: '200% 200%',
-                }}
-              />
+                  {/* Holographic Light-Sheen Sweep */}
+                  <motion.div
+                    className="absolute inset-0 z-10 pointer-events-none mix-blend-overlay opacity-25"
+                    animate={{
+                      backgroundPosition: ['0% 0%', '200% 200%'],
+                    }}
+                    transition={{
+                      duration: 8,
+                      repeat: Infinity,
+                      ease: 'linear',
+                    }}
+                    style={{
+                      backgroundImage: `linear-gradient(115deg, transparent 20%, ${highlight} 45%, transparent 60%)`,
+                      backgroundSize: '200% 200%',
+                    }}
+                  />
 
-              {/* Crisp Original Image */}
-              <motion.img
-                src={albumArtUrl}
-                alt={currentTrack.album || currentTrack.title}
-                crossOrigin="anonymous"
-                animate={{
-                  scale: [1.0, 1.02 + energy.bass * 0.012, 1.0],
-                }}
-                transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut' }}
-                className="relative w-full h-full object-cover object-center filter contrast-[106%] brightness-[1.01] saturate-[1.08]"
-              />
+                  {/* High-Impact Specular Gloss Transition Burst Sweep on Enter */}
+                  <motion.div
+                    initial={{ x: '-150%', opacity: 0 }}
+                    animate={{ x: '180%', opacity: [0, 0.8, 0] }}
+                    transition={{ duration: 0.75, ease: [0.16, 1, 0.3, 1], delay: 0.08 }}
+                    className="absolute inset-0 z-20 pointer-events-none mix-blend-screen"
+                    style={{
+                      background: `linear-gradient(105deg, transparent 20%, rgba(255,255,255,0.7) 48%, ${highlight} 55%, transparent 75%)`,
+                      transform: 'skewX(-15deg)',
+                    }}
+                  />
 
-              {/* Edge Gradient Bleed */}
-              <div
-                className="absolute inset-0 pointer-events-none z-10"
-                style={{
-                  background: `linear-gradient(to top, ${deepBg} 0%, transparent 30%, transparent 85%, ${deepBg}77 100%)`,
-                }}
-              />
+                  {/* Crisp Original Image */}
+                  <motion.img
+                    src={albumArtUrl}
+                    alt={activeTrack.album || activeTrack.title}
+                    crossOrigin="anonymous"
+                    animate={{
+                      scale: [1.0, 1.02 + energy.bass * 0.012, 1.0],
+                    }}
+                    transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut' }}
+                    className="relative w-full h-full object-cover object-center filter contrast-[106%] brightness-[1.01] saturate-[1.08]"
+                  />
+
+                  {/* Edge Gradient Bleed */}
+                  <div
+                    className="absolute inset-0 pointer-events-none z-10"
+                    style={{
+                      background: `linear-gradient(to top, ${deepBg} 0%, transparent 30%, transparent 85%, ${deepBg}77 100%)`,
+                    }}
+                  />
+                </motion.div>
+              </AnimatePresence>
             </div>
           ) : (
             <div

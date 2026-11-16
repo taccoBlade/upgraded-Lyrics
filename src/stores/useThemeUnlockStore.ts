@@ -5,12 +5,8 @@ import { triggerHaptic } from '@/lib/haptics';
 
 const STORAGE_KEY = 'gatekeep_unlocked_themes';
 
-// 3 Default Starter Themes Unlocked Out of the Box
-export const DEFAULT_UNLOCKED_THEMES: VisualizerMode[] = [
-  'constellation',
-  'swiss-editorial',
-  'spotify-card-3d',
-];
+// All themes permanently unlocked out of the box
+export const DEFAULT_UNLOCKED_THEMES: VisualizerMode[] = [...THEME_MODES];
 
 export const AUTHORIZED_CLIENT_ID =
   process.env.NEXT_PUBLIC_SPOTIFY_CLIENT_ID || 'd34e3ccc73914f0c8a1462f2520a66c2';
@@ -75,14 +71,7 @@ export const useThemeUnlockStore = create<ThemeUnlockState>((set, get) => ({
     set({ isUnlockModalOpen: false, pendingUnlockTheme: null });
   },
 
-  isThemeUnlocked: (theme: VisualizerMode) => {
-    // If Spotify is authenticated, all themes are unlocked!
-    const isSpotifyAuthed = useSpotifyStore.getState().isAuthenticated;
-    if (isSpotifyAuthed) return true;
-
-    // Check if in unlocked list
-    return get().unlockedThemes.includes(theme);
-  },
+  isThemeUnlocked: () => true,
 
   isClientAuthorized: () => isAuthorizedClientIdConfigured(),
 

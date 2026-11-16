@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { signIn } from 'next-auth/react';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { initiateSpotifyLogin, getRedirectUri } from '@/lib/spotifyAuth';
@@ -16,7 +15,6 @@ import {
   LogOut,
   ExternalLink,
   ArrowRight,
-  Radio,
 } from 'lucide-react';
 import { playMechanicalClick, playModeWhoosh } from '@/lib/soundFx';
 import { triggerHaptic } from '@/lib/haptics';
@@ -55,19 +53,6 @@ export function SpotifySetupModal({ isOpen, onClose }: SpotifySetupModalProps) {
     setCopiedAuth(true);
     triggerHaptic('light');
     setTimeout(() => setCopiedAuth(false), 2000);
-  };
-
-  const handleOneClickConnect = async () => {
-    triggerHaptic('medium');
-    playModeWhoosh();
-    setIsSubmitting(true);
-    setVisualizerMode('constellation');
-    try {
-      await signIn('spotify', { callbackUrl: '/' });
-    } catch {
-      setError('Unable to initiate 1-click login. Please use your Custom Client ID below.');
-      setIsSubmitting(false);
-    }
   };
 
   const handleCustomConnect = async () => {
@@ -117,7 +102,7 @@ export function SpotifySetupModal({ isOpen, onClose }: SpotifySetupModalProps) {
               <div className="flex items-center gap-2">
                 <h2 className="text-base sm:text-lg font-bold text-white tracking-tight">Spotify Setup Guide</h2>
                 <span className="text-[9px] font-mono font-bold uppercase tracking-widest px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                  {isAuthenticated ? 'Connected' : 'Setup'}
+                  {isAuthenticated ? 'Connected' : 'Custom Client ID'}
                 </span>
               </div>
               <p className="text-xs text-neutral-400 font-mono">Stream synced lyrics &amp; visualizer state</p>
@@ -170,7 +155,7 @@ export function SpotifySetupModal({ isOpen, onClose }: SpotifySetupModalProps) {
             </div>
           </div>
         ) : (
-          /* Unconnected Direct Setup Guide */
+          /* Unconnected Direct Setup Guide - Custom Client ID Only */
           <div className="space-y-4 relative z-10">
             {/* Error Banner */}
             {error && (
@@ -178,27 +163,6 @@ export function SpotifySetupModal({ isOpen, onClose }: SpotifySetupModalProps) {
                 {error}
               </div>
             )}
-
-            {/* Quick 1-Click Connect Button */}
-            <button
-              type="button"
-              onClick={handleOneClickConnect}
-              disabled={isSubmitting}
-              className="w-full flex items-center justify-center gap-2.5 py-3 px-5 rounded-2xl bg-[#1DB954] hover:bg-[#1ed760] text-black font-bold text-xs tracking-wider uppercase font-mono shadow-[0_0_25px_rgba(29,185,84,0.3)] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50"
-            >
-              <SpotifyBrandIcon className="w-4 h-4" fill="#000000" />
-              <span>{isSubmitting ? 'Opening Spotify…' : '1-Click Connect with Spotify'}</span>
-              <ArrowRight size={13} />
-            </button>
-
-            {/* Divider */}
-            <div className="relative flex py-0.5 items-center">
-              <div className="flex-grow border-t border-white/10"></div>
-              <span className="flex-shrink mx-3 text-[10px] font-mono text-neutral-500 uppercase tracking-widest">
-                or use custom client id
-              </span>
-              <div className="flex-grow border-t border-white/10"></div>
-            </div>
 
             {/* Custom Client ID Setup Container */}
             <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 space-y-3.5">

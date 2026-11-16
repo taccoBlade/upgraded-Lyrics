@@ -1,6 +1,16 @@
+export interface LyricWordTiming {
+  text: string;
+  startMs: number;
+  endMs: number;
+  id?: string;
+  charCount?: number;
+  isEstimated?: boolean;
+}
+
 export interface LyricLine {
   timeMs: number;
   text: string;
+  words?: LyricWordTiming[];
 }
 
 export interface LrcResponse {
@@ -15,9 +25,129 @@ export interface LrcResponse {
 }
 
 /**
+ * Strip raw metadata tags, voice/singer prefixes like "v1:", "[v1]:", "<v1>",
+ * and enhanced LRC sub-second word timestamp tags like "<00:30.835>" from lyric text.
+ */
+export function cleanLyricText(text: string): string {
+  if (!text) return '';
+  return text
+    // Remove voice / speaker prefix tags: v1:, V1:, [v1], <v1>, (v1), v1 :, [voice 1]:, etc.
+    .replace(/(?:^|\s)(?:\[?\b(?:[vV]\d+|voice\s*\d+|singer\s*\d+)\b\]?\s*:?|<\b(?:[vV]\d+|voice\s*\d+)\b>\s*:?|\(\b(?:[vV]\d+|voice\s*\d+)\b\)\s*:?|[vV]\d+\s*:)\s*/gi, ' ')
+    // Remove enhanced LRC word timestamps like <00:30.835>, <00:30.83>, <00:30>, <0:30.835>, <00:30.8354>
+    .replace(/<\s*\d{1,3}:\d{2}(?:\.\d+)?\s*>/g, ' ')
+    // Remove standalone bracket tags like [00:10.00], [00:10.000] if any leaked into the line text
+    .replace(/\[\s*\d{1,3}:\d{2}(?:\.\d+)?\s*\]/g, ' ')
+    // Remove unclosed or truncated timestamp tags at line endings (e.g. <00:33.785)
+    .replace(/<\s*\d{1,3}:\d{2}(?:\.\d+)?.*$/g, ' ')
+    // Normalize and collapse extra spaces
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Parse word-level timestamps from enhanced LRC lines containing tags like:
+ * `<00:30.835>कि <00:31.166>अब <00:31.504>आदत <00:32.220>ना <00:32.640>बने <00:33.785>`
+ */
+export function parseEnhancedWordTimings(rawText: string, lineTimeMs: number): LyricWordTiming[] {
+  if (!rawText) return [];
+
+  // Strip voice prefixes first
+  const textWithoutVoice = rawText
+    .replace(/(?:^|\s)(?:\[?\b(?:[vV]\d+|voice\s*\d+|singer\s*\d+)\b\]?\s*:?|<\b(?:[vV]\d+|voice\s*\d+)\b>\s*:?|\(\b(?:[vV]\d+|voice\s*\d+)\b\)\s*:?|[vV]\d+\s*:)\s*/gi, ' ')
+    .trim();
+
+  // Find all <mm:ss.xxx> timestamp tags (supports any decimal precision)
+  const tagRegex = /<\s*(\d{1,3}):(\d{2})(?:\.(\d+))?\s*>/g;
+  const matches: { timeMs: number; index: number; length: number }[] = [];
+  let m: RegExpExecArray | null;
+
+  while ((m = tagRegex.exec(textWithoutVoice)) !== null) {
+    const min = parseInt(m[1], 10);
+    const sec = parseInt(m[2], 10);
+    const sub = m[3] ? m[3].padEnd(3, '0').slice(0, 3) : '000';
+    const timeMs = min * 60000 + sec * 1000 + parseInt(sub, 10);
+    matches.push({
+      timeMs,
+      index: m.index,
+      length: m[0].length,
+    });
+  }
+
+  if (matches.length === 0) {
+    return [];
+  }
+
+  const result: LyricWordTiming[] = [];
+
+  // 1. Text before the first tag (if any)
+  if (matches[0].index > 0) {
+    const preChunk = textWithoutVoice.slice(0, matches[0].index).trim();
+    if (preChunk) {
+      const words = preChunk.split(/\s+/).filter(Boolean);
+      const startMs = lineTimeMs;
+      const endMs = matches[0].timeMs > startMs ? matches[0].timeMs : startMs + 400;
+      const span = Math.max(50, endMs - startMs);
+      const perWord = span / words.length;
+      for (let i = 0; i < words.length; i++) {
+        const wStart = Math.round(startMs + i * perWord);
+        const wEnd = Math.round(startMs + (i + 1) * perWord);
+        result.push({
+          text: words[i],
+          startMs: wStart,
+          endMs: wEnd,
+          charCount: words[i].length,
+          isEstimated: false,
+        });
+      }
+    }
+  }
+
+  // 2. Chunks between tags
+  for (let i = 0; i < matches.length; i++) {
+    const currTag = matches[i];
+    const nextTag = i + 1 < matches.length ? matches[i + 1] : null;
+    const startIndex = currTag.index + currTag.length;
+    const endIndex = nextTag ? nextTag.index : textWithoutVoice.length;
+    const chunk = textWithoutVoice.slice(startIndex, endIndex).trim();
+
+    if (!chunk) {
+      // Trailing timestamp tag like <00:33.785> with no text after it:
+      // It specifies the exact end time of the preceding word!
+      if (result.length > 0 && currTag.timeMs > result[result.length - 1].startMs) {
+        result[result.length - 1].endMs = currTag.timeMs;
+      }
+      continue;
+    }
+
+    const words = chunk.split(/\s+/).filter(Boolean);
+    const startMs = currTag.timeMs;
+    const endMs = nextTag && nextTag.timeMs > startMs
+      ? nextTag.timeMs
+      : startMs + Math.max(350, words.length * 300);
+    const span = Math.max(50, endMs - startMs);
+    const perWord = span / words.length;
+
+    for (let w = 0; w < words.length; w++) {
+      const wStart = Math.round(startMs + w * perWord);
+      const wEnd = Math.round(startMs + (w + 1) * perWord);
+      result.push({
+        text: words[w],
+        startMs: wStart,
+        endMs: wEnd,
+        charCount: words[w].length,
+        isEstimated: false,
+      });
+    }
+  }
+
+  return result;
+}
+
+/**
  * Robust LRC timestamp parser.
  * Handles both 2-digit [mm:ss.xx] and 3-digit [mm:ss.xxx] sub-seconds,
  * multi-timestamp lines, ignores metadata tags like [ar:...],
+ * strips voice prefixes like v1:, parses enhanced word timestamps into line.words,
  * and returns chronologically sorted lyrics.
  */
 export function parseLrc(lrcText: string): LyricLine[] {
@@ -33,15 +163,30 @@ export function parseLrc(lrcText: string): LyricLine[] {
     const matches = Array.from(trimmed.matchAll(tagRegex));
     if (matches.length === 0) continue;
 
-    const text = trimmed.replace(tagRegex, '').trim();
-    if (!text) continue;
+    const rawLineContent = trimmed.replace(tagRegex, '').trim();
+    if (!rawLineContent) continue;
+
+    const cleanText = cleanLyricText(rawLineContent);
+    if (!cleanText) continue;
 
     for (const match of matches) {
       const min = parseInt(match[1], 10);
       const sec = parseInt(match[2], 10);
       const sub = match[3] ? match[3].padEnd(3, '0').slice(0, 3) : '000';
       const timeMs = min * 60000 + sec * 1000 + parseInt(sub, 10);
-      lines.push({ timeMs, text });
+
+      const words = parseEnhancedWordTimings(rawLineContent, timeMs);
+
+      const lineItem: LyricLine = {
+        timeMs,
+        text: cleanText,
+      };
+
+      if (words.length > 0) {
+        lineItem.words = words;
+      }
+
+      lines.push(lineItem);
     }
   }
 

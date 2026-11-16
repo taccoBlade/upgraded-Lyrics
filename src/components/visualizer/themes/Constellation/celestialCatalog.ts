@@ -223,7 +223,7 @@ export const REAL_CONSTELLATIONS: CelestialConstellation[] = [
     ],
   },
 
-  // 9. AQUILLA (The Eagle / Altair)
+  // 9. AQUILA (The Eagle / Altair)
   {
     id: 'aquila',
     name: 'Aquila',
@@ -242,11 +242,165 @@ export const REAL_CONSTELLATIONS: CelestialConstellation[] = [
       ['altair', 'denebokab'],
     ],
   },
+
+  // 10. CANIS MINOR (The Lesser Dog / Procyon & Gomeisa - 2 Stars)
+  {
+    id: 'canis-minor',
+    name: 'Canis Minor',
+    latinName: 'Canis Minoris',
+    centerRa: 7.5,
+    centerDec: 6.0,
+    stars: [
+      { id: 'procyon', name: 'Procyon', bayer: 'α CMi', raHours: 7.653, decDeg: 5.225, mag: 0.38, color: '#FDF5E6', spectral: 'F5IV-V' },
+      { id: 'gomeisa', name: 'Gomeisa', bayer: 'β CMi', raHours: 7.453, decDeg: 8.290, mag: 2.89, color: '#E0FFFF', spectral: 'B8Ve' },
+    ],
+    lines: [
+      ['procyon', 'gomeisa'],
+    ],
+  },
+
+  // 11. TRIANGULUM (The Triangle - 3 Stars)
+  {
+    id: 'triangulum',
+    name: 'Triangulum',
+    latinName: 'Trianguli',
+    centerRa: 2.1,
+    centerDec: 32.0,
+    stars: [
+      { id: 'beta-tri', name: 'Beta Trianguli', bayer: 'β Tri', raHours: 2.160, decDeg: 34.986, mag: 3.00, color: '#F0FFFF', spectral: 'A5III' },
+      { id: 'mothallah', name: 'Mothallah', bayer: 'α Tri', raHours: 1.884, decDeg: 29.579, mag: 3.42, color: '#FFF8DC', spectral: 'F6IV' },
+      { id: 'gamma-tri', name: 'Gamma Trianguli', bayer: 'γ Tri', raHours: 2.289, decDeg: 33.847, mag: 4.01, color: '#F0F8FF', spectral: 'A1V' },
+    ],
+    lines: [
+      ['beta-tri', 'mothallah'],
+      ['mothallah', 'gamma-tri'],
+      ['gamma-tri', 'beta-tri'],
+    ],
+  },
+
+  // 12. CRUX (The Southern Cross - 4 Stars)
+  {
+    id: 'crux',
+    name: 'Crux',
+    latinName: 'Crucis',
+    centerRa: 12.5,
+    centerDec: -60.0,
+    stars: [
+      { id: 'acrux', name: 'Acrux', bayer: 'α Cru', raHours: 12.443, decDeg: -63.099, mag: 0.77, color: '#B0E0E6', spectral: 'B0.5IV' },
+      { id: 'mimosa', name: 'Mimosa', bayer: 'β Cru', raHours: 12.795, decDeg: -59.689, mag: 1.25, color: '#B0E0E6', spectral: 'B0.5III' },
+      { id: 'gacrux', name: 'Gacrux', bayer: 'γ Cru', raHours: 12.520, decDeg: -57.113, mag: 1.64, color: '#FF6347', spectral: 'M3.5III' },
+      { id: 'imai', name: 'Imai', bayer: 'δ Cru', raHours: 12.251, decDeg: -58.749, mag: 2.79, color: '#E0FFFF', spectral: 'B2IV' },
+    ],
+    lines: [
+      ['acrux', 'gacrux'],
+      ['mimosa', 'imai'],
+    ],
+  },
+
+  // 13. LYRA (The Harp / Vega - 5 Stars)
+  {
+    id: 'lyra',
+    name: 'Lyra',
+    latinName: 'Lyrae',
+    centerRa: 18.8,
+    centerDec: 36.0,
+    stars: [
+      { id: 'vega', name: 'Vega', bayer: 'α Lyr', raHours: 18.616, decDeg: 38.784, mag: 0.03, color: '#FFFFFF', spectral: 'A0Va' },
+      { id: 'sheliak', name: 'Sheliak', bayer: 'β Lyr', raHours: 18.835, decDeg: 33.363, mag: 3.52, color: '#B0E0E6', spectral: 'B8II' },
+      { id: 'sulafat', name: 'Sulafat', bayer: 'γ Lyr', raHours: 18.982, decDeg: 32.690, mag: 3.25, color: '#B0E0E6', spectral: 'B9III' },
+      { id: 'delta-lyr', name: 'Delta Lyrae', bayer: 'δ Lyr', raHours: 18.905, decDeg: 36.900, mag: 4.30, color: '#B0E0E6', spectral: 'B2.5V' },
+      { id: 'epsilon-lyr', name: 'Epsilon Lyrae', bayer: 'ε Lyr', raHours: 18.740, decDeg: 39.670, mag: 4.60, color: '#F0F8FF', spectral: 'A4V' },
+    ],
+    lines: [
+      ['vega', 'epsilon-lyr'],
+      ['epsilon-lyr', 'delta-lyr'],
+      ['delta-lyr', 'sulafat'],
+      ['sulafat', 'sheliak'],
+      ['sheliak', 'delta-lyr'],
+    ],
+  },
+
+  // 14. CORONA BOREALIS (The Northern Crown - 6 Stars)
+  {
+    id: 'corona-borealis',
+    name: 'Corona Borealis',
+    latinName: 'Coronae Borealis',
+    centerRa: 15.6,
+    centerDec: 28.0,
+    stars: [
+      { id: 'alphecca', name: 'Alphecca', bayer: 'α CrB', raHours: 15.578, decDeg: 26.715, mag: 2.22, color: '#FFFFFF', spectral: 'A0V' },
+      { id: 'nusakan', name: 'Nusakan', bayer: 'β CrB', raHours: 15.464, decDeg: 29.110, mag: 3.66, color: '#FDF5E6', spectral: 'F0p' },
+      { id: 'gamma-crb', name: 'Gamma CrB', bayer: 'γ CrB', raHours: 15.714, decDeg: 26.302, mag: 3.81, color: '#B0E0E6', spectral: 'B9V' },
+      { id: 'delta-crb', name: 'Delta CrB', bayer: 'δ CrB', raHours: 15.828, decDeg: 26.070, mag: 4.59, color: '#FFF8DC', spectral: 'G3.5III' },
+      { id: 'epsilon-crb', name: 'Epsilon CrB', bayer: 'ε CrB', raHours: 15.960, decDeg: 26.879, mag: 4.14, color: '#FFE4B5', spectral: 'K2III' },
+      { id: 'theta-crb', name: 'Theta CrB', bayer: 'θ CrB', raHours: 15.550, decDeg: 31.360, mag: 4.14, color: '#B0E0E6', spectral: 'B6Vn' },
+    ],
+    lines: [
+      ['theta-crb', 'nusakan'],
+      ['nusakan', 'alphecca'],
+      ['alphecca', 'gamma-crb'],
+      ['gamma-crb', 'delta-crb'],
+      ['delta-crb', 'epsilon-crb'],
+    ],
+  },
+
+  // 15. GEMINI (The Twins / Castor & Pollux - 8 Stars)
+  {
+    id: 'gemini',
+    name: 'Gemini',
+    latinName: 'Geminorum',
+    centerRa: 7.1,
+    centerDec: 23.0,
+    stars: [
+      { id: 'castor', name: 'Castor', bayer: 'α Gem', raHours: 7.577, decDeg: 31.888, mag: 1.58, color: '#FFFFFF', spectral: 'A1V' },
+      { id: 'pollux', name: 'Pollux', bayer: 'β Gem', raHours: 7.755, decDeg: 28.026, mag: 1.16, color: '#FFD700', spectral: 'K0III' },
+      { id: 'alhena', name: 'Alhena', bayer: 'γ Gem', raHours: 6.629, decDeg: 16.399, mag: 1.93, color: '#F0F8FF', spectral: 'A1.5IV+' },
+      { id: 'wasat', name: 'Wasat', bayer: 'δ Gem', raHours: 7.335, decDeg: 21.982, mag: 3.53, color: '#FFF8DC', spectral: 'F0IV' },
+      { id: 'mebsuta', name: 'Mebsuta', bayer: 'ε Gem', raHours: 6.732, decDeg: 25.131, mag: 3.06, color: '#FFF8DC', spectral: 'G8Ib' },
+      { id: 'mekbuda', name: 'Mekbuda', bayer: 'ζ Gem', raHours: 7.068, decDeg: 20.570, mag: 4.01, color: '#FFE4B5', spectral: 'F7Ib' },
+      { id: 'tejat', name: 'Tejat', bayer: 'μ Gem', raHours: 6.383, decDeg: 22.509, mag: 2.87, color: '#FF6347', spectral: 'M3III' },
+      { id: 'propus', name: 'Propus', bayer: 'η Gem', raHours: 6.248, decDeg: 22.506, mag: 3.31, color: '#FF7F50', spectral: 'M3III' },
+    ],
+    lines: [
+      ['castor', 'pollux'],
+      ['castor', 'mebsuta'],
+      ['mebsuta', 'tejat'],
+      ['tejat', 'propus'],
+      ['pollux', 'wasat'],
+      ['wasat', 'mekbuda'],
+      ['mekbuda', 'alhena'],
+    ],
+  },
 ];
 
 export function getConstellationForSeed(seed: number): CelestialConstellation {
   const idx = Math.abs(seed) % REAL_CONSTELLATIONS.length;
   return REAL_CONSTELLATIONS[idx];
+}
+
+export function getConstellationForWordCountAndSeed(
+  wordCount: number,
+  seed = 0
+): CelestialConstellation {
+  // If count is specified, find exact matching constellations
+  const matching = REAL_CONSTELLATIONS.filter((c) => c.stars.length === wordCount);
+  if (matching.length > 0) {
+    const idx = Math.abs(seed) % matching.length;
+    return matching[idx];
+  }
+
+  // Fallback: find closest matching star count
+  let closest = REAL_CONSTELLATIONS[0];
+  let minDiff = Math.abs(closest.stars.length - wordCount);
+  for (let i = 1; i < REAL_CONSTELLATIONS.length; i++) {
+    const c = REAL_CONSTELLATIONS[i];
+    const diff = Math.abs(c.stars.length - wordCount);
+    if (diff < minDiff) {
+      minDiff = diff;
+      closest = c;
+    }
+  }
+  return closest;
 }
 
 /**

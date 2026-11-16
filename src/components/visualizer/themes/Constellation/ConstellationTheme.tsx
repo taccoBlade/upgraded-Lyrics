@@ -8,7 +8,6 @@ import { getVerseForLineIndex, estimateWordTimings, LyricWord } from './wordTimi
 import { generateNodeLayout } from './constellationLayout';
 import { resolvePaletteFromTrack, ConstellationPalette } from './paletteExtractor';
 import { ConstellationCanvas } from './ConstellationCanvas';
-import { ConstellationLyrics } from './ConstellationLyrics';
 
 export const ConstellationTheme: React.FC<VisualizerThemeProps> = ({
   lyrics = [],
@@ -45,31 +44,20 @@ export const ConstellationTheme: React.FC<VisualizerThemeProps> = ({
     return resolvePaletteFromTrack(currentTrack.palette);
   }, [currentTrack.palette]);
 
-  // Verse/Section Constellation Grouping:
-  // Persistent star trails accumulate across the entire verse and dissolve when the verse finishes.
-  const verseSection = useMemo(() => {
-    return getVerseForLineIndex(lyrics, activeLineIndex, currentTrack.durationMs);
-  }, [lyrics, activeLineIndex, currentTrack.durationMs]);
-
   // Fallback single line if verseSection not found
   const fallbackLine = activeLineIndex >= 0 && activeLineIndex < lyrics.length ? lyrics[activeLineIndex] : null;
   const nextLine = activeLineIndex + 1 < lyrics.length ? lyrics[activeLineIndex + 1] : null;
-  const prevLine = activeLineIndex > 0 && activeLineIndex - 1 < lyrics.length ? lyrics[activeLineIndex - 1] : null;
 
-  // Single line word timings for primary typographic stage
+  // Dynamic N-Star Word Mapping: Constellation stars map directly to active line's words
   const lineWords: LyricWord[] = useMemo(() => {
     if (!fallbackLine) return [];
     return estimateWordTimings(fallbackLine, nextLine ? nextLine.timeMs : undefined, currentTrack.durationMs, activeLineIndex);
   }, [fallbackLine, nextLine, currentTrack.durationMs, activeLineIndex]);
 
-  const words: LyricWord[] = useMemo(() => {
-    if (verseSection) return verseSection.words;
-    return lineWords;
-  }, [verseSection, lineWords]);
+  const words: LyricWord[] = lineWords;
+  const currentSeed = activeLineIndex >= 0 ? activeLineIndex : 0;
 
-  const currentSeed = verseSection ? verseSection.verseIndex : (fallbackLine ? Math.floor(Math.max(0, activeLineIndex) / 3) : 0);
-
-  // Spatial node coordinates distributed across usable visual stage
+  // Spatial node coordinates distributed across usable visual stage: exactly 1 star per word
   const nodes = useMemo(() => {
     if (words.length === 0) return [];
     return generateNodeLayout(words, dimensions.width, dimensions.height, currentSeed);
@@ -79,37 +67,34 @@ export const ConstellationTheme: React.FC<VisualizerThemeProps> = ({
     <div
       className={`fixed inset-0 w-screen h-screen overflow-hidden select-none pointer-events-none ${className}`}
       style={{
-        backgroundColor: palette.bgBase,
+        backgroundColor: '#000000',
       }}
     >
-      {/* 1. Track-Adaptive Ambient Starlight Atmosphere Glow */}
-      <div
-        className="absolute inset-0 pointer-events-none transition-colors duration-1000 -z-10"
-        style={{
-          background: `radial-gradient(ellipse at 50% 48%, ${palette.bgAtmosphere} 0%, transparent 75%)`,
-        }}
-      />
+      {/* 1. Song Cover Image: Dimmed Down with ~5% Subtle Blur */}
+      {currentTrack.albumArt ? (
+        <div className="absolute inset-0 w-full h-full overflow-hidden">
+          <img
+            src={currentTrack.albumArt}
+            alt={currentTrack.title || 'Song Cover'}
+            crossOrigin="anonymous"
+            className="w-full h-full object-cover blur-[3px] scale-[1.02] pointer-events-none transition-opacity duration-500 ease-out"
+          />
+          {/* Uniform deep dimming layer so stars and lyrics stand out with maximum clarity */}
+          <div className="absolute inset-0 bg-black/75 pointer-events-none" />
+        </div>
+      ) : (
+        <div className="absolute inset-0 bg-[#000000]" />
+      )}
 
-      {/* 2. Decoupled 60fps HTML5 Canvas (Persistent Verse Stars, In-Flight Shooting Star, Connecting Trails) */}
+      {/* 2. Decoupled 60fps HTML5 Canvas (Dynamic N-Star Word Constellation, In-Flight Shooting Star, Connecting Trails) */}
       <ConstellationCanvas
         nodes={nodes}
         words={words}
         palette={palette}
         seed={currentSeed}
-        prefersReducedMotion={prefersReducedMotion}
-      />
-
-      {/* 3. High-Contrast Accessible DOM Typography Layer (NT Lamore) */}
-      <ConstellationLyrics
-        words={lineWords}
-        currentLineText={fallbackLine?.text}
-        prevLineText={prevLine?.text}
-        nextLineText={nextLine?.text}
         activeLineIndex={activeLineIndex}
-        palette={palette}
-        isMobile={isMobile}
         prefersReducedMotion={prefersReducedMotion}
-        onLineClick={onLineClick}
+        onWordClick={onLineClick}
       />
     </div>
   );

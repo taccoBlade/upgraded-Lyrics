@@ -352,11 +352,10 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
         playerStore.setIsPlaying(Boolean(data.is_playing));
         playerStore.setDurationMs(item.duration_ms);
 
-        // Drift check: Only force set currentTimeMs if drift > 1200ms or not playing
-        // (preserves ultra-smooth 60fps RAF interpolation in AudioController)
+        // High-precision clock sync: Realign if drift exceeds 250ms or when paused
         const currentProgress = playerStore.currentTimeMs;
         const drift = Math.abs(currentProgress - (data.progress_ms || 0));
-        if (drift > 1200 || !data.is_playing) {
+        if (drift > 250 || !data.is_playing) {
           playerStore.setCurrentTimeMs(data.progress_ms || 0);
         }
       }

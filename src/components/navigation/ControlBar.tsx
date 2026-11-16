@@ -20,7 +20,6 @@ import {
 } from 'lucide-react';
 import { SpotifyLoginButton } from '@/components/auth/SpotifyLoginButton';
 import { KeyboardShortcutOverlay } from '@/components/overlays/KeyboardShortcutOverlay';
-import { VibeQuizModal } from '@/components/modals/VibeQuizModal';
 import { InteractiveThemeCapsule } from '@/components/navigation/InteractiveThemeCapsule';
 
 interface ControlBarProps {
@@ -35,6 +34,7 @@ export function ControlBar({ onOpenThemeSelector }: ControlBarProps) {
   const nextTrack = usePlayerStore((s) => s.nextTrack);
   const prevTrack = usePlayerStore((s) => s.prevTrack);
   const mode = usePlayerStore((s) => s.mode);
+  const isHudVisible = usePlayerStore((s) => s.isHudVisible);
 
   const openSetupModal = useSpotifyStore((s) => s.openSetupModal);
 
@@ -48,7 +48,6 @@ export function ControlBar({ onOpenThemeSelector }: ControlBarProps) {
   // Modals & Popovers
   const [activePopover, setActivePopover] = useState<'theme' | null>(null);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
-  const [isVibeQuizOpen, setIsVibeQuizOpen] = useState(false);
 
   const activeTheme = getThemeMeta(visualizerMode);
 
@@ -66,7 +65,6 @@ export function ControlBar({ onOpenThemeSelector }: ControlBarProps) {
         if (e.key === 'Escape') {
           setActivePopover(null);
           setIsShortcutsOpen(false);
-          setIsVibeQuizOpen(false);
         }
         return;
       }
@@ -74,7 +72,6 @@ export function ControlBar({ onOpenThemeSelector }: ControlBarProps) {
       if (e.key === 'Escape') {
         setActivePopover(null);
         setIsShortcutsOpen(false);
-        setIsVibeQuizOpen(false);
       } else if (e.code === 'Space' || e.key === ' ') {
         e.preventDefault();
         triggerHaptic('light');
@@ -163,19 +160,6 @@ export function ControlBar({ onOpenThemeSelector }: ControlBarProps) {
 
           <span className="text-white/20 font-mono text-xs select-none">/</span>
 
-          {/* Vibe Quiz Launcher Button */}
-          <button
-            onClick={() => {
-              triggerHaptic('light');
-              setIsVibeQuizOpen(true);
-            }}
-            className="flex items-center gap-1 px-2 py-1 rounded-full bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/30 text-[10px] sm:text-[11px] font-mono text-purple-300 hover:text-purple-200 transition cursor-pointer"
-            title="What's Your Vibe? Mini Quiz"
-          >
-            <Sparkles size={11} className="text-purple-400 animate-pulse" />
-            <span className="hidden xs:inline">Vibe Match</span>
-          </button>
-
           {/* Support Link */}
           <a
             href="https://topmate.io/saumya_parekh/2408148"
@@ -190,12 +174,20 @@ export function ControlBar({ onOpenThemeSelector }: ControlBarProps) {
         </div>
 
         {/* CENTER TOP: Futuristic Dynamic Interactive Theme Engine */}
-        <div className="pointer-events-auto absolute left-1/2 -translate-x-1/2 top-2 sm:top-2.5 z-50">
-          <InteractiveThemeCapsule onOpenGallery={onOpenThemeSelector} />
+        <div className={`pointer-events-auto absolute left-1/2 -translate-x-1/2 transition-all duration-500 ease-out z-50 ${
+          isHudVisible 
+            ? 'top-2 sm:top-2.5 scale-100 opacity-100' 
+            : 'top-3 sm:top-3.5 scale-95 opacity-90 hover:opacity-100'
+        }`}>
+          <div className={!isHudVisible ? 'relative group p-0.5 rounded-full ring-1 ring-white/10 bg-black/40 backdrop-blur-2xl shadow-[0_4px_24px_rgba(0,0,0,0.6)]' : ''}>
+            <InteractiveThemeCapsule onOpenGallery={onOpenThemeSelector} />
+          </div>
         </div>
 
         {/* TOP RIGHT: Spotify Connection & Shortcuts */}
-        <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
+        <div className={`pointer-events-auto flex items-center gap-1.5 sm:gap-2 transition-all duration-300 ${
+          isHudVisible ? 'opacity-100 scale-100 pointer-events-auto' : 'opacity-0 scale-95 pointer-events-none'
+        }`}>
           {/* Spotify Connection Button */}
           <SpotifyLoginButton variant="compact" />
 
@@ -218,12 +210,6 @@ export function ControlBar({ onOpenThemeSelector }: ControlBarProps) {
       <KeyboardShortcutOverlay
         isOpen={isShortcutsOpen}
         onClose={() => setIsShortcutsOpen(false)}
-      />
-
-      {/* What's Your Vibe Modal */}
-      <VibeQuizModal
-        isOpen={isVibeQuizOpen}
-        onClose={() => setIsVibeQuizOpen(false)}
       />
     </>
   );

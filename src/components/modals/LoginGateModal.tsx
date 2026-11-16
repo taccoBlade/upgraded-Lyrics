@@ -2,12 +2,12 @@
 
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { signIn, useSession } from 'next-auth/react';
+import { useSession } from 'next-auth/react';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
 import { SpotifyBrandIcon } from '@/components/auth/SpotifyLoginButton';
-import { ArrowRight, Key } from 'lucide-react';
+import { ArrowRight, Key, X } from 'lucide-react';
 import { triggerHaptic } from '@/lib/haptics';
-import { playMechanicalClick, playModeWhoosh } from '@/lib/soundFx';
+import { playMechanicalClick } from '@/lib/soundFx';
 
 export function LoginGateModal() {
   const { data: session } = useSession();
@@ -16,6 +16,7 @@ export function LoginGateModal() {
   const openSetupModal = useSpotifyStore((s) => s.openSetupModal);
 
   const [mounted, setMounted] = useState(false);
+  const [isDismissed, setIsDismissed] = useState(false);
 
   useEffect(() => {
     setMounted(true);
@@ -23,14 +24,8 @@ export function LoginGateModal() {
 
   const isAuthed = Boolean(session?.user || isAuthenticated);
 
-  // If already authenticated or not yet mounted or setup modal is currently open, don't show login gate
-  if (!mounted || isAuthed || isSetupModalOpen) return null;
-
-  const handleSpotifyLogin = () => {
-    triggerHaptic('medium');
-    playModeWhoosh();
-    signIn('spotify');
-  };
+  // If already authenticated or not yet mounted or setup modal is currently open or user dismissed, don't show login gate
+  if (!mounted || isAuthed || isSetupModalOpen || isDismissed) return null;
 
   const handleCustomSetup = () => {
     triggerHaptic('light');
@@ -38,10 +33,15 @@ export function LoginGateModal() {
     openSetupModal();
   };
 
+  const handleDismiss = () => {
+    triggerHaptic('light');
+    setIsDismissed(true);
+  };
+
   return (
     <AnimatePresence>
       <div
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90 backdrop-blur-2xl select-none"
+        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-2xl select-none"
       >
         <motion.div
           initial={{ opacity: 0, scale: 0.94, y: 16 }}
@@ -50,6 +50,15 @@ export function LoginGateModal() {
           transition={{ duration: 0.24, ease: 'easeOut' }}
           className="relative w-full max-w-md bg-[#0A0C10] border border-white/15 rounded-3xl p-6 sm:p-8 shadow-[0_20px_60px_rgba(0,0,0,0.9)] text-white overflow-hidden"
         >
+          {/* Close / Dismiss Button */}
+          <button
+            onClick={handleDismiss}
+            className="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-neutral-400 hover:text-white transition cursor-pointer z-10"
+            title="Dismiss"
+          >
+            <X size={16} />
+          </button>
+
           {/* Subtle Ambient Glow */}
           <div className="absolute -top-24 -right-24 w-52 h-52 rounded-full bg-emerald-500/20 blur-[70px] pointer-events-none" />
 
@@ -63,31 +72,22 @@ export function LoginGateModal() {
               GATEKEEP // VISUALIZER
             </span>
             <h3 className="text-2xl font-bold tracking-tight text-white mb-2">
-              Log in with Spotify
+              Spotify Connect
             </h3>
             <p className="text-xs text-neutral-300 leading-relaxed max-w-sm mb-6">
               Connect your Spotify account to experience real-time synchronized lyrics, reactive audio shaders, and custom aesthetic visualizer themes.
             </p>
           </div>
 
-          {/* Primary Action Buttons */}
+          {/* Primary Action Button: Only Setup Guide & Custom Client ID */}
           <div className="space-y-3">
             <button
-              onClick={handleSpotifyLogin}
+              onClick={handleCustomSetup}
               className="w-full flex items-center justify-center gap-2.5 py-3.5 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-black font-semibold text-xs tracking-wider uppercase font-mono shadow-[0_0_30px_rgba(16,185,129,0.4)] transition cursor-pointer"
             >
-              <SpotifyBrandIcon className="w-4 h-4" fill="#000000" />
-              <span>Continue with Spotify</span>
-              <ArrowRight size={14} />
-            </button>
-
-            <button
-              onClick={handleCustomSetup}
-              className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-2xl bg-white/[0.04] border border-white/10 hover:border-emerald-500/40 hover:bg-emerald-500/10 text-neutral-300 hover:text-white font-mono text-xs transition cursor-pointer"
-            >
-              <Key size={13} className="text-emerald-400" />
+              <Key size={15} className="text-black" />
               <span>Setup Guide &amp; Custom Client ID</span>
-              <ArrowRight size={13} className="text-neutral-500" />
+              <ArrowRight size={14} />
             </button>
           </div>
 
