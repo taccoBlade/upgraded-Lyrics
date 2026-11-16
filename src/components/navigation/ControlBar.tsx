@@ -151,26 +151,12 @@ export function ControlBar({ onOpenThemeSelector }: ControlBarProps) {
     <>
       {/* Refined Fixed Top Navigation Grid */}
       <header className="fixed inset-x-0 top-0 z-40 select-none px-3 py-2.5 sm:px-8 sm:py-4 pointer-events-none flex items-center justify-between">
-        {/* TOP LEFT: Brand, Support, & Vibe Quiz */}
+        {/* TOP LEFT: Brand */}
         <div className="pointer-events-auto flex items-center gap-2 sm:gap-3">
           <div className="flex items-center gap-1.5 sm:gap-2">
             <span className="text-[11px] sm:text-xs font-mono font-bold tracking-[0.25em] text-white">GATEKEEP</span>
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block shadow-[0_0_8px_#10B981]" />
           </div>
-
-          <span className="text-white/20 font-mono text-xs select-none">/</span>
-
-          {/* Support Link */}
-          <a
-            href="https://topmate.io/saumya_parekh/2408148"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hidden sm:flex items-center gap-1.5 text-[10px] sm:text-[11px] font-mono tracking-wider text-amber-300/80 hover:text-amber-200 transition-colors cursor-pointer group"
-            title="Support GATEKEEP via UPI / Cards on Topmate"
-          >
-            <Coffee size={11} className="text-amber-400 group-hover:scale-110 transition-transform" />
-            <span className="underline decoration-amber-400/30 underline-offset-4 group-hover:decoration-amber-300">Support</span>
-          </a>
         </div>
 
         {/* CENTER TOP: Futuristic Dynamic Interactive Theme Engine */}
