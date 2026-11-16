@@ -27,7 +27,6 @@ export function LoginGateModal() {
 
   const isAuthed = Boolean(session?.user || isAuthenticated);
 
-  // If already authenticated or not yet mounted or setup modal is currently open or user dismissed, don't show login gate
   if (!mounted || isAuthed || isSetupModalOpen || isDismissed) return null;
 
   const handleCustomSetup = () => {
@@ -84,7 +83,7 @@ export function LoginGateModal() {
                 GATEKEEP // VISUALIZER
               </span>
               <span className="text-[9px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/25">
-                Free &amp; Premium
+                Spotify Premium
               </span>
             </div>
 
@@ -92,7 +91,7 @@ export function LoginGateModal() {
               Spotify Connect
             </h3>
             <p className="text-xs text-neutral-300 leading-relaxed max-w-sm mb-6">
-              Connect your Spotify account (Free or Premium) for real-time synchronized lyrics, reactive audio shaders, and custom constellation visualizers.
+              Connect your Spotify Premium account for real-time synchronized lyrics, reactive audio shaders, and custom constellation visualizers.
             </p>
           </div>
 
@@ -112,13 +111,13 @@ export function LoginGateModal() {
               className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-2xl bg-white/[0.04] border border-white/10 hover:border-emerald-500/40 hover:bg-emerald-500/10 text-neutral-300 hover:text-white font-mono text-xs transition cursor-pointer"
             >
               <Play size={13} className="text-neutral-400" />
-              <span>Explore in Demo Mode (No Spotify Required)</span>
+              <span>Explore in Demo Mode (No Login)</span>
             </button>
           </div>
 
           {/* Footer disclaimer */}
           <p className="text-[10px] font-mono text-neutral-500 text-center mt-5">
-            Works with Spotify Free &amp; Premium • Zero passwords saved
+            Official Spotify PKCE OAuth • Zero passwords saved
           </p>
         </motion.div>
       </div>
