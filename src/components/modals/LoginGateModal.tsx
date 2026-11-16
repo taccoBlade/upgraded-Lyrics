@@ -4,16 +4,19 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useSession } from 'next-auth/react';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
+import { usePlayerStore } from '@/stores/usePlayerStore';
 import { SpotifyBrandIcon } from '@/components/auth/SpotifyLoginButton';
-import { ArrowRight, Key, X } from 'lucide-react';
+import { ArrowRight, Key, X, Play } from 'lucide-react';
 import { triggerHaptic } from '@/lib/haptics';
-import { playMechanicalClick } from '@/lib/soundFx';
+import { playMechanicalClick, playModeWhoosh } from '@/lib/soundFx';
 
 export function LoginGateModal() {
   const { data: session } = useSession();
   const isAuthenticated = useSpotifyStore((s) => s.isAuthenticated);
   const isSetupModalOpen = useSpotifyStore((s) => s.isSetupModalOpen);
   const openSetupModal = useSpotifyStore((s) => s.openSetupModal);
+  const selectDemoTrack = usePlayerStore((s) => s.selectDemoTrack);
+  const setVisualizerMode = usePlayerStore((s) => s.setVisualizerMode);
 
   const [mounted, setMounted] = useState(false);
   const [isDismissed, setIsDismissed] = useState(false);
@@ -31,6 +34,14 @@ export function LoginGateModal() {
     triggerHaptic('light');
     playMechanicalClick();
     openSetupModal();
+  };
+
+  const handleExploreDemo = () => {
+    triggerHaptic('medium');
+    playModeWhoosh();
+    selectDemoTrack(0);
+    setVisualizerMode('constellation');
+    setIsDismissed(true);
   };
 
   const handleDismiss = () => {
@@ -68,19 +79,25 @@ export function LoginGateModal() {
               <SpotifyBrandIcon className="w-8 h-8" fill="#1DB954" />
             </div>
 
-            <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-emerald-400 font-bold mb-1">
-              GATEKEEP // VISUALIZER
-            </span>
+            <div className="flex items-center gap-2 mb-1">
+              <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-emerald-400 font-bold">
+                GATEKEEP // VISUALIZER
+              </span>
+              <span className="text-[9px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/25">
+                Free &amp; Premium
+              </span>
+            </div>
+
             <h3 className="text-2xl font-bold tracking-tight text-white mb-2">
               Spotify Connect
             </h3>
             <p className="text-xs text-neutral-300 leading-relaxed max-w-sm mb-6">
-              Connect your Spotify account to experience real-time synchronized lyrics, reactive audio shaders, and custom aesthetic visualizer themes.
+              Connect your Spotify account (Free or Premium) for real-time synchronized lyrics, reactive audio shaders, and custom constellation visualizers.
             </p>
           </div>
 
-          {/* Primary Action Button: Only Setup Guide & Custom Client ID */}
-          <div className="space-y-3">
+          {/* Actions */}
+          <div className="space-y-2.5">
             <button
               onClick={handleCustomSetup}
               className="w-full flex items-center justify-center gap-2.5 py-3.5 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-black font-semibold text-xs tracking-wider uppercase font-mono shadow-[0_0_30px_rgba(16,185,129,0.4)] transition cursor-pointer"
@@ -89,11 +106,19 @@ export function LoginGateModal() {
               <span>Setup Guide &amp; Custom Client ID</span>
               <ArrowRight size={14} />
             </button>
+
+            <button
+              onClick={handleExploreDemo}
+              className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-2xl bg-white/[0.04] border border-white/10 hover:border-emerald-500/40 hover:bg-emerald-500/10 text-neutral-300 hover:text-white font-mono text-xs transition cursor-pointer"
+            >
+              <Play size={13} className="text-neutral-400" />
+              <span>Explore in Demo Mode (No Spotify Required)</span>
+            </button>
           </div>
 
           {/* Footer disclaimer */}
           <p className="text-[10px] font-mono text-neutral-500 text-center mt-5">
-            Zero tracking • Official Spotify OAuth • Syncs live with your playback
+            Works with Spotify Free &amp; Premium • Zero passwords saved
           </p>
         </motion.div>
       </div>

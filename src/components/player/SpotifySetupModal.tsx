@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
 import { usePlayerStore } from '@/stores/usePlayerStore';
-import { initiateSpotifyLogin, getRedirectUri } from '@/lib/spotifyAuth';
+import { initiateSpotifyLogin } from '@/lib/spotifyAuth';
 import { SpotifyBrandIcon } from '@/components/auth/SpotifyLoginButton';
 import {
   X,
@@ -17,11 +17,10 @@ import {
   ArrowRight,
   ArrowLeft,
   Sparkles,
-  HelpCircle,
   LayoutList,
   Layers,
-  ChevronRight,
   AlertCircle,
+  Play,
 } from 'lucide-react';
 import { playMechanicalClick, playModeWhoosh } from '@/lib/soundFx';
 import { triggerHaptic } from '@/lib/haptics';
@@ -49,8 +48,8 @@ const STEPS: StepItem[] = [
     title: 'Open Dashboard & Click "Create app"',
     badge: '1. Dashboard',
     instruction:
-      'Log into the Spotify Developer Dashboard with your standard Spotify account, then click the purple "Create app" button in the top right.',
-    callout: 'Look for the bright purple [Create app] button in the upper right.',
+      'Log into the Spotify Developer Dashboard with any Spotify account (Free or Premium). Click the purple "Create app" button in the upper right.',
+    callout: 'Works with both Free & Premium Spotify accounts — 100% free to set up!',
     imageSrc: '/tutorial/step-1.png',
     imageAlt: 'Spotify Developer Dashboard with Create App button',
   },
@@ -59,7 +58,7 @@ const STEPS: StepItem[] = [
     title: 'Name Your App',
     badge: '2. App Details',
     instruction:
-      'Type GATEKEEP for the App name, and COOL-LYRICS for the App description (or any name you like!).',
+      'Type GATEKEEP for the App name, and COOL-LYRICS for the App description (or any title you prefer).',
     callout: 'App name: GATEKEEP • App description: COOL-LYRICS',
     imageSrc: '/tutorial/step-2.png',
     imageAlt: 'Fill in App name and App description',
@@ -69,8 +68,8 @@ const STEPS: StepItem[] = [
     title: 'Add Redirect URI & Click "Add"',
     badge: '3. Redirect URI',
     instruction:
-      'Paste https://gatekeep.saumya.space/callback into the Redirect URIs field and click the purple "Add" button so it appears in your list.',
-    callout: 'IMPORTANT: You must click the purple [Add] button after pasting!',
+      'Paste https://gatekeep.saumya.space/callback into Redirect URIs and click the purple "Add" button so it appears in your list.',
+    callout: 'IMPORTANT: Click the purple [Add] button after pasting so it is saved in your app!',
     imageSrc: '/tutorial/step-3.png',
     imageAlt: 'Enter Redirect URI and click Add',
     secondaryImageSrc: '/tutorial/step-3-after.png',
@@ -81,7 +80,7 @@ const STEPS: StepItem[] = [
     title: 'Agree to Terms & Click "Save"',
     badge: '4. Terms & Save',
     instruction:
-      'Scroll to the bottom, check the box "I understand and agree with Spotify\'s Developer Terms of Service", then click the purple "Save" button.',
+      'Scroll to the bottom, check the box agreeing to Spotify Developer Terms of Service, then click the purple "Save" button.',
     callout: 'Check the agreement box, then click [Save].',
     imageSrc: '/tutorial/step-4.png',
     imageAlt: 'Agree to terms and click Save button',
@@ -91,7 +90,7 @@ const STEPS: StepItem[] = [
     title: 'Copy Client ID & Paste Below',
     badge: '5. Copy Client ID',
     instruction:
-      'In the Basic Information tab, copy your 32-character Client ID. Paste it into the box below and click Connect!',
+      'In the Basic Information tab of your app, copy your 32-character Client ID. Paste it into the box below and click Connect!',
     callout: 'Click the copy icon next to your Client ID, then paste it below.',
     imageSrc: '/tutorial/step-5.png',
     imageAlt: 'Copy 32-character Client ID from Basic Information',
@@ -104,6 +103,7 @@ export function SpotifySetupModal({ isOpen, onClose }: SpotifySetupModalProps) {
   const saveClientId = useSpotifyStore((s) => s.saveClientId);
   const logout = useSpotifyStore((s) => s.logout);
   const setVisualizerMode = usePlayerStore((s) => s.setVisualizerMode);
+  const selectDemoTrack = usePlayerStore((s) => s.selectDemoTrack);
 
   const [inputVal, setInputVal] = useState(clientId);
   const [copiedUri, setCopiedUri] = useState(false);
@@ -118,7 +118,7 @@ export function SpotifySetupModal({ isOpen, onClose }: SpotifySetupModalProps) {
 
   // Production Redirect URI strictly as required by Spotify PKCE OAuth
   const officialRedirectUri = 'https://gatekeep.saumya.space/callback';
-  
+
   // Local fallback detection if developing locally
   const isLocalDev =
     typeof window !== 'undefined' &&
@@ -155,6 +155,14 @@ export function SpotifySetupModal({ isOpen, onClose }: SpotifySetupModalProps) {
     }
   };
 
+  const handleLaunchDemo = () => {
+    triggerHaptic('medium');
+    playMechanicalClick();
+    selectDemoTrack(0);
+    setVisualizerMode('constellation');
+    onClose();
+  };
+
   const handleDisconnect = () => {
     triggerHaptic('medium');
     playMechanicalClick();
@@ -171,7 +179,7 @@ export function SpotifySetupModal({ isOpen, onClose }: SpotifySetupModalProps) {
         <div className="absolute -top-28 left-1/2 -translate-x-1/2 w-80 h-80 rounded-full bg-emerald-500/15 blur-[90px] pointer-events-none" />
 
         {/* Header Bar */}
-        <div className="flex items-center justify-between px-5 sm:px-7 pt-5 pb-3 border-b border-white/10 relative z-10 shrink-0">
+        <div className="flex items-center justify-between px-5 sm:px-7 pt-5 pb-3.5 border-b border-white/10 relative z-10 shrink-0">
           <div className="flex items-center space-x-3">
             <div className="w-10 h-10 rounded-2xl bg-[#1DB954]/15 border border-[#1DB954]/30 flex items-center justify-center text-[#1DB954] shadow-[0_0_20px_rgba(29,185,84,0.3)]">
               <SpotifyBrandIcon className="w-5 h-5" fill="#1DB954" />
@@ -181,12 +189,12 @@ export function SpotifySetupModal({ isOpen, onClose }: SpotifySetupModalProps) {
                 <h2 className="text-base sm:text-lg font-bold text-white tracking-tight">
                   Spotify Setup Guide
                 </h2>
-                <span className="text-[9px] font-mono font-bold uppercase tracking-widest px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/25">
-                  {isAuthenticated ? 'Connected' : 'Simple 5-Step Setup'}
+                <span className="text-[9px] font-mono font-bold uppercase tracking-widest px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                  {isAuthenticated ? 'Connected' : 'Free & Premium'}
                 </span>
               </div>
               <p className="text-[11px] text-neutral-400 font-mono">
-                Stream synced lyrics &amp; visualizer state
+                Stream synced lyrics &amp; reactive visuals in 5 simple steps
               </p>
             </div>
           </div>
@@ -248,40 +256,19 @@ export function SpotifySetupModal({ isOpen, onClose }: SpotifySetupModalProps) {
                 </div>
               )}
 
-              {/* UNMISSABLE SPOTIFY DEVELOPER DASHBOARD ACTION BUTTON */}
-              <a
-                href="https://developer.spotify.com/dashboard"
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => playMechanicalClick()}
-                className="group flex items-center justify-between p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-emerald-500/20 via-[#1DB954]/25 to-emerald-600/15 border-2 border-emerald-500/60 hover:border-emerald-400 shadow-[0_0_30px_rgba(29,185,84,0.25)] hover:shadow-[0_0_40px_rgba(29,185,84,0.45)] transition-all cursor-pointer"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-[#1DB954] flex items-center justify-center text-black font-black shadow-lg group-hover:scale-105 transition-transform">
-                    <SpotifyBrandIcon className="w-5 h-5" fill="#000000" />
-                  </div>
-                  <div className="text-left">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs sm:text-sm font-bold text-white group-hover:text-emerald-300 transition-colors">
-                        1. Open Spotify Developer Dashboard
-                      </span>
-                      <span className="text-[9px] font-mono px-2 py-0.5 rounded-full bg-emerald-400 text-black font-bold uppercase tracking-wider">
-                        Click Here
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-neutral-300">
-                      developer.spotify.com/dashboard &bull; Opens in a new tab
-                    </p>
-                  </div>
+              {/* Free Account Reassurance Pill */}
+              <div className="px-3.5 py-2 rounded-xl bg-white/[0.03] border border-white/10 flex items-center justify-between text-xs font-mono">
+                <div className="flex items-center gap-2 text-neutral-300">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                  <span>Works with <strong>both Spotify Free &amp; Premium</strong></span>
                 </div>
-                <div className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white text-black text-xs font-mono font-bold group-hover:bg-emerald-400 transition-all shrink-0 shadow-md">
-                  <span>Open</span>
-                  <ExternalLink size={13} />
-                </div>
-              </a>
+                <span className="text-[10px] text-emerald-400 font-semibold uppercase tracking-wider">
+                  No Subscription Needed
+                </span>
+              </div>
 
-              {/* View Mode & Step Navigation Header */}
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 pt-1">
+              {/* Step Navigation Header */}
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 pt-0.5">
                 <div className="flex items-center gap-1.5 overflow-x-auto w-full sm:w-auto pb-1 sm:pb-0">
                   {STEPS.map((step) => {
                     const isActive = activeStep === step.number;
@@ -360,6 +347,23 @@ export function SpotifySetupModal({ isOpen, onClose }: SpotifySetupModalProps) {
                       <p className="text-xs text-neutral-200 leading-relaxed">
                         {currentStep.instruction}
                       </p>
+
+                      {/* Integrated Natural Dashboard Link in Step 1 */}
+                      {currentStep.number === 1 && (
+                        <div className="pt-1">
+                          <a
+                            href="https://developer.spotify.com/dashboard"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={() => playMechanicalClick()}
+                            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#1DB954] hover:bg-[#1ed760] text-black font-bold text-xs font-mono transition-all shadow-[0_0_20px_rgba(29,185,84,0.3)] cursor-pointer"
+                          >
+                            <SpotifyBrandIcon className="w-4 h-4" fill="#000000" />
+                            <span>Open Spotify Developer Dashboard</span>
+                            <ExternalLink size={13} />
+                          </a>
+                        </div>
+                      )}
 
                       <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-[11px] text-emerald-300 font-mono flex items-center gap-2">
                         <Sparkles size={14} className="text-emerald-400 shrink-0" />
@@ -482,6 +486,18 @@ export function SpotifySetupModal({ isOpen, onClose }: SpotifySetupModalProps) {
                           </span>
                           <h4 className="text-sm font-bold text-white">{step.title}</h4>
                         </div>
+                        {step.number === 1 && (
+                          <a
+                            href="https://developer.spotify.com/dashboard"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={() => playMechanicalClick()}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#1DB954] hover:bg-[#1ed760] text-black font-bold text-[11px] font-mono transition cursor-pointer"
+                          >
+                            <span>Open Dashboard</span>
+                            <ExternalLink size={11} />
+                          </a>
+                        )}
                       </div>
 
                       <p className="text-xs text-neutral-300">{step.instruction}</p>
@@ -531,7 +547,7 @@ export function SpotifySetupModal({ isOpen, onClose }: SpotifySetupModalProps) {
 
         {/* ALWAYS-ACCESSIBLE BOTTOM CONNECT DOCK (When not authenticated) */}
         {!isAuthenticated && (
-          <div className="px-5 sm:px-7 py-4 border-t border-white/10 bg-[#06070B] relative z-10 space-y-3 shrink-0">
+          <div className="px-5 sm:px-7 py-3.5 border-t border-white/10 bg-[#06070B] relative z-10 space-y-2.5 shrink-0">
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-white font-mono flex items-center justify-between">
                 <span className="flex items-center gap-1.5">
@@ -568,18 +584,27 @@ export function SpotifySetupModal({ isOpen, onClose }: SpotifySetupModalProps) {
               </div>
             </div>
 
-            {/* Legal Notice */}
-            <p className="text-[10px] text-center text-neutral-500 leading-relaxed font-mono">
-              By connecting, you agree to our{' '}
-              <Link href="/terms" className="text-neutral-400 underline hover:text-white" target="_blank">
-                Terms
-              </Link>{' '}
-              &amp;{' '}
-              <Link href="/privacy" className="text-neutral-400 underline hover:text-white" target="_blank">
-                Privacy
-              </Link>
-              . Zero passwords saved • Official Spotify PKCE OAuth.
-            </p>
+            {/* Bottom Helpers & Demo Fallback */}
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-1 text-[10px] font-mono text-neutral-500 pt-0.5">
+              <span>
+                Works with Spotify Free &amp; Premium •{' '}
+                <Link href="/terms" className="text-neutral-400 underline hover:text-white" target="_blank">
+                  Terms
+                </Link>{' '}
+                &amp;{' '}
+                <Link href="/privacy" className="text-neutral-400 underline hover:text-white" target="_blank">
+                  Privacy
+                </Link>
+              </span>
+              <button
+                type="button"
+                onClick={handleLaunchDemo}
+                className="text-neutral-400 hover:text-emerald-400 transition-colors inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Play size={10} />
+                <span>Or explore in Demo Mode without Spotify</span>
+              </button>
+            </div>
           </div>
         )}
       </div>
