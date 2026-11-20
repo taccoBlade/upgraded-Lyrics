@@ -4,7 +4,7 @@
  */
 
 import { suite, test, expect } from '../helpers/test-harness.mjs';
-import { parseLrc } from '../../src/lib/lrclib.ts';
+import { parseLrc, isCreditOrMetadataLine } from '../../src/lib/lrclib.ts';
 import { findActiveLyricIndexOracle } from '../helpers/test-utils.mjs';
 
 // Feature 11: Enhanced LRCLIB Parser Boundaries
@@ -54,6 +54,24 @@ suite('Feature 11 Boundaries: Enhanced LRCLIB Parser', () => {
     const duration = performance.now() - tStart;
     expect(parsed.length).toBe(1000);
     expect(duration).toBeLessThan(100);
+  });
+
+  test('T2.F11.6: Automatically purges lyricist, composer, producer, and distributor credit lines', () => {
+    const rawLrc = `[00:00.50]Lyrics by: Abel Tesfaye/Dylan Wiggins/Martin McKinney
+[00:01.20]Composed by: Abel Tesfaye/Dylan Wiggins/Martin McKinney
+[00:02.00]Produced by: Doc McKinney
+[00:02.50]作词 : Abel Tesfaye
+[00:03.00]QQ音乐 享受优质音乐生活
+[00:05.10]I'm findin' ways to articulate
+[00:08.40]The feeling I'm goin' through`;
+
+    const parsed = parseLrc(rawLrc);
+    expect(parsed.length).toBe(2);
+    expect(parsed[0].text).toBe("I'm findin' ways to articulate");
+    expect(parsed[1].text).toBe("The feeling I'm goin' through");
+    expect(isCreditOrMetadataLine('Lyrics by: Abel Tesfaye')).toBe(true);
+    expect(isCreditOrMetadataLine('Composed by: Abel Tesfaye')).toBe(true);
+    expect(isCreditOrMetadataLine("I'm findin' ways to articulate")).toBe(false);
   });
 });
 

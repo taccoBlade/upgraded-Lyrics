@@ -54,6 +54,46 @@ export function cleanLyricText(text: string): string {
 }
 
 /**
+ * Detects and filters out non-lyric metadata, creator/publisher credits,
+ * and promotional distributor lines (e.g. "Lyrics by:", "Composed by:", "Produced by:", "作词 :", etc.).
+ */
+export function isCreditOrMetadataLine(text: string): boolean {
+  if (!text) return true;
+  const trimmed = text.trim();
+  if (!trimmed) return true;
+
+  // 1. Common English and international credit line prefixes (with or without colon/hyphen)
+  // e.g. "Lyrics by: ...", "Lyrics by ...", "Written by: ...", "Composed by ..."
+  if (/^(?:lyrics\s*by|composed\s*by|written\s*by|produced\s*by|arranged\s*by|mixed\s*by|mastered\s*by|recorded\s*by|published\s*by|vocals\s*by|music\s*by|words\s*by|performed\s*by|lyrics\s*provided\s*by|synced\s*by|subtitles\s*by|translated\s*by)\b[:：\-\s]?/i.test(trimmed)) {
+    return true;
+  }
+
+  // 2. Specific role labels followed by colon or hyphen (e.g. "Composer: ...", "Lyricist: ...", "Songwriter: ...")
+  const rolePattern = /^(?:lyrics|music|words|credits|composer|composers|lyricist|lyricists|songwriter|songwriters|arranger|arrangers|producer|producers|co-producer|production|vocals|lead\s*vocals|backing\s*vocals|instruments|mixing|mixed\s*at|mastering|mastered\s*at|recording|recorded\s*at|sound\s*engineer|audio\s*engineer|publisher|record\s*label|distributor|release\s*date|source)\s*[:：\-]/i;
+  if (rolePattern.test(trimmed)) {
+    return true;
+  }
+
+  // 3. Asian / CJK music credit patterns
+  const cjkCreditPattern = /^(?:作词|作曲|编曲|制作人|制作|监制|混音|母带|录音|发行|出品|统筹|企划|吉他|贝斯|鼓|键盘|和声|弦乐|合声|伴奏|配唱|录音室|混音室|母带室|录音师|混音师|母带师|音乐总监|总策划|文案|设计|封面|OP|SP)\s*[:：\-\s]/i;
+  if (cjkCreditPattern.test(trimmed)) {
+    return true;
+  }
+
+  // 4. Distributor / Promo / Copyright tags
+  if (/(QQ音乐|酷狗音乐|网易云音乐|酷我音乐|虾米音乐|Musixmatch|享受优质音乐生活|未经许可|不得翻唱|All rights reserved|Provided to YouTube by)/i.test(trimmed)) {
+    return true;
+  }
+
+  // 5. Raw bracket metadata tags like [ti:], [ar:], [al:], [by:], [offset:]
+  if (/^\[(ti|ar|al|by|offset|hash|total|language|id|kana|length|re|ve):/i.test(trimmed)) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
  * Parse word-level timestamps from enhanced LRC lines containing tags like:
  * `<00:30.835>कि <00:31.166>अब <00:31.504>आदत <00:32.220>ना <00:32.640>बने <00:33.785>`
  */
@@ -167,16 +207,16 @@ export function parseLrc(lrcText: string): LyricLine[] {
 
   for (const rawLine of lrcText.split(/\r?\n|\r/)) {
     const trimmed = rawLine.trim();
-    if (!trimmed || /^\[[a-zA-Z]+:/.test(trimmed)) continue;
+    if (!trimmed || /^\[[a-zA-Z]+:/.test(trimmed) || isCreditOrMetadataLine(trimmed)) continue;
 
     const matches = Array.from(trimmed.matchAll(tagRegex));
     if (matches.length === 0) continue;
 
     const rawLineContent = trimmed.replace(tagRegex, '').trim();
-    if (!rawLineContent) continue;
+    if (!rawLineContent || isCreditOrMetadataLine(rawLineContent)) continue;
 
     const cleanText = cleanLyricText(rawLineContent);
-    if (!cleanText) continue;
+    if (!cleanText || isCreditOrMetadataLine(cleanText)) continue;
 
     for (const match of matches) {
       const min = parseInt(match[1], 10);
@@ -486,8 +526,8 @@ async function fetchPlainLyrics(
 
   const lines = plainLyricsText
     .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter((l) => l.length > 0 && !/^\[[a-z]+:/i.test(l));
+    .map((l) => cleanLyricText(l.trim()))
+    .filter((l) => l.length > 0 && !/^\[[a-z]+:/i.test(l) && !isCreditOrMetadataLine(l));
 
   if (lines.length === 0) return null;
 

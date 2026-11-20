@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { decryptKrc, parseKrc } from '@/lib/krcParser';
-import { cleanTrackTitle, cleanArtistName } from '@/lib/lrclib';
+import { cleanTrackTitle, cleanArtistName, isCreditOrMetadataLine } from '@/lib/lrclib';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -162,7 +162,8 @@ export async function GET(req: NextRequest) {
           const decryptedText = decryptKrc(dData.content);
           if (!decryptedText) continue;
 
-          const parsedLines = parseKrc(decryptedText);
+          const rawParsedLines = parseKrc(decryptedText);
+          const parsedLines = rawParsedLines.filter((l) => l && l.text && !isCreditOrMetadataLine(l.text));
           // Ensure we parsed valid word-level lines
           if (parsedLines.length > 0 && parsedLines.some((l) => Boolean(l.words && l.words.length > 0))) {
             setCached(cacheKey, parsedLines);

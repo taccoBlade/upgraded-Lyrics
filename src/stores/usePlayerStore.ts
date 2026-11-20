@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { DEMO_TRACKS, ALL_DEMO_TRACKS, DemoTrack } from '@/data/demoTracks';
-import { LyricLine, cleanLyricText, parseEnhancedWordTimings } from '@/lib/lrclib';
+import { LyricLine, cleanLyricText, parseEnhancedWordTimings, isCreditOrMetadataLine } from '@/lib/lrclib';
 
 export type PlaybackMode = 'demo' | 'spotify';
 export type VisualizerMode =
@@ -226,24 +226,27 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   },
 
   setLyrics: (lyrics) => {
-    const cleanedLyrics = (lyrics || []).map((line) => {
-      const cleanText = cleanLyricText(line.text);
-      const enhancedWords = (!line.words || line.words.length === 0) && /<\s*\d{1,3}:\d{2}/.test(line.text)
-        ? parseEnhancedWordTimings(line.text, line.timeMs)
-        : line.words?.map((w, idx) => {
-            const cleanW = cleanLyricText(w.text);
-            return {
-              ...w,
-              text: cleanW,
-              charCount: cleanW.length,
-            };
-          }).filter((w) => Boolean(w.text));
-      return {
-        ...line,
-        text: cleanText,
-        ...(enhancedWords && enhancedWords.length > 0 ? { words: enhancedWords } : {}),
-      };
-    });
+    const cleanedLyrics = (lyrics || [])
+      .filter((line) => line && line.text && !isCreditOrMetadataLine(line.text))
+      .map((line) => {
+        const cleanText = cleanLyricText(line.text);
+        const enhancedWords = (!line.words || line.words.length === 0) && /<\s*\d{1,3}:\d{2}/.test(line.text)
+          ? parseEnhancedWordTimings(line.text, line.timeMs)
+          : line.words?.map((w, idx) => {
+              const cleanW = cleanLyricText(w.text);
+              return {
+                ...w,
+                text: cleanW,
+                charCount: cleanW.length,
+              };
+            }).filter((w) => Boolean(w.text));
+        return {
+          ...line,
+          text: cleanText,
+          ...(enhancedWords && enhancedWords.length > 0 ? { words: enhancedWords } : {}),
+        };
+      })
+      .filter((line) => line && line.text && !isCreditOrMetadataLine(line.text));
     const { currentTimeMs, syncOffsetMs } = get();
     const newActiveIndex = findActiveLineIndex(cleanedLyrics, currentTimeMs + syncOffsetMs);
     set({ lyrics: cleanedLyrics, activeLineIndex: newActiveIndex });

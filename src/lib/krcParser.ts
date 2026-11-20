@@ -1,5 +1,5 @@
 import zlib from 'node:zlib';
-import { LyricLine, LyricWordTiming, cleanLyricText, parseLrc } from './lrclib';
+import { LyricLine, LyricWordTiming, cleanLyricText, parseLrc, isCreditOrMetadataLine } from './lrclib';
 
 // Standard Kugou KRC XOR decryption key
 const KRC_KEY = Buffer.from([
@@ -100,8 +100,8 @@ export function parseKrc(krcText: string): LyricLine[] {
       const isCJK = words.some((w) => /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]/.test(w.text));
       const fullLineText = isCJK ? words.map((w) => w.text).join('') : words.map((w) => w.text).join(' ');
 
-      // Filter out non-lyric credit lines (e.g. 作词:, 作曲:, Arranger:, Producer:)
-      if (/^(作词|作曲|编曲|制作|监制|混音|母带|录音|发行|出品|统筹|企划|OP|SP|Lyricist|Composer|Arranger|Producer|Written by|Produced by)\s*[:：]/i.test(fullLineText)) {
+      // Filter out non-lyric credit lines (e.g. Lyrics by:, Composed by:, 作词:, 作曲:, etc.)
+      if (isCreditOrMetadataLine(fullLineText)) {
         continue;
       }
 
