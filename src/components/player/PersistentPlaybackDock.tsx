@@ -197,10 +197,8 @@ export function PersistentPlaybackDock() {
                     {syncOffsetMs > 0 ? `+${syncOffsetMs}ms` : `${syncOffsetMs}ms`}
                   </span>
                   <span className="text-[10px] text-neutral-400 font-mono mt-0.5">
-                    {syncOffsetMs === DEFAULT_SYNC_OFFSET_MS
-                      ? 'Calibrated default (-700ms)'
-                      : syncOffsetMs === 0
-                      ? 'Zero offset (0ms)'
+                    {syncOffsetMs === 0
+                      ? 'Calibrated default (0ms)'
                       : syncOffsetMs > 0
                       ? 'Lyrics delayed (+)'
                       : 'Lyrics advanced (-)'}
@@ -222,7 +220,7 @@ export function PersistentPlaybackDock() {
 
               {/* Quick Preset Buttons */}
               <div className="grid grid-cols-5 gap-1.5 pt-1 pb-2.5">
-                {[-1000, -850, DEFAULT_SYNC_OFFSET_MS, -500, 0].map((preset) => {
+                {[-300, -150, 0, 150, 300].map((preset) => {
                   const isCurrent = syncOffsetMs === preset;
                   return (
                     <button
@@ -235,29 +233,29 @@ export function PersistentPlaybackDock() {
                       className={`py-1.5 rounded-lg text-[10px] font-mono font-medium transition cursor-pointer border ${
                         isCurrent
                           ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50 shadow-[0_0_8px_rgba(16,185,129,0.3)]'
-                          : preset === DEFAULT_SYNC_OFFSET_MS
+                          : preset === 0
                           ? 'bg-neutral-800/80 hover:bg-neutral-700 text-neutral-200 border-white/10'
                           : 'bg-white/5 hover:bg-white/10 text-neutral-300 border-white/5'
                       }`}
                     >
-                      {preset === DEFAULT_SYNC_OFFSET_MS ? '-700★' : preset === 0 ? '0' : preset > 0 ? `+${preset}` : `${preset}`}
+                      {preset === 0 ? '0★' : preset > 0 ? `+${preset}` : `${preset}`}
                     </button>
                   );
                 })}
               </div>
 
-              {/* Reset to Default (-700ms) Shortcut */}
-              {syncOffsetMs !== DEFAULT_SYNC_OFFSET_MS && (
+              {/* Reset to Default (0ms) Shortcut */}
+              {syncOffsetMs !== 0 && (
                 <button
                   onClick={() => {
                     triggerHaptic('light');
                     playMechanicalClick();
-                    setSyncOffsetMs(DEFAULT_SYNC_OFFSET_MS);
+                    setSyncOffsetMs(0);
                   }}
                   className="w-full py-1 mb-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/5 text-[10px] font-mono text-neutral-300 flex items-center justify-center gap-1.5 transition cursor-pointer"
                 >
                   <RotateCcw size={11} className="text-neutral-400" />
-                  <span>Reset timing to default (-700ms)</span>
+                  <span>Reset timing to default (0ms)</span>
                 </button>
               )}
 

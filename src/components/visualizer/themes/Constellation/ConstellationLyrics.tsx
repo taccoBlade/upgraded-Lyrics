@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { cleanLyricText } from '@/lib/lrclib';
+import { MultilingualText } from '@/lib/typographyEngine';
 import { LyricWord, findActiveWordIndex } from './wordTimingEngine';
 import { ConstellationPalette } from './paletteExtractor';
 
@@ -63,10 +64,7 @@ export const ConstellationLyrics: React.FC<ConstellationLyricsProps> = ({
   if (activeLineIndex === -1 || (!cleanCurrent && cleanWords.length === 0)) {
     return (
       <div className="fixed inset-0 pointer-events-none flex items-center justify-center z-20">
-        <div
-          className="font-serif italic tracking-[0.25em] text-sm sm:text-base text-amber-200/40 uppercase"
-          style={{ fontFamily: "'NT Lamore', 'Playfair Display', Georgia, serif" }}
-        >
+        <div className="font-theme-meta tracking-[0.25em] text-xs sm:text-sm text-amber-200/40 uppercase">
           ✦ WAITING FOR VOCALS • STARGAZING ACTIVE ✦
         </div>
       </div>
@@ -76,8 +74,8 @@ export const ConstellationLyrics: React.FC<ConstellationLyricsProps> = ({
   return (
     <div className="fixed inset-0 pointer-events-none flex flex-col justify-end pb-20 sm:pb-24 px-4 sm:px-8 z-20 select-none">
       <div className="w-full max-w-4xl mx-auto flex flex-col items-center justify-center text-center">
-        {/* Previous Line: Whispering Context matching ~ SUGAR AND SMOKE RINGS... ~ */}
-        <AnimatePresence mode="wait">
+        {/* Previous Line: Whispering Context */}
+        <AnimatePresence>
           {cleanPrev && (
             <motion.div
               key={`prev-${activeLineIndex}-${cleanPrev}`}
@@ -85,16 +83,19 @@ export const ConstellationLyrics: React.FC<ConstellationLyricsProps> = ({
               animate={{ opacity: 0.45, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.2 }}
-              className="mb-2.5 text-xs sm:text-sm font-serif italic tracking-[0.22em] uppercase text-amber-200/60 max-w-xl truncate"
-              style={{ fontFamily: "'NT Lamore', 'Playfair Display', Georgia, serif" }}
+              className="mb-2.5 max-w-xl truncate text-xs sm:text-sm text-amber-200/60"
             >
-              ~ {cleanPrev.toUpperCase()} ~
+              <MultilingualText
+                text={`~ ${cleanPrev} ~`}
+                mode="constellation"
+                className="opacity-70"
+              />
             </motion.div>
           )}
         </AnimatePresence>
 
-        {/* Current Active Line: High-Fidelity Floating Capsule Pill (matching reference image) */}
-        <AnimatePresence mode="wait">
+        {/* Current Active Line: High-Fidelity Floating Capsule Pill */}
+        <AnimatePresence>
           <motion.div
             key={`line-${activeLineIndex}`}
             initial={{ opacity: 0, scale: 0.98, y: 6 }}
@@ -132,36 +133,23 @@ export const ConstellationLyrics: React.FC<ConstellationLyricsProps> = ({
                         ? 'text-white/80 font-medium text-sm sm:text-lg md:text-xl hover:text-white'
                         : 'text-white/35 font-normal text-sm sm:text-lg md:text-xl hover:text-white/60'
                     }`}
-                    style={{
-                      fontFamily: "'NT Lamore', 'Playfair Display', Georgia, serif",
-                      letterSpacing: '0.02em',
-                    }}
                   >
-                    {w.text}
+                    <MultilingualText text={w.text} mode="constellation" />
                   </motion.span>
                 );
               })
             ) : (
-              <span
-                className="text-white font-medium text-base sm:text-xl select-none"
-                style={{
-                  fontFamily: "'NT Lamore', 'Playfair Display', Georgia, serif",
-                  letterSpacing: '0.02em',
-                }}
-              >
-                {cleanCurrent}
+              <span className="text-white font-medium text-base sm:text-xl select-none">
+                <MultilingualText text={cleanCurrent} mode="constellation" />
               </span>
             )}
           </motion.div>
         </AnimatePresence>
 
-        {/* Next Line: Subtle Upcoming Preview matching HEADLIGHTS. ON ME */}
+        {/* Next Line: Subtle Upcoming Preview */}
         {cleanNext && (
-          <div
-            className="mt-2.5 text-[10px] sm:text-[11px] font-serif tracking-[0.24em] uppercase text-neutral-400/35 max-w-lg truncate"
-            style={{ fontFamily: "'NT Lamore', 'Playfair Display', Georgia, serif" }}
-          >
-            {cleanNext.toUpperCase()}
+          <div className="mt-2.5 max-w-lg truncate text-[11px] sm:text-[12px] text-neutral-400/40">
+            <MultilingualText text={cleanNext} mode="constellation" />
           </div>
         )}
       </div>

@@ -7,6 +7,7 @@ import { VisualizerThemeProps } from './ThemeRegistry';
 import { useThemeTransition } from '../ThemeTransitionOrchestrator';
 import { analyzeLyricLine, TokenizedWord } from '@/components/visualizer/keywordPuncher';
 import { useVirtualizedLyrics } from '@/hooks/useVirtualizedLyrics';
+import { MultilingualText } from '@/lib/typographyEngine';
 
 export function VoidTheme({
   lyrics: propLyrics,
@@ -87,7 +88,7 @@ export function VoidTheme({
       </div>
 
       {/* 3. Static Celestial Typography Stage (No word sync jumping, peaceful cosmic stasis) */}
-      <div className="relative z-20 max-w-4xl px-4 flex flex-col items-center justify-center text-center">
+      <div className="relative z-20 max-w-4xl px-4 flex flex-col items-center justify-center text-center font-manrope">
         {currentLine && currentLine.words.length > 0 ? (
           <div
             onClick={() => {
@@ -105,8 +106,8 @@ export function VoidTheme({
                   key={w.id}
                   className={`uppercase tracking-[0.35em] transition-opacity duration-300 ${
                     isPunch
-                      ? 'font-serif italic font-normal text-3xl sm:text-4xl md:text-5xl text-white drop-shadow-[0_0_12px_rgba(255,255,255,0.4)]'
-                      : 'font-light text-2xl sm:text-3xl md:text-4xl text-neutral-200/90'
+                      ? 'font-bold text-3xl sm:text-4xl md:text-5xl text-white drop-shadow-[0_0_12px_rgba(255,255,255,0.4)]'
+                      : 'font-normal text-2xl sm:text-3xl md:text-4xl text-neutral-200/90'
                   }`}
                   style={{
                     // Clean, sharp high-contrast typography
@@ -115,13 +116,13 @@ export function VoidTheme({
                       : '0 2px 8px rgba(0,0,0,0.8)',
                   }}
                 >
-                  {w.raw}
+                  <MultilingualText text={w.raw} mode="void" />
                 </span>
               );
             })}
           </div>
         ) : (
-          <div className="text-xs font-light tracking-[0.4em] text-neutral-600 uppercase">
+          <div className="text-xs font-geist-mono font-light tracking-[0.4em] text-neutral-600 uppercase">
             •
           </div>
         )}

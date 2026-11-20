@@ -7,6 +7,7 @@ import { VisualizerThemeProps } from './ThemeRegistry';
 import { useThemeTransition } from '../ThemeTransitionOrchestrator';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
 import { useVirtualizedLyrics } from '@/hooks/useVirtualizedLyrics';
+import { MultilingualText } from '@/lib/typographyEngine';
 
 export function SwissEditorial({
   lyrics: propLyrics,
@@ -76,15 +77,15 @@ export function SwissEditorial({
       </div>
 
       {/* 2. Top Swiss Architectural 12-Column Rules Header */}
-      <header className="w-full max-w-7xl mx-auto flex items-center justify-between border-b-2 border-white/20 pb-3 text-xs font-mono tracking-widest text-neutral-400 z-10 shrink-0">
+      <header className="w-full max-w-7xl mx-auto flex items-center justify-between border-b-2 border-white/20 pb-3 text-xs font-ibm-plex-mono tracking-widest text-neutral-400 z-10 shrink-0">
         <div className="flex items-center gap-3 sm:gap-4">
           <span className="w-3.5 h-3.5 bg-[#FF3B30] inline-block shadow-sm ring-2 ring-[#FF3B30]/40 shrink-0" />
-          <span className="font-black text-white uppercase tracking-[0.2em] text-xs sm:text-sm">
+          <span className="font-black text-white uppercase tracking-[0.2em] text-xs sm:text-sm font-archivo">
             SWISS GRAPHIC TYPOGRAPHY
           </span>
           <span className="hidden sm:inline text-[#FF3B30] font-black">// § {sectionNumber}</span>
         </div>
-        <div className="flex items-center gap-4 sm:gap-6 text-[10px] uppercase font-mono">
+        <div className="flex items-center gap-4 sm:gap-6 text-[10px] uppercase font-ibm-plex-mono">
           <span className="hidden md:inline text-neutral-400 font-bold">✚ ZÜRICH • BASEL • 1957</span>
           <span className="text-white font-black bg-white/10 px-2.5 py-0.5 max-w-[160px] sm:max-w-[260px] truncate border border-white/10">
             {currentTrack.title || 'EDITION 01'}
@@ -96,7 +97,7 @@ export function SwissEditorial({
       <main className="my-auto w-full max-w-7xl mx-auto grid grid-cols-12 gap-6 sm:gap-8 items-center relative z-10 py-2 sm:py-6 flex-1">
         
         {/* Dynamic Kinetic Typography Column (Spans 12 cols on mobile, 8-9 cols on desktop) */}
-        <div className="col-span-12 lg:col-span-9 flex flex-col items-start text-left max-w-full">
+        <div className="col-span-12 lg:col-span-9 flex flex-col items-start text-left max-w-full font-archivo">
           
           {/* Secondary Preceding Lyric Column */}
           {prevLine && (
@@ -108,15 +109,17 @@ export function SwissEditorial({
                   onLineClick(visibleLyrics[localActiveIndex - 1].timeMs);
                 }
               }}
-              className="mb-4 pl-3 border-l-4 border-[#FF3B30] text-xs sm:text-sm font-mono uppercase tracking-widest text-neutral-400 max-w-full truncate cursor-pointer hover:opacity-100 transition-opacity"
+              className="mb-4 pl-3 border-l-4 border-[#FF3B30] text-xs sm:text-sm font-ibm-plex-mono uppercase tracking-widest text-neutral-400 max-w-full truncate cursor-pointer hover:opacity-100 transition-opacity"
             >
               <span className="text-[#FF3B30] font-black mr-2.5">[VERSETZUNG]</span>
-              <span className="text-neutral-300 font-semibold">{prevLine}</span>
+              <span className="text-neutral-300 font-semibold">
+                <MultilingualText text={prevLine} mode="swiss-editorial" />
+              </span>
             </motion.div>
           )}
 
           {/* Primary Fluid Headline Typography with Content-Aware Sizing */}
-          <AnimatePresence mode="wait">
+          <AnimatePresence>
             {lineWords.length > 0 ? (
               <motion.div
                 key={`swiss-${activeLineIndex}`}
@@ -164,13 +167,13 @@ export function SwissEditorial({
                           : 'text-[clamp(1.5rem,3.2vw,2.8rem)]'
                       }`}
                     >
-                      {w.text}
+                      <MultilingualText text={w.text} mode="swiss-editorial" />
                     </motion.span>
                   );
                 })}
               </motion.div>
             ) : (
-              <div className="font-mono text-sm uppercase tracking-[0.3em] text-[#FF3B30] border-l-4 border-[#FF3B30] pl-4 py-2 font-black">
+              <div className="font-ibm-plex-mono text-sm uppercase tracking-[0.3em] text-[#FF3B30] border-l-4 border-[#FF3B30] pl-4 py-2 font-black">
                 [ EDITION READY // SWISS GRID ACTIVE ]
               </div>
             )}
@@ -219,10 +222,10 @@ export function SwissEditorial({
       </main>
 
       {/* 4. Swiss Grid Bottom Metadata Rule (Aligned with Grid) */}
-      <footer className="w-full max-w-7xl mx-auto flex items-center justify-between border-t-2 border-white/20 pt-3 text-[10px] font-mono tracking-widest text-neutral-400 z-10 shrink-0">
+      <footer className="w-full max-w-7xl mx-auto flex items-center justify-between border-t-2 border-white/20 pt-3 text-[10px] font-ibm-plex-mono tracking-widest text-neutral-400 z-10 shrink-0">
         <span className="font-bold">GRID: 12-COL ASYMMETRIC MÜLLER-BROCKMANN</span>
         <div className="flex items-center gap-4 sm:gap-6">
-          <span className="hidden sm:inline font-bold">TYPEFACE: AKZIDENZ-GROTESK</span>
+          <span className="hidden sm:inline font-bold">TYPEFACE: ARCHIVO // IBM PLEX MONO</span>
           <span className="bg-[#FF3B30] text-black font-black px-2 py-0.5">MASSSTAB: 1:1</span>
         </div>
       </footer>

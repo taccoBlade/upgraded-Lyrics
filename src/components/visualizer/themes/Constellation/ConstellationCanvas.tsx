@@ -3,6 +3,7 @@
 import React, { useEffect, useRef } from 'react';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { cleanLyricText } from '@/lib/lrclib';
+import { getCanvasFontForWord } from '@/lib/typographyEngine';
 import { LyricWord, findActiveWordIndex } from './wordTimingEngine';
 import {
   StarNode,
@@ -383,11 +384,12 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
             drawCelestialStar(ctx, en.x, en.y + driftY, en.size * 1.3, currentPalette.starActive, false, 0.55 * exitAlpha, 0);
 
             if (ew && ew.text) {
-              ctx.font = `italic ${isMobile ? 14 : 18}px 'NT Lamore', 'Playfair Display', Georgia, serif`;
+              const ewText = cleanLyricText(ew.text);
+              ctx.font = getCanvasFontForWord(ewText, 'constellation', isMobile ? 14 : 18, 500);
               ctx.fillStyle = '#FFFFFF';
               ctx.globalAlpha = 0.30 * exitAlpha;
               ctx.textAlign = 'center';
-              ctx.fillText(cleanLyricText(ew.text), en.x, en.y + driftY + 22);
+              ctx.fillText(ewText, en.x, en.y + driftY + 22);
             }
           }
           ctx.restore();
@@ -548,7 +550,7 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
 
             if (isStarActive) {
               const fontSize = isMobile ? 34 : 48;
-              ctx.font = `800 ${fontSize}px 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif`;
+              ctx.font = getCanvasFontForWord(cleanText, 'constellation', fontSize, 700);
               ctx.textAlign = 'center';
               ctx.textBaseline = isElevated ? 'bottom' : 'top';
               const textOffsetY = isElevated ? -(isMobile ? 26 : 32) : (isMobile ? 26 : 32);
@@ -560,7 +562,7 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
               ctx.fillText(cleanText, node.x, node.y + textOffsetY);
             } else if (isStarVisited) {
               const fontSize = isMobile ? 13 : 15;
-              ctx.font = `600 ${fontSize}px 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif`;
+              ctx.font = getCanvasFontForWord(cleanText, 'constellation', fontSize, 600);
               ctx.textAlign = 'center';
               ctx.textBaseline = isElevated ? 'bottom' : 'top';
               const textOffsetY = isElevated ? -(isMobile ? 12 : 16) : (isMobile ? 12 : 16);

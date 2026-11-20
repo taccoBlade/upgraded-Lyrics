@@ -6,6 +6,7 @@ import { usePlayerStore } from '@/stores/usePlayerStore';
 import { LyricLine } from '@/lib/lrclib';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
 import { useVirtualizedLyrics } from '@/hooks/useVirtualizedLyrics';
+import { MultilingualText } from '@/lib/typographyEngine';
 
 interface OverworldLyricsProps {
   lyrics?: LyricLine[];
@@ -114,7 +115,7 @@ export const OverworldLyrics: React.FC<OverworldLyricsProps> = ({
         <div className="w-full flex flex-col items-center space-y-2 sm:space-y-3 md:space-y-4">
           {/* A. PREVIOUS LYRIC (Smaller typography, low opacity, positioned above) */}
           <div className="min-h-[28px] sm:min-h-[34px] flex items-center justify-center">
-            <AnimatePresence mode="wait">
+            <AnimatePresence>
               {previousLine && (
                 <motion.div
                   key={`prev-${previousLine.timeMs}-${previousLine.text}`}
@@ -131,7 +132,7 @@ export const OverworldLyrics: React.FC<OverworldLyricsProps> = ({
                       textShadow: '2px 2px 0px #0a0a0a, 0 1px 4px rgba(0,0,0,0.85)',
                     }}
                   >
-                    {previousLine.text}
+                    <MultilingualText text={previousLine.text} mode="overworld" />
                   </p>
                 </motion.div>
               )}
@@ -140,14 +141,14 @@ export const OverworldLyrics: React.FC<OverworldLyricsProps> = ({
 
           {/* B. ACTIVE LYRIC (Dominant text, bright off-white, electric green word sync, NO container) */}
           <div className="min-h-[64px] sm:min-h-[80px] md:min-h-[96px] flex items-center justify-center w-full">
-            <AnimatePresence mode="wait">
+            <AnimatePresence>
               {currentLine && (
                 <motion.div
                   key={`active-${currentLine.timeMs}-${currentLine.text}`}
                   initial={{ opacity: 0, y: 8, scale: 0.99 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: -8 }}
-                  transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+                  transition={{ duration: 0.18, ease: 'easeOut' }}
                   onClick={() => handleLineClick(currentLine.timeMs)}
                   className="cursor-pointer max-w-4xl text-center select-none py-1 px-4"
                 >
@@ -190,7 +191,7 @@ export const OverworldLyrics: React.FC<OverworldLyricsProps> = ({
                                   : '2px 2px 0px #121212, 3px 3px 0px #000000, 0 2px 8px rgba(0,0,0,0.85)',
                               }}
                             >
-                              {word.text}
+                              <MultilingualText text={word.text} mode="overworld" />
                             </span>
                           </span>
                         );
@@ -204,7 +205,7 @@ export const OverworldLyrics: React.FC<OverworldLyricsProps> = ({
                         textShadow: '2px 2px 0px #121212, 3px 3px 0px #000000, 0 2px 10px rgba(0,0,0,0.85)',
                       }}
                     >
-                      {currentLine.text}
+                      <MultilingualText text={currentLine.text} mode="overworld" />
                     </p>
                   )}
                 </motion.div>
@@ -214,7 +215,7 @@ export const OverworldLyrics: React.FC<OverworldLyricsProps> = ({
 
           {/* C. UPCOMING LYRIC (Smaller typography, lower opacity, positioned below) */}
           <div className="min-h-[28px] sm:min-h-[34px] flex items-center justify-center">
-            <AnimatePresence mode="wait">
+            <AnimatePresence>
               {nextLine && (
                 <motion.div
                   key={`next-${nextLine.timeMs}-${nextLine.text}`}
@@ -231,7 +232,7 @@ export const OverworldLyrics: React.FC<OverworldLyricsProps> = ({
                       textShadow: '2px 2px 0px #0a0a0a, 0 1px 4px rgba(0,0,0,0.85)',
                     }}
                   >
-                    {nextLine.text}
+                    <MultilingualText text={nextLine.text} mode="overworld" />
                   </p>
                 </motion.div>
               )}

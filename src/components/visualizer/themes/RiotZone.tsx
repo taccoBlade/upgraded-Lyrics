@@ -8,6 +8,7 @@ import { useThemeTransition } from '../ThemeTransitionOrchestrator';
 import { analyzeLyricLine, TokenizedWord } from '@/components/visualizer/keywordPuncher';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
 import { useVirtualizedLyrics } from '@/hooks/useVirtualizedLyrics';
+import { MultilingualText } from '@/lib/typographyEngine';
 
 export function RiotZone({
   lyrics: propLyrics,
@@ -233,7 +234,7 @@ export function RiotZone({
         )}
 
         {/* Current Line: Physical Slapped Paper Cutout Badges with Sequential 1-on-1 Fight Chain */}
-        <AnimatePresence mode="wait">
+        <AnimatePresence>
           {currentLine && currentLine.words.length > 0 ? (
             <div
               key={`riot-${activeLineIndex}`}
@@ -342,29 +343,29 @@ export function RiotZone({
                         initial={{ x: 18, rotate: -8 }}
                         animate={{ x: 0, rotate: 0 }}
                         transition={{ type: 'spring', stiffness: 700, damping: 14 }}
-                        className="inline-block bg-[#FF2A20] text-black px-4 sm:px-6 py-1.5 text-3xl sm:text-5xl md:text-7xl font-black uppercase tracking-tighter shadow-[7px_7px_0px_#000] border-4 border-black ring-4 ring-[#FF3028]/60 [clip-path:polygon(0%_4%,100%_0%,98%_96%,2%_100%)]"
+                        className="inline-block bg-[#FF2A20] text-black px-4 sm:px-6 py-1.5 text-3xl sm:text-5xl md:text-7xl font-bowlby uppercase tracking-tighter shadow-[7px_7px_0px_#000] border-4 border-black ring-4 ring-[#FF3028]/60 [clip-path:polygon(0%_4%,100%_0%,98%_96%,2%_100%)]"
                       >
-                        {w.raw}
+                        <MultilingualText text={w.raw} mode="riot-zone" />
                       </motion.span>
                     ) : wasJustDefeated ? (
                       /* Just-Defeated Word (Damaged / Bruised Jagged Paper Cutout Shoved Back) */
-                      <span className="inline-block bg-[#FFDE38] text-black px-3.5 sm:px-5 py-1 text-2xl sm:text-4xl md:text-6xl font-black uppercase tracking-tight shadow-[4px_4px_0px_#000] border-2 border-black opacity-85 [clip-path:polygon(2%_0%,100%_6%,96%_100%,0%_92%)]">
-                        {w.raw}
+                      <span className="inline-block bg-[#FFDE38] text-black px-3.5 sm:px-5 py-1 text-2xl sm:text-4xl md:text-6xl font-bowlby uppercase tracking-tight shadow-[4px_4px_0px_#000] border-2 border-black opacity-85 [clip-path:polygon(2%_0%,100%_6%,96%_100%,0%_92%)]">
+                        <MultilingualText text={w.raw} mode="riot-zone" />
                       </span>
                     ) : isPunch ? (
                       /* Heavy Punch Word: Hot Photocopier Yellow */
-                      <span className="inline-block bg-[#FFDE38] text-black px-3.5 sm:px-5 py-1 text-2xl sm:text-4xl md:text-6xl font-black uppercase tracking-tight shadow-[4px_4px_0px_#000] border-2 border-black hover:scale-105 transition-transform [clip-path:polygon(0%_2%,98%_0%,100%_98%,2%_96%)]">
-                        {w.raw}
+                      <span className="inline-block bg-[#FFDE38] text-black px-3.5 sm:px-5 py-1 text-2xl sm:text-4xl md:text-6xl font-bowlby uppercase tracking-tight shadow-[4px_4px_0px_#000] border-2 border-black hover:scale-105 transition-transform [clip-path:polygon(0%_2%,98%_0%,100%_98%,2%_96%)]">
+                        <MultilingualText text={w.raw} mode="riot-zone" />
                       </span>
                     ) : wIdx % 2 === 0 ? (
                       /* High-Contrast Newspaper Cutout White with Torn Rough Edges */
-                      <span className="inline-block bg-[#E8E5DC] text-black px-3.5 sm:px-4 py-1 text-2xl sm:text-4xl md:text-6xl font-extrabold uppercase tracking-tight shadow-[4px_4px_0px_#000] border-2 border-black hover:scale-105 transition-transform [clip-path:polygon(1%_0%,99%_3%,97%_98%,0%_97%)]">
-                        {w.raw}
+                      <span className="inline-block bg-[#E8E5DC] text-black px-3.5 sm:px-4 py-1 text-2xl sm:text-4xl md:text-6xl font-bowlby uppercase tracking-tight shadow-[4px_4px_0px_#000] border-2 border-black hover:scale-105 transition-transform [clip-path:polygon(1%_0%,99%_3%,97%_98%,0%_97%)]">
+                        <MultilingualText text={w.raw} mode="riot-zone" />
                       </span>
                     ) : (
                       /* Raw Inverted Black Ink Badge with Torn Clipped Edges */
-                      <span className="inline-block bg-black text-[#E8E5DC] px-3.5 sm:px-4 py-1 border-3 border-white text-2xl sm:text-4xl md:text-6xl font-bold uppercase tracking-tight shadow-[4px_4px_0px_#000] hover:scale-105 transition-transform [clip-path:polygon(0%_3%,100%_0%,98%_97%,2%_100%)]">
-                        {w.raw}
+                      <span className="inline-block bg-black text-[#E8E5DC] px-3.5 sm:px-4 py-1 border-3 border-white text-2xl sm:text-4xl md:text-6xl font-bowlby uppercase tracking-tight shadow-[4px_4px_0px_#000] hover:scale-105 transition-transform [clip-path:polygon(0%_3%,100%_0%,98%_97%,2%_100%)]">
+                        <MultilingualText text={w.raw} mode="riot-zone" />
                       </span>
                     )}
                   </motion.div>
@@ -372,7 +373,7 @@ export function RiotZone({
               })}
             </div>
           ) : (
-            <div className="font-mono text-xs uppercase tracking-[0.3em] bg-[#FF3028] text-black font-black px-5 py-2.5 shadow-[4px_4px_0px_#000]">
+            <div className="font-special-elite text-xs uppercase tracking-[0.3em] bg-[#FF3028] text-black font-black px-5 py-2.5 shadow-[4px_4px_0px_#000]">
               [ FANZINE AMPLIFIED ]
             </div>
           )}

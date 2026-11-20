@@ -7,6 +7,7 @@ import { LyricLine } from '@/lib/lrclib';
 import { useThemeTransition } from './ThemeTransitionOrchestrator';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
 import { useVirtualizedLyrics } from '@/hooks/useVirtualizedLyrics';
+import { MultilingualText } from '@/lib/typographyEngine';
 
 export interface ThermalFlirLyricsProps {
   className?: string;
@@ -431,23 +432,23 @@ export function ThermalFlirLyrics({
       />
 
       {/* 2. Thermal Kinetic Typography Stage with High-Contrast White-Hot Core */}
-      <div className="relative z-20 max-w-5xl px-6 flex flex-col items-center justify-center text-center">
+      <div className="relative z-20 max-w-5xl px-6 flex flex-col items-center justify-center text-center font-rajdhani">
         {/* Previous Line Cooling in Bruised Crimson */}
         {prevLine && (
           <motion.div
             initial={{ opacity: 0.6 }}
             animate={{ opacity: 0.25 }}
             transition={{ duration: 0.4 }}
-            className="mb-6 pointer-events-none select-none"
+            className="mb-6 pointer-events-none select-none font-roboto-mono"
           >
-            <span className="font-mono text-sm sm:text-base uppercase tracking-wider text-[#D8B4FE] drop-shadow-[0_0_8px_#9333EA]">
-              {prevLine}
+            <span className="text-sm sm:text-base uppercase tracking-wider text-[#D8B4FE] drop-shadow-[0_0_8px_#9333EA]">
+              <MultilingualText text={prevLine} mode="thermal-flir" />
             </span>
           </motion.div>
         )}
 
         {/* Active Line with Synchronized White-Hot Plasma Vocal Heat */}
-        <AnimatePresence mode="wait">
+        <AnimatePresence>
           {lineWords.length > 0 ? (
             <motion.div
               key={`thermal-${activeLineIndex}`}
@@ -455,7 +456,7 @@ export function ThermalFlirLyrics({
               animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
               exit={{ opacity: 0, scale: 1.08, filter: 'blur(12px)' }}
               transition={{ duration: 0.22, ease: 'easeOut' }}
-              className="flex flex-wrap items-center justify-center gap-3 sm:gap-4 md:gap-6 max-w-4xl"
+              className="flex flex-wrap items-center justify-center gap-3 sm:gap-4 md:gap-6 max-w-4xl font-rajdhani"
             >
               {lineWords.map((w, idx) => {
                 const isCurrent = idx === syncState.activeWordIndex;
@@ -484,13 +485,13 @@ export function ThermalFlirLyrics({
                         : 'none',
                     }}
                   >
-                    <span>{w.text}</span>
+                    <MultilingualText text={w.text} mode="thermal-flir" />
                   </motion.div>
                 );
               })}
             </motion.div>
           ) : (
-            <div className="font-mono text-xs uppercase tracking-[0.3em] text-[#FF7800]/60">
+            <div className="font-roboto-mono text-xs uppercase tracking-[0.3em] text-[#FF7800]/60">
               —
             </div>
           )}

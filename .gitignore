@@ -31,3 +31,6 @@ next-env.d.ts
 .agents/
 scratch/
 
+# Local media scratch downloads
+lv_0_*.mp4
+

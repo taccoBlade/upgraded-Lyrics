@@ -8,6 +8,7 @@ import { useThemeTransition } from '../ThemeTransitionOrchestrator';
 import { getAudioEnergy } from '@/lib/audioAnalysis';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
 import { useVirtualizedLyrics } from '@/hooks/useVirtualizedLyrics';
+import { MultilingualText } from '@/lib/typographyEngine';
 import {
   AlbumArtConfig,
   DEFAULT_ALBUM_CONFIG,
@@ -317,7 +318,7 @@ export function SpotifyCard3d({
 
           {/* 6. Clean Grid Alignment Header */}
           <div
-            className="relative z-20 flex items-center justify-between text-[10px] font-mono tracking-widest text-neutral-400 opacity-60 uppercase"
+            className="relative z-20 flex items-center justify-between text-[10px] font-space-mono tracking-widest text-neutral-400 opacity-60 uppercase"
             style={{ transform: 'translateZ(25px)' }}
           >
             <div className="flex items-center gap-2">
@@ -331,7 +332,7 @@ export function SpotifyCard3d({
 
           {/* 7. HERO LYRIC STAGE */}
           <div
-            className="relative z-20 my-auto flex flex-col items-start text-left max-w-lg sm:max-w-xl md:max-w-2xl py-2 sm:py-4"
+            className="relative z-20 my-auto flex flex-col items-start text-left max-w-lg sm:max-w-xl md:max-w-2xl py-2 sm:py-4 font-plus-jakarta"
             style={{ transform: 'translateZ(45px)' }}
           >
             {/* Previous Line */}
@@ -340,12 +341,12 @@ export function SpotifyCard3d({
                 onClick={() => onLineClick?.(prevLine.timeMs)}
                 className="mb-3 sm:mb-4 text-sm sm:text-base md:text-lg font-normal text-neutral-400/60 tracking-normal cursor-pointer hover:text-neutral-200 transition-colors line-clamp-1"
               >
-                {prevLine.text}
+                <MultilingualText text={prevLine.text} mode="spotify-card-3d" />
               </p>
             )}
 
             {/* Active Line: Crisp Editorial Word Highlighting */}
-            <AnimatePresence mode="wait">
+            <AnimatePresence>
               {lineWords.length > 0 ? (
                 <motion.div
                   key={`card-line-${activeLineIndex}`}
@@ -377,13 +378,13 @@ export function SpotifyCard3d({
                             : undefined,
                         }}
                       >
-                        {w.text}
+                        <MultilingualText text={w.text} mode="spotify-card-3d" />
                       </span>
                     );
                   })}
                 </motion.div>
               ) : (
-                <div className="font-mono text-xs uppercase tracking-widest text-neutral-500 py-3">
+                <div className="font-space-mono text-xs uppercase tracking-widest text-neutral-500 py-3">
                   • • •
                 </div>
               )}
@@ -395,14 +396,14 @@ export function SpotifyCard3d({
                 onClick={() => onLineClick?.(nextLine.timeMs)}
                 className="mt-3 sm:mt-4 text-lg sm:text-2xl md:text-3xl font-extrabold italic tracking-tight text-neutral-500/50 cursor-pointer hover:text-neutral-400 transition-colors line-clamp-1"
               >
-                {nextLine.text}
+                <MultilingualText text={nextLine.text} mode="spotify-card-3d" />
               </p>
             )}
           </div>
 
           {/* 8. Clean, Minimalist Footer Rule */}
           <div
-            className="relative z-20 flex items-center justify-between text-[9px] font-mono tracking-widest text-neutral-500 uppercase opacity-35"
+            className="relative z-20 flex items-center justify-between text-[9px] font-space-mono tracking-widest text-neutral-500 uppercase opacity-35"
             style={{ transform: 'translateZ(20px)' }}
           >
             <span>GATEKEEP</span>

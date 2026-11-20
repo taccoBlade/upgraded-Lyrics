@@ -7,6 +7,7 @@ import { LyricLine } from '@/lib/lrclib';
 import { useThemeTransition } from './ThemeTransitionOrchestrator';
 import { analyzeLyricLine, TokenizedWord } from '@/components/visualizer/keywordPuncher';
 import { useVirtualizedLyrics } from '@/hooks/useVirtualizedLyrics';
+import { MultilingualText } from '@/lib/typographyEngine';
 
 export interface Xerox89LyricsProps {
   className?: string;
@@ -318,14 +319,14 @@ export function Xerox89Lyrics({
         {/* Previous Lyric Line (Fading Decay) */}
         {prevLine && (
           <div className="mb-4 sm:mb-6 opacity-25 filter blur-[1px] transform scale-90 select-none pointer-events-none">
-            <span className="font-mono text-xs sm:text-sm uppercase tracking-widest text-neutral-400 bg-black/60 px-3 py-1 border border-white/20">
-              {prevLine}
+            <span className="font-courier-prime text-xs sm:text-sm uppercase tracking-widest text-neutral-400 bg-black/60 px-3 py-1 border border-white/20">
+              <MultilingualText text={prevLine} mode="xerox-89" />
             </span>
           </div>
         )}
 
         {/* Active Ransom-Note Lyric Line */}
-        <AnimatePresence mode="wait">
+        <AnimatePresence>
           {currentLine && currentLine.words.length > 0 ? (
             <motion.div
               key={`xerox-${activeLineIndex}`}
@@ -333,7 +334,7 @@ export function Xerox89Lyrics({
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 1.05, y: -15 }}
               transition={{ duration: 0.18, ease: 'easeOut' }}
-              className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 md:gap-4.5 max-w-4xl"
+              className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 md:gap-4.5 max-w-4xl font-silkscreen"
             >
               {currentLine.words.map((w: TokenizedWord, idx: number) => {
                 const style = getRansomStyle(w.cleaned, idx, w.isPunch, currentLine.words.length);
@@ -358,22 +359,24 @@ export function Xerox89Lyrics({
                         onLineClick(visibleLyrics[localActiveIndex].timeMs);
                       }
                     }}
-                    className={`${style.containerClass} ${style.fontSize} cursor-pointer hover:scale-105 active:scale-95 transition-transform pointer-events-auto`}
+                    className={`${style.containerClass} ${style.fontSize} cursor-pointer hover:scale-105 active:scale-95 transition-transform pointer-events-auto font-silkscreen`}
                   >
-                    <span>{w.raw}</span>
+                    <span>
+                      <MultilingualText text={w.raw} mode="xerox-89" />
+                    </span>
                   </motion.div>
                 );
               })}
             </motion.div>
           ) : (
-            <div className="font-mono text-xs uppercase tracking-[0.3em] text-neutral-500 bg-black/80 px-4 py-2 border border-white/10">
+            <div className="font-courier-prime text-xs uppercase tracking-[0.3em] text-neutral-500 bg-black/80 px-4 py-2 border border-white/10">
               [ XEROX 1989 // READY ]
             </div>
           )}
         </AnimatePresence>
 
         {/* Bottom Vintage Stamp */}
-        <div className="mt-8 flex items-center gap-3 font-mono text-[9px] uppercase tracking-[0.25em] text-neutral-400 opacity-60">
+        <div className="mt-8 flex items-center gap-3 font-courier-prime text-[9px] uppercase tracking-[0.25em] text-neutral-400 opacity-60">
           <span>COPIER ID: 89-FS1</span>
           <span>•</span>
           <span>DITHER: FLOYD-STEINBERG 1-BIT</span>

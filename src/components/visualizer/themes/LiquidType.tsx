@@ -291,7 +291,7 @@ export function LiquidType({
         )}
 
         {/* Current Active Line with Elastic Fluid Transitions */}
-        <AnimatePresence mode="wait">
+        <AnimatePresence>
           {currentLine && currentLine.words.length > 0 ? (
             <motion.div
               key={`liquid-${activeLineIndex}`}

@@ -24,6 +24,7 @@ interface SpotifyState {
   refreshToken: string | null;
   tokenExpiry: number | null;
   isAuthenticated: boolean;
+  isAuthLoading: boolean;
   isPolling: boolean;
   hasActiveDevice: boolean;
   currentDevice: SpotifyDevice | null;
@@ -66,6 +67,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
   refreshToken: null,
   tokenExpiry: null,
   isAuthenticated: false,
+  isAuthLoading: true,
   isPolling: false,
   hasActiveDevice: false,
   currentDevice: null,
@@ -83,7 +85,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
   closeNoDeviceModal: () => set({ isNoDeviceModalOpen: false }),
   setWebPlaybackDeviceId: (id) => set({ webPlaybackDeviceId: id, hasActiveDevice: Boolean(id) }),
 
-  initAuth: () => {
+  initAuth: async () => {
     const clientId = getStoredClientId();
     const { accessToken, refreshToken, expiry } = getStoredTokens();
     const isValid = Boolean(accessToken && expiry && expiry > Date.now());
@@ -96,14 +98,43 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
       isAuthenticated: isValid,
     });
 
-    // When valid credentials exist, automatically switch to Spotify mode and start live sync
+    // When valid unexpired credentials exist, immediately switch to Spotify mode and start live sync
     if (isValid) {
+      set({ isAuthLoading: false });
       usePlayerStore.getState().setMode('spotify');
       get().fetchRecentlyPlayedTrack();
       if (!get().isPolling) {
         get().startPolling();
       }
+      return;
     }
+
+    // When access token is expired or missing but a refresh token exists, silently refresh
+    if (refreshToken && clientId) {
+      try {
+        const refreshed = await refreshSpotifyToken();
+        if (refreshed) {
+          const updated = getStoredTokens();
+          set({
+            accessToken: refreshed,
+            refreshToken: updated.refreshToken || refreshToken,
+            tokenExpiry: updated.expiry,
+            isAuthenticated: true,
+            isAuthLoading: false,
+          });
+          usePlayerStore.getState().setMode('spotify');
+          get().fetchRecentlyPlayedTrack();
+          if (!get().isPolling) {
+            get().startPolling();
+          }
+          return;
+        }
+      } catch (err) {
+        console.warn('Auto-refresh Spotify token on initAuth failed:', err);
+      }
+    }
+
+    set({ isAuthLoading: false });
   },
 
   saveClientId: (id: string) => {
@@ -144,12 +175,16 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
       retryTimeoutId = null;
     }
     clearSpotifyStorage();
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('gatekeep_login_gate_dismissed');
+    }
     set({
-      clientId: '',
+      clientId: getStoredClientId(),
       accessToken: null,
       refreshToken: null,
       tokenExpiry: null,
       isAuthenticated: false,
+      isAuthLoading: false,
       hasActiveDevice: false,
       currentDevice: null,
       observerMode: false,

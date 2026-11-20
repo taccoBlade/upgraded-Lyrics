@@ -58,7 +58,9 @@ suite('Feature 11 Boundaries: Enhanced LRCLIB Parser', () => {
 
   test('T2.F11.6: Automatically purges lyricist, composer, producer, and distributor credit lines', () => {
     const rawLrc = `[00:00.50]Lyrics by: Abel Tesfaye/Dylan Wiggins/Martin McKinney
-[00:01.20]Composed by: Abel Tesfaye/Dylan Wiggins/Martin McKinney
+[00:01.00]音乐发行:T-SeriesMusicHindi
+[00:01.20]出品发行：B62 Studio production ， Jio Studios
+[00:01.50]Composed by: Abel Tesfaye/Dylan Wiggins/Martin McKinney
 [00:02.00]Produced by: Doc McKinney
 [00:02.50]作词 : Abel Tesfaye
 [00:03.00]QQ音乐 享受优质音乐生活
@@ -71,6 +73,8 @@ suite('Feature 11 Boundaries: Enhanced LRCLIB Parser', () => {
     expect(parsed[1].text).toBe("The feeling I'm goin' through");
     expect(isCreditOrMetadataLine('Lyrics by: Abel Tesfaye')).toBe(true);
     expect(isCreditOrMetadataLine('Composed by: Abel Tesfaye')).toBe(true);
+    expect(isCreditOrMetadataLine('音乐发行:T-SeriesMusicHindi')).toBe(true);
+    expect(isCreditOrMetadataLine('出品发行：B62 Studio production ， Jio Studios')).toBe(true);
     expect(isCreditOrMetadataLine("I'm findin' ways to articulate")).toBe(false);
   });
 });

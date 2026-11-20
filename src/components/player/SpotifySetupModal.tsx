@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
 import { usePlayerStore } from '@/stores/usePlayerStore';
-import { initiateSpotifyLogin } from '@/lib/spotifyAuth';
+import { initiateSpotifyLogin, getRedirectUri, getStoredClientId } from '@/lib/spotifyAuth';
 import { SpotifyBrandIcon } from '@/components/auth/SpotifyLoginButton';
 import {
   X,
@@ -84,20 +84,28 @@ export function SpotifySetupModal({ isOpen, onClose }: SpotifySetupModalProps) {
   const setVisualizerMode = usePlayerStore((s) => s.setVisualizerMode);
   const selectDemoTrack = usePlayerStore((s) => s.selectDemoTrack);
 
-  const [inputVal, setInputVal] = useState(clientId);
+  const [inputVal, setInputVal] = useState(clientId || (typeof window !== 'undefined' ? getStoredClientId() : ''));
   const [copiedUri, setCopiedUri] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeStep, setActiveStep] = useState(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [redirectUri, setRedirectUri] = useState('http://127.0.0.1:3000/callback');
 
   useEffect(() => {
-    setInputVal(clientId);
+    if (typeof window !== 'undefined') {
+      setRedirectUri(getRedirectUri());
+    }
+  }, []);
+
+  useEffect(() => {
+    const currentId = clientId || getStoredClientId();
+    if (currentId) {
+      setInputVal(currentId);
+    }
   }, [clientId]);
 
-  const officialRedirectUri = 'https://gatekeep.saumya.space/callback';
-
   const handleCopyUri = () => {
-    navigator.clipboard.writeText(officialRedirectUri);
+    navigator.clipboard.writeText(redirectUri);
     setCopiedUri(true);
     triggerHaptic('light');
     playMechanicalClick();
@@ -160,15 +168,17 @@ export function SpotifySetupModal({ isOpen, onClose }: SpotifySetupModalProps) {
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-base font-bold text-white tracking-tight">
-                  Spotify Setup Guide
+                  {isAuthenticated ? 'Live Sync Active' : 'Spotify Setup Guide'}
                 </h2>
                 <span className="text-[9px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/25">
                   Premium
                 </span>
               </div>
-              <p className="text-[11px] text-neutral-400 font-mono">
-                Step {activeStep} of 5
-              </p>
+              {!isAuthenticated && (
+                <p className="text-[11px] text-neutral-400 font-mono">
+                  Step {activeStep} of 5
+                </p>
+              )}
             </div>
           </div>
           <button
@@ -183,33 +193,35 @@ export function SpotifySetupModal({ isOpen, onClose }: SpotifySetupModalProps) {
           </button>
         </div>
 
-        {/* 5-Step Progress Bar */}
-        <div className="px-6 relative z-10 shrink-0">
-          <div className="grid grid-cols-5 gap-1.5 py-1">
-            {STEPS.map((step) => {
-              const isPast = step.number < activeStep;
-              const isCurrent = step.number === activeStep;
-              return (
-                <button
-                  key={step.number}
-                  type="button"
-                  onClick={() => {
-                    playMechanicalClick();
-                    setActiveStep(step.number);
-                  }}
-                  className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                    isCurrent
-                      ? 'bg-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.5)]'
-                      : isPast
-                      ? 'bg-emerald-500/50'
-                      : 'bg-white/10 hover:bg-white/20'
-                  }`}
-                  title={`Step ${step.number}: ${step.title}`}
-                />
-              );
-            })}
+        {/* 5-Step Progress Bar (Only shown during setup) */}
+        {!isAuthenticated && (
+          <div className="px-6 relative z-10 shrink-0">
+            <div className="grid grid-cols-5 gap-1.5 py-1">
+              {STEPS.map((step) => {
+                const isPast = step.number < activeStep;
+                const isCurrent = step.number === activeStep;
+                return (
+                  <button
+                    key={step.number}
+                    type="button"
+                    onClick={() => {
+                      playMechanicalClick();
+                      setActiveStep(step.number);
+                    }}
+                    className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                      isCurrent
+                        ? 'bg-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.5)]'
+                        : isPast
+                        ? 'bg-emerald-500/50'
+                        : 'bg-white/10 hover:bg-white/20'
+                    }`}
+                    title={`Step ${step.number}: ${step.title}`}
+                  />
+                );
+              })}
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Scrollable Content Body */}
         <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4 relative z-10 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-white/20 [&::-webkit-scrollbar-thumb]:rounded-full">
@@ -286,7 +298,7 @@ export function SpotifySetupModal({ isOpen, onClose }: SpotifySetupModalProps) {
               {currentStep.number === 3 && (
                 <div className="flex items-center justify-between bg-black/80 rounded-xl px-3 py-2 border border-emerald-500/30 font-mono text-xs">
                   <span className="text-emerald-300 font-semibold select-all truncate mr-2">
-                    {officialRedirectUri}
+                    {redirectUri}
                   </span>
                   <button
                     type="button"

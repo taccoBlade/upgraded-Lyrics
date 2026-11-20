@@ -63,25 +63,36 @@ export function isCreditOrMetadataLine(text: string): boolean {
   if (!trimmed) return true;
 
   // 1. Common English and international credit line prefixes (with or without colon/hyphen)
-  // e.g. "Lyrics by: ...", "Lyrics by ...", "Written by: ...", "Composed by ..."
-  if (/^(?:lyrics\s*by|composed\s*by|written\s*by|produced\s*by|arranged\s*by|mixed\s*by|mastered\s*by|recorded\s*by|published\s*by|vocals\s*by|music\s*by|words\s*by|performed\s*by|lyrics\s*provided\s*by|synced\s*by|subtitles\s*by|translated\s*by)\b[:：\-\s]?/i.test(trimmed)) {
+  // e.g. "Lyrics by: ...", "Lyrics by ...", "Written by: ...", "Composed by ...", "Distributed by: ..."
+  if (/^(?:lyrics\s*by|composed\s*by|written\s*by|produced\s*by|arranged\s*by|mixed\s*by|mastered\s*by|recorded\s*by|published\s*by|vocals\s*by|music\s*by|words\s*by|performed\s*by|lyrics\s*provided\s*by|synced\s*by|subtitles\s*by|translated\s*by|distributed\s*by|distribution\s*by|engineered\s*by)\b[:：\-\s]?/i.test(trimmed)) {
     return true;
   }
 
   // 2. Specific role labels followed by colon or hyphen (e.g. "Composer: ...", "Lyricist: ...", "Songwriter: ...")
-  const rolePattern = /^(?:lyrics|music|words|credits|composer|composers|lyricist|lyricists|songwriter|songwriters|arranger|arrangers|producer|producers|co-producer|production|vocals|lead\s*vocals|backing\s*vocals|instruments|mixing|mixed\s*at|mastering|mastered\s*at|recording|recorded\s*at|sound\s*engineer|audio\s*engineer|publisher|record\s*label|distributor|release\s*date|source)\s*[:：\-]/i;
+  const rolePattern = /^(?:lyrics|music|words|credits|composer|composers|lyricist|lyricists|songwriter|songwriters|arranger|arrangers|producer|producers|co-producer|production|studio\s*production|vocals|lead\s*vocals|backing\s*vocals|instruments|mixing|mixed\s*at|mastering|mastered\s*at|recording|recorded\s*at|sound\s*engineer|audio\s*engineer|publisher|record\s*label|distributor|distribution|release\s*date|source|label)\s*[:：\-]/i;
   if (rolePattern.test(trimmed)) {
     return true;
   }
 
-  // 3. Asian / CJK music credit patterns
-  const cjkCreditPattern = /^(?:作词|作曲|编曲|制作人|制作|监制|混音|母带|录音|发行|出品|统筹|企划|吉他|贝斯|鼓|键盘|和声|弦乐|合声|伴奏|配唱|录音室|混音室|母带室|录音师|混音师|母带师|音乐总监|总策划|文案|设计|封面|OP|SP)\s*[:：\-\s]/i;
+  // 3. Asian / CJK music credit patterns & distributor compound tags
+  // Matches "音乐发行: ...", "出品发行: ...", "联合出品: ...", "作词: ...", "作曲: ...", "词: ...", "曲: ...", etc.
+  const cjkCreditPattern = /^(?:(?:音乐|出品|联合|代理|原|翻)?(?:作词|作曲|编曲|制作|监制|混音|母带|录音|发行|出品|统筹|企划|吉他|贝斯|鼓|键盘|和声|弦乐|合声|伴奏|配唱|录音室|混音室|母带室|录音师|混音师|母带师|音乐总监|总策划|文案|设计|封面|OP|SP|词|曲|唱|编)(?:人|方|公司|室|师)?|(?:出品发行|音乐发行|联合出品|联合发行|制作公司|发行公司|唱片公司|版权提供|版权所有|词曲版权|录音版权|海外发行|全球发行|出品人|发行人|制作人|发行方|出品方|总发行|总出品))\s*[:：\-\s]/i;
   if (cjkCreditPattern.test(trimmed)) {
     return true;
   }
 
-  // 4. Distributor / Promo / Copyright tags
+  // Direct check for standalone or prominent credit combinations
+  if (/^(?:音乐发行|出品发行|联合发行|联合出品|版权所有|录音版权|唱片发行|词曲发行|发行公司|出品公司)\s*[:：]/i.test(trimmed)) {
+    return true;
+  }
+
+  // 4. Distributor / Studio / Promo / Copyright tags
   if (/(QQ音乐|酷狗音乐|网易云音乐|酷我音乐|虾米音乐|Musixmatch|享受优质音乐生活|未经许可|不得翻唱|All rights reserved|Provided to YouTube by)/i.test(trimmed)) {
+    return true;
+  }
+
+  // Also check if line mentions prominent label/studio production credits with punctuation
+  if (/(?:T-Series|Jio Studios|Studio production|Zee Music|Tips Official|YRF|Saregama|Sony Music|Universal Music|Warner Music)/i.test(trimmed) && /[:：\-\/,，]/.test(trimmed)) {
     return true;
   }
 

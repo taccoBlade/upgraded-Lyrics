@@ -141,7 +141,7 @@ export const EMPTY_TRACK: CurrentTrack = {
   storyQuote: '',
 };
 
-export const DEFAULT_SYNC_OFFSET_MS = -700;
+export const DEFAULT_SYNC_OFFSET_MS = 0;
 
 function getInitialSyncOffset(): number {
   if (typeof window === 'undefined') return DEFAULT_SYNC_OFFSET_MS;
@@ -150,6 +150,8 @@ function getInitialSyncOffset(): number {
     if (stored !== null) {
       const parsed = parseInt(stored, 10);
       if (!isNaN(parsed)) {
+        // Reset legacy -700 override to new calibrated zero
+        if (parsed === -700) return 0;
         return Math.max(-2000, Math.min(2000, parsed));
       }
     }

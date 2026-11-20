@@ -111,3 +111,33 @@ body {
   background: rgba(10, 10, 18, 0.6);
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
+
+/* Dynamic Theme-Specific Typography System & Multilingual Fallback */
+.font-theme-lyrics {
+  font-family: var(--theme-lyrics-font, var(--font-sans), sans-serif);
+  letter-spacing: var(--theme-letter-spacing, normal);
+  word-spacing: var(--theme-word-spacing, normal);
+  line-height: var(--theme-line-height, 1.25);
+  text-transform: var(--theme-text-transform, none);
+}
+
+.font-theme-meta {
+  font-family: var(--theme-metadata-font, var(--font-mono), monospace);
+}
+
+/* Theme-specific font class helpers */
+.font-space-grotesk { font-family: 'Space Grotesk', var(--theme-lyrics-font); }
+.font-dm-mono { font-family: 'DM Mono', monospace; }
+.font-plus-jakarta { font-family: 'Plus Jakarta Sans', var(--theme-lyrics-font); }
+.font-space-mono { font-family: 'Space Mono', monospace; }
+.font-archivo { font-family: 'Archivo', var(--theme-lyrics-font); }
+.font-ibm-plex-mono { font-family: 'IBM Plex Mono', monospace; }
+.font-fira-code { font-family: 'Fira Code', monospace; }
+.font-rajdhani { font-family: 'Rajdhani', var(--theme-lyrics-font); }
+.font-roboto-mono { font-family: 'Roboto Mono', monospace; }
+.font-manrope { font-family: 'Manrope', var(--theme-lyrics-font); }
+.font-geist-mono { font-family: 'Geist Mono', monospace; }
+.font-bowlby { font-family: 'Bowlby One SC', cursive, var(--theme-lyrics-font); }
+.font-special-elite { font-family: 'Special Elite', cursive, monospace; }
+.font-silkscreen { font-family: 'Silkscreen', monospace, var(--theme-lyrics-font); }
+.font-courier-prime { font-family: 'Courier Prime', monospace; }
