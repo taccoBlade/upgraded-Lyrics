@@ -180,15 +180,15 @@ export const OverworldLyrics: React.FC<OverworldLyricsProps> = ({
                                     ? 'text-[#FFFF55]'
                                     : 'text-[#00FF66]'
                                   : isWordPast
-                                  ? 'text-[#E5E7EB]'
-                                  : 'text-[#F9FAFB]'
+                                  ? 'text-[#F3F4F6]'
+                                  : 'text-[#FFFFFF]'
                               }`}
                               style={{
                                 textShadow: isWordActive
                                   ? isSecondary
-                                    ? '2px 2px 0px #3F3F00, 3px 3px 0px #000000, 0 0 14px rgba(255, 255, 85, 0.5)'
-                                    : '2px 2px 0px #004D1A, 3px 3px 0px #000000, 0 0 16px rgba(0, 255, 102, 0.55)'
-                                  : '2px 2px 0px #121212, 3px 3px 0px #000000, 0 2px 8px rgba(0,0,0,0.85)',
+                                    ? '3px 3px 0px #3F3F00, 4px 4px 0px #000000, 0 0 24px rgba(255, 255, 85, 0.9), 0 0 45px rgba(255, 255, 85, 0.45)'
+                                    : '3px 3px 0px #004D1A, 4px 4px 0px #000000, 0 0 28px rgba(0, 255, 102, 0.95), 0 0 50px rgba(0, 255, 102, 0.5)'
+                                  : '2px 2px 0px #121212, 4px 4px 0px #000000, 0 4px 18px rgba(0,0,0,0.95)',
                               }}
                             >
                               <MultilingualText text={word.text} mode="overworld" />

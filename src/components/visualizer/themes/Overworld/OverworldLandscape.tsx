@@ -103,6 +103,7 @@ export const OverworldLandscape: React.FC<OverworldLandscapeProps> = ({
           - MINECRAFT CRAFTING TABLE: 3x3 grid crafting station in foreground
           - LOG CABIN ON THE RIGHT CLIFF: Distant cozy illuminated wooden cabin overlooking sunset
         */}
+        {/* LIVE MINECRAFT CINEMATIC LOOP VIDEO BACKGROUND */}
         <video
           ref={videoRef}
           src="/themes/overworld/overworld-loop.mp4"
@@ -114,25 +115,46 @@ export const OverworldLandscape: React.FC<OverworldLandscapeProps> = ({
           preload="auto"
           className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none"
           style={{
-            filter: 'contrast(102%) saturate(104%)',
+            filter: 'contrast(108%) saturate(115%) brightness(82%)',
           }}
         />
 
-        {/* CINEMATIC GRADIENT VIGNETTE */}
+        {/* 1. CINEMATIC COLOR GRADE (Lo-Fi Atmospheric Twilight Wash) */}
         <div
           className="absolute inset-0 pointer-events-none"
           style={{
             background:
-              'radial-gradient(ellipse at 65% 60%, rgba(255, 140, 50, 0.03) 0%, rgba(20, 10, 30, 0.12) 65%, rgba(5, 2, 10, 0.4) 100%)',
-            mixBlendMode: 'multiply',
+              'radial-gradient(ellipse at 50% 45%, rgba(18, 12, 32, 0.25) 0%, rgba(10, 6, 20, 0.65) 70%, rgba(5, 2, 12, 0.92) 100%)',
           }}
         />
 
-        {/* SOFT HORIZON HAZE */}
+        {/* 2. DYNAMIC CENTER LYRIC BACKDROP GLOW (Soft atmospheric scrim behind lyrics stage) */}
         <div
-          className="absolute inset-x-0 bottom-0 h-[28%] pointer-events-none"
+          className="absolute inset-x-[15%] top-[25%] bottom-[30%] pointer-events-none rounded-3xl"
           style={{
-            background: 'linear-gradient(to top, rgba(10, 4, 15, 0.3) 0%, transparent 100%)',
+            background:
+              'radial-gradient(ellipse at center, rgba(0, 0, 0, 0.45) 0%, rgba(10, 8, 20, 0.25) 55%, transparent 80%)',
+            backdropFilter: 'blur(3.5px)',
+            WebkitBackdropFilter: 'blur(3.5px)',
+            maskImage: 'radial-gradient(ellipse at center, black 40%, transparent 85%)',
+            WebkitMaskImage: 'radial-gradient(ellipse at center, black 40%, transparent 85%)',
+          }}
+        />
+
+        {/* 3. CINEMATIC GRADIENT VIGNETTE */}
+        <div
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            background:
+              'radial-gradient(ellipse at 50% 50%, transparent 45%, rgba(4, 2, 8, 0.55) 80%, rgba(2, 1, 5, 0.85) 100%)',
+          }}
+        />
+
+        {/* 4. SOFT HORIZON & BOTTOM DOCK HAZE */}
+        <div
+          className="absolute inset-x-0 bottom-0 h-[38%] pointer-events-none"
+          style={{
+            background: 'linear-gradient(to top, rgba(6, 3, 10, 0.85) 0%, rgba(8, 4, 14, 0.4) 60%, transparent 100%)',
           }}
         />
       </div>
