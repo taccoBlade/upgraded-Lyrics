@@ -6,6 +6,7 @@ import { usePlayerStore } from '@/stores/usePlayerStore';
 import { VisualizerThemeProps } from './ThemeRegistry';
 import { useThemeTransition } from '../ThemeTransitionOrchestrator';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
+import { useVirtualizedLyrics } from '@/hooks/useVirtualizedLyrics';
 
 export function SwissEditorial({
   lyrics: propLyrics,
@@ -21,11 +22,12 @@ export function SwissEditorial({
   const transition = useThemeTransition();
   const activeTrack = transition.displayedTrack || currentTrack;
   const isHudVisible = usePlayerStore((s) => s.isHudVisible);
-  const lyrics = propLyrics || storeLyrics;
+  const rawLyrics = propLyrics || storeLyrics;
+  const { visibleLyrics, localActiveIndex } = useVirtualizedLyrics(rawLyrics, 5);
 
-  const currentLine = activeLineIndex >= 0 && activeLineIndex < lyrics.length ? lyrics[activeLineIndex] : null;
-  const prevLine = activeLineIndex > 0 ? lyrics[activeLineIndex - 1]?.text : null;
-  const nextLine = activeLineIndex + 1 < lyrics.length ? lyrics[activeLineIndex + 1] : null;
+  const currentLine = localActiveIndex >= 0 && localActiveIndex < visibleLyrics.length ? visibleLyrics[localActiveIndex] : null;
+  const prevLine = localActiveIndex > 0 ? visibleLyrics[localActiveIndex - 1]?.text : null;
+  const nextLine = localActiveIndex + 1 < visibleLyrics.length ? visibleLyrics[localActiveIndex + 1] : null;
 
   // Calibrated word-level vocal timings
   const lineWords = useMemo(() => {
@@ -102,8 +104,8 @@ export function SwissEditorial({
               initial={{ opacity: 0, y: -4 }}
               animate={{ opacity: 0.65, y: 0 }}
               onClick={() => {
-                if (onLineClick && activeLineIndex > 0) {
-                  onLineClick(lyrics[activeLineIndex - 1].timeMs);
+                if (onLineClick && localActiveIndex > 0) {
+                  onLineClick(visibleLyrics[localActiveIndex - 1].timeMs);
                 }
               }}
               className="mb-4 pl-3 border-l-4 border-[#FF3B30] text-xs sm:text-sm font-mono uppercase tracking-widest text-neutral-400 max-w-full truncate cursor-pointer hover:opacity-100 transition-opacity"

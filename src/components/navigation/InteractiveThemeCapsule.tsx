@@ -185,7 +185,7 @@ export function InteractiveThemeCapsule({ onOpenGallery, className = '' }: Inter
                   }}
                 />
                 <span className="text-[10px] font-mono font-bold tracking-[0.2em] text-neutral-300 uppercase">
-                  THEME ENGINE // 9 FREQUENCIES
+                  THEME ENGINE // {VISUALIZER_THEMES.length} FREQUENCIES
                 </span>
                 <span className="hidden sm:inline-block text-[9px] font-mono px-1.5 py-0.5 rounded bg-white/10 text-neutral-400">
                   ACTIVE: {activePreview.displayName.toUpperCase()}

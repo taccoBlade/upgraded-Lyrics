@@ -6,6 +6,7 @@ import { usePlayerStore } from '@/stores/usePlayerStore';
 import { VisualizerThemeProps } from './ThemeRegistry';
 import { useThemeTransition } from '../ThemeTransitionOrchestrator';
 import { analyzeLyricLine, TokenizedWord } from '@/components/visualizer/keywordPuncher';
+import { useVirtualizedLyrics } from '@/hooks/useVirtualizedLyrics';
 
 export function VoidTheme({
   lyrics: propLyrics,
@@ -18,12 +19,13 @@ export function VoidTheme({
   const transition = useThemeTransition();
   const activeTrack = transition.displayedTrack || currentTrack;
   const phase = transition.phase;
-  const lyrics = propLyrics || storeLyrics;
+  const rawLyrics = propLyrics || storeLyrics;
+  const { visibleLyrics, localActiveIndex } = useVirtualizedLyrics(rawLyrics, 5);
 
   const currentLine = useMemo(() => {
-    if (activeLineIndex < 0 || activeLineIndex >= lyrics.length) return null;
-    return analyzeLyricLine(lyrics[activeLineIndex].text);
-  }, [lyrics, activeLineIndex]);
+    if (localActiveIndex < 0 || localActiveIndex >= visibleLyrics.length) return null;
+    return analyzeLyricLine(visibleLyrics[localActiveIndex].text);
+  }, [visibleLyrics, localActiveIndex]);
 
   return (
     <div
@@ -89,8 +91,8 @@ export function VoidTheme({
         {currentLine && currentLine.words.length > 0 ? (
           <div
             onClick={() => {
-              if (onLineClick && activeLineIndex >= 0) {
-                onLineClick(lyrics[activeLineIndex].timeMs);
+              if (onLineClick && localActiveIndex >= 0) {
+                onLineClick(visibleLyrics[localActiveIndex].timeMs);
               }
             }}
             className="cursor-pointer pointer-events-auto flex flex-wrap items-center justify-center gap-x-4 sm:gap-x-6 gap-y-3 max-w-full break-words"

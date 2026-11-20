@@ -6,6 +6,7 @@ import { usePlayerStore } from '@/stores/usePlayerStore';
 import { LyricLine } from '@/lib/lrclib';
 import { useThemeTransition } from './ThemeTransitionOrchestrator';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
+import { useVirtualizedLyrics } from '@/hooks/useVirtualizedLyrics';
 
 export interface ThermalFlirLyricsProps {
   className?: string;
@@ -105,10 +106,11 @@ export function ThermalFlirLyrics({
   const activeTrack = transition.displayedTrack || currentTrack;
   const phase = transition.phase;
 
-  const lyrics = customLyrics || storeLyrics;
-  const currentLine = activeLineIndex >= 0 && activeLineIndex < lyrics.length ? lyrics[activeLineIndex] : null;
-  const prevLine = activeLineIndex > 0 ? lyrics[activeLineIndex - 1]?.text : null;
-  const nextLine = activeLineIndex + 1 < lyrics.length ? lyrics[activeLineIndex + 1] : null;
+  const rawLyrics = customLyrics || storeLyrics;
+  const { visibleLyrics, localActiveIndex } = useVirtualizedLyrics(rawLyrics, 1);
+  const currentLine = localActiveIndex >= 0 && localActiveIndex < visibleLyrics.length ? visibleLyrics[localActiveIndex] : null;
+  const prevLine = localActiveIndex > 0 ? visibleLyrics[localActiveIndex - 1]?.text : null;
+  const nextLine = localActiveIndex + 1 < visibleLyrics.length ? visibleLyrics[localActiveIndex + 1] : null;
 
   // Calibrated word-level vocal timings
   const lineWords = useMemo(() => {

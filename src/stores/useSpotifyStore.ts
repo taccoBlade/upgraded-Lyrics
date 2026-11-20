@@ -7,7 +7,7 @@ import {
   refreshSpotifyToken,
 } from '@/lib/spotifyAuth';
 import { usePlayerStore } from '@/stores/usePlayerStore';
-import { fetchLyricsFromLrclib, cleanTrackTitle } from '@/lib/lrclib';
+import { fetchLyrics, fetchLyricsFromLrclib, cleanTrackTitle } from '@/lib/lrclib';
 import { SpotifyItemType } from '@/lib/spotifyUrl';
 
 export interface SpotifyDevice {
@@ -226,6 +226,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
       }
     }
 
+    const fetchStart = performance.now();
     try {
       let res = await fetch('https://api.spotify.com/v1/me/player/currently-playing', {
         headers: {
@@ -241,6 +242,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
           },
         });
       }
+      const fetchDuration = performance.now() - fetchStart;
 
       if (res.status === 204 || res.status === 202) {
         set({ hasActiveDevice: false });
@@ -284,10 +286,17 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
 
         const item = data.item;
         const now = performance.now();
+
+        // High-precision latency compensation:
+        // 1. Network round-trip half-time: fetchDuration / 2
+        // 2. Spotify desktop Connect reporting buffer lead: ~750ms (calibrated to desktop client audio output)
+        const latencyLeadMs = data.is_playing ? Math.round(fetchDuration / 2) + 750 : 0;
+        const realProgressMs = (data.progress_ms || 0) + latencyLeadMs;
+
         set({
           hasActiveDevice: true,
           lastPollTimestamp: now,
-          spotifyProgressMs: data.progress_ms || 0,
+          spotifyProgressMs: realProgressMs,
         });
 
         const playerStore = usePlayerStore.getState();
@@ -322,8 +331,8 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
             { timeMs: 2000, text: `— ${artistNames} —` },
           ]);
 
-          // 2. Query intelligent LRCLIB studio-sync engine directly for Spotify tracks
-          fetchLyricsFromLrclib(item.name, artistNames, item.duration_ms / 1000).then((lyricsResult) => {
+          // 2. Query multi-source waterfall lyric engine (KRC -> LRCLIB -> Netease)
+          fetchLyrics(item.name, artistNames, item.duration_ms / 1000).then((lyricsResult) => {
             if (usePlayerStore.getState().currentTrack.id === item.id) {
               if (lyricsResult && lyricsResult.synced.length > 0) {
                 playerStore.setLyrics(lyricsResult.synced);
@@ -354,9 +363,10 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
 
         // High-precision clock sync: Realign if drift exceeds 250ms or when paused
         const currentProgress = playerStore.currentTimeMs;
-        const drift = Math.abs(currentProgress - (data.progress_ms || 0));
+        const targetProgress = data.is_playing ? realProgressMs : (data.progress_ms || 0);
+        const drift = Math.abs(currentProgress - targetProgress);
         if (drift > 250 || !data.is_playing) {
-          playerStore.setCurrentTimeMs(data.progress_ms || 0);
+          playerStore.setCurrentTimeMs(targetProgress);
         }
       }
     } catch (err) {
@@ -421,7 +431,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
         });
 
         // 4. Pre-fetch synchronized lyrics
-        fetchLyricsFromLrclib(trackItem.name, artistNames, trackItem.duration_ms / 1000).then((lyricsResult) => {
+        fetchLyrics(trackItem.name, artistNames, trackItem.duration_ms / 1000).then((lyricsResult) => {
           if (usePlayerStore.getState().currentTrack.id === trackItem.id) {
             if (lyricsResult && lyricsResult.synced.length > 0) {
               playerStore.setLyrics(lyricsResult.synced);

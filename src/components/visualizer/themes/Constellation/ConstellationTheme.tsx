@@ -8,6 +8,7 @@ import { getVerseForLineIndex, estimateWordTimings, LyricWord } from './wordTimi
 import { generateNodeLayout } from './constellationLayout';
 import { resolvePaletteFromTrack, ConstellationPalette } from './paletteExtractor';
 import { ConstellationCanvas } from './ConstellationCanvas';
+import { useVirtualizedLyrics } from '@/hooks/useVirtualizedLyrics';
 
 export const ConstellationTheme: React.FC<VisualizerThemeProps> = ({
   lyrics = [],
@@ -18,6 +19,7 @@ export const ConstellationTheme: React.FC<VisualizerThemeProps> = ({
   const activeLineIndex = usePlayerStore((s) => s.activeLineIndex);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const prefersReducedMotion = useReducedMotion() ?? false;
+  const { visibleLyrics, localActiveIndex } = useVirtualizedLyrics(lyrics, 2);
 
   // Viewport dimensions with dynamic listener
   const [dimensions, setDimensions] = useState<{ width: number; height: number }>({
@@ -45,8 +47,8 @@ export const ConstellationTheme: React.FC<VisualizerThemeProps> = ({
   }, [currentTrack.palette]);
 
   // Fallback single line if verseSection not found
-  const fallbackLine = activeLineIndex >= 0 && activeLineIndex < lyrics.length ? lyrics[activeLineIndex] : null;
-  const nextLine = activeLineIndex + 1 < lyrics.length ? lyrics[activeLineIndex + 1] : null;
+  const fallbackLine = localActiveIndex >= 0 && localActiveIndex < visibleLyrics.length ? visibleLyrics[localActiveIndex] : null;
+  const nextLine = localActiveIndex + 1 < visibleLyrics.length ? visibleLyrics[localActiveIndex + 1] : null;
 
   // Dynamic N-Star Word Mapping: Constellation stars map directly to active line's words
   const lineWords: LyricWord[] = useMemo(() => {

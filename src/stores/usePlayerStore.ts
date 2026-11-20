@@ -26,6 +26,12 @@ export const THEME_MODES: VisualizerMode[] = [
   'void',
 ];
 
+export const TESTING_THEME_MODES: VisualizerMode[] = [];
+
+export const ALL_THEME_MODES: VisualizerMode[] = [
+  ...THEME_MODES,
+];
+
 export interface CurrentTrack {
   id: string;
   title: string;
@@ -81,7 +87,7 @@ export interface PlayerState {
   durationMs: number;
   volume: number; // 0 to 1
   isMuted: boolean;
-  syncOffsetMs: number; // -500 to +500
+  syncOffsetMs: number; // -2000 to +2000 ms
   isAutoplayBlocked: boolean;
   seekTarget: number | null; // Trigger for audio controller
 
@@ -135,6 +141,22 @@ export const EMPTY_TRACK: CurrentTrack = {
   storyQuote: '',
 };
 
+function getInitialSyncOffset(): number {
+  if (typeof window === 'undefined') return 0;
+  try {
+    const stored = localStorage.getItem('gatekeep_sync_offset_ms');
+    if (stored !== null) {
+      const parsed = parseInt(stored, 10);
+      if (!isNaN(parsed)) {
+        return Math.max(-2000, Math.min(2000, parsed));
+      }
+    }
+  } catch {
+    // Ignore localStorage access failures
+  }
+  return 0;
+}
+
 export const usePlayerStore = create<PlayerState>((set, get) => ({
   mode: 'spotify',
   isPlaying: false,
@@ -142,7 +164,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   durationMs: 0,
   volume: 0.8,
   isMuted: false,
-  syncOffsetMs: 0,
+  syncOffsetMs: getInitialSyncOffset(),
   isAutoplayBlocked: false,
   seekTarget: null,
 
@@ -178,7 +200,14 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   toggleMute: () => set((state) => ({ isMuted: !state.isMuted })),
 
   setSyncOffsetMs: (syncOffsetMs) => {
-    const clampedOffset = Math.max(-500, Math.min(500, syncOffsetMs));
+    const clampedOffset = Math.max(-2000, Math.min(2000, syncOffsetMs));
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('gatekeep_sync_offset_ms', String(clampedOffset));
+      } catch {
+        // Safe fallback
+      }
+    }
     const { lyrics, currentTimeMs } = get();
     const newActiveIndex = findActiveLineIndex(lyrics, currentTimeMs + clampedOffset);
     set({ syncOffsetMs: clampedOffset, activeLineIndex: newActiveIndex });
@@ -289,7 +318,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   clearSeekTarget: () => set({ seekTarget: null }),
 
   setVisualizerMode: (mode) => {
-    const validMode = THEME_MODES.includes(mode) ? mode : 'constellation';
+    const validMode = ALL_THEME_MODES.includes(mode) ? mode : 'constellation';
     set({ visualizerMode: validMode });
   },
 

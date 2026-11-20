@@ -7,6 +7,7 @@ import { VisualizerThemeProps } from './ThemeRegistry';
 import { useThemeTransition } from '../ThemeTransitionOrchestrator';
 import { getAudioEnergy } from '@/lib/audioAnalysis';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
+import { useVirtualizedLyrics } from '@/hooks/useVirtualizedLyrics';
 import {
   AlbumArtConfig,
   DEFAULT_ALBUM_CONFIG,
@@ -28,10 +29,11 @@ export function SpotifyCard3d({
   const activeTrack = transition.displayedTrack || currentTrack;
   const isPlaying = usePlayerStore((s) => s.isPlaying);
 
-  const lyrics = propLyrics || storeLyrics;
-  const currentLine = activeLineIndex >= 0 && activeLineIndex < lyrics.length ? lyrics[activeLineIndex] : null;
-  const prevLine = activeLineIndex > 0 ? lyrics[activeLineIndex - 1] : null;
-  const nextLine = activeLineIndex + 1 < lyrics.length ? lyrics[activeLineIndex + 1] : null;
+  const rawLyrics = propLyrics || storeLyrics;
+  const { visibleLyrics, localActiveIndex } = useVirtualizedLyrics(rawLyrics, 3);
+  const currentLine = localActiveIndex >= 0 && localActiveIndex < visibleLyrics.length ? visibleLyrics[localActiveIndex] : null;
+  const prevLine = localActiveIndex > 0 ? visibleLyrics[localActiveIndex - 1] : null;
+  const nextLine = localActiveIndex + 1 < visibleLyrics.length ? visibleLyrics[localActiveIndex + 1] : null;
 
   // Calibrated word-level vocal timings
   const lineWords = useMemo(() => {

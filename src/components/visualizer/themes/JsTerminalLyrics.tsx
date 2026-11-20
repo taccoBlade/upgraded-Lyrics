@@ -7,6 +7,7 @@ import { VisualizerThemeProps } from './ThemeRegistry';
 import { useThemeTransition } from '../ThemeTransitionOrchestrator';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
 import { getAlbumArtConfig } from '@/lib/albumArtDirectionEngine';
+import { useVirtualizedLyrics } from '@/hooks/useVirtualizedLyrics';
 import { Terminal, Cpu, Play, Activity, Binary, Disc3, ShieldAlert, Sparkles, Hash } from 'lucide-react';
 
 interface TerminalLogEntry {
@@ -31,10 +32,11 @@ export function JsTerminalLyrics({
   const activeTrack = transition.displayedTrack || currentTrack;
   const isPlaying = usePlayerStore((s) => s.isPlaying);
 
-  const lyrics = propLyrics || storeLyrics;
-  const currentLine = activeLineIndex >= 0 && activeLineIndex < lyrics.length ? lyrics[activeLineIndex] : null;
-  const prevLine = activeLineIndex > 0 ? lyrics[activeLineIndex - 1] : null;
-  const nextLine = activeLineIndex + 1 < lyrics.length ? lyrics[activeLineIndex + 1] : null;
+  const rawLyrics = propLyrics || storeLyrics;
+  const { visibleLyrics, localActiveIndex, totalCount } = useVirtualizedLyrics(rawLyrics, 3);
+  const currentLine = localActiveIndex >= 0 && localActiveIndex < visibleLyrics.length ? visibleLyrics[localActiveIndex] : null;
+  const prevLine = localActiveIndex > 0 ? visibleLyrics[localActiveIndex - 1] : null;
+  const nextLine = localActiveIndex + 1 < visibleLyrics.length ? visibleLyrics[localActiveIndex + 1] : null;
 
   // Track-adaptive reactive palette extraction from album artwork
   const [accentColor, setAccentColor] = useState('#00FF66');
@@ -120,7 +122,7 @@ export function JsTerminalLyrics({
     if (activeLineIndex >= 0 && activeLineIndex !== prevLineIdxRef.current) {
       prevLineIdxRef.current = activeLineIndex;
       const timeStr = formatTerminalTime(currentTimeMs);
-      const text = lyrics[activeLineIndex]?.text || '';
+      const text = rawLyrics[activeLineIndex]?.text || '';
 
       setLogHistory((prev) => [
         ...prev.slice(-8),
@@ -132,7 +134,7 @@ export function JsTerminalLyrics({
         },
       ]);
     }
-  }, [activeLineIndex, lyrics, currentTimeMs]);
+  }, [activeLineIndex, rawLyrics, currentTimeMs]);
 
   const activeWord = syncState.activeWord;
 
@@ -458,7 +460,7 @@ export function JsTerminalLyrics({
                   <span className="font-bold" style={{ color: accentColor }}>
                     {hasGenuineWordSync ? 'WORD_LOCKED' : 'LINE_LOCKED'}
                   </span>
-                  <span className="text-neutral-500 ml-2">line: {activeLineIndex + 1}/{lyrics.length}</span>
+                  <span className="text-neutral-500 ml-2">line: {activeLineIndex + 1}/{totalCount}</span>
                 </div>
               </div>
             </div>

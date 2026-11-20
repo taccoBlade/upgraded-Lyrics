@@ -8,7 +8,7 @@ import { useSpotifyStore } from '@/stores/useSpotifyStore';
 import { AudioController } from '@/components/player/AudioController';
 import { SpotifySetupModal } from '@/components/player/SpotifySetupModal';
 import { KineticLyrics } from '@/components/visualizer/KineticLyrics';
-import { AmbientShader } from '@/components/visualizer/AmbientShader';
+import { AmbientShaderAuto } from '@/components/visualizer/AmbientShaderAuto';
 import { ParticleDust } from '@/components/visualizer/ParticleDust';
 import { VisualizerThemeSelector } from '@/components/visualizer/VisualizerThemeSelector';
 import { ControlBar } from '@/components/navigation/ControlBar';
@@ -54,7 +54,7 @@ export default function HomePage() {
         <ThemeBackgroundCover />
 
       <div className={isBespokeTheme ? 'opacity-0 pointer-events-none transition-opacity duration-700' : 'opacity-100 transition-opacity duration-700'}>
-        <AmbientShader />
+        <AmbientShaderAuto />
       </div>
       {!isBespokeTheme && <ParticleDust />}
 
@@ -101,8 +101,7 @@ export default function HomePage() {
       {/* Background Audio Engine & Modals */}
       <AudioController />
       <SpotifyWebPlayer />
-      {/* Theme selector modal removed to keep experience clean & non-intrusive */}
-      <VisualizerThemeSelector isOpen={false} onClose={() => {}} />
+      <VisualizerThemeSelector isOpen={isThemeSelectorOpen} onClose={() => setIsThemeSelectorOpen(false)} />
       <SpotifySetupModal isOpen={isSetupModalOpen} onClose={closeSetupModal} />
       <NoDeviceModal />
       <LoginGateModal />

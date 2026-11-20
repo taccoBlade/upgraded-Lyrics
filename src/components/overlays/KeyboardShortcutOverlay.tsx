@@ -19,6 +19,8 @@ interface ShortcutItem {
 const SHORTCUTS: ShortcutItem[] = [
   { key: 'T', label: 'Cycle Visualizer Theme', description: 'Switch between 9 kinetic shader aesthetics' },
   { key: 'Space', label: 'Play / Pause', description: 'Toggle live audio and lyric tracking' },
+  { key: '[ / ]', label: 'Nudge Sync Timing', description: 'Fine-tune lyric sync offset (-50ms / +50ms, Shift: 200ms)' },
+  { key: '\\', label: 'Reset Sync Offset', description: 'Reset lyric synchronization offset to 0ms' },
   { key: 'F', label: 'Toggle Fullscreen', description: 'Immersive edge-to-edge ambient display' },
   { key: '← / →', label: 'Previous / Next Track', description: 'Navigate through demo track catalog' },
   { key: 'H', label: 'Toggle HUD Visibility', description: 'Hide all controls for distraction-free view' },

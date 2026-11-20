@@ -6,6 +6,7 @@ import { usePlayerStore } from '@/stores/usePlayerStore';
 import { LyricLine } from '@/lib/lrclib';
 import { useThemeTransition } from './ThemeTransitionOrchestrator';
 import { analyzeLyricLine, TokenizedWord } from '@/components/visualizer/keywordPuncher';
+import { useVirtualizedLyrics } from '@/hooks/useVirtualizedLyrics';
 
 export interface Xerox89LyricsProps {
   className?: string;
@@ -147,7 +148,8 @@ export function Xerox89Lyrics({
   const transition = useThemeTransition();
   const activeTrack = transition.displayedTrack || currentTrack;
   const phase = transition.phase;
-  const lyrics = customLyrics || storeLyrics;
+  const rawLyrics = customLyrics || storeLyrics;
+  const { visibleLyrics, localActiveIndex } = useVirtualizedLyrics(rawLyrics, 2);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [isScanning, setIsScanning] = useState(false);
@@ -241,14 +243,14 @@ export function Xerox89Lyrics({
 
   // Analyzed current and neighbor lines
   const currentLine = useMemo(() => {
-    if (activeLineIndex < 0 || activeLineIndex >= lyrics.length) return null;
-    return analyzeLyricLine(lyrics[activeLineIndex].text);
-  }, [lyrics, activeLineIndex]);
+    if (localActiveIndex < 0 || localActiveIndex >= visibleLyrics.length) return null;
+    return analyzeLyricLine(visibleLyrics[localActiveIndex].text);
+  }, [visibleLyrics, localActiveIndex]);
 
   const prevLine = useMemo(() => {
-    if (activeLineIndex <= 0 || activeLineIndex - 1 >= lyrics.length) return null;
-    return lyrics[activeLineIndex - 1].text;
-  }, [lyrics, activeLineIndex]);
+    if (localActiveIndex <= 0 || localActiveIndex - 1 >= visibleLyrics.length) return null;
+    return visibleLyrics[localActiveIndex - 1].text;
+  }, [visibleLyrics, localActiveIndex]);
 
   return (
     <div
@@ -352,8 +354,8 @@ export function Xerox89Lyrics({
                       transform: `rotate(${style.rotation}deg) skewX(${style.skew}deg)`,
                     }}
                     onClick={() => {
-                      if (onLineClick && activeLineIndex >= 0) {
-                        onLineClick(lyrics[activeLineIndex].timeMs);
+                      if (onLineClick && localActiveIndex >= 0) {
+                        onLineClick(visibleLyrics[localActiveIndex].timeMs);
                       }
                     }}
                     className={`${style.containerClass} ${style.fontSize} cursor-pointer hover:scale-105 active:scale-95 transition-transform pointer-events-auto`}

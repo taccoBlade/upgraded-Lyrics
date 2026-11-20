@@ -2,7 +2,7 @@
 
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
-import { usePlayerStore, VisualizerMode, THEME_MODES } from '@/stores/usePlayerStore';
+import { usePlayerStore, VisualizerMode, THEME_MODES, ALL_THEME_MODES } from '@/stores/usePlayerStore';
 import { useThemeTransition } from './ThemeTransitionOrchestrator';
 import { LyricLine } from '@/lib/lrclib';
 import { Terminal } from 'lucide-react';
@@ -104,7 +104,7 @@ export function KineticLyrics({
 
   const transitionMode = transition?.displayedMode;
   const rawMode = propMode || transitionMode || storeVisualizerMode || 'constellation';
-  const activeMode: VisualizerMode = THEME_MODES.includes(rawMode as VisualizerMode)
+  const activeMode: VisualizerMode = ALL_THEME_MODES.includes(rawMode as VisualizerMode)
     ? (rawMode as VisualizerMode)
     : 'constellation';
   const lyrics = customLyrics || storeLyrics;

@@ -7,6 +7,7 @@ import { VisualizerThemeProps } from './ThemeRegistry';
 import { useThemeTransition } from '../ThemeTransitionOrchestrator';
 import { analyzeLyricLine, TokenizedWord } from '@/components/visualizer/keywordPuncher';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
+import { useVirtualizedLyrics } from '@/hooks/useVirtualizedLyrics';
 
 export function RiotZone({
   lyrics: propLyrics,
@@ -20,10 +21,11 @@ export function RiotZone({
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const transition = useThemeTransition();
   const activeTrack = transition.displayedTrack || currentTrack;
-  const lyrics = propLyrics || storeLyrics;
+  const rawLyrics = propLyrics || storeLyrics;
+  const { visibleLyrics, localActiveIndex } = useVirtualizedLyrics(rawLyrics, 2);
 
-  const currentRawLine = activeLineIndex >= 0 && activeLineIndex < lyrics.length ? lyrics[activeLineIndex] : null;
-  const nextRawLine = activeLineIndex + 1 < lyrics.length ? lyrics[activeLineIndex + 1] : null;
+  const currentRawLine = localActiveIndex >= 0 && localActiveIndex < visibleLyrics.length ? visibleLyrics[localActiveIndex] : null;
+  const nextRawLine = localActiveIndex + 1 < visibleLyrics.length ? visibleLyrics[localActiveIndex + 1] : null;
 
   // Calibrated word-level vocal timings
   const lineWords = useMemo(() => {
@@ -62,14 +64,14 @@ export function RiotZone({
   }, [lineWords]);
 
   const currentLine = useMemo(() => {
-    if (activeLineIndex < 0 || activeLineIndex >= lyrics.length) return null;
-    return analyzeLyricLine(lyrics[activeLineIndex].text);
-  }, [lyrics, activeLineIndex]);
+    if (localActiveIndex < 0 || localActiveIndex >= visibleLyrics.length) return null;
+    return analyzeLyricLine(visibleLyrics[localActiveIndex].text);
+  }, [visibleLyrics, localActiveIndex]);
 
   const prevLine = useMemo(() => {
-    if (activeLineIndex <= 0 || activeLineIndex - 1 >= lyrics.length) return null;
-    return lyrics[activeLineIndex - 1].text;
-  }, [lyrics, activeLineIndex]);
+    if (localActiveIndex <= 0 || localActiveIndex - 1 >= visibleLyrics.length) return null;
+    return visibleLyrics[localActiveIndex - 1].text;
+  }, [visibleLyrics, localActiveIndex]);
 
   const activeWordIndex = syncState.activeWordIndex;
   const activeWord = syncState.activeWord?.text;
@@ -218,8 +220,8 @@ export function RiotZone({
         {prevLine && (
           <div
             onClick={() => {
-              if (onLineClick && activeLineIndex > 0) {
-                onLineClick(lyrics[activeLineIndex - 1].timeMs);
+              if (onLineClick && localActiveIndex > 0) {
+                onLineClick(visibleLyrics[localActiveIndex - 1].timeMs);
               }
             }}
             className="mb-6 opacity-50 hover:opacity-90 transition-opacity cursor-pointer select-none pointer-events-auto transform -rotate-1"
@@ -316,8 +318,8 @@ export function RiotZone({
                       delay: activeWordIndex === -1 ? wIdx * 0.05 : 0,
                     }}
                     onClick={() => {
-                      if (onLineClick && activeLineIndex >= 0) {
-                        onLineClick(lyrics[activeLineIndex].timeMs);
+                      if (onLineClick && localActiveIndex >= 0) {
+                        onLineClick(visibleLyrics[localActiveIndex].timeMs);
                       }
                     }}
                     className={`cursor-pointer pointer-events-auto transform transition-shadow relative will-change-transform ${

@@ -105,7 +105,11 @@ export const VISUALIZER_THEMES: ThemeMeta[] = [
   },
 ];
 
+export const TESTING_VISUALIZER_THEMES: ThemeMeta[] = [];
+
+export const ALL_VISUALIZER_THEMES: ThemeMeta[] = VISUALIZER_THEMES;
+
 export function getThemeMeta(id: string): ThemeMeta | undefined {
-  return VISUALIZER_THEMES.find((t) => t.id === id);
+  return ALL_VISUALIZER_THEMES.find((t) => t.id === id);
 }
 

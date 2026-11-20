@@ -91,4 +91,48 @@ test('ControlBar & Player Actions: HUD, Playback Toggle and Visual Intensity', (
   player.setVisualIntensity('high');
   expect(usePlayerStore.getState().visualIntensity).toBe('high');
   player.setVisualIntensity('medium'); // revert
+
+  // Sync timing offset tests (clamping between -2000 and 2000)
+  player.setSyncOffsetMs(-150);
+  expect(usePlayerStore.getState().syncOffsetMs).toBe(-150);
+  player.setSyncOffsetMs(3500); // Exceeds upper bound
+  expect(usePlayerStore.getState().syncOffsetMs).toBe(2000);
+  player.setSyncOffsetMs(-4000); // Exceeds lower bound
+  expect(usePlayerStore.getState().syncOffsetMs).toBe(-2000);
+  player.setSyncOffsetMs(0); // Reset
+  expect(usePlayerStore.getState().syncOffsetMs).toBe(0);
+});
+
+test('KRC Parser: successfully decrypts and parses word-level millisecond timestamps', async () => {
+  const { parseKrc } = await import('../../src/lib/krcParser.ts');
+  const sampleKrc = `
+[ti:Somebody Else]
+[ar:The 1975]
+[offset:0]
+[23187,7488]<0,260,0>So <260,270,0>I <530,2219,0>heard <2749,190,0>you <2939,2179,0>found <5118,410,0>somebody <5528,1960,0>else
+[32865,6300]<0,200,0>And <200,130,0>at <330,2280,0>first <2610,190,0>I <2800,1720,0>thought <4520,200,0>it <4720,300,0>was <5020,190,0>a <5210,1090,0>lie
+  `;
+
+  const lines = parseKrc(sampleKrc);
+  expect(lines).toHaveLength(2);
+
+  // Line 1 checks
+  expect(lines[0].timeMs).toBe(23187);
+  expect(lines[0].text).toBe("So I heard you found somebody else");
+  expect(lines[0].words).toHaveLength(7);
+  expect(lines[0].words[0].text).toBe("So");
+  expect(lines[0].words[0].startMs).toBe(23187);
+  expect(lines[0].words[0].endMs).toBe(23187 + 260);
+  expect(lines[0].words[0].isEstimated).toBe(false);
+
+  // Word "heard" check
+  expect(lines[0].words[2].text).toBe("heard");
+  expect(lines[0].words[2].startMs).toBe(23187 + 530);
+  expect(lines[0].words[2].endMs).toBe(23187 + 530 + 2219);
+  expect(lines[0].words[2].isEstimated).toBe(false);
+
+  // Line 2 checks
+  expect(lines[1].timeMs).toBe(32865);
+  expect(lines[1].words[0].text).toBe("And");
+  expect(lines[1].words[0].startMs).toBe(32865);
 });

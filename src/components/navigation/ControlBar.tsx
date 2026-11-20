@@ -48,6 +48,18 @@ export function ControlBar({ onOpenThemeSelector }: ControlBarProps) {
   // Modals & Popovers
   const [activePopover, setActivePopover] = useState<'theme' | null>(null);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
+  const [syncToast, setSyncToast] = useState<{ offset: number } | null>(null);
+  const syncToastTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  const triggerSyncToast = (offset: number) => {
+    setSyncToast({ offset });
+    if (syncToastTimerRef.current) {
+      clearTimeout(syncToastTimerRef.current);
+    }
+    syncToastTimerRef.current = setTimeout(() => {
+      setSyncToast(null);
+    }, 1800);
+  };
 
   const activeTheme = getThemeMeta(visualizerMode);
 
@@ -122,6 +134,31 @@ export function ControlBar({ onOpenThemeSelector }: ControlBarProps) {
         } else {
           prevTrack();
         }
+      } else if (e.key === '[' || e.key === '{') {
+        e.preventDefault();
+        triggerHaptic('light');
+        playMechanicalClick();
+        const player = usePlayerStore.getState();
+        const delta = e.shiftKey ? -200 : -50;
+        const newOffset = Math.max(-2000, Math.min(2000, player.syncOffsetMs + delta));
+        player.setSyncOffsetMs(newOffset);
+        triggerSyncToast(newOffset);
+      } else if (e.key === ']' || e.key === '}') {
+        e.preventDefault();
+        triggerHaptic('light');
+        playMechanicalClick();
+        const player = usePlayerStore.getState();
+        const delta = e.shiftKey ? 200 : 50;
+        const newOffset = Math.max(-2000, Math.min(2000, player.syncOffsetMs + delta));
+        player.setSyncOffsetMs(newOffset);
+        triggerSyncToast(newOffset);
+      } else if (e.key === '\\' || e.key === '|') {
+        e.preventDefault();
+        triggerHaptic('light');
+        playMechanicalClick();
+        const player = usePlayerStore.getState();
+        player.setSyncOffsetMs(0);
+        triggerSyncToast(0);
       }
     };
 
@@ -191,6 +228,34 @@ export function ControlBar({ onOpenThemeSelector }: ControlBarProps) {
           </button>
         </div>
       </header>
+
+      {/* Floating Dynamic Sync Offset Toast */}
+      <AnimatePresence>
+        {syncToast && (
+          <motion.div
+            initial={{ opacity: 0, y: -12, scale: 0.94 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -8, scale: 0.94 }}
+            transition={{ duration: 0.16, ease: 'easeOut' }}
+            className="fixed top-14 sm:top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none select-none"
+          >
+            <div className="flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-[#0A0C10]/95 border border-white/20 backdrop-blur-2xl shadow-[0_8px_32px_rgba(0,0,0,0.7)] text-xs font-mono text-neutral-200">
+              <span className={`w-2 h-2 rounded-full inline-block ${
+                syncToast.offset === 0 ? 'bg-emerald-400 shadow-[0_0_8px_#10B981]' : syncToast.offset < 0 ? 'bg-amber-400 shadow-[0_0_8px_#F59E0B]' : 'bg-cyan-400 shadow-[0_0_8px_#06B6D4]'
+              }`} />
+              <span className="font-semibold text-neutral-300">SYNC OFFSET:</span>
+              <span className={`font-bold ${
+                syncToast.offset === 0 ? 'text-emerald-400' : syncToast.offset < 0 ? 'text-amber-400' : 'text-cyan-400'
+              }`}>
+                {syncToast.offset > 0 ? `+${syncToast.offset}ms` : `${syncToast.offset}ms`}
+              </span>
+              <span className="text-[10px] text-neutral-400">
+                {syncToast.offset === 0 ? '(Default)' : syncToast.offset < 0 ? '(Earlier / Lead)' : '(Later / Delay)'}
+              </span>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Keyboard Shortcuts Overlay Modal */}
       <KeyboardShortcutOverlay

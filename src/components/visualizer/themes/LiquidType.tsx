@@ -7,6 +7,7 @@ import { VisualizerThemeProps } from './ThemeRegistry';
 import { useThemeTransition } from '../ThemeTransitionOrchestrator';
 import { analyzeLyricLine, TokenizedWord } from '@/components/visualizer/keywordPuncher';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
+import { useVirtualizedLyrics } from '@/hooks/useVirtualizedLyrics';
 
 export function LiquidType({
   lyrics: propLyrics,
@@ -21,7 +22,8 @@ export function LiquidType({
   const transition = useThemeTransition();
   const activeTrack = transition.displayedTrack || currentTrack;
   const prefersReducedMotion = useReducedMotion() ?? false;
-  const lyrics = propLyrics || storeLyrics;
+  const rawLyrics = propLyrics || storeLyrics;
+  const { visibleLyrics, localActiveIndex } = useVirtualizedLyrics(rawLyrics, 5);
 
   const [isViscousStretch, setIsViscousStretch] = useState(false);
   const prevLineIndexRef = useRef(-1);
@@ -38,8 +40,8 @@ export function LiquidType({
     }
   }, [activeLineIndex]);
 
-  const currentRawLine = activeLineIndex >= 0 && activeLineIndex < lyrics.length ? lyrics[activeLineIndex] : null;
-  const nextRawLine = activeLineIndex + 1 < lyrics.length ? lyrics[activeLineIndex + 1] : null;
+  const currentRawLine = localActiveIndex >= 0 && localActiveIndex < visibleLyrics.length ? visibleLyrics[localActiveIndex] : null;
+  const nextRawLine = localActiveIndex + 1 < visibleLyrics.length ? visibleLyrics[localActiveIndex + 1] : null;
 
   // Calibrated word-level vocal timings
   const lineWords = useMemo(() => {
@@ -77,14 +79,14 @@ export function LiquidType({
   }, [lineWords]);
 
   const currentLine = useMemo(() => {
-    if (activeLineIndex < 0 || activeLineIndex >= lyrics.length) return null;
-    return analyzeLyricLine(lyrics[activeLineIndex].text);
-  }, [lyrics, activeLineIndex]);
+    if (localActiveIndex < 0 || localActiveIndex >= visibleLyrics.length) return null;
+    return analyzeLyricLine(visibleLyrics[localActiveIndex].text);
+  }, [visibleLyrics, localActiveIndex]);
 
   const prevLine = useMemo(() => {
-    if (activeLineIndex <= 0 || activeLineIndex - 1 >= lyrics.length) return null;
-    return lyrics[activeLineIndex - 1].text;
-  }, [lyrics, activeLineIndex]);
+    if (localActiveIndex <= 0 || localActiveIndex - 1 >= visibleLyrics.length) return null;
+    return visibleLyrics[localActiveIndex - 1].text;
+  }, [visibleLyrics, localActiveIndex]);
 
   // 60fps Fluid Ripple Simulation Canvas
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -274,8 +276,8 @@ export function LiquidType({
         {prevLine && (
           <div
             onClick={() => {
-              if (onLineClick && activeLineIndex > 0) {
-                onLineClick(lyrics[activeLineIndex - 1].timeMs);
+              if (onLineClick && localActiveIndex > 0) {
+                onLineClick(visibleLyrics[localActiveIndex - 1].timeMs);
               }
             }}
             className="mb-6 opacity-35 hover:opacity-75 transition-opacity cursor-pointer select-none pointer-events-auto"
@@ -311,8 +313,8 @@ export function LiquidType({
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: wIdx * 0.025, duration: 0.18 }}
                     onClick={() => {
-                      if (onLineClick && activeLineIndex >= 0) {
-                        onLineClick(lyrics[activeLineIndex].timeMs);
+                      if (onLineClick && localActiveIndex >= 0) {
+                        onLineClick(visibleLyrics[localActiveIndex].timeMs);
                       }
                     }}
                     className={`cursor-pointer pointer-events-auto transition-all duration-200 leading-tight ${

@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePlayerStore, VisualizerMode } from '@/stores/usePlayerStore';
 import { useThemeUnlockStore } from '@/stores/useThemeUnlockStore';
-import { VISUALIZER_THEMES, ThemeMeta } from './themes/ThemeRegistry';
+import { VISUALIZER_THEMES, ALL_VISUALIZER_THEMES, ThemeMeta } from './themes/ThemeRegistry';
 import { playModeWhoosh, playMechanicalClick } from '@/lib/soundFx';
 import { triggerHaptic } from '@/lib/haptics';
 import { X, Search, Sparkles, Check, Flame, Film, Terminal, Eye, Layers, Lock, Share2 } from 'lucide-react';
@@ -26,7 +26,7 @@ export function VisualizerThemeSelector({ isOpen, onClose }: VisualizerThemeSele
 
   const categories = ['All', 'Experimental', 'Editorial', 'Retro', 'Atmospheric', 'Minimal'];
 
-  const filteredThemes = VISUALIZER_THEMES.filter((t) => {
+  const filteredThemes = ALL_VISUALIZER_THEMES.filter((t) => {
     const matchesCat = selectedCategory === 'All' || t.category === selectedCategory;
     const matchesSearch =
       t.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -35,7 +35,7 @@ export function VisualizerThemeSelector({ isOpen, onClose }: VisualizerThemeSele
     return matchesCat && matchesSearch;
   });
 
-  const unlockedCount = VISUALIZER_THEMES.filter((t) => isThemeUnlocked(t.id as VisualizerMode)).length;
+  const unlockedCount = ALL_VISUALIZER_THEMES.filter((t) => isThemeUnlocked(t.id as VisualizerMode)).length;
 
   const handleSelectTheme = (id: VisualizerMode) => {
     if (!isThemeUnlocked(id)) {

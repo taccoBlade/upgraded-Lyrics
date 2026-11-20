@@ -11,6 +11,15 @@ export interface LyricLine {
   timeMs: number;
   text: string;
   words?: LyricWordTiming[];
+  isEstimated?: boolean;
+}
+
+export type LyricSource = 'kugou-krc-synced' | 'lrclib-synced' | 'netease-synced' | 'lrclib-plain-estimated' | 'none';
+
+export interface FetchLyricsResult {
+  synced: LyricLine[];
+  plain?: string;
+  source: LyricSource;
 }
 
 export interface LrcResponse {
@@ -248,18 +257,199 @@ export function cleanArtistName(artist: string): string {
   return artist.split(/[,;/]|(\s+feat\.?\s+)|(\s+ft\.?\s+)/i)[0].trim();
 }
 
+// In-memory LRU Cache with 50-entry max and 60s TTL for misses, 30m TTL for hits
+interface CacheEntry {
+  data: FetchLyricsResult | null;
+  expiresAt: number;
+}
+const lyricsCache = new Map<string, CacheEntry>();
+const MAX_CACHE_SIZE = 50;
+
+function getCachedLyrics(key: string): FetchLyricsResult | null | undefined {
+  const entry = lyricsCache.get(key);
+  if (!entry) return undefined;
+  if (Date.now() > entry.expiresAt) {
+    lyricsCache.delete(key);
+    return undefined;
+  }
+  // LRU bump
+  lyricsCache.delete(key);
+  lyricsCache.set(key, entry);
+  return entry.data;
+}
+
+function setCachedLyrics(key: string, data: FetchLyricsResult | null) {
+  if (lyricsCache.size >= MAX_CACHE_SIZE) {
+    const oldestKey = lyricsCache.keys().next().value;
+    if (oldestKey) lyricsCache.delete(oldestKey);
+  }
+  const ttl = data ? 1000 * 60 * 30 : 1000 * 60;
+  lyricsCache.set(key, { data, expiresAt: Date.now() + ttl });
+}
+
 /**
- * Query LRCLIB for synced lyrics with intelligent title sanitization,
- * duration proximity ranking, and studio version filtering.
+ * 1. Fetch synced lyrics from LRCLIB.net
  */
-export async function fetchLyricsFromLrclib(
+async function fetchFromLrclib(
   trackName: string,
   artistName: string,
-  durationSeconds?: number
+  durationSeconds?: number,
+  onPlainLyrics?: (plain: string) => void
 ): Promise<{ synced: LyricLine[]; plain?: string } | null> {
-  try {
-    const cleanTitle = cleanTrackTitle(trackName);
-    const primaryArtist = cleanArtistName(artistName);
+  const cleanTitle = cleanTrackTitle(trackName);
+  const primaryArtist = cleanArtistName(artistName);
+
+  const getFetchOpts = () => ({
+    headers: {
+      'User-Agent': 'VibeSync/1.0 (https://github.com/vibesync)',
+    },
+    signal: AbortSignal.timeout(3500),
+  });
+
+  // 1. Try exact match with duration
+  const params = new URLSearchParams({
+    track_name: cleanTitle,
+    artist_name: primaryArtist,
+  });
+  if (durationSeconds && durationSeconds > 0) {
+    params.set('duration', Math.round(durationSeconds).toString());
+  }
+
+  let res = await fetch(`https://lrclib.net/api/get?${params.toString()}`, getFetchOpts());
+
+  // 2. If exact match with duration failed, try without duration parameter
+  if (!res.ok && durationSeconds) {
+    params.delete('duration');
+    res = await fetch(`https://lrclib.net/api/get?${params.toString()}`, getFetchOpts());
+  }
+
+  // Also try with original trackName if cleanTitle differed
+  if (!res.ok && cleanTitle !== trackName) {
+    const origParams = new URLSearchParams({
+      track_name: trackName,
+      artist_name: primaryArtist,
+    });
+    res = await fetch(`https://lrclib.net/api/get?${origParams.toString()}`, getFetchOpts());
+  }
+
+  if (res.ok) {
+    const data: LrcResponse = await res.json();
+    if (data.plainLyrics) {
+      onPlainLyrics?.(data.plainLyrics);
+    }
+    if (data.syncedLyrics) {
+      return {
+        synced: parseLrc(data.syncedLyrics),
+        plain: data.plainLyrics,
+      };
+    }
+  }
+
+  // 3. Fallback: Query search endpoint with ranked filtering
+  const searchQueries = [
+    `${primaryArtist} ${cleanTitle}`,
+    cleanTitle,
+    `${artistName} ${trackName}`,
+  ];
+
+  for (const query of searchQueries) {
+    const searchRes = await fetch(
+      `https://lrclib.net/api/search?q=${encodeURIComponent(query)}`,
+      getFetchOpts()
+    );
+
+    if (searchRes.ok) {
+      const results: LrcResponse[] = await searchRes.json();
+      const firstWithPlain = results.find((r) => r.plainLyrics);
+      if (firstWithPlain?.plainLyrics) {
+        onPlainLyrics?.(firstWithPlain.plainLyrics);
+      }
+
+      const syncedResults = results.filter((r) => r.syncedLyrics);
+
+      if (syncedResults.length > 0) {
+        // Rank candidates: closest duration, clean title match, penalize video/live
+        syncedResults.sort((a, b) => {
+          const diffA = durationSeconds ? Math.abs(a.duration - durationSeconds) : 0;
+          const diffB = durationSeconds ? Math.abs(b.duration - durationSeconds) : 0;
+
+          const badA = /video|official\s*video|live|acoustic|remix|slowed/i.test(a.trackName) ? 80 : 0;
+          const badB = /video|official\s*video|live|acoustic|remix|slowed/i.test(b.trackName) ? 80 : 0;
+
+          const titleMatchA = a.trackName.toLowerCase() === cleanTitle.toLowerCase() ? -30 : 0;
+          const titleMatchB = b.trackName.toLowerCase() === cleanTitle.toLowerCase() ? -30 : 0;
+
+          return (diffA + badA + titleMatchA) - (diffB + badB + titleMatchB);
+        });
+
+        const best = syncedResults[0];
+        if (best && best.syncedLyrics) {
+          return {
+            synced: parseLrc(best.syncedLyrics),
+            plain: best.plainLyrics,
+          };
+        }
+      }
+    }
+  }
+
+  return null;
+}
+
+/**
+ * 2. Fetch lyrics from Netease Cloud Music API (public API, great for CJK tracks)
+ */
+async function fetchFromNetease(
+  trackName: string,
+  artistName: string
+): Promise<{ synced: LyricLine[]; plain?: string } | null> {
+  const cleanTitle = cleanTrackTitle(trackName);
+  const primaryArtist = cleanArtistName(artistName);
+  const query = `${primaryArtist} ${cleanTitle}`.trim();
+  if (!query) return null;
+
+  const searchRes = await fetch(
+    `https://music.163.com/api/search/get/web?type=1&s=${encodeURIComponent(query)}`,
+    { signal: AbortSignal.timeout(3500) }
+  );
+
+  if (!searchRes.ok) return null;
+  const searchData = await searchRes.json();
+  const songId = searchData?.result?.songs?.[0]?.id;
+  if (!songId) return null;
+
+  const lyricRes = await fetch(
+    `https://music.163.com/api/song/lyric?id=${songId}&lv=1`,
+    { signal: AbortSignal.timeout(3500) }
+  );
+
+  if (!lyricRes.ok) return null;
+  const lyricData = await lyricRes.json();
+  const rawLrc = lyricData?.lrc?.lyric;
+  if (!rawLrc || typeof rawLrc !== 'string') return null;
+
+  const parsed = parseLrc(rawLrc);
+  if (parsed.length === 0) return null;
+
+  return { synced: parsed };
+}
+
+/**
+ * 3. Fetch plain lyrics from LRCLIB and distribute timestamps evenly across track duration
+ */
+async function fetchPlainLyrics(
+  trackName: string,
+  artistName: string,
+  durationSeconds?: number,
+  existingPlain?: string
+): Promise<{ synced: LyricLine[]; plain?: string } | null> {
+  const cleanTitle = cleanTrackTitle(trackName);
+  const primaryArtist = cleanArtistName(artistName);
+
+  let plainLyricsText = existingPlain || '';
+
+  if (!plainLyricsText) {
+    if (!cleanTitle && !primaryArtist) return null;
 
     const getFetchOpts = () => ({
       headers: {
@@ -268,88 +458,192 @@ export async function fetchLyricsFromLrclib(
       signal: AbortSignal.timeout(3500),
     });
 
-    // 1. Try exact match with duration
     const params = new URLSearchParams({
       track_name: cleanTitle,
       artist_name: primaryArtist,
+    });
+
+    const res = await fetch(`https://lrclib.net/api/get?${params.toString()}`, getFetchOpts());
+    if (res.ok) {
+      const data: LrcResponse = await res.json();
+      if (data.plainLyrics) plainLyricsText = data.plainLyrics;
+    }
+
+    if (!plainLyricsText) {
+      const searchRes = await fetch(
+        `https://lrclib.net/api/search?q=${encodeURIComponent(`${primaryArtist} ${cleanTitle}`)}`,
+        getFetchOpts()
+      );
+      if (searchRes.ok) {
+        const results: LrcResponse[] = await searchRes.json();
+        const withPlain = results.find((r) => r.plainLyrics);
+        if (withPlain) plainLyricsText = withPlain.plainLyrics;
+      }
+    }
+  }
+
+  if (!plainLyricsText) return null;
+
+  const lines = plainLyricsText
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0 && !/^\[[a-z]+:/i.test(l));
+
+  if (lines.length === 0) return null;
+
+  const totalDurationMs = (durationSeconds && durationSeconds > 0 ? durationSeconds : 180) * 1000;
+  const stepMs = totalDurationMs / lines.length;
+
+  const estimatedLines: LyricLine[] = lines.map((text, i) => ({
+    timeMs: Math.round(i * stepMs),
+    text,
+    isEstimated: true,
+  }));
+
+  return {
+    synced: estimatedLines,
+    plain: plainLyricsText,
+  };
+}
+
+/**
+ * Query internal Next.js /api/lyrics route for Kugou KRC word-level synced lyrics.
+ * Returns millisecond-exact word timing boundaries.
+ */
+export async function fetchFromKugou(
+  trackName: string,
+  artistName: string,
+  durationSeconds?: number
+): Promise<{ synced: LyricLine[]; source: LyricSource } | null> {
+  try {
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'http://127.0.0.1:3000';
+    const params = new URLSearchParams({
+      track_name: trackName,
+      artist_name: artistName,
     });
     if (durationSeconds && durationSeconds > 0) {
       params.set('duration', Math.round(durationSeconds).toString());
     }
 
-    let res = await fetch(`https://lrclib.net/api/get?${params.toString()}`, getFetchOpts());
-
-    // 2. If exact match with duration failed (due to album/single duration delta), try without duration parameter
-    if (!res.ok && durationSeconds) {
-      params.delete('duration');
-      res = await fetch(`https://lrclib.net/api/get?${params.toString()}`, getFetchOpts());
-    }
-
-    // Also try with original trackName if cleanTitle differed
-    if (!res.ok && cleanTitle !== trackName) {
-      const origParams = new URLSearchParams({
-        track_name: trackName,
-        artist_name: primaryArtist,
-      });
-      res = await fetch(`https://lrclib.net/api/get?${origParams.toString()}`, getFetchOpts());
-    }
+    const res = await fetch(`${origin}/api/lyrics?${params.toString()}`, {
+      signal: AbortSignal.timeout(4000),
+    });
 
     if (res.ok) {
-      const data: LrcResponse = await res.json();
-      if (data.syncedLyrics) {
+      const data = await res.json();
+      if (Array.isArray(data?.synced) && data.synced.length > 0) {
         return {
-          synced: parseLrc(data.syncedLyrics),
-          plain: data.plainLyrics,
+          synced: data.synced,
+          source: 'kugou-krc-synced',
         };
       }
     }
+  } catch {}
+  return null;
+}
 
-    // 3. Fallback: Query search endpoint with ranked filtering
-    const searchQueries = [
-      `${primaryArtist} ${cleanTitle}`,
-      cleanTitle,
-      `${artistName} ${trackName}`,
-    ];
+/**
+ * Master public API with waterfall fallback:
+ * 0. Kugou KRC (Millisecond Word-Level Synced)
+ * 1. LRCLIB Synced
+ * 2. Netease Synced
+ * 3. LRCLIB Plain (with estimated timing)
+ * 4. null
+ */
+export async function fetchLyrics(
+  trackName: string,
+  artistName: string,
+  durationSeconds?: number
+): Promise<FetchLyricsResult | null> {
+  if (!trackName?.trim() && !artistName?.trim()) return null;
 
-    for (const query of searchQueries) {
-      const searchRes = await fetch(
-        `https://lrclib.net/api/search?q=${encodeURIComponent(query)}`,
-        getFetchOpts()
-      );
-
-      if (searchRes.ok) {
-        const results: LrcResponse[] = await searchRes.json();
-        const syncedResults = results.filter((r) => r.syncedLyrics);
-
-        if (syncedResults.length > 0) {
-          // Rank candidates: closest duration, clean title match, penalize video/live
-          syncedResults.sort((a, b) => {
-            const diffA = durationSeconds ? Math.abs(a.duration - durationSeconds) : 0;
-            const diffB = durationSeconds ? Math.abs(b.duration - durationSeconds) : 0;
-
-            const badA = /video|official\s*video|live|acoustic|remix|slowed/i.test(a.trackName) ? 80 : 0;
-            const badB = /video|official\s*video|live|acoustic|remix|slowed/i.test(b.trackName) ? 80 : 0;
-
-            const titleMatchA = a.trackName.toLowerCase() === cleanTitle.toLowerCase() ? -30 : 0;
-            const titleMatchB = b.trackName.toLowerCase() === cleanTitle.toLowerCase() ? -30 : 0;
-
-            return (diffA + badA + titleMatchA) - (diffB + badB + titleMatchB);
-          });
-
-          const best = syncedResults[0];
-          if (best && best.syncedLyrics) {
-            return {
-              synced: parseLrc(best.syncedLyrics),
-              plain: best.plainLyrics,
-            };
-          }
-        }
-      }
-    }
-
-    return null;
-  } catch (error) {
-    console.error('Failed to fetch from LRCLIB:', error);
-    return null;
+  const cacheKey = `${(artistName || '').toLowerCase().trim()}::${(trackName || '').toLowerCase().trim()}`;
+  const cached = getCachedLyrics(cacheKey);
+  if (cached !== undefined) {
+    return cached;
   }
+
+  // 0. Kugou KRC Word-by-Word Exact Synced Lyrics
+  try {
+    const kugouRes = await fetchFromKugou(trackName, artistName, durationSeconds);
+    if (kugouRes && kugouRes.synced && kugouRes.synced.length > 0) {
+      const result: FetchLyricsResult = {
+        synced: kugouRes.synced,
+        source: 'kugou-krc-synced',
+      };
+      setCachedLyrics(cacheKey, result);
+      console.log(`[Lyrics] Found via kugou-krc-synced (exact word timestamps) for "${trackName}"`);
+      return result;
+    }
+  } catch {}
+
+  let lrclibPlainLyrics: string | undefined;
+
+  // 1. LRCLIB Synced
+  try {
+    const lrclibRes = await fetchFromLrclib(trackName, artistName, durationSeconds, (plain) => {
+      lrclibPlainLyrics = plain;
+    });
+    if (lrclibRes && lrclibRes.synced && lrclibRes.synced.length > 0) {
+      const result: FetchLyricsResult = {
+        synced: lrclibRes.synced,
+        plain: lrclibRes.plain,
+        source: 'lrclib-synced',
+      };
+      setCachedLyrics(cacheKey, result);
+      console.log(`[Lyrics] Found via lrclib-synced for "${trackName}"`);
+      return result;
+    }
+  } catch {}
+
+  // 2. Netease Synced
+  try {
+    const neteaseRes = await fetchFromNetease(trackName, artistName);
+    if (neteaseRes && neteaseRes.synced && neteaseRes.synced.length > 0) {
+      const result: FetchLyricsResult = {
+        synced: neteaseRes.synced,
+        plain: neteaseRes.plain,
+        source: 'netease-synced',
+      };
+      setCachedLyrics(cacheKey, result);
+      console.log(`[Lyrics] Found via netease-synced for "${trackName}"`);
+      return result;
+    }
+  } catch {}
+
+  // 3. LRCLIB Plain (Estimated)
+  try {
+    const plainRes = await fetchPlainLyrics(trackName, artistName, durationSeconds, lrclibPlainLyrics);
+    if (plainRes && plainRes.synced && plainRes.synced.length > 0) {
+      const result: FetchLyricsResult = {
+        synced: plainRes.synced,
+        plain: plainRes.plain,
+        source: 'lrclib-plain-estimated',
+      };
+      setCachedLyrics(cacheKey, result);
+      console.log(`[Lyrics] Found via lrclib-plain-estimated for "${trackName}"`);
+      return result;
+    }
+  } catch {}
+
+  setCachedLyrics(cacheKey, null);
+  return null;
+}
+
+/**
+ * Query LRCLIB for synced lyrics with intelligent title sanitization,
+ * duration proximity ranking, and studio version filtering.
+ */
+export async function fetchLyricsFromLrclib(
+  trackName: string,
+  artistName: string,
+  durationSeconds?: number
+): Promise<{ synced: LyricLine[]; plain?: string; source?: LyricSource } | null> {
+  const result = await fetchLyrics(trackName, artistName, durationSeconds);
+  if (!result) return null;
+  return {
+    synced: result.synced,
+    plain: result.plain,
+    source: result.source,
+  };
 }
