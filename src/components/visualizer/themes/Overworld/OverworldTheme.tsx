@@ -6,6 +6,7 @@ import { VisualizerThemeProps } from '../ThemeRegistry';
 import { BIOMES } from './overworldBiomes';
 import { OverworldLandscape } from './OverworldLandscape';
 import { OverworldLyrics } from './OverworldLyrics';
+import { OverworldSnow } from './OverworldSnow';
 
 export const OverworldTheme: React.FC<VisualizerThemeProps> = ({
   lyrics = [],
@@ -38,7 +39,7 @@ export const OverworldTheme: React.FC<VisualizerThemeProps> = ({
       className={`fixed inset-0 w-screen h-screen overflow-hidden select-none pointer-events-none ${className}`}
       style={{ backgroundColor: '#07030b' }}
     >
-      {/* 1. CINEMATIC LIVING MINECRAFT LANDSCAPE (No glitch lines, pure raytraced sunset) */}
+      {/* 1. CINEMATIC LIVING MINECRAFT LANDSCAPE (No glitch lines, pure raytraced sunset loop) */}
       <OverworldLandscape
         biome={currentBiome}
         timeOfDay="sunset"
@@ -47,7 +48,10 @@ export const OverworldTheme: React.FC<VisualizerThemeProps> = ({
         mousePos={mousePos}
       />
 
-      {/* 2. FLOATING KINETIC MINECRAFT LYRICS (Positioned in open twilight sky above sun & landscape) */}
+      {/* 2. BACKGROUND SNOW LAYER (Drifting behind floating lyrics) */}
+      <OverworldSnow layer="background" particleCount={55} />
+
+      {/* 3. FLOATING KINETIC MINECRAFT LYRICS (Positioned in open twilight sky above landscape) */}
       <div className="fixed inset-0 z-20 flex items-center justify-center pointer-events-auto px-4 pt-16 sm:pt-20 pb-36 sm:pb-44">
         <OverworldLyrics
           lyrics={lyrics}
@@ -55,6 +59,9 @@ export const OverworldTheme: React.FC<VisualizerThemeProps> = ({
           accentColor={currentBiome.accentColor}
         />
       </div>
+
+      {/* 4. FOREGROUND SNOW LAYER (Cinematic flakes falling gently in front of lyrics) */}
+      <OverworldSnow layer="foreground" particleCount={32} />
     </div>
   );
 };

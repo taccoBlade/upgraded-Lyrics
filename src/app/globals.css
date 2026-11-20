@@ -125,19 +125,19 @@ body {
   font-family: var(--theme-metadata-font, var(--font-mono), monospace);
 }
 
-/* Theme-specific font class helpers */
-.font-space-grotesk { font-family: 'Space Grotesk', var(--theme-lyrics-font); }
-.font-dm-mono { font-family: 'DM Mono', monospace; }
-.font-plus-jakarta { font-family: 'Plus Jakarta Sans', var(--theme-lyrics-font); }
-.font-space-mono { font-family: 'Space Mono', monospace; }
-.font-archivo { font-family: 'Archivo', var(--theme-lyrics-font); }
-.font-ibm-plex-mono { font-family: 'IBM Plex Mono', monospace; }
-.font-fira-code { font-family: 'Fira Code', monospace; }
-.font-rajdhani { font-family: 'Rajdhani', var(--theme-lyrics-font); }
-.font-roboto-mono { font-family: 'Roboto Mono', monospace; }
-.font-manrope { font-family: 'Manrope', var(--theme-lyrics-font); }
-.font-geist-mono { font-family: 'Geist Mono', monospace; }
-.font-bowlby { font-family: 'Bowlby One SC', cursive, var(--theme-lyrics-font); }
-.font-special-elite { font-family: 'Special Elite', cursive, monospace; }
-.font-silkscreen { font-family: 'Silkscreen', monospace, var(--theme-lyrics-font); }
-.font-courier-prime { font-family: 'Courier Prime', monospace; }
+/* Theme-specific font class helpers with robust fallback stacks */
+.font-space-grotesk { font-family: 'Space Grotesk', 'Plus Jakarta Sans', sans-serif !important; }
+.font-dm-mono { font-family: 'DM Mono', monospace !important; }
+.font-plus-jakarta { font-family: 'Plus Jakarta Sans', 'Inter', sans-serif !important; }
+.font-space-mono { font-family: 'Space Mono', monospace !important; }
+.font-archivo { font-family: 'Archivo', sans-serif !important; }
+.font-ibm-plex-mono { font-family: 'IBM Plex Mono', monospace !important; }
+.font-fira-code { font-family: 'Fira Code', monospace !important; }
+.font-rajdhani { font-family: 'Rajdhani', sans-serif !important; }
+.font-roboto-mono { font-family: 'Roboto Mono', monospace !important; }
+.font-manrope { font-family: 'Manrope', sans-serif !important; }
+.font-geist-mono { font-family: 'Geist Mono', monospace !important; }
+.font-bowlby { font-family: 'Bowlby One SC', Impact, 'Arial Black', sans-serif !important; }
+.font-special-elite { font-family: 'Special Elite', 'Courier Prime', Courier, monospace !important; }
+.font-silkscreen { font-family: 'Silkscreen', monospace !important; }
+.font-courier-prime { font-family: 'Courier Prime', Courier, monospace !important; }

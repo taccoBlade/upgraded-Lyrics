@@ -49,7 +49,7 @@ export function VoidTheme({
             <motion.div
               key={activeTrack.albumArt}
               initial={{ scale: 0.08, opacity: 0, filter: 'brightness(300%) contrast(200%)' }}
-              animate={{ scale: 1, opacity: 0.25, filter: 'brightness(55%) contrast(125%)' }}
+              animate={{ scale: 1, opacity: 0.40, filter: 'brightness(70%) contrast(120%)' }}
               exit={{
                 scale: 0.02,
                 opacity: 0,
@@ -58,20 +58,20 @@ export function VoidTheme({
                 transition: { duration: 0.85, ease: [0.4, 0, 1, 1] },
               }}
               transition={{ duration: 1.4, ease: [0.16, 1, 0.3, 1] }}
-              className="relative w-80 h-80 sm:w-[500px] sm:h-[500px] md:w-[540px] md:h-[540px] rounded-3xl overflow-hidden border border-white/5 shadow-[0_0_80px_rgba(0,0,0,0.95)]"
+              className="relative w-80 h-80 sm:w-[500px] sm:h-[500px] md:w-[540px] md:h-[540px] rounded-3xl overflow-hidden border border-white/10 shadow-[0_0_80px_rgba(0,0,0,0.95)]"
             >
               <img
                 src={activeTrack.albumArt}
                 alt={activeTrack.album || activeTrack.title}
                 crossOrigin="anonymous"
-                className="w-full h-full object-cover filter grayscale blur-[2px]"
+                className="w-full h-full object-cover filter grayscale blur-[1.5px]"
               />
               {/* Deep void radial black fade */}
               <div
                 className="absolute inset-0"
                 style={{
                   background:
-                    'radial-gradient(circle at center, rgba(0,0,0,0.2) 25%, rgba(0,0,0,0.7) 65%, #000000 95%)',
+                    'radial-gradient(circle at center, rgba(0,0,0,0.08) 25%, rgba(0,0,0,0.55) 65%, #000000 95%)',
                 }}
               />
             </motion.div>
@@ -87,8 +87,8 @@ export function VoidTheme({
         <div className="absolute bottom-[24%] right-[28%] w-1 h-1 rounded-full bg-white/60 shadow-[0_0_4px_#fff]" />
       </div>
 
-      {/* 3. Static Celestial Typography Stage (No word sync jumping, peaceful cosmic stasis) */}
-      <div className="relative z-20 max-w-4xl px-4 flex flex-col items-center justify-center text-center font-manrope">
+      {/* 3. Static Celestial Typography Stage (Intelligent length-aware scaling & composition) */}
+      <div className="relative z-20 max-w-5xl px-4 flex flex-col items-center justify-center text-center font-manrope">
         {currentLine && currentLine.words.length > 0 ? (
           <div
             onClick={() => {
@@ -96,18 +96,50 @@ export function VoidTheme({
                 onLineClick(visibleLyrics[localActiveIndex].timeMs);
               }
             }}
-            className="cursor-pointer pointer-events-auto flex flex-wrap items-center justify-center gap-x-4 sm:gap-x-6 gap-y-3 max-w-full break-words"
+            className={`cursor-pointer pointer-events-auto flex flex-wrap items-center justify-center max-w-full break-words ${
+              currentLine.words.length <= 4
+                ? 'gap-x-5 sm:gap-x-8 gap-y-4'
+                : currentLine.words.length <= 8
+                ? 'gap-x-4 sm:gap-x-6 gap-y-3'
+                : 'gap-x-2.5 sm:gap-x-4 gap-y-2'
+            }`}
           >
             {currentLine.words.map((w: TokenizedWord) => {
               const isPunch = w.isPunch;
+              const totalWords = currentLine.words.length;
+
+              // Intelligent lyric presentation: scale typography gracefully to avoid broken lines
+              const fontSizeClasses =
+                totalWords <= 3
+                  ? isPunch
+                    ? 'text-4xl sm:text-6xl md:text-7xl font-bold'
+                    : 'text-3xl sm:text-5xl md:text-6xl font-normal'
+                  : totalWords <= 6
+                  ? isPunch
+                    ? 'text-3xl sm:text-5xl md:text-6xl font-bold'
+                    : 'text-2xl sm:text-4xl md:text-5xl font-normal'
+                  : totalWords <= 10
+                  ? isPunch
+                    ? 'text-2xl sm:text-4xl md:text-5xl font-bold'
+                    : 'text-xl sm:text-3xl md:text-4xl font-normal'
+                  : isPunch
+                  ? 'text-xl sm:text-2xl md:text-3xl font-bold'
+                  : 'text-base sm:text-xl md:text-2xl font-normal';
+
+              const trackingClass =
+                totalWords <= 4
+                  ? 'tracking-[0.35em]'
+                  : totalWords <= 8
+                  ? 'tracking-[0.25em]'
+                  : 'tracking-[0.15em]';
 
               return (
                 <span
                   key={w.id}
-                  className={`uppercase tracking-[0.35em] transition-opacity duration-300 ${
+                  className={`uppercase ${trackingClass} transition-all duration-300 ${fontSizeClasses} ${
                     isPunch
-                      ? 'font-bold text-3xl sm:text-4xl md:text-5xl text-white drop-shadow-[0_0_12px_rgba(255,255,255,0.4)]'
-                      : 'font-normal text-2xl sm:text-3xl md:text-4xl text-neutral-200/90'
+                      ? 'text-white drop-shadow-[0_0_14px_rgba(255,255,255,0.45)]'
+                      : 'text-neutral-200/90'
                   }`}
                   style={{
                     // Clean, sharp high-contrast typography

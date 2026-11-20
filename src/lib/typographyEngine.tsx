@@ -211,21 +211,21 @@ export const SCRIPT_REGEX_MAP: Array<[SupportedScript, RegExp]> = [
 ];
 
 export const SCRIPT_FONT_FAMILIES: Record<SupportedScript, string> = {
-  gujarati: '"Noto Sans Gujarati"',
-  devanagari: '"Noto Sans Devanagari"',
-  bengali: '"Noto Sans Bengali"',
-  tamil: '"Noto Sans Tamil"',
-  telugu: '"Noto Sans Telugu"',
-  kannada: '"Noto Sans Kannada"',
-  malayalam: '"Noto Sans Malayalam"',
-  gurmukhi: '"Noto Sans Gurmukhi"',
-  arabic: '"Noto Sans Arabic"',
-  japanese: '"Noto Sans JP"',
-  korean: '"Noto Sans KR"',
-  chinese: '"Noto Sans SC"',
-  thai: '"Noto Sans Thai"',
-  cyrillic: '"IBM Plex Sans"',
-  latin: 'var(--theme-lyrics-font, "Inter")',
+  gujarati: '"Noto Sans Gujarati", sans-serif',
+  devanagari: '"Noto Sans Devanagari", sans-serif',
+  bengali: '"Noto Sans Bengali", sans-serif',
+  tamil: '"Noto Sans Tamil", sans-serif',
+  telugu: '"Noto Sans Telugu", sans-serif',
+  kannada: '"Noto Sans Kannada", sans-serif',
+  malayalam: '"Noto Sans Malayalam", sans-serif',
+  gurmukhi: '"Noto Sans Gurmukhi", sans-serif',
+  arabic: '"Noto Sans Arabic", sans-serif',
+  japanese: '"Noto Sans JP", sans-serif',
+  korean: '"Noto Sans KR", sans-serif',
+  chinese: '"Noto Sans SC", sans-serif',
+  thai: '"Noto Sans Thai", sans-serif',
+  cyrillic: '"IBM Plex Sans", sans-serif',
+  latin: 'inherit',
 };
 
 export interface ScriptInfo {
@@ -457,7 +457,7 @@ export const MultilingualText: React.FC<MultilingualTextProps> = ({
         <span
           key={`${idx}-${run.script}`}
           style={{
-            fontFamily: run.script === 'latin' ? `"${THEME_TYPOGRAPHY_CONFIG[mode]?.lyricsFont || 'Space Grotesk'}", ${MULTILINGUAL_FALLBACK_STACK}` : run.fontFamily,
+            fontFamily: run.script === 'latin' ? 'inherit' : run.fontFamily,
             lineHeight: run.isIndic ? '1.30' : undefined,
             direction: run.isRTL ? 'rtl' : 'ltr',
           }}

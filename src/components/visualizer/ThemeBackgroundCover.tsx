@@ -24,7 +24,7 @@ export function ThemeBackgroundCover() {
   // Background blur opacity depending on theme
   const bgOpacity = useMemo(() => {
     if (displayedMode === 'js-terminal' || displayedMode === 'constellation' || displayedMode === 'overworld') return 0; // Handled by bespoke environment canvas
-    if (displayedMode === 'void') return 0.08;
+    if (displayedMode === 'void') return 0.20; // Crisp, bright ethereal ambient void artwork (+15%)
     if (displayedMode === 'swiss-editorial') return 0.06;
     if (displayedMode === 'thermal-flir') return 0.18;
     if (displayedMode === 'xerox-89') return 0.12;

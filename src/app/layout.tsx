@@ -4,6 +4,7 @@ import './globals.css';
 import { AuthProvider } from '@/components/auth/AuthProvider';
 import { ServiceWorkerRegister } from '@/components/pwa/ServiceWorkerRegister';
 import { ThemeTypographySync } from '@/components/visualizer/ThemeTypographySync';
+import { DynamicAlbumArtWatcher } from '@/components/visualizer/DynamicAlbumArtWatcher';
 import { Analytics } from '@vercel/analytics/next';
 
 const inter = Inter({
@@ -69,6 +70,7 @@ export default function RootLayout({
         className={`${inter.variable} ${jetbrainsMono.variable} font-sans bg-[#05050A] text-white antialiased min-h-screen selection:bg-violet-600/30 selection:text-white`}
       >
         <ThemeTypographySync />
+        <DynamicAlbumArtWatcher />
         <AuthProvider>
           <ServiceWorkerRegister />
           {children}

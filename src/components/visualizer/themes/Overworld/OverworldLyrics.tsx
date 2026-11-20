@@ -177,8 +177,8 @@ export const OverworldLyrics: React.FC<OverworldLyricsProps> = ({
                               className={`transition-colors duration-150 font-bold tracking-wide ${
                                 isWordActive
                                   ? isSecondary
-                                    ? 'text-[#FFFF55]'
-                                    : 'text-[#00FF66]'
+                                    ? 'text-[#FFAA00]'
+                                    : 'text-[#FFD700]'
                                   : isWordPast
                                   ? 'text-[#F3F4F6]'
                                   : 'text-[#FFFFFF]'
@@ -186,8 +186,8 @@ export const OverworldLyrics: React.FC<OverworldLyricsProps> = ({
                               style={{
                                 textShadow: isWordActive
                                   ? isSecondary
-                                    ? '3px 3px 0px #3F3F00, 4px 4px 0px #000000, 0 0 24px rgba(255, 255, 85, 0.9), 0 0 45px rgba(255, 255, 85, 0.45)'
-                                    : '3px 3px 0px #004D1A, 4px 4px 0px #000000, 0 0 28px rgba(0, 255, 102, 0.95), 0 0 50px rgba(0, 255, 102, 0.5)'
+                                    ? '3px 3px 0px #502800, 4px 4px 0px #000000, 0 0 26px rgba(255, 170, 0, 0.95), 0 0 50px rgba(255, 140, 0, 0.55)'
+                                    : '3px 3px 0px #4A3000, 4px 4px 0px #000000, 0 0 28px rgba(255, 215, 0, 0.95), 0 0 52px rgba(255, 160, 0, 0.6)'
                                   : '2px 2px 0px #121212, 4px 4px 0px #000000, 0 4px 18px rgba(0,0,0,0.95)',
                               }}
                             >

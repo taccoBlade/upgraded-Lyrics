@@ -25,6 +25,15 @@ export function ThemeTypographySync() {
     root.style.setProperty('--theme-metadata-font-name', spec.metadataFont);
     root.style.setProperty('--theme-metadata-font', `"${spec.metadataFont}", ${MONO_FALLBACK_STACK}`);
 
+    // Dynamic Font Family Aliases (ensures .font-bowlby, .font-rajdhani, etc. are bound globally)
+    root.style.setProperty('--font-bowlby', '"Bowlby One SC", Impact, sans-serif');
+    root.style.setProperty('--font-rajdhani', '"Rajdhani", sans-serif');
+    root.style.setProperty('--font-archivo', '"Archivo", sans-serif');
+    root.style.setProperty('--font-manrope', '"Manrope", sans-serif');
+    root.style.setProperty('--font-silkscreen', '"Silkscreen", monospace');
+    root.style.setProperty('--font-plus-jakarta', '"Plus Jakarta Sans", sans-serif');
+    root.style.setProperty('--font-space-grotesk', '"Space Grotesk", sans-serif');
+
     // 2. Art Direction Metrics
     root.style.setProperty('--theme-letter-spacing', spec.letterSpacing);
     root.style.setProperty('--theme-word-spacing', spec.wordSpacing);
