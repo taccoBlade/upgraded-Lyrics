@@ -8,22 +8,22 @@ export function ThemeBackgroundCover() {
   const { phase, displayedTrack, displayedMode } = useThemeTransition();
 
   const isBespokeTheme = [
+    'overworld',
     'constellation',
-    'js-terminal',
-    'swiss-editorial',
-    'thermal-flir',
     'spotify-card-3d',
-    'riot-zone',
+    'swiss-editorial',
+    'js-terminal',
+    'thermal-flir',
     'void',
+    'riot-zone',
     'xerox-89',
-    'liquid-type',
   ].includes(displayedMode);
 
   const albumArt = displayedTrack?.albumArt;
 
   // Background blur opacity depending on theme
   const bgOpacity = useMemo(() => {
-    if (displayedMode === 'js-terminal' || displayedMode === 'constellation') return 0; // Constellation & Terminal handle own background
+    if (displayedMode === 'js-terminal' || displayedMode === 'constellation' || displayedMode === 'overworld') return 0; // Handled by bespoke environment canvas
     if (displayedMode === 'void') return 0.08;
     if (displayedMode === 'swiss-editorial') return 0.06;
     if (displayedMode === 'thermal-flir') return 0.18;
@@ -150,27 +150,6 @@ export function ThemeBackgroundCover() {
             className="w-12 h-12 rounded-full bg-white shadow-[0_0_80px_#FFFFFF]"
           />
         </div>
-      )}
-
-      {/* Liquid Type: Fluid Ripple Warp SVG Filter */}
-      {displayedMode === 'liquid-type' && (
-        <svg className="hidden">
-          <filter id="liquid-bg-warp">
-            <feTurbulence
-              type="fractalNoise"
-              baseFrequency={phase !== 'idle' ? '0.04' : '0.005'}
-              numOctaves="3"
-              result="warp"
-            />
-            <feDisplacementMap
-              xChannelSelector="R"
-              yChannelSelector="G"
-              scale={phase !== 'idle' ? '50' : '0'}
-              in="SourceGraphic"
-              in2="warp"
-            />
-          </filter>
-        </svg>
       )}
 
       {/* 3. Deep Vignette Radial Mask */}

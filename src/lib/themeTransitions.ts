@@ -77,13 +77,6 @@ export const THEME_COVER_TRANSITIONS: Record<VisualizerMode, ThemeCoverTransitio
     dockVariant: 'dither-resolve',
     accentColor: '#F4F4F4',
   },
-  'liquid-type': {
-    exitDurationMs: 560,
-    enterDurationMs: 740,
-    bgBehavior: 'viscous-melt',
-    dockVariant: 'viscous-drip',
-    accentColor: '#A855F7',
-  },
   'void': {
     exitDurationMs: 950,
     enterDurationMs: 1600,
@@ -97,6 +90,13 @@ export const THEME_COVER_TRANSITIONS: Record<VisualizerMode, ThemeCoverTransitio
     bgBehavior: 'none',
     dockVariant: 'default',
     accentColor: '#E2B857',
+  },
+  'overworld': {
+    exitDurationMs: 400,
+    enterDurationMs: 600,
+    bgBehavior: 'none',
+    dockVariant: 'default',
+    accentColor: '#55FF55',
   },
 };
 

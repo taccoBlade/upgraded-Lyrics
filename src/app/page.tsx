@@ -1,24 +1,21 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
-import { AudioController } from '@/components/player/AudioController';
-import { SpotifySetupModal } from '@/components/player/SpotifySetupModal';
+import { ControlBar } from '@/components/navigation/ControlBar';
 import { KineticLyrics } from '@/components/visualizer/KineticLyrics';
 import { AmbientShaderAuto } from '@/components/visualizer/AmbientShaderAuto';
 import { ParticleDust } from '@/components/visualizer/ParticleDust';
+import { AudioController } from '@/components/player/AudioController';
+import { SpotifyWebPlayer } from '@/components/player/SpotifyWebPlayer';
 import { VisualizerThemeSelector } from '@/components/visualizer/VisualizerThemeSelector';
-import { ControlBar } from '@/components/navigation/ControlBar';
-import { PersistentPlaybackDock } from '@/components/player/PersistentPlaybackDock';
-import { FirstTimeShortcutToast } from '@/components/overlays/FirstTimeShortcutToast';
-import { ThemeUnlockModal } from '@/components/modals/ThemeUnlockModal';
+import { SpotifySetupModal } from '@/components/player/SpotifySetupModal';
 import { NoDeviceModal } from '@/components/modals/NoDeviceModal';
 import { LoginGateModal } from '@/components/modals/LoginGateModal';
-import { SpotifyWebPlayer } from '@/components/player/SpotifyWebPlayer';
-
+import { PersistentPlaybackDock } from '@/components/player/PersistentPlaybackDock';
+import { FirstTimeShortcutToast } from '@/components/overlays/FirstTimeShortcutToast';
 import { ThemeTransitionOrchestrator } from '@/components/visualizer/ThemeTransitionOrchestrator';
 import { ThemeBackgroundCover } from '@/components/visualizer/ThemeBackgroundCover';
 
@@ -28,6 +25,7 @@ export default function HomePage() {
   const closeSetupModal = useSpotifyStore((s) => s.closeSetupModal);
   const initAuth = useSpotifyStore((s) => s.initAuth);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const isPlaying = usePlayerStore((s) => s.isPlaying);
   const visualizerMode = usePlayerStore((s) => s.visualizerMode);
   const isHudVisible = usePlayerStore((s) => s.isHudVisible);
 
@@ -36,16 +34,19 @@ export default function HomePage() {
   }, [initAuth]);
 
   const isBespokeTheme = [
+    'overworld',
     'constellation',
-    'js-terminal',
-    'swiss-editorial',
-    'thermal-flir',
     'spotify-card-3d',
-    'riot-zone',
+    'swiss-editorial',
+    'js-terminal',
+    'thermal-flir',
     'void',
+    'riot-zone',
     'xerox-89',
-    'liquid-type',
   ].includes(visualizerMode);
+
+  // Player centered when stopped or no track playing
+  const isPlayingSong = Boolean(isPlaying && currentTrack?.title);
 
   return (
     <ThemeTransitionOrchestrator>
@@ -53,59 +54,73 @@ export default function HomePage() {
         {/* Dynamic Background System with bespoke per-theme cover transitions */}
         <ThemeBackgroundCover />
 
-      <div className={isBespokeTheme ? 'opacity-0 pointer-events-none transition-opacity duration-700' : 'opacity-100 transition-opacity duration-700'}>
-        <AmbientShaderAuto />
-      </div>
-      {!isBespokeTheme && <ParticleDust />}
-
-      {/* Global Clean Top Navigation */}
-      <ControlBar onOpenThemeSelector={() => setIsThemeSelectorOpen(true)} />
-
-      {/* Main Adaptive Workspace Viewport */}
-      <section
-        id="lyrics-viewport"
-        className="fixed inset-0 z-10 flex items-center justify-center p-3 sm:p-6 md:p-10 pt-16 sm:pt-20 pb-20 sm:pb-24 pointer-events-none"
-      >
-        <div className="w-full h-full flex items-center justify-center pointer-events-auto">
-          <KineticLyrics showModeSwitcher={false} />
+        <div className={isBespokeTheme ? 'opacity-0 pointer-events-none transition-opacity duration-700' : 'opacity-100 transition-opacity duration-700'}>
+          <AmbientShaderAuto />
         </div>
-      </section>
+        {!isBespokeTheme && <ParticleDust />}
 
-      {/* Redesigned Compact Persistent Playback Dock */}
-      <PersistentPlaybackDock />
+        {/* Global Clean Top Navigation */}
+        <ControlBar onOpenThemeSelector={() => setIsThemeSelectorOpen(true)} />
 
-      {/* First-time Pro Tip Shortcut Toast */}
-      <FirstTimeShortcutToast
-        onOpenShortcuts={() => window.dispatchEvent(new CustomEvent('gatekeep:open-shortcuts'))}
-      />
-
-      {/* Minimal Footer Info with 10% Ambient Luminescence */}
-      <footer className={`fixed bottom-3 left-4 sm:left-8 z-20 pointer-events-auto flex items-center gap-2.5 text-[9px] font-mono tracking-widest uppercase transition-all duration-300 ${
-        isHudVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-95 pointer-events-none'
-      }`}>
-        <Link
-          href="/terms"
-          className="text-neutral-300/80 hover:text-white transition-all drop-shadow-[0_0_8px_rgba(255,255,255,0.22)] hover:drop-shadow-[0_0_14px_rgba(255,255,255,0.6)]"
+        {/* Main Adaptive Workspace Viewport (Smoothly blurs in any theme when player is centered) */}
+        <section
+          id="lyrics-viewport"
+          className="fixed inset-0 z-10 flex items-center justify-center p-3 sm:p-6 md:p-10 pt-16 sm:pt-20 pb-20 sm:pb-24 pointer-events-none transition-all duration-700 ease-out"
+          style={{
+            filter: !isPlayingSong ? 'blur(16px)' : 'none',
+            transform: !isPlayingSong ? 'scale(0.98)' : 'scale(1)',
+          }}
         >
-          Terms
-        </Link>
-        <span className="text-neutral-600 drop-shadow-[0_0_4px_rgba(255,255,255,0.1)]">•</span>
-        <Link
-          href="/privacy"
-          className="text-neutral-300/80 hover:text-white transition-all drop-shadow-[0_0_8px_rgba(255,255,255,0.22)] hover:drop-shadow-[0_0_14px_rgba(255,255,255,0.6)]"
-        >
-          Privacy
-        </Link>
-      </footer>
+          <div className="w-full h-full flex items-center justify-center pointer-events-auto">
+            <KineticLyrics showModeSwitcher={false} />
+          </div>
+        </section>
 
-      {/* Background Audio Engine & Modals */}
-      <AudioController />
-      <SpotifyWebPlayer />
-      <VisualizerThemeSelector isOpen={isThemeSelectorOpen} onClose={() => setIsThemeSelectorOpen(false)} />
-      <SpotifySetupModal isOpen={isSetupModalOpen} onClose={closeSetupModal} />
-      <NoDeviceModal />
-      <LoginGateModal />
-    </main>
-  </ThemeTransitionOrchestrator>
-);
+        {/* Full-Screen Ambient Backdrop Blur & Soft Dimming Overlay when Player is Centered (Applies across ANY theme) */}
+        <div
+          className={`fixed inset-0 z-20 pointer-events-none transition-all duration-700 ease-out ${
+            !isPlayingSong
+              ? 'backdrop-blur-xl bg-black/45 opacity-100'
+              : 'backdrop-blur-none bg-transparent opacity-0 pointer-events-none'
+          }`}
+          aria-hidden="true"
+        />
+
+        {/* Redesigned Compact Persistent Playback Dock */}
+        <PersistentPlaybackDock />
+
+        {/* First-time Pro Tip Shortcut Toast */}
+        <FirstTimeShortcutToast
+          onOpenShortcuts={() => window.dispatchEvent(new CustomEvent('gatekeep:open-shortcuts'))}
+        />
+
+        {/* Minimal Footer Info with 10% Ambient Luminescence */}
+        <footer className={`fixed bottom-3 left-4 sm:left-8 z-20 pointer-events-auto flex items-center gap-2.5 text-[9px] font-mono tracking-widest uppercase transition-all duration-300 ${
+          isHudVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-95 pointer-events-none'
+        }`}>
+          <Link
+            href="/terms"
+            className="text-neutral-300/80 hover:text-white transition-all drop-shadow-[0_0_8px_rgba(255,255,255,0.22)] hover:drop-shadow-[0_0_14px_rgba(255,255,255,0.6)]"
+          >
+            Terms
+          </Link>
+          <span className="text-neutral-600 drop-shadow-[0_0_4px_rgba(255,255,255,0.1)]">•</span>
+          <Link
+            href="/privacy"
+            className="text-neutral-300/80 hover:text-white transition-all drop-shadow-[0_0_8px_rgba(255,255,255,0.22)] hover:drop-shadow-[0_0_14px_rgba(255,255,255,0.6)]"
+          >
+            Privacy
+          </Link>
+        </footer>
+
+        {/* Background Audio Engine & Modals */}
+        <AudioController />
+        <SpotifyWebPlayer />
+        <VisualizerThemeSelector isOpen={isThemeSelectorOpen} onClose={() => setIsThemeSelectorOpen(false)} />
+        <SpotifySetupModal isOpen={isSetupModalOpen} onClose={closeSetupModal} />
+        <NoDeviceModal />
+        <LoginGateModal />
+      </main>
+    </ThemeTransitionOrchestrator>
+  );
 }

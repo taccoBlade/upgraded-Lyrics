@@ -15,8 +15,8 @@ import { RiotZone } from './themes/RiotZone';
 import { Xerox89Lyrics } from './Xerox89Lyrics';
 import { JsTerminalLyrics } from './themes/JsTerminalLyrics';
 import { SpotifyCard3d } from './themes/SpotifyCard3d';
-import { LiquidType } from './themes/LiquidType';
 import { VoidTheme } from './themes/VoidTheme';
+import { OverworldTheme } from './themes/Overworld/OverworldTheme';
 
 export const LYRIC_SPRING_CONFIG = {
   type: 'spring' as const,
@@ -179,15 +179,15 @@ export function KineticLyrics({
             transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
             className="absolute inset-0 w-full h-full flex flex-col items-center justify-center pointer-events-auto"
           >
+            {activeMode === 'overworld' && <OverworldTheme lyrics={lyrics} />}
             {activeMode === 'constellation' && <ConstellationTheme lyrics={lyrics} />}
-            {activeMode === 'js-terminal' && <JsTerminalLyrics lyrics={lyrics} />}
             {activeMode === 'spotify-card-3d' && <SpotifyCard3d lyrics={lyrics} />}
             {activeMode === 'swiss-editorial' && <SwissEditorial lyrics={lyrics} />}
+            {activeMode === 'js-terminal' && <JsTerminalLyrics lyrics={lyrics} />}
             {activeMode === 'thermal-flir' && <ThermalFlirLyrics customLyrics={lyrics} />}
+            {activeMode === 'void' && <VoidTheme lyrics={lyrics} />}
             {activeMode === 'riot-zone' && <RiotZone lyrics={lyrics} />}
             {activeMode === 'xerox-89' && <Xerox89Lyrics customLyrics={lyrics} />}
-            {activeMode === 'liquid-type' && <LiquidType lyrics={lyrics} />}
-            {activeMode === 'void' && <VoidTheme lyrics={lyrics} />}
           </motion.div>
         </AnimatePresence>
       </div>

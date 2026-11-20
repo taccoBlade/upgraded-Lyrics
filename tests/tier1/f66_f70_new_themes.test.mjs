@@ -83,15 +83,15 @@ suite('Master Expansion: Decommissioned Themes Removed & ThemeRegistry Active', 
 
   test('T1.M01.2: All curated active themes are present in THEME_MODES and VISUALIZER_THEMES', () => {
     const requiredThemes = [
+      'overworld',
       'constellation',
+      'spotify-card-3d',
       'swiss-editorial',
+      'js-terminal',
       'thermal-flir',
+      'void',
       'riot-zone',
       'xerox-89',
-      'liquid-type',
-      'void',
-      'js-terminal',
-      'spotify-card-3d',
     ];
     for (const id of requiredThemes) {
       expect(THEME_MODES).toContain(id);
@@ -277,5 +277,53 @@ suite('Word Sync Engine & Verse Constellation Accumulation', async () => {
     const timing = normalizeLyricTiming(1000, 0, 0, []);
     expect(timing.effectiveTimeMs).toBe(1000);
     expect(timing.hasRealWordTimings).toBe(false);
+  });
+});
+
+// =========================================================================
+// Suite 9: Theme (THE OVERWORLD / MINECRAFT)
+// =========================================================================
+suite('Theme: The Overworld (Minecraft Visualizer)', () => {
+  test('T1.M09.1: The Overworld theme exports, registers 6 biomes, and mounts cleanly', async () => {
+    const { OverworldTheme } = await import('../../src/components/visualizer/themes/Overworld/OverworldTheme.tsx');
+    const { BIOMES, BIOME_LIST } = await import('../../src/components/visualizer/themes/Overworld/overworldBiomes.ts');
+
+    expect(typeof OverworldTheme).toBe('function');
+    expect(BIOME_LIST).toHaveLength(6);
+    expect(BIOME_LIST).toContain('plains');
+    expect(BIOME_LIST).toContain('forest');
+    expect(BIOME_LIST).toContain('cherry_grove');
+    expect(BIOME_LIST).toContain('deep_dark');
+    expect(BIOME_LIST).toContain('nether');
+    expect(BIOME_LIST).toContain('the_end');
+
+    expect(BIOMES.plains.accentColor).toBe('#55ff55');
+    expect(BIOMES.cherry_grove.particleType).toBe('cherry_petals');
+    expect(BIOMES.nether.dimension).toBe('Nether');
+    expect(BIOMES.the_end.dimension).toBe('The End');
+  });
+
+  test('T1.M09.2: Local Minecraft font assets and CSS bindings exist', () => {
+    expect(fs.existsSync('public/fonts/Minecraft.otf')).toBe(true);
+    expect(fs.existsSync('public/fonts/Minecraft-Bold.otf')).toBe(true);
+    expect(fs.existsSync('public/fonts/Minecraftia-Regular.ttf')).toBe(true);
+
+    const globalsCss = fs.readFileSync('src/app/globals.css', 'utf8');
+    expect(globalsCss).toContain("font-family: 'Minecraft'");
+    expect(globalsCss).toContain('.font-minecraft');
+    expect(globalsCss).toContain('.minecraft-shadow');
+  });
+
+  test('T1.M09.3: Hotbar controls, experience progress, and landscape layers are implemented', () => {
+    const hotbarSrc = fs.readFileSync('src/components/visualizer/themes/Overworld/OverworldHotbar.tsx', 'utf8');
+    expect(hotbarSrc).toContain('MINECRAFT EXPERIENCE BAR');
+    expect(hotbarSrc).toContain('9-SLOT MINECRAFT HOTBAR');
+    expect(hotbarSrc).toContain('handleSlotClick');
+
+    const landscapeSrc = fs.readFileSync('src/components/visualizer/themes/Overworld/OverworldLandscape.tsx', 'utf8');
+    expect(landscapeSrc).toContain('COZY CAMPFIRE');
+    expect(landscapeSrc).toContain('FAITHFUL TAMED WOLF');
+    expect(landscapeSrc).toContain('MINECRAFT CRAFTING TABLE');
+    expect(landscapeSrc).toContain('LOG CABIN ON THE RIGHT CLIFF');
   });
 });

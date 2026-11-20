@@ -94,9 +94,9 @@ const QUIZ_STEPS: QuestionStep[] = [
     options: [
       {
         trackId: 'step3-1',
-        label: 'Velvet & Fluid',
-        sublabel: 'Liquid typography in slow motion',
-        themeAffinity: 'liquid-type',
+        label: 'Voxel Horizon & Twilight',
+        sublabel: 'Nostalgic Minecraft sunset & living vistas',
+        themeAffinity: 'overworld',
       },
       {
         trackId: 'step3-2',

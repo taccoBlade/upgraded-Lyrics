@@ -72,19 +72,19 @@ const THEME_PREVIEWS: Record<VisualizerMode, ThemePreviewData> = {
     palette: ['#08080C', '#1F2230', '#00F0FF', '#EC4899'],
     bgGradient: 'linear-gradient(135deg, #08080C 0%, #121420 50%, #201328 100%)',
   },
-  'liquid-type': {
-    displayName: 'Liquid Type',
-    glyph: '〰',
-    tag: 'FLUID',
-    palette: ['#080214', '#3B0764', '#A855F7', '#F472B6'],
-    bgGradient: 'linear-gradient(135deg, #080214 0%, #3B0764 50%, #6B21A8 100%)',
-  },
   'void': {
     displayName: 'The Void',
     glyph: '○',
     tag: 'ABYSS',
     palette: ['#000000', '#171717', '#404040', '#F8FAFC'],
     bgGradient: 'linear-gradient(135deg, #000000 0%, #080808 60%, #171717 100%)',
+  },
+  'overworld': {
+    displayName: 'Overworld',
+    glyph: '⛏',
+    tag: 'VOXEL',
+    palette: ['#1A3C1A', '#5B8C2C', '#55FF55', '#FFFF55'],
+    bgGradient: 'linear-gradient(135deg, #1A1230 0%, #9B2C58 45%, #FF6F3C 100%)',
   },
 };
 

@@ -80,11 +80,10 @@ suite('Tier 1: Per-Theme Song Cover Transitions Engine', () => {
     'thermal-flir',
     'riot-zone',
     'xerox-89',
-    'liquid-type',
     'void',
   ];
 
-  test('THEME_COVER_TRANSITIONS defines all 8 bespoke non-constellation themes', () => {
+  test('THEME_COVER_TRANSITIONS defines all 7 bespoke non-constellation themes', () => {
     for (const theme of bespokeThemes) {
       expect(THEME_COVER_TRANSITIONS[theme] !== undefined).toBe(true);
       const conf = THEME_COVER_TRANSITIONS[theme];
@@ -113,9 +112,6 @@ suite('Tier 1: Per-Theme Song Cover Transitions Engine', () => {
 
     expect(THEME_COVER_TRANSITIONS['xerox-89'].bgBehavior).toBe('xerox-sweep');
     expect(THEME_COVER_TRANSITIONS['xerox-89'].dockVariant).toBe('dither-resolve');
-
-    expect(THEME_COVER_TRANSITIONS['liquid-type'].bgBehavior).toBe('viscous-melt');
-    expect(THEME_COVER_TRANSITIONS['liquid-type'].dockVariant).toBe('viscous-drip');
 
     expect(THEME_COVER_TRANSITIONS['void'].bgBehavior).toBe('singularity-collapse');
     expect(THEME_COVER_TRANSITIONS['void'].dockVariant).toBe('star-birth');

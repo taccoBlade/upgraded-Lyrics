@@ -40,6 +40,11 @@ test('parseSpotifyUrl: successfully handles raw spotify: URI format', () => {
 
 test('ThemeRegistry: total theme count is 9 and getThemeMeta correctly looks up metadata', () => {
   expect(VISUALIZER_THEMES).toHaveLength(9);
+  const overworld = getThemeMeta('overworld');
+  expect(overworld).not.toBe(undefined);
+  expect(overworld.name).toBe('The Overworld');
+  expect(overworld.accentColor).toBe('#55FF55');
+
   const swiss = getThemeMeta('swiss-editorial');
   expect(swiss).not.toBe(undefined);
   expect(swiss.name).toBe('Swiss Editorial');

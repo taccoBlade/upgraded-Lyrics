@@ -251,15 +251,17 @@ export function VisualizerThemeSelector({ isOpen, onClose }: VisualizerThemeSele
                           3D SPATIAL
                         </span>
                       )}
-                      {th.id === 'liquid-type' && (
-                        <span className="text-sm font-bold italic text-purple-400 tracking-wide">
-                          LIQUID TYPE
-                        </span>
-                      )}
                       {th.id === 'void' && (
                         <span className="text-xs font-light tracking-[0.3em] text-neutral-300 uppercase">
                           V O I D
                         </span>
+                      )}
+                      {th.id === 'overworld' && (
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs sm:text-sm font-minecraft text-[#FFFF55] minecraft-shadow-yellow tracking-wider">
+                            THE OVERWORLD
+                          </span>
+                        </div>
                       )}
                     </div>
 

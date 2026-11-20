@@ -10,6 +10,61 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: 'Minecraft';
+  src: url('/fonts/Minecraft.otf') format('opentype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Minecraft';
+  src: url('/fonts/Minecraft-Bold.otf') format('opentype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Minecraftia';
+  src: url('/fonts/Minecraftia-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Authentic Minecraft in-game typography and text shadows */
+.font-minecraft {
+  font-family: 'Minecraft', 'Minecraftia', monospace;
+  image-rendering: pixelated;
+  letter-spacing: 0.04em;
+}
+
+.minecraft-shadow {
+  text-shadow: 2px 2px 0px #3F3F3F;
+}
+
+.minecraft-shadow-dark {
+  text-shadow: 2px 2px 0px #1A1A1A;
+}
+
+.minecraft-shadow-yellow {
+  text-shadow: 2px 2px 0px #3F3F00;
+}
+
+.minecraft-shadow-green {
+  text-shadow: 2px 2px 0px #003F00;
+}
+
+.minecraft-shadow-aqua {
+  text-shadow: 2px 2px 0px #003F3F;
+}
+
+.minecraft-shadow-red {
+  text-shadow: 2px 2px 0px #3F0000;
+}
+
 :root {
   --background: #05050a;
   --foreground: #f8fafc;

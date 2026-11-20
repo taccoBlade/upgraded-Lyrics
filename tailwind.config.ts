@@ -14,6 +14,7 @@ const config: Config = {
         mono: ['var(--font-mono)', 'monospace'],
         serif: ['var(--font-serif)', 'Georgia', 'serif'],
         display: ['var(--font-display)', 'system-ui', 'sans-serif'],
+        minecraft: ['Minecraft', 'Minecraftia', 'monospace'],
       },
       animation: {
         'spin-slow': 'spin 18s linear infinite',

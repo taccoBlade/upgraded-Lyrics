@@ -4,26 +4,26 @@ import { LyricLine, cleanLyricText, parseEnhancedWordTimings } from '@/lib/lrcli
 
 export type PlaybackMode = 'demo' | 'spotify';
 export type VisualizerMode =
+  | 'overworld'
   | 'constellation'
+  | 'spotify-card-3d'
   | 'swiss-editorial'
-  | 'thermal-flir'
-  | 'riot-zone'
-  | 'xerox-89'
-  | 'liquid-type'
-  | 'void'
   | 'js-terminal'
-  | 'spotify-card-3d';
+  | 'thermal-flir'
+  | 'void'
+  | 'riot-zone'
+  | 'xerox-89';
 
 export const THEME_MODES: VisualizerMode[] = [
+  'overworld',
   'constellation',
-  'js-terminal',
   'spotify-card-3d',
   'swiss-editorial',
+  'js-terminal',
   'thermal-flir',
+  'void',
   'riot-zone',
   'xerox-89',
-  'liquid-type',
-  'void',
 ];
 
 export const TESTING_THEME_MODES: VisualizerMode[] = [];

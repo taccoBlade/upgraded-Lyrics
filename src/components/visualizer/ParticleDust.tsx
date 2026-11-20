@@ -72,15 +72,15 @@ export function ParticleDust({ className = '' }: { className?: string }) {
       // Pause drawing if bespoke full-canvas visualizer is active
       const activeMode = usePlayerStore.getState().visualizerMode;
       const isBespoke = [
+        'overworld',
         'constellation',
-        'js-terminal',
-        'swiss-editorial',
-        'thermal-flir',
         'spotify-card-3d',
-        'riot-zone',
+        'swiss-editorial',
+        'js-terminal',
+        'thermal-flir',
         'void',
+        'riot-zone',
         'xerox-89',
-        'liquid-type',
       ].includes(activeMode);
 
       if (isBespoke) {
