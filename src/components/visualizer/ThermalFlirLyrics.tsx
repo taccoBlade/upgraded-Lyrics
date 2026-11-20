@@ -448,7 +448,7 @@ export function ThermalFlirLyrics({
         )}
 
         {/* Active Line with Synchronized White-Hot Plasma Vocal Heat */}
-        <AnimatePresence>
+        <AnimatePresence mode="popLayout">
           {lineWords.length > 0 ? (
             <motion.div
               key={`thermal-${activeLineIndex}`}

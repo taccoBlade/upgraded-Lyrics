@@ -75,39 +75,42 @@ export const ConstellationLyrics: React.FC<ConstellationLyricsProps> = ({
     <div className="fixed inset-0 pointer-events-none flex flex-col justify-end pb-20 sm:pb-24 px-4 sm:px-8 z-20 select-none">
       <div className="w-full max-w-4xl mx-auto flex flex-col items-center justify-center text-center">
         {/* Previous Line: Whispering Context */}
-        <AnimatePresence>
-          {cleanPrev && (
-            <motion.div
-              key={`prev-${activeLineIndex}-${cleanPrev}`}
-              initial={{ opacity: 0, y: -4 }}
-              animate={{ opacity: 0.45, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.2 }}
-              className="mb-2.5 max-w-xl truncate text-xs sm:text-sm text-amber-200/60"
-            >
-              <MultilingualText
-                text={`~ ${cleanPrev} ~`}
-                mode="constellation"
-                className="opacity-70"
-              />
-            </motion.div>
-          )}
-        </AnimatePresence>
+        <div className="w-full grid grid-cols-1 grid-rows-1 items-center justify-items-center min-h-[22px]">
+          <AnimatePresence mode="popLayout">
+            {cleanPrev && (
+              <motion.div
+                key={`prev-${activeLineIndex}-${cleanPrev}`}
+                initial={{ opacity: 0, y: -4 }}
+                animate={{ opacity: 0.45, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.2 }}
+                className="col-start-1 row-start-1 mb-2.5 max-w-xl truncate text-xs sm:text-sm text-amber-200/60"
+              >
+                <MultilingualText
+                  text={`~ ${cleanPrev} ~`}
+                  mode="constellation"
+                  className="opacity-70"
+                />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
 
         {/* Current Active Line: High-Fidelity Floating Capsule Pill */}
-        <AnimatePresence>
-          <motion.div
-            key={`line-${activeLineIndex}`}
-            initial={{ opacity: 0, scale: 0.98, y: 6 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 1.02, y: -6 }}
-            transition={
-              prefersReducedMotion
-                ? { duration: 0.1 }
-                : { duration: 0.25, ease: [0.16, 1, 0.3, 1] }
-            }
-            className="flex flex-wrap items-center justify-center gap-x-2.5 sm:gap-x-4 gap-y-1.5 max-w-3xl px-6 sm:px-8 py-2.5 sm:py-3.5 rounded-full bg-black/45 backdrop-blur-xl border border-white/15 shadow-[0_8px_32px_rgba(0,0,0,0.6)] text-center pointer-events-auto"
-          >
+        <div className="w-full grid grid-cols-1 grid-rows-1 items-center justify-items-center">
+          <AnimatePresence mode="popLayout">
+            <motion.div
+              key={`line-${activeLineIndex}`}
+              initial={{ opacity: 0, scale: 0.98, y: 6 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 1.02, y: -6 }}
+              transition={
+                prefersReducedMotion
+                  ? { duration: 0.1 }
+                  : { duration: 0.22, ease: [0.16, 1, 0.3, 1] }
+              }
+              className="col-start-1 row-start-1 flex flex-wrap items-center justify-center gap-x-2.5 sm:gap-x-4 gap-y-1.5 max-w-3xl px-6 sm:px-8 py-2.5 sm:py-3.5 rounded-full bg-black/45 backdrop-blur-xl border border-white/15 shadow-[0_8px_32px_rgba(0,0,0,0.6)] text-center pointer-events-auto"
+            >
             {cleanWords.length > 0 ? (
               cleanWords.map((w, wIdx) => {
                 const isCurrent = wIdx === activeWordIdx;
@@ -145,6 +148,7 @@ export const ConstellationLyrics: React.FC<ConstellationLyricsProps> = ({
             )}
           </motion.div>
         </AnimatePresence>
+        </div>
 
         {/* Next Line: Subtle Upcoming Preview */}
         {cleanNext && (

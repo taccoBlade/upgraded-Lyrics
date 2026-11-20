@@ -234,7 +234,7 @@ export function RiotZone({
         )}
 
         {/* Current Line: Physical Slapped Paper Cutout Badges with Sequential 1-on-1 Fight Chain */}
-        <AnimatePresence>
+        <AnimatePresence mode="popLayout">
           {currentLine && currentLine.words.length > 0 ? (
             <div
               key={`riot-${activeLineIndex}`}

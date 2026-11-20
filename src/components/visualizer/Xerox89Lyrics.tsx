@@ -326,7 +326,7 @@ export function Xerox89Lyrics({
         )}
 
         {/* Active Ransom-Note Lyric Line */}
-        <AnimatePresence>
+        <AnimatePresence mode="popLayout">
           {currentLine && currentLine.words.length > 0 ? (
             <motion.div
               key={`xerox-${activeLineIndex}`}

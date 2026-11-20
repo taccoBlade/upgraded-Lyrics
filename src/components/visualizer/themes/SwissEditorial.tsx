@@ -119,7 +119,7 @@ export function SwissEditorial({
           )}
 
           {/* Primary Fluid Headline Typography with Content-Aware Sizing */}
-          <AnimatePresence>
+          <AnimatePresence mode="popLayout">
             {lineWords.length > 0 ? (
               <motion.div
                 key={`swiss-${activeLineIndex}`}

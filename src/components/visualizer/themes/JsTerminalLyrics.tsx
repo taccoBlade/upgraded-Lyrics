@@ -391,7 +391,7 @@ export function JsTerminalLyrics({
               </div>
 
               {/* Kinetic Code Words */}
-              <AnimatePresence>
+              <AnimatePresence mode="popLayout">
                 {lineWords.length > 0 ? (
                   <motion.div
                     key={`js-${activeLineIndex}`}

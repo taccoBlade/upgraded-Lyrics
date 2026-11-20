@@ -346,7 +346,7 @@ export function SpotifyCard3d({
             )}
 
             {/* Active Line: Crisp Editorial Word Highlighting */}
-            <AnimatePresence>
+            <AnimatePresence mode="popLayout">
               {lineWords.length > 0 ? (
                 <motion.div
                   key={`card-line-${activeLineIndex}`}

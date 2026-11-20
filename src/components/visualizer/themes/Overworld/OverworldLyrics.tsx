@@ -114,17 +114,17 @@ export const OverworldLyrics: React.FC<OverworldLyricsProps> = ({
       {!isIntro && (
         <div className="w-full flex flex-col items-center space-y-2 sm:space-y-3 md:space-y-4">
           {/* A. PREVIOUS LYRIC (Smaller typography, low opacity, positioned above) */}
-          <div className="min-h-[28px] sm:min-h-[34px] flex items-center justify-center">
-            <AnimatePresence>
+          <div className="min-h-[28px] sm:min-h-[34px] w-full grid grid-cols-1 grid-rows-1 items-center justify-items-center">
+            <AnimatePresence mode="popLayout">
               {previousLine && (
                 <motion.div
                   key={`prev-${previousLine.timeMs}-${previousLine.text}`}
                   initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 0.38, y: 0 }}
                   exit={{ opacity: 0, y: -6 }}
-                  transition={{ duration: 0.22, ease: 'easeOut' }}
+                  transition={{ duration: 0.18, ease: 'easeOut' }}
                   onClick={() => handleLineClick(previousLine.timeMs)}
-                  className="cursor-pointer max-w-2xl sm:max-w-3xl text-center select-none py-0.5 px-3 hover:opacity-70 transition-opacity"
+                  className="col-start-1 row-start-1 cursor-pointer max-w-2xl sm:max-w-3xl text-center select-none py-0.5 px-3 hover:opacity-70 transition-opacity"
                 >
                   <p
                     className="font-minecraft text-xs sm:text-base md:text-lg text-[#D1D5DB] tracking-wide"
@@ -140,17 +140,17 @@ export const OverworldLyrics: React.FC<OverworldLyricsProps> = ({
           </div>
 
           {/* B. ACTIVE LYRIC (Dominant text, bright off-white, electric green word sync, NO container) */}
-          <div className="min-h-[64px] sm:min-h-[80px] md:min-h-[96px] flex items-center justify-center w-full">
-            <AnimatePresence>
+          <div className="min-h-[64px] sm:min-h-[80px] md:min-h-[96px] w-full grid grid-cols-1 grid-rows-1 items-center justify-items-center">
+            <AnimatePresence mode="popLayout">
               {currentLine && (
                 <motion.div
                   key={`active-${currentLine.timeMs}-${currentLine.text}`}
                   initial={{ opacity: 0, y: 8, scale: 0.99 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -8 }}
+                  exit={{ opacity: 0, y: -8, scale: 0.99 }}
                   transition={{ duration: 0.18, ease: 'easeOut' }}
                   onClick={() => handleLineClick(currentLine.timeMs)}
-                  className="cursor-pointer max-w-4xl text-center select-none py-1 px-4"
+                  className="col-start-1 row-start-1 cursor-pointer max-w-4xl text-center select-none py-1 px-4"
                 >
                   {lineWords.length > 0 ? (
                     <div className="flex flex-wrap items-center justify-center gap-x-2.5 sm:gap-x-3.5 gap-y-1 sm:gap-y-1.5 text-center font-minecraft text-2xl sm:text-4xl md:text-5xl lg:text-[3.25rem] leading-tight sm:leading-snug">
@@ -214,17 +214,17 @@ export const OverworldLyrics: React.FC<OverworldLyricsProps> = ({
           </div>
 
           {/* C. UPCOMING LYRIC (Smaller typography, lower opacity, positioned below) */}
-          <div className="min-h-[28px] sm:min-h-[34px] flex items-center justify-center">
-            <AnimatePresence>
+          <div className="min-h-[28px] sm:min-h-[34px] w-full grid grid-cols-1 grid-rows-1 items-center justify-items-center">
+            <AnimatePresence mode="popLayout">
               {nextLine && (
                 <motion.div
                   key={`next-${nextLine.timeMs}-${nextLine.text}`}
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 0.46, y: 0 }}
                   exit={{ opacity: 0, y: -6 }}
-                  transition={{ duration: 0.22, ease: 'easeOut' }}
+                  transition={{ duration: 0.18, ease: 'easeOut' }}
                   onClick={() => handleLineClick(nextLine.timeMs)}
-                  className="cursor-pointer max-w-2xl sm:max-w-3xl text-center select-none py-0.5 px-3 hover:opacity-75 transition-opacity"
+                  className="col-start-1 row-start-1 cursor-pointer max-w-2xl sm:max-w-3xl text-center select-none py-0.5 px-3 hover:opacity-75 transition-opacity"
                 >
                   <p
                     className="font-minecraft text-xs sm:text-base md:text-lg text-[#E5E7EB] tracking-wide"
