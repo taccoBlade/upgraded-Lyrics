@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { usePlayerStore, THEME_MODES } from '@/stores/usePlayerStore';
+import { usePlayerStore, THEME_MODES, DEFAULT_SYNC_OFFSET_MS } from '@/stores/usePlayerStore';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
 import { useThemeUnlockStore } from '@/stores/useThemeUnlockStore';
 import { useFullscreen } from '@/hooks/useFullscreen';
@@ -157,8 +157,8 @@ export function ControlBar({ onOpenThemeSelector }: ControlBarProps) {
         triggerHaptic('light');
         playMechanicalClick();
         const player = usePlayerStore.getState();
-        player.setSyncOffsetMs(0);
-        triggerSyncToast(0);
+        player.setSyncOffsetMs(DEFAULT_SYNC_OFFSET_MS);
+        triggerSyncToast(DEFAULT_SYNC_OFFSET_MS);
       }
     };
 

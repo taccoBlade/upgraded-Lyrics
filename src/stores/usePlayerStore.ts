@@ -141,8 +141,10 @@ export const EMPTY_TRACK: CurrentTrack = {
   storyQuote: '',
 };
 
+export const DEFAULT_SYNC_OFFSET_MS = -700;
+
 function getInitialSyncOffset(): number {
-  if (typeof window === 'undefined') return 0;
+  if (typeof window === 'undefined') return DEFAULT_SYNC_OFFSET_MS;
   try {
     const stored = localStorage.getItem('gatekeep_sync_offset_ms');
     if (stored !== null) {
@@ -154,7 +156,7 @@ function getInitialSyncOffset(): number {
   } catch {
     // Ignore localStorage access failures
   }
-  return 0;
+  return DEFAULT_SYNC_OFFSET_MS;
 }
 
 export const usePlayerStore = create<PlayerState>((set, get) => ({

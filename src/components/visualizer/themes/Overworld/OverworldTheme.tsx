@@ -15,8 +15,6 @@ export const OverworldTheme: React.FC<VisualizerThemeProps> = ({
   const currentTimeMs = usePlayerStore((s) => s.currentTimeMs);
   const durationMs = usePlayerStore((s) => s.durationMs);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
-  const isHudVisible = usePlayerStore((s) => s.isHudVisible);
-  const syncOffsetMs = usePlayerStore((s) => s.syncOffsetMs);
 
   const currentBiome = BIOMES.plains;
 
@@ -49,31 +47,7 @@ export const OverworldTheme: React.FC<VisualizerThemeProps> = ({
         mousePos={mousePos}
       />
 
-      {/* 2. AUTHENTIC MINECRAFT F3 DEBUG HUD (When HUD is toggled visible) */}
-      {isHudVisible && (
-        <div className="fixed top-16 left-6 z-20 flex flex-col space-y-0.5 select-none pointer-events-auto opacity-80 hover:opacity-100 transition-opacity">
-          <div className="flex items-center gap-1.5 px-2 py-0.5 bg-black/40 border border-white/10 backdrop-blur-sm rounded">
-            <span className="font-minecraft text-[10px] text-emerald-400 minecraft-shadow">
-              MINECRAFT Java Edition // THE OVERWORLD
-            </span>
-          </div>
-          <div className="flex flex-col text-[10px] font-minecraft text-[#DDDDDD] minecraft-shadow space-y-0.5 pl-1 pt-0.5">
-            <p>XYZ: 142.500 / 64.000 / -256.000 (FACING: WEST)</p>
-            <p>
-              BIOME: <span className="text-[#55FF55]">minecraft:plains (river valley)</span>
-            </p>
-            <p>LIGHT: 9 (18:00 sunset)</p>
-            <p className="text-neutral-400">SHADERS: Complementary Shaders v4.7</p>
-            {syncOffsetMs !== 0 && (
-              <p className="text-[#FFFF55]">
-                SYNC: {syncOffsetMs > 0 ? `+${syncOffsetMs}` : syncOffsetMs}ms
-              </p>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* 3. FLOATING KINETIC MINECRAFT LYRICS (Positioned in open twilight sky above sun & landscape) */}
+      {/* 2. FLOATING KINETIC MINECRAFT LYRICS (Positioned in open twilight sky above sun & landscape) */}
       <div className="fixed inset-0 z-20 flex items-center justify-center pointer-events-auto px-4 pt-16 sm:pt-20 pb-36 sm:pb-44">
         <OverworldLyrics
           lyrics={lyrics}
