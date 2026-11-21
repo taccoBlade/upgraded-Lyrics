@@ -8,20 +8,16 @@ interface OverworldLandscapeProps {
   timeOfDay?: TimeOfDay;
   progress?: number; // 0 to 1
   isPlaying?: boolean;
-  mousePos?: { x: number; y: number };
+  albumArt?: string;
+  albumName?: string;
 }
 
 export const OverworldLandscape: React.FC<OverworldLandscapeProps> = ({
-  mousePos = { x: 0, y: 0 },
+  albumArt,
+  albumName,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const stageRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const mousePosRef = useRef(mousePos);
-
-  useEffect(() => {
-    mousePosRef.current = mousePos;
-  }, [mousePos]);
 
   // Ensure video autoplays and seamlessly loops without interruption
   useEffect(() => {
@@ -40,61 +36,12 @@ export const OverworldLandscape: React.FC<OverworldLandscapeProps> = ({
     }
   }, []);
 
-  // Smooth lerped camera offsets for cinematic 3D perspective parallax
-  const cameraRef = useRef({
-    rotX: 0,
-    rotY: 0,
-    panX: 0,
-    panY: 0,
-  });
-
-  useEffect(() => {
-    let animId: number;
-    let time = 0;
-
-    const render = () => {
-      time += 0.016;
-
-      const currentMouse = mousePosRef.current || { x: 0, y: 0 };
-      const targetRotX = -currentMouse.y * 2.5;
-      const targetRotY = currentMouse.x * 3.5;
-      const targetPanX = -currentMouse.x * 16.0;
-      const targetPanY = -currentMouse.y * 10.0;
-
-      // Gentle organic breathing float
-      const idleFloatX = Math.sin(time * 0.4) * 2.5;
-      const idleFloatY = Math.cos(time * 0.3) * 1.8;
-
-      const cam = cameraRef.current;
-      cam.rotX += (targetRotX - cam.rotX) * 0.06;
-      cam.rotY += (targetRotY - cam.rotY) * 0.06;
-      cam.panX += (targetPanX + idleFloatX - cam.panX) * 0.06;
-      cam.panY += (targetPanY + idleFloatY - cam.panY) * 0.06;
-
-      if (stageRef.current) {
-        stageRef.current.style.transform = `perspective(1200px) rotateX(${cam.rotX.toFixed(3)}deg) rotateY(${cam.rotY.toFixed(3)}deg) translate3d(${cam.panX.toFixed(2)}px, ${cam.panY.toFixed(2)}px, 0) scale(1.05)`;
-      }
-
-      animId = requestAnimationFrame(render);
-    };
-
-    animId = requestAnimationFrame(render);
-    return () => cancelAnimationFrame(animId);
-  }, []);
-
   return (
     <div
       ref={containerRef}
       className="absolute inset-0 w-full h-full overflow-hidden pointer-events-none select-none bg-[#0a050f]"
     >
-      {/* 3D-TRANSFORMED STAGE (Live loop video moves in lockstep 3D perspective parallax) */}
-      <div
-        ref={stageRef}
-        className="absolute inset-[-4%] w-[108%] h-[108%] will-change-transform"
-        style={{
-          transform: 'perspective(1200px) rotateX(0deg) rotateY(0deg) translate3d(0px, 0px, 0) scale(1.05)',
-        }}
-      >
+      <div className="absolute inset-0">
         {/* 
           LIVE MINECRAFT CINEMATIC LOOP VIDEO BACKGROUND (Zero particle clutter, pure video fidelity)
           Captures the full animated living scene:
@@ -113,7 +60,7 @@ export const OverworldLandscape: React.FC<OverworldLandscapeProps> = ({
           muted
           playsInline
           preload="auto"
-          className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none"
+          className="absolute inset-0 w-full h-full object-cover max-[700px]:object-left pointer-events-none select-none"
           style={{
             filter: 'contrast(108%) saturate(115%) brightness(82%)',
           }}
@@ -157,6 +104,19 @@ export const OverworldLandscape: React.FC<OverworldLandscapeProps> = ({
             background: 'linear-gradient(to top, rgba(6, 3, 10, 0.85) 0%, rgba(8, 4, 14, 0.4) 60%, transparent 100%)',
           }}
         />
+        {albumArt && (
+          <div className="absolute left-1/2 top-1/2 aspect-video w-[max(100%,177.7778vh)] -translate-x-1/2 -translate-y-1/2 max-[700px]:left-0 max-[700px]:translate-x-0">
+          <figure className="absolute left-[4.6%] top-[26%] max-[700px]:top-[14%] w-[7.3%] isolate" aria-label={`Album artwork: ${albumName || 'current album'}`} style={{ transform: 'perspective(700px) rotateY(8deg) rotateZ(-1deg)' }}>
+            <div aria-hidden="true" className="absolute -z-10" style={{ inset: '-28% -32%', background: 'radial-gradient(ellipse, rgba(255, 166, 75, .4) 0%, rgba(242, 116, 42, .18) 35%, transparent 73%)', filter: 'blur(12px)' }} />
+            <div className="relative border-[3px] sm:border-[5px] border-[#3c291d] bg-[#291b14] p-[2px]" style={{ boxShadow: 'inset 1px 1px #89634a, inset -2px -2px #130d0a, 3px 4px 6px #080408a0' }}>
+              <div className="relative overflow-hidden aspect-square bg-[#db965b]" style={{ boxShadow: '0 0 9px #ffaf5b88' }}>
+                <img src={albumArt} alt="" className="w-full h-full object-cover" style={{ filter: 'brightness(1.16) sepia(.14) saturate(.87)' }} />
+                <div aria-hidden="true" className="absolute inset-0 pointer-events-none" style={{ background: 'radial-gradient(ellipse at 50% 44%, rgba(255, 214, 148, .24), rgba(255, 156, 75, .06) 70%, rgba(73, 34, 14, .14))', boxShadow: 'inset 0 0 9px #ffd19a55' }} />
+              </div>
+            </div>
+          </figure>
+          </div>
+        )}
       </div>
     </div>
   );

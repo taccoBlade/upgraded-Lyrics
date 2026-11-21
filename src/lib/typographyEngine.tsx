@@ -72,7 +72,7 @@ export const MONO_FALLBACK_STACK = [
   'monospace',
 ].join(', ');
 
-export const THEME_TYPOGRAPHY_CONFIG: Record<VisualizerMode, ThemeTypographySpec> = {
+export const THEME_TYPOGRAPHY_CONFIG: Partial<Record<VisualizerMode, ThemeTypographySpec>> & { constellation: ThemeTypographySpec } = {
   constellation: {
     id: 'constellation',
     name: 'Constellation',

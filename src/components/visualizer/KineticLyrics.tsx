@@ -6,6 +6,8 @@ import { usePlayerStore, VisualizerMode, THEME_MODES, ALL_THEME_MODES } from '@/
 import { useThemeTransition } from './ThemeTransitionOrchestrator';
 import { LyricLine } from '@/lib/lrclib';
 import { Terminal } from 'lucide-react';
+import { isCinematicTheme } from '@/data/cinematicThemes';
+import { CinematicLyrics } from './themes/CinematicLyrics';
 
 // Remaining registered themes
 import { ConstellationTheme } from './themes/Constellation/ConstellationTheme';
@@ -181,6 +183,7 @@ export function KineticLyrics({
           >
             {activeMode === 'overworld' && <OverworldTheme lyrics={lyrics} />}
             {activeMode === 'constellation' && <ConstellationTheme lyrics={lyrics} />}
+            {isCinematicTheme(activeMode) && <CinematicLyrics mode={activeMode} lyrics={lyrics} />}
             {activeMode === 'spotify-card-3d' && <SpotifyCard3d lyrics={lyrics} />}
             {activeMode === 'swiss-editorial' && <SwissEditorial lyrics={lyrics} />}
             {activeMode === 'js-terminal' && <JsTerminalLyrics lyrics={lyrics} />}

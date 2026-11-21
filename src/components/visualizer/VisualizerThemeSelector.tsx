@@ -159,9 +159,19 @@ export function VisualizerThemeSelector({ isOpen, onClose }: VisualizerThemeSele
 
               return (
                 <div
+                  role="button"
+                  tabIndex={0}
                   key={th.id}
                   onClick={() => handleSelectTheme(th.id as VisualizerMode)}
-                  className={`group relative rounded-2xl border transition-all cursor-pointer flex flex-col overflow-hidden ${
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      handleSelectTheme(th.id as VisualizerMode);
+                    }
+                  }}
+                  aria-pressed={isActive}
+                  className={`group relative rounded-2xl border transition-all cursor-pointer flex flex-col overflow-hidden text-left focus-visible:ring-2 focus-visible:ring-white ${
                     isActive
                       ? 'border-white/80 bg-white/[0.08] shadow-[0_0_30px_rgba(255,255,255,0.12)] scale-[1.01]'
                       : isUnlocked
@@ -180,6 +190,9 @@ export function VisualizerThemeSelector({ isOpen, onClose }: VisualizerThemeSele
 
                   {/* Micro Live Preview Canvas / Stage (Aesthetic Signature Preview) */}
                   <div className={`relative h-28 w-full ${th.bgPreviewClass} overflow-hidden p-3 flex flex-col justify-between border-b border-white/5`}>
+                    {th.previewImage ? (
+                      <img src={th.previewImage} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover motion-safe:transition-transform motion-safe:duration-500 motion-safe:group-hover:scale-105" />
+                    ) : <>
                     {/* Blended Album Art ghost if available */}
                     {Boolean(currentTrack?.albumArt) && (
                       <div
@@ -270,6 +283,7 @@ export function VisualizerThemeSelector({ isOpen, onClose }: VisualizerThemeSele
                       <span>LIVE SHADER</span>
                       <span style={{ color: th.accentColor }}>● ACTIVE ENG</span>
                     </div>
+                    </>}
                   </div>
 
                   {/* Card Content & Metadata */}

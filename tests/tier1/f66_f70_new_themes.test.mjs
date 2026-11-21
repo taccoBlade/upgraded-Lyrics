@@ -99,7 +99,7 @@ suite('Master Expansion: Decommissioned Themes Removed & ThemeRegistry Active', 
     }
   });
 
-  test('T1.M01.3: cycleTheme traverses every registered theme and wraps after 9 states', () => {
+  test('T1.M01.3: cycleTheme traverses every registered theme and wraps after 11 states', () => {
     const store = usePlayerStore.getState();
     store.setVisualizerMode(THEME_MODES[0]);
     const visited = new Set();
@@ -107,8 +107,9 @@ suite('Master Expansion: Decommissioned Themes Removed & ThemeRegistry Active', 
       visited.add(usePlayerStore.getState().visualizerMode);
       store.cycleTheme();
     }
-    expect(THEME_MODES).toHaveLength(9);
-    expect(visited.size).toBe(9);
+    expect(THEME_MODES).toHaveLength(11);
+    expect(visited.size).toBe(11);
+    expect(VISUALIZER_THEMES.map((theme) => theme.id)).toEqual(THEME_MODES);
     expect(usePlayerStore.getState().visualizerMode).toBe(THEME_MODES[0]);
   });
 
@@ -175,7 +176,7 @@ suite('Modern Expansion: JavaScript Console, 3D Spotify Card & Constellation', (
   test('T1.M07.2: SpotifyCard3d implements 3D perspective tilt and audio-reactive equalizers', () => {
     expect(spotifyCardSrc).toContain("perspective: '1200px'");
     expect(spotifyCardSrc).toContain("transformStyle: 'preserve-3d'");
-    expect(spotifyCardSrc).toContain('#1DB954');
+    expect(spotifyCardSrc).toContain('analyzeAlbumArtwork');
     expect(typeof SpotifyCard3d).toBe('function');
   });
 

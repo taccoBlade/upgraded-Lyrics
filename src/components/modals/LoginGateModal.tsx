@@ -6,16 +6,14 @@ import { useSession } from 'next-auth/react';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { SpotifyBrandIcon } from '@/components/auth/SpotifyLoginButton';
-import { ArrowRight, Key, X, Play, Loader2, Settings, AlertCircle } from 'lucide-react';
+import { ArrowRight, Key, X, Play } from 'lucide-react';
 import { triggerHaptic } from '@/lib/haptics';
 import { playMechanicalClick, playModeWhoosh } from '@/lib/soundFx';
-import { initiateSpotifyLogin, getStoredClientId } from '@/lib/spotifyAuth';
 
 export function LoginGateModal() {
   const { data: session } = useSession();
   const isAuthenticated = useSpotifyStore((s) => s.isAuthenticated);
   const isAuthLoading = useSpotifyStore((s) => s.isAuthLoading);
-  const clientId = useSpotifyStore((s) => s.clientId);
   const isSetupModalOpen = useSpotifyStore((s) => s.isSetupModalOpen);
   const openSetupModal = useSpotifyStore((s) => s.openSetupModal);
   const selectDemoTrack = usePlayerStore((s) => s.selectDemoTrack);
@@ -23,8 +21,6 @@ export function LoginGateModal() {
 
   const [mounted, setMounted] = useState(false);
   const [isDismissed, setIsDismissed] = useState(false);
-  const [isConnecting, setIsConnecting] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
     setMounted(true);
@@ -37,23 +33,7 @@ export function LoginGateModal() {
   }, []);
 
   const isAuthed = Boolean(session?.user || isAuthenticated);
-  const effectiveClientId = (clientId || getStoredClientId()).trim();
-  const hasConfiguredClientId = Boolean(effectiveClientId && effectiveClientId.length > 0);
-
   if (!mounted || isAuthLoading || isAuthed || isSetupModalOpen || isDismissed) return null;
-
-  const handleDirectConnect = async () => {
-    triggerHaptic('medium');
-    playModeWhoosh();
-    setIsConnecting(true);
-    setErrorMessage(null);
-    try {
-      await initiateSpotifyLogin(effectiveClientId);
-    } catch (err: any) {
-      setIsConnecting(false);
-      setErrorMessage(err.message || 'Failed to initiate Spotify login');
-    }
-  };
 
   const handleCustomSetup = () => {
     triggerHaptic('light');
@@ -125,73 +105,22 @@ export function LoginGateModal() {
             </p>
           </div>
 
-          {/* Error Message */}
-          {errorMessage && (
-            <div className="mb-4 p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-xs text-red-200 font-mono flex items-center gap-2">
-              <AlertCircle size={15} className="text-red-400 shrink-0" />
-              <span>{errorMessage}</span>
-            </div>
-          )}
-
-          {/* Actions */}
           <div className="space-y-2.5">
-            {hasConfiguredClientId ? (
-              <>
-                <button
-                  onClick={handleDirectConnect}
-                  disabled={isConnecting}
-                  className="w-full flex items-center justify-center gap-2.5 py-3.5 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-black font-semibold text-xs tracking-wider uppercase font-mono shadow-[0_0_30px_rgba(16,185,129,0.4)] transition cursor-pointer disabled:opacity-60"
-                >
-                  {isConnecting ? (
-                    <>
-                      <Loader2 size={15} className="animate-spin text-black" />
-                      <span>Connecting to Spotify…</span>
-                    </>
-                  ) : (
-                    <>
-                      <SpotifyBrandIcon className="w-4 h-4" fill="#000000" />
-                      <span>Log In with Spotify</span>
-                      <ArrowRight size={14} />
-                    </>
-                  )}
-                </button>
-
-                <button
-                  onClick={handleExploreDemo}
-                  className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-2xl bg-white/[0.04] border border-white/10 hover:border-emerald-500/40 hover:bg-emerald-500/10 text-neutral-300 hover:text-white font-mono text-xs transition cursor-pointer"
-                >
-                  <Play size={13} className="text-neutral-400" />
-                  <span>Explore in Demo Mode (No Login)</span>
-                </button>
-
-                <button
-                  onClick={handleCustomSetup}
-                  className="w-full flex items-center justify-center gap-1.5 pt-1 text-[11px] text-neutral-400 hover:text-white transition font-mono cursor-pointer"
-                >
-                  <Settings size={12} />
-                  <span>Setup Guide &amp; Client ID Settings</span>
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  onClick={handleCustomSetup}
-                  className="w-full flex items-center justify-center gap-2.5 py-3.5 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-black font-semibold text-xs tracking-wider uppercase font-mono shadow-[0_0_30px_rgba(16,185,129,0.4)] transition cursor-pointer"
-                >
-                  <Key size={15} className="text-black" />
-                  <span>Setup Guide &amp; Custom Client ID</span>
-                  <ArrowRight size={14} />
-                </button>
-
-                <button
-                  onClick={handleExploreDemo}
-                  className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-2xl bg-white/[0.04] border border-white/10 hover:border-emerald-500/40 hover:bg-emerald-500/10 text-neutral-300 hover:text-white font-mono text-xs transition cursor-pointer"
-                >
-                  <Play size={13} className="text-neutral-400" />
-                  <span>Explore in Demo Mode (No Login)</span>
-                </button>
-              </>
-            )}
+            <button
+              onClick={handleCustomSetup}
+              className="w-full flex items-center justify-center gap-2.5 py-3.5 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-black font-semibold text-xs tracking-wider uppercase font-mono shadow-[0_0_30px_rgba(16,185,129,0.4)] transition cursor-pointer"
+            >
+              <Key size={15} />
+              <span>Log in</span>
+              <ArrowRight size={14} />
+            </button>
+            <button
+              onClick={handleExploreDemo}
+              className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-2xl bg-white/[0.04] border border-white/10 hover:border-emerald-500/40 hover:bg-emerald-500/10 text-neutral-300 hover:text-white font-mono text-xs transition cursor-pointer"
+            >
+              <Play size={13} className="text-neutral-400" />
+              <span>Explore in Demo Mode (No Login)</span>
+            </button>
           </div>
 
           {/* Footer disclaimer */}

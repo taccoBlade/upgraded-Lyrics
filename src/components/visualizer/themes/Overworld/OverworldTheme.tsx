@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { VisualizerThemeProps } from '../ThemeRegistry';
 import { BIOMES } from './overworldBiomes';
@@ -16,21 +16,9 @@ export const OverworldTheme: React.FC<VisualizerThemeProps> = ({
   const currentTimeMs = usePlayerStore((s) => s.currentTimeMs);
   const durationMs = usePlayerStore((s) => s.durationMs);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
+  const currentTrack = usePlayerStore((s) => s.currentTrack);
 
   const currentBiome = BIOMES.plains;
-
-  // Mouse tracking for gentle 3D perspective parallax
-  const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
-
-  useEffect(() => {
-    const handleMouseMove = (e: MouseEvent) => {
-      const nx = (e.clientX / window.innerWidth) * 2 - 1;
-      const ny = (e.clientY / window.innerHeight) * 2 - 1;
-      setMousePos({ x: nx, y: ny });
-    };
-    window.addEventListener('mousemove', handleMouseMove);
-    return () => window.removeEventListener('mousemove', handleMouseMove);
-  }, []);
 
   const progress = durationMs > 0 ? currentTimeMs / durationMs : 0;
 
@@ -45,7 +33,8 @@ export const OverworldTheme: React.FC<VisualizerThemeProps> = ({
         timeOfDay="sunset"
         progress={progress}
         isPlaying={isPlaying}
-        mousePos={mousePos}
+        albumArt={currentTrack.albumArt}
+        albumName={currentTrack.album || currentTrack.title}
       />
 
       {/* 2. BACKGROUND SNOW LAYER (Drifting behind floating lyrics) */}

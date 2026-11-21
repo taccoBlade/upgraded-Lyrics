@@ -294,7 +294,8 @@ export function JsTerminalLyrics({
                           src={activeTrack.albumArt}
                           alt={activeTrack.album || activeTrack.title}
                           crossOrigin="anonymous"
-                          className="w-full h-full object-cover saturate-125 transition-transform duration-700 group-hover:scale-105"
+                          className="w-full h-full object-cover grayscale contrast-150 saturate-0 transition-transform duration-700 group-hover:scale-105"
+                          style={{ imageRendering: 'pixelated' }}
                         />
                         {/* Terminal Micro Scan Beam on Enter */}
                         <motion.div

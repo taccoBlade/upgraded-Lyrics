@@ -120,8 +120,8 @@ suite('Tier 1: Per-Theme Song Cover Transitions Engine', () => {
   test('SpotifyCard3d implements 3D perspective flip and holographic gloss sheen', () => {
     expect(spotify3dSrc.includes('useThemeTransition')).toBe(true);
     expect(spotify3dSrc.includes('AnimatePresence')).toBe(true);
-    expect(spotify3dSrc.includes('rotateY: -75')).toBe(true);
-    expect(spotify3dSrc.includes('rotateY: 75')).toBe(true);
+    expect(spotify3dSrc.includes('onPointerMove')).toBe(true);
+    expect(spotify3dSrc.includes('useReducedMotion')).toBe(true);
     expect(spotify3dSrc.includes('mix-blend-screen')).toBe(true);
   });
 
@@ -153,10 +153,10 @@ suite('Tier 1: Per-Theme Song Cover Transitions Engine', () => {
     expect(riotSrc.includes('scale: 1.45, rotate: -12')).toBe(true);
   });
 
-  test('Xerox89Lyrics implements photocopier exposure lamp sweep on transition', () => {
-    expect(xeroxSrc.includes('useThemeTransition')).toBe(true);
-    expect(xeroxSrc.includes('filter invert contrast-300')).toBe(true);
-    expect(xeroxSrc.includes('shadow-[0_0_30px_#FFFFFF]')).toBe(true);
+  test('Xerox89Lyrics types the active lyric according to playback timing', () => {
+    expect(xeroxSrc.includes('resolveWordSyncState')).toBe(true);
+    expect(xeroxSrc.includes('line.text.slice(0, characterCount)')).toBe(true);
+    expect(xeroxSrc.includes('state.currentTimeMs + state.syncOffsetMs')).toBe(true);
   });
 
   test('LiquidType implements viscous fluid drip and submerged bubble-up overshoot', () => {

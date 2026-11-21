@@ -2,7 +2,7 @@ import { test, expect } from '../helpers/test-harness.mjs';
 import { parseSpotifyUrl } from '../../src/lib/spotifyUrl.ts';
 import { VISUALIZER_THEMES, getThemeMeta } from '../../src/components/visualizer/themes/ThemeRegistry.ts';
 import { useSpotifyStore } from '../../src/stores/useSpotifyStore.ts';
-import { usePlayerStore } from '../../src/stores/usePlayerStore.ts';
+import { usePlayerStore, DEFAULT_SYNC_OFFSET_MS } from '../../src/stores/usePlayerStore.ts';
 
 test('parseSpotifyUrl: successfully extracts track IDs with localized intl paths', () => {
   const url1 = 'https://open.spotify.com/intl-de/track/4cOdK2wGLETKBW3PvgPWqT?si=b303490710604b9c';
@@ -38,8 +38,8 @@ test('parseSpotifyUrl: successfully handles raw spotify: URI format', () => {
   expect(res.id).toBe('7qiZfU4dY1lWllzX7mPBI3');
 });
 
-test('ThemeRegistry: total theme count is 9 and getThemeMeta correctly looks up metadata', () => {
-  expect(VISUALIZER_THEMES).toHaveLength(9);
+test('ThemeRegistry: total theme count is 11 and getThemeMeta correctly looks up metadata', () => {
+  expect(VISUALIZER_THEMES).toHaveLength(11);
   const overworld = getThemeMeta('overworld');
   expect(overworld).not.toBe(undefined);
   expect(overworld.name).toBe('The Overworld');
@@ -104,8 +104,9 @@ test('ControlBar & Player Actions: HUD, Playback Toggle and Visual Intensity', (
   expect(usePlayerStore.getState().syncOffsetMs).toBe(2000);
   player.setSyncOffsetMs(-4000); // Exceeds lower bound
   expect(usePlayerStore.getState().syncOffsetMs).toBe(-2000);
-  player.setSyncOffsetMs(0); // Reset
-  expect(usePlayerStore.getState().syncOffsetMs).toBe(0);
+  expect(DEFAULT_SYNC_OFFSET_MS).toBe(-1600);
+  player.setSyncOffsetMs(DEFAULT_SYNC_OFFSET_MS); // Reset
+  expect(usePlayerStore.getState().syncOffsetMs).toBe(-1600);
 });
 
 test('KRC Parser: successfully decrypts and parses word-level millisecond timestamps', async () => {

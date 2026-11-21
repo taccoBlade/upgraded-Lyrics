@@ -2,6 +2,8 @@
 
 import React from 'react';
 import { LyricLine } from '@/lib/lrclib';
+import { CINEMATIC_THEME_IDS, CINEMATIC_THEMES, cinematicArtwork } from '@/data/cinematicThemes';
+import type { VisualizerMode } from '@/stores/usePlayerStore';
 
 export interface VisualizerThemeProps {
   lyrics?: LyricLine[];
@@ -10,16 +12,7 @@ export interface VisualizerThemeProps {
   isStoryMode?: boolean;
 }
 
-export type ThemeId =
-  | 'overworld'
-  | 'constellation'
-  | 'spotify-card-3d'
-  | 'swiss-editorial'
-  | 'js-terminal'
-  | 'thermal-flir'
-  | 'void'
-  | 'riot-zone'
-  | 'xerox-89';
+export type ThemeId = VisualizerMode;
 
 export interface ThemeMeta {
   id: ThemeId;
@@ -28,6 +21,7 @@ export interface ThemeMeta {
   tagline: string;
   accentColor: string;
   bgPreviewClass: string;
+  previewImage?: string;
 }
 
 export const VISUALIZER_THEMES: ThemeMeta[] = [
@@ -103,6 +97,12 @@ export const VISUALIZER_THEMES: ThemeMeta[] = [
     accentColor: '#F4F4F4',
     bgPreviewClass: 'bg-neutral-900',
   },
+  ...CINEMATIC_THEME_IDS.map((id) => ({
+    id,
+    ...CINEMATIC_THEMES[id],
+    bgPreviewClass: 'bg-neutral-950',
+    previewImage: cinematicArtwork(id, true),
+  })),
 ];
 
 export const TESTING_VISUALIZER_THEMES: ThemeMeta[] = [];

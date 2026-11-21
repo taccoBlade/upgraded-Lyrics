@@ -9,6 +9,7 @@ import { triggerHaptic } from '@/lib/haptics';
 import { playMechanicalClick } from '@/lib/soundFx';
 import { DockThumbnailCover } from './DockThumbnailCover';
 import { SpotifyBrandIcon } from '@/components/auth/SpotifyLoginButton';
+import { isCinematicTheme } from '@/data/cinematicThemes';
 import {
   Play,
   Pause,
@@ -29,6 +30,7 @@ export function PersistentPlaybackDock() {
   const durationSec = Math.floor((currentTrack.durationMs || 1000) / 1000);
   const isHudVisible = usePlayerStore((s) => s.isHudVisible);
   const mode = usePlayerStore((s) => s.mode);
+  const isCinematic = usePlayerStore((s) => isCinematicTheme(s.visualizerMode));
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
   const nextTrack = usePlayerStore((s) => s.nextTrack);
@@ -124,7 +126,7 @@ export function PersistentPlaybackDock() {
   return (
     <div
       className={`fixed inset-x-0 z-30 pointer-events-none flex justify-center transition-all duration-500 ease-out ${
-        isPlayingSong ? 'bottom-4 sm:bottom-6' : 'top-1/2 -translate-y-1/2'
+        isPlayingSong ? 'bottom-4 sm:bottom-6' : isCinematic ? 'bottom-10' : 'top-1/2 -translate-y-1/2'
       }`}
     >
       <motion.aside
@@ -197,8 +199,8 @@ export function PersistentPlaybackDock() {
                     {syncOffsetMs > 0 ? `+${syncOffsetMs}ms` : `${syncOffsetMs}ms`}
                   </span>
                   <span className="text-[10px] text-neutral-400 font-mono mt-0.5">
-                    {syncOffsetMs === 0
-                      ? 'Calibrated default (0ms)'
+                    {syncOffsetMs === DEFAULT_SYNC_OFFSET_MS
+                      ? `Calibrated default (${DEFAULT_SYNC_OFFSET_MS}ms)`
                       : syncOffsetMs > 0
                       ? 'Lyrics delayed (+)'
                       : 'Lyrics advanced (-)'}
@@ -220,7 +222,7 @@ export function PersistentPlaybackDock() {
 
               {/* Quick Preset Buttons */}
               <div className="grid grid-cols-5 gap-1.5 pt-1 pb-2.5">
-                {[-300, -150, 0, 150, 300].map((preset) => {
+                {[DEFAULT_SYNC_OFFSET_MS, -300, -150, 0, 300].map((preset) => {
                   const isCurrent = syncOffsetMs === preset;
                   return (
                     <button
@@ -238,24 +240,24 @@ export function PersistentPlaybackDock() {
                           : 'bg-white/5 hover:bg-white/10 text-neutral-300 border-white/5'
                       }`}
                     >
-                      {preset === 0 ? '0★' : preset > 0 ? `+${preset}` : `${preset}`}
+                      {preset === DEFAULT_SYNC_OFFSET_MS ? `${preset}★` : preset > 0 ? `+${preset}` : `${preset}`}
                     </button>
                   );
                 })}
               </div>
 
-              {/* Reset to Default (0ms) Shortcut */}
-              {syncOffsetMs !== 0 && (
+              {/* Reset to the calibrated default. */}
+              {syncOffsetMs !== DEFAULT_SYNC_OFFSET_MS && (
                 <button
                   onClick={() => {
                     triggerHaptic('light');
                     playMechanicalClick();
-                    setSyncOffsetMs(0);
+                    setSyncOffsetMs(DEFAULT_SYNC_OFFSET_MS);
                   }}
                   className="w-full py-1 mb-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/5 text-[10px] font-mono text-neutral-300 flex items-center justify-center gap-1.5 transition cursor-pointer"
                 >
                   <RotateCcw size={11} className="text-neutral-400" />
-                  <span>Reset timing to default (0ms)</span>
+                  <span>Reset timing to default ({DEFAULT_SYNC_OFFSET_MS}ms)</span>
                 </button>
               )}
 

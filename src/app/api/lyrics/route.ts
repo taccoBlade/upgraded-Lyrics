@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { decryptKrc, parseKrc } from '@/lib/krcParser';
-import { cleanTrackTitle, cleanArtistName, isCreditOrMetadataLine } from '@/lib/lrclib';
+import { cleanTrackTitle, cleanArtistName, isCreditOrMetadataLine, isLikelyTrackMatch, hasUsableLyrics } from '@/lib/lrclib';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -53,7 +53,7 @@ export async function GET(req: NextRequest) {
 
   const cleanTitle = cleanTrackTitle(trackName);
   const cleanArtist = cleanArtistName(artistName);
-  const cacheKey = `${cleanArtist.toLowerCase()}::${cleanTitle.toLowerCase()}`;
+  const cacheKey = `${cleanArtist.toLowerCase()}::${cleanTitle.toLowerCase()}::${durationSeconds || 0}`;
 
   const cachedSynced = getCached(cacheKey);
   if (cachedSynced) {
@@ -119,7 +119,7 @@ export async function GET(req: NextRequest) {
       }
 
       // 2. Iterate through top matching songs (up to 3) to find the best word-synced lyrics
-      const candidateSongs = songList.slice(0, 3);
+      const candidateSongs = songList.filter((song) => isLikelyTrackMatch(trackName, artistName, song.songname || song.SongName || '', song.singername || song.SingerName || '', durationSeconds, song.duration || song.Duration)).slice(0, 3);
       for (const song of candidateSongs) {
         const songHash = song.hash || song.FileHash;
         if (!songHash) continue;
@@ -165,7 +165,7 @@ export async function GET(req: NextRequest) {
           const rawParsedLines = parseKrc(decryptedText);
           const parsedLines = rawParsedLines.filter((l) => l && l.text && !isCreditOrMetadataLine(l.text));
           // Ensure we parsed valid word-level lines
-          if (parsedLines.length > 0 && parsedLines.some((l) => Boolean(l.words && l.words.length > 0))) {
+          if (hasUsableLyrics(parsedLines) && parsedLines.some((l) => Boolean(l.words && l.words.length > 0))) {
             setCached(cacheKey, parsedLines);
             return NextResponse.json(
               {

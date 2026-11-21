@@ -22,12 +22,13 @@ export function SpotifyBrandIcon({ className = 'w-4 h-4', fill = '#1DB954' }: { 
   );
 }
 
-export function SpotifyLoginButton({ className = '' }: SpotifyLoginButtonProps) {
+export function SpotifyLoginButton({ className = '', variant = 'full' }: SpotifyLoginButtonProps) {
   const { data: session, status } = useSession();
   const isStoreAuth = useSpotifyStore((s) => s.isAuthenticated);
   const openSetupModal = useSpotifyStore((s) => s.openSetupModal);
 
   const isConnected = Boolean((session && session.user) || isStoreAuth);
+  const labelVisibility = variant === 'compact' ? 'hidden sm:inline' : '';
 
   const handleClick = () => {
     triggerHaptic('light');
@@ -54,7 +55,7 @@ export function SpotifyLoginButton({ className = '' }: SpotifyLoginButtonProps) 
     return (
       <button
         onClick={handleClick}
-        className={`flex items-center h-7 sm:h-8 rounded-full border px-2.5 sm:px-3 gap-2 backdrop-blur-xl transition-all cursor-pointer ${
+        className={`flex items-center h-7 sm:h-8 rounded-full border gap-2 backdrop-blur-xl transition-all cursor-pointer ${variant === 'compact' ? 'w-7 justify-center px-0 sm:w-auto sm:px-3' : 'px-2.5 sm:px-3'} ${
           hasError
             ? 'bg-amber-500/10 border-amber-500/30 text-amber-300 hover:bg-amber-500/20'
             : 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300 hover:border-emerald-400 hover:bg-emerald-900/50 shadow-[0_0_12px_rgba(29,185,84,0.25)]'
@@ -62,7 +63,8 @@ export function SpotifyLoginButton({ className = '' }: SpotifyLoginButtonProps) 
         title="Spotify Connected — Click for settings, guide & disconnect"
         aria-label="Spotify Settings"
       >
-        <div className="shrink-0 flex items-center justify-center w-4 h-4">
+        {variant === 'compact' && <SpotifyBrandIcon className="w-3.5 h-3.5 sm:hidden" fill="#1DB954" />}
+        <div className={`shrink-0 items-center justify-center w-4 h-4 ${variant === 'compact' ? 'hidden sm:flex' : 'flex'}`}>
           {userImage ? (
             <img
               src={userImage}
@@ -75,11 +77,11 @@ export function SpotifyLoginButton({ className = '' }: SpotifyLoginButtonProps) 
           )}
         </div>
 
-        <span className="text-[10px] sm:text-[11px] font-mono font-medium truncate max-w-[85px] sm:max-w-[120px] text-neutral-200">
+        <span className={`text-[10px] sm:text-[11px] font-mono font-medium truncate max-w-[85px] sm:max-w-[120px] text-neutral-200 ${labelVisibility}`}>
           {userName}
         </span>
 
-        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+        <span className={`w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0 ${labelVisibility}`} />
       </button>
     );
   }
@@ -95,7 +97,7 @@ export function SpotifyLoginButton({ className = '' }: SpotifyLoginButtonProps) 
       <div className="shrink-0 flex items-center justify-center w-4 h-4">
         <SpotifyBrandIcon className="w-3.5 h-3.5" fill="#1DB954" />
       </div>
-      <span className="truncate">Connect Spotify</span>
+      <span className={`truncate ${labelVisibility}`}>Connect Spotify</span>
     </button>
   );
 }

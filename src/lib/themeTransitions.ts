@@ -5,6 +5,7 @@
 
 import { Variants } from 'framer-motion';
 import { VisualizerMode } from '@/stores/usePlayerStore';
+import { CINEMATIC_THEME_IDS, CINEMATIC_THEMES, type CinematicThemeId } from '@/data/cinematicThemes';
 
 export type TransitionPhase = 'idle' | 'exit' | 'enter';
 
@@ -35,6 +36,13 @@ export interface ThemeCoverTransitionConfig {
 }
 
 export const THEME_COVER_TRANSITIONS: Record<VisualizerMode, ThemeCoverTransitionConfig> = {
+  ...Object.fromEntries(CINEMATIC_THEME_IDS.map((id) => [id, {
+    exitDurationMs: 120,
+    enterDurationMs: 240,
+    bgBehavior: 'none',
+    dockVariant: 'default',
+    accentColor: CINEMATIC_THEMES[id].accentColor,
+  } satisfies ThemeCoverTransitionConfig])) as Record<CinematicThemeId, ThemeCoverTransitionConfig>,
   'js-terminal': {
     exitDurationMs: 480,
     enterDurationMs: 780,

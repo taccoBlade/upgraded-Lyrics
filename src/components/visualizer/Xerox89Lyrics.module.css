@@ -1,0 +1,141 @@
+@font-face {
+  font-family: 'Xerox Courier';
+  src: url('/fonts/scenes/courier-prime/courier-prime-latin-400-normal.woff2') format('woff2');
+  font-display: swap;
+}
+.world {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  isolation: isolate;
+  background: #c9b69a;
+  pointer-events: none;
+}
+.paper {
+  position: absolute;
+  inset: 0;
+  background: url('/themes/xerox-paper.webp') center / cover;
+}
+.light {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 46%, transparent 22%, #382a1e25 100%);
+  animation: lamplight 11s ease-in-out infinite;
+}
+.stage {
+  position: absolute;
+  inset: 5.5rem 8% 7rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  mix-blend-mode: multiply;
+}
+.line {
+  color: #30241f;
+  max-width: 45rem;
+  font-family: 'Xerox Courier', 'Courier New', monospace;
+  font-size: clamp(1.4rem, 3vw, 3.2rem);
+  font-weight: 400;
+  line-height: 1.55;
+  letter-spacing: .025em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  text-shadow: .4px .3px #35272075;
+}
+.previous {
+  color: #893e38;
+  opacity: .8;
+  max-width: 38rem;
+  margin-bottom: 1.15rem;
+  font: clamp(.85rem, 1.3vw, 1.1rem)/1.5 'Xerox Courier', monospace;
+}
+.world[data-playing='false'] .light { animation-play-state: paused; }
+@keyframes lamplight {
+  0%, 100% { opacity: .68; }
+  32% { opacity: .9; }
+  36% { opacity: .76; }
+  38% { opacity: .88; }
+  70% { opacity: .72; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .light { animation: none; }
+}
+
+/* Broken ribbon ink lets the paper show through every letter. */
+.typed {
+  color: #332824;
+  background-color: #30231d;
+  background-image:
+    repeating-linear-gradient(2deg, transparent 0 1px, #d7c3a280 1px 1.7px, transparent 1.7px 4px),
+    repeating-linear-gradient(92deg, #291c19 0 1.8px, #4a302866 1.8px 2.5px, #291c19 2.5px 5px);
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  text-shadow: none;
+  filter: contrast(.9);
+}
+.previous {
+  color: #843d35;
+  text-shadow: .25px .25px #873f3533;
+}
+.cover {
+  position: absolute;
+  right: clamp(2rem, 7vw, 7rem);
+  top: clamp(6.5rem, 14vh, 10rem);
+  width: clamp(6.5rem, 13vw, 11.5rem);
+  margin: 0;
+  padding: clamp(.35rem, .6vw, .55rem);
+  background: #d9c6a6 url('/themes/xerox-paper.webp') center / 420px auto;
+  box-shadow: 1px 3px 8px #3a291b40, 0 1px 1px #34231855;
+  transform: rotate(3deg);
+  color: #47352c;
+  font: .65rem/1.25 'Xerox Courier', 'Courier New', monospace;
+}
+.print {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background: #d9c6a6;
+}
+.print img {
+  width: 100%;
+  aspect-ratio: 1;
+  display: block;
+  object-fit: cover;
+  filter: sepia(.7) saturate(.52) contrast(.88) brightness(1.12);
+  opacity: .86;
+  mix-blend-mode: multiply;
+}
+.print::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: url('/themes/xerox-paper.webp') center / 320px auto;
+  opacity: .34;
+  mix-blend-mode: multiply;
+}
+.cover figcaption {
+  padding: .45rem .15rem .1rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cover figcaption span { opacity: .7; }
+.stage { inset-inline: 17%; }
+@media (max-width: 640px) {
+  .stage { inset: 13rem 1.5rem 7rem; }
+  .cover {
+    top: 4.5rem;
+    right: 1.5rem;
+    width: 5.5rem;
+    padding: .3rem;
+    font-size: .5rem;
+  }
+}
+@media (max-height: 530px) {
+  .cover { width: 5rem; top: 4rem; right: 1.5rem; }
+  .stage { inset: 4rem 20% 5rem; }
+}

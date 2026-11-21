@@ -8,6 +8,7 @@ import { VISUALIZER_THEMES, getThemeMeta } from '@/components/visualizer/themes/
 import { triggerHaptic } from '@/lib/haptics';
 import { playMechanicalClick, playModeWhoosh } from '@/lib/soundFx';
 import { Lock, Sparkles, ChevronDown } from 'lucide-react';
+import { CINEMATIC_THEMES, isCinematicTheme } from '@/data/cinematicThemes';
 
 interface InteractiveThemeCapsuleProps {
   onOpenGallery: () => void;
@@ -22,7 +23,7 @@ interface ThemePreviewData {
   bgGradient: string;
 }
 
-const THEME_PREVIEWS: Record<VisualizerMode, ThemePreviewData> = {
+const THEME_PREVIEWS: Partial<Record<VisualizerMode, ThemePreviewData>> = {
   'constellation': {
     displayName: 'Constellation',
     glyph: '✦',
@@ -98,7 +99,7 @@ export function InteractiveThemeCapsule({ onOpenGallery, className = '' }: Inter
   const closeTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   const activeMeta = getThemeMeta(visualizerMode);
-  const activePreview = THEME_PREVIEWS[visualizerMode] || THEME_PREVIEWS['constellation'];
+  const activeName = THEME_PREVIEWS[visualizerMode]?.displayName || activeMeta?.name || 'Themes';
 
   const handleMouseEnter = () => {
     if (closeTimeoutRef.current) {
@@ -152,7 +153,7 @@ export function InteractiveThemeCapsule({ onOpenGallery, className = '' }: Inter
 
             {/* Monospace Theme Title */}
             <span className="text-[10px] sm:text-[11px] font-mono font-bold tracking-widest uppercase text-white truncate max-w-[80px] sm:max-w-[120px]">
-              {activePreview.displayName}
+              {activeName}
             </span>
 
             {/* Micro Equalizer Visualizer Bars */}
@@ -185,10 +186,10 @@ export function InteractiveThemeCapsule({ onOpenGallery, className = '' }: Inter
                   }}
                 />
                 <span className="text-[10px] font-mono font-bold tracking-[0.2em] text-neutral-300 uppercase">
-                  THEME ENGINE // {VISUALIZER_THEMES.length} FREQUENCIES
+                  {VISUALIZER_THEMES.length} Themes
                 </span>
                 <span className="hidden sm:inline-block text-[9px] font-mono px-1.5 py-0.5 rounded bg-white/10 text-neutral-400">
-                  ACTIVE: {activePreview.displayName.toUpperCase()}
+                  {activeName}
                 </span>
               </div>
               <button
@@ -204,13 +205,13 @@ export function InteractiveThemeCapsule({ onOpenGallery, className = '' }: Inter
             </div>
 
             {/* Interactive Theme Cards Grid with Miniature Previews & Palettes */}
-            <div className="grid grid-cols-3 sm:grid-cols-9 gap-1.5 sm:gap-2 overflow-x-auto py-0.5 scrollbar-none">
+            <div className="grid max-h-[55dvh] grid-cols-3 gap-1.5 overflow-y-auto overscroll-contain p-1 sm:grid-cols-6 sm:gap-2 lg:grid-cols-9">
               {VISUALIZER_THEMES.map((theme) => {
                 const isSelected = theme.id === visualizerMode;
                 const unlocked = isThemeUnlocked(theme.id);
                 const preview = THEME_PREVIEWS[theme.id as VisualizerMode] || {
                   displayName: theme.name,
-                  glyph: '●',
+                  glyph: isCinematicTheme(theme.id) ? CINEMATIC_THEMES[theme.id].glyph : '●',
                   tag: 'THEME',
                   palette: ['#0A0A0A', '#1E1E1E', theme.accentColor, '#FFFFFF'],
                   bgGradient: 'linear-gradient(135deg, #0A0A0A, #1A1A1A)',
@@ -219,6 +220,7 @@ export function InteractiveThemeCapsule({ onOpenGallery, className = '' }: Inter
                 return (
                   <button
                     key={theme.id}
+                    aria-pressed={isSelected}
                     onClick={() => handleSelectTheme(theme.id as VisualizerMode)}
                     onMouseEnter={() => playMechanicalClick()}
                     className={`relative group/chip flex flex-col items-center justify-start gap-1.5 p-1.5 rounded-2xl border transition-all duration-200 cursor-pointer min-w-0 ${
@@ -236,8 +238,11 @@ export function InteractiveThemeCapsule({ onOpenGallery, className = '' }: Inter
                         boxShadow: isSelected ? `0 0 12px ${theme.accentColor}40` : 'none',
                       }}
                     >
+                      {theme.previewImage && (
+                        <img src={theme.previewImage} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover opacity-75" />
+                      )}
                       {/* Top Row: Signature Glyph & Accent Beacon */}
-                      <div className="flex items-center justify-between w-full">
+                      <div className="relative flex items-center justify-between w-full">
                         <span
                           className="text-[10px] font-mono font-bold leading-none select-none drop-shadow-sm"
                           style={{ color: theme.accentColor }}
@@ -254,7 +259,7 @@ export function InteractiveThemeCapsule({ onOpenGallery, className = '' }: Inter
                       </div>
 
                       {/* Bottom Row: 4-Color Swatch Palette Strip */}
-                      <div className="flex items-center gap-0.5 w-full h-1 rounded-sm overflow-hidden bg-black/40 p-[1px]">
+                      <div className="relative flex items-center gap-0.5 w-full h-1 rounded-sm overflow-hidden bg-black/40 p-[1px]">
                         {preview.palette.map((color, i) => (
                           <span
                             key={i}
@@ -281,8 +286,7 @@ export function InteractiveThemeCapsule({ onOpenGallery, className = '' }: Inter
 
             {/* Bottom Keyboard Hint Bar */}
             <div className="flex items-center justify-between text-[9px] font-mono text-neutral-500 px-2 pt-1 border-t border-white/5">
-              <span>Press [T] to cycle frequencies</span>
-              <span className="text-neutral-400">9 Audio-Reactive Shaders &bull; Live Palettes</span>
+              <span>Press [T] to cycle themes</span>
             </div>
           </motion.div>
         )}

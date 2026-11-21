@@ -308,6 +308,24 @@ export function cleanArtistName(artist: string): string {
   return artist.split(/[,;/]|(\s+feat\.?\s+)|(\s+ft\.?\s+)/i)[0].trim();
 }
 
+/** Reject ambiguous search hits instead of treating the first result as the song. */
+export function isLikelyTrackMatch(title: string, artist: string, candidateTitle: string, candidateArtist: string, duration?: number, candidateDuration?: number): boolean {
+  const normalize = (value: string) => value.toLocaleLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const expectedTitle = normalize(cleanTrackTitle(title));
+  const actualTitle = normalize(cleanTrackTitle(candidateTitle));
+  const expectedArtist = normalize(cleanArtistName(artist));
+  const actualArtist = normalize(candidateArtist);
+  if (!expectedTitle || !actualTitle || expectedTitle !== actualTitle) return false;
+  if (!expectedArtist || !actualArtist || !actualArtist.includes(expectedArtist)) return false;
+  if (duration && candidateDuration && Math.abs(duration - candidateDuration) > Math.max(12, duration * 0.08)) return false;
+  return true;
+}
+
+export function hasUsableLyrics(lines: LyricLine[]): boolean {
+  const meaningful = lines.filter((line) => line.text && !isCreditOrMetadataLine(line.text) && !/^(?:纯音乐[，,\s]*请欣赏|此歌曲为没有填词的纯音乐|instrumental|纯音乐)$/i.test(line.text.trim()));
+  return meaningful.length >= 2;
+}
+
 // In-memory LRU Cache with 50-entry max and 60s TTL for misses, 30m TTL for hits
 interface CacheEntry {
   data: FetchLyricsResult | null;
@@ -385,10 +403,11 @@ async function fetchFromLrclib(
 
   if (res.ok) {
     const data: LrcResponse = await res.json();
-    if (data.plainLyrics) {
+    const matches = isLikelyTrackMatch(trackName, artistName, data.trackName || '', data.artistName || '', durationSeconds, data.duration);
+    if (matches && data.plainLyrics) {
       onPlainLyrics?.(data.plainLyrics);
     }
-    if (data.syncedLyrics) {
+    if (matches && data.syncedLyrics) {
       return {
         synced: parseLrc(data.syncedLyrics),
         plain: data.plainLyrics,
@@ -411,12 +430,13 @@ async function fetchFromLrclib(
 
     if (searchRes.ok) {
       const results: LrcResponse[] = await searchRes.json();
-      const firstWithPlain = results.find((r) => r.plainLyrics);
+      const matching = results.filter((r) => isLikelyTrackMatch(trackName, artistName, r.trackName || '', r.artistName || '', durationSeconds, r.duration));
+      const firstWithPlain = matching.find((r) => r.plainLyrics);
       if (firstWithPlain?.plainLyrics) {
         onPlainLyrics?.(firstWithPlain.plainLyrics);
       }
 
-      const syncedResults = results.filter((r) => r.syncedLyrics);
+      const syncedResults = matching.filter((r) => r.syncedLyrics);
 
       if (syncedResults.length > 0) {
         // Rank candidates: closest duration, clean title match, penalize video/live
@@ -452,7 +472,8 @@ async function fetchFromLrclib(
  */
 async function fetchFromNetease(
   trackName: string,
-  artistName: string
+  artistName: string,
+  durationSeconds?: number
 ): Promise<{ synced: LyricLine[]; plain?: string } | null> {
   const cleanTitle = cleanTrackTitle(trackName);
   const primaryArtist = cleanArtistName(artistName);
@@ -466,7 +487,8 @@ async function fetchFromNetease(
 
   if (!searchRes.ok) return null;
   const searchData = await searchRes.json();
-  const songId = searchData?.result?.songs?.[0]?.id;
+  const song = searchData?.result?.songs?.find((candidate: any) => isLikelyTrackMatch(trackName, artistName, candidate.name || '', (candidate.artists || []).map((a: any) => a.name).join(', '), durationSeconds, candidate.duration ? candidate.duration / 1000 : undefined));
+  const songId = song?.id;
   if (!songId) return null;
 
   const lyricRes = await fetch(
@@ -517,7 +539,7 @@ async function fetchPlainLyrics(
     const res = await fetch(`https://lrclib.net/api/get?${params.toString()}`, getFetchOpts());
     if (res.ok) {
       const data: LrcResponse = await res.json();
-      if (data.plainLyrics) plainLyricsText = data.plainLyrics;
+      if (data.plainLyrics && isLikelyTrackMatch(trackName, artistName, data.trackName || '', data.artistName || '', durationSeconds, data.duration)) plainLyricsText = data.plainLyrics;
     }
 
     if (!plainLyricsText) {
@@ -527,7 +549,7 @@ async function fetchPlainLyrics(
       );
       if (searchRes.ok) {
         const results: LrcResponse[] = await searchRes.json();
-        const withPlain = results.find((r) => r.plainLyrics);
+        const withPlain = results.find((r) => r.plainLyrics && isLikelyTrackMatch(trackName, artistName, r.trackName || '', r.artistName || '', durationSeconds, r.duration));
         if (withPlain) plainLyricsText = withPlain.plainLyrics;
       }
     }
@@ -608,7 +630,7 @@ export async function fetchLyrics(
 ): Promise<FetchLyricsResult | null> {
   if (!trackName?.trim() && !artistName?.trim()) return null;
 
-  const cacheKey = `${(artistName || '').toLowerCase().trim()}::${(trackName || '').toLowerCase().trim()}`;
+  const cacheKey = `${(artistName || '').toLowerCase().trim()}::${(trackName || '').toLowerCase().trim()}::${Math.round(durationSeconds || 0)}`;
   const cached = getCachedLyrics(cacheKey);
   if (cached !== undefined) {
     return cached;
@@ -617,7 +639,7 @@ export async function fetchLyrics(
   // 0. Kugou KRC Word-by-Word Exact Synced Lyrics
   try {
     const kugouRes = await fetchFromKugou(trackName, artistName, durationSeconds);
-    if (kugouRes && kugouRes.synced && kugouRes.synced.length > 0) {
+    if (kugouRes && hasUsableLyrics(kugouRes.synced)) {
       const result: FetchLyricsResult = {
         synced: kugouRes.synced,
         source: 'kugou-krc-synced',
@@ -635,7 +657,7 @@ export async function fetchLyrics(
     const lrclibRes = await fetchFromLrclib(trackName, artistName, durationSeconds, (plain) => {
       lrclibPlainLyrics = plain;
     });
-    if (lrclibRes && lrclibRes.synced && lrclibRes.synced.length > 0) {
+    if (lrclibRes && hasUsableLyrics(lrclibRes.synced)) {
       const result: FetchLyricsResult = {
         synced: lrclibRes.synced,
         plain: lrclibRes.plain,
@@ -649,8 +671,8 @@ export async function fetchLyrics(
 
   // 2. Netease Synced
   try {
-    const neteaseRes = await fetchFromNetease(trackName, artistName);
-    if (neteaseRes && neteaseRes.synced && neteaseRes.synced.length > 0) {
+    const neteaseRes = await fetchFromNetease(trackName, artistName, durationSeconds);
+    if (neteaseRes && hasUsableLyrics(neteaseRes.synced)) {
       const result: FetchLyricsResult = {
         synced: neteaseRes.synced,
         plain: neteaseRes.plain,

@@ -6,7 +6,7 @@ import { Lock, Sparkles, Share2, Check, Music2, X, Key } from 'lucide-react';
 import { useThemeUnlockStore, isAuthorizedClientIdConfigured } from '@/stores/useThemeUnlockStore';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
-import { getThemeMeta } from '@/components/visualizer/themes/ThemeRegistry';
+import { getThemeMeta, VISUALIZER_THEMES } from '@/components/visualizer/themes/ThemeRegistry';
 import { playMechanicalClick, playModeWhoosh } from '@/lib/soundFx';
 import { triggerHaptic } from '@/lib/haptics';
 
@@ -154,7 +154,7 @@ export function ThemeUnlockModal() {
               className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-2xl bg-white/[0.05] border border-white/10 hover:border-emerald-500/40 hover:bg-emerald-500/10 text-neutral-300 hover:text-emerald-400 font-mono text-xs transition cursor-pointer"
             >
               <Music2 size={14} className="text-emerald-400" />
-              <span>Connect Spotify (Unlock All 9 Themes)</span>
+              <span>Connect Spotify (Unlock All {VISUALIZER_THEMES.length} Themes)</span>
             </button>
           </div>
         </motion.div>

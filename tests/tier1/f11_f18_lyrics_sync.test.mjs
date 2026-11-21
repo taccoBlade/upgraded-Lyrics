@@ -4,12 +4,19 @@
  */
 
 import { suite, test, expect } from '../helpers/test-harness.mjs';
-import { parseLrc, cleanLyricText, parseEnhancedWordTimings } from '../../src/lib/lrclib.ts';
+import { parseLrc, cleanLyricText, parseEnhancedWordTimings, isLikelyTrackMatch, hasUsableLyrics } from '../../src/lib/lrclib.ts';
 import { findActiveWordIndex } from '../../src/components/visualizer/themes/Constellation/wordTimingEngine.ts';
 import { findActiveLyricIndexOracle } from '../helpers/test-utils.mjs';
 
 // Feature 11: Enhanced LRCLIB Parser
 suite('Feature 11: Enhanced LRCLIB Parser', () => {
+  test('Rejects unrelated titles, artists and versions before accepting a lyric candidate', () => {
+    expect(isLikelyTrackMatch('Baarish Ka Asar', 'Twin Strings', 'Baarish Ka Asar', 'Twin Strings', 245, 244)).toBe(true);
+    expect(isLikelyTrackMatch('Baarish Ka Asar', 'Twin Strings', '纯音乐', 'Another Artist', 245, 244)).toBe(false);
+    expect(isLikelyTrackMatch('Baarish Ka Asar', 'Twin Strings', 'Baarish Ka Asar', 'Another Artist', 245, 244)).toBe(false);
+    expect(isLikelyTrackMatch('Baarish Ka Asar', 'Twin Strings', 'Baarish Ka Asar', 'Twin Strings', 245, 300)).toBe(false);
+    expect(hasUsableLyrics([{ timeMs: 0, text: '纯音乐，请欣赏' }])).toBe(false);
+  });
   test('T1.F11.1: Parses standard 2-digit sub-second timestamps [mm:ss.xx]', () => {
     const lrc = '[01:23.45]Hello world\n[02:00.10]Second line';
     const parsed = parseLrc(lrc);
