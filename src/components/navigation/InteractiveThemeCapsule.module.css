@@ -1,4 +1,7 @@
 .capsule {
+  --art-base: #a53800;
+  --art-accent: #ff8700;
+  --art-light: #ffcb00;
   position: relative;
   isolation: isolate;
   background: transparent;
@@ -17,7 +20,7 @@
   background-size: 250% 100%;
   animation: drift 7s ease-in-out infinite alternate;
 }
-.halo { inset: -3px; z-index: -3; filter: blur(7px); opacity: .62; }
+.halo { inset: -3px; z-index: -3; filter: blur(7px); opacity: .82; }
 .capsule::after {
   inset: 0;
   z-index: -1;

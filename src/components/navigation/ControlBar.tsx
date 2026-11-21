@@ -22,11 +22,7 @@ import { SpotifyLoginButton } from '@/components/auth/SpotifyLoginButton';
 import { KeyboardShortcutOverlay } from '@/components/overlays/KeyboardShortcutOverlay';
 import { InteractiveThemeCapsule } from '@/components/navigation/InteractiveThemeCapsule';
 
-interface ControlBarProps {
-  onOpenThemeSelector: () => void;
-}
-
-export function ControlBar({ onOpenThemeSelector }: ControlBarProps) {
+export function ControlBar() {
   const visualizerMode = usePlayerStore((s) => s.visualizerMode);
   const setVisualizerMode = usePlayerStore((s) => s.setVisualizerMode);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
@@ -191,8 +187,7 @@ export function ControlBar({ onOpenThemeSelector }: ControlBarProps) {
         {/* TOP LEFT: Brand */}
         <div className="pointer-events-auto flex items-center gap-2 sm:gap-3">
           <div className="flex items-center gap-1.5 sm:gap-2">
-            <span className="text-[11px] sm:text-xs font-mono font-bold tracking-[0.25em] text-white">GATEKEEP</span>
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block shadow-[0_0_8px_#10B981]" />
+            <span className="text-[11px] sm:text-xs font-mono font-bold tracking-[0.25em] text-white">GATEKEEP.</span>
           </div>
         </div>
 
@@ -203,7 +198,7 @@ export function ControlBar({ onOpenThemeSelector }: ControlBarProps) {
             : 'top-3 sm:top-3.5 scale-95 opacity-90 hover:opacity-100'
         }`}>
           <div className={!isHudVisible ? 'relative group p-0.5 rounded-full ring-1 ring-white/10 bg-black/40 backdrop-blur-2xl shadow-[0_4px_24px_rgba(0,0,0,0.6)]' : ''}>
-            <InteractiveThemeCapsule onOpenGallery={onOpenThemeSelector} />
+            <InteractiveThemeCapsule />
           </div>
         </div>
 

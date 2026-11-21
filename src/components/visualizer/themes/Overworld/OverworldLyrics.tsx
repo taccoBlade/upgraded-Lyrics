@@ -149,14 +149,14 @@ export const OverworldLyrics: React.FC<OverworldLyricsProps> = ({
                               className={`transition-colors duration-150 font-bold tracking-wide ${
                                 isWordActive
                                   ? isSecondary
-                                    ? 'text-[#ffd19a]'
-                                    : 'text-[#ffe2ae]'
+                                    ? 'text-[#ff9100]'
+                                    : 'text-[#ffbc00]'
                                   : isWordPast
                                   ? 'text-[#F3F4F6]'
                                   : 'text-[#FFFFFF]'
                               }`}
                               style={{
-                                textShadow: '0 2px 3px #100e14, 0 0 12px #100e1477',
+                                textShadow: isWordActive ? '0 2px 3px #361700, 0 0 12px #ff850099' : '0 2px 3px #100e14',
                               }}
                             >
                               <MultilingualText text={word.text} mode="overworld" />

@@ -75,7 +75,6 @@ export function RiotZone({
   }, [visibleLyrics, localActiveIndex]);
 
   const activeWordIndex = syncState.activeWordIndex;
-  const activeWord = syncState.activeWord?.text;
 
   return (
     <div
@@ -238,137 +237,20 @@ export function RiotZone({
           {currentLine && currentLine.words.length > 0 ? (
             <div
               key={`riot-${activeLineIndex}`}
-              className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3.5 md:gap-5"
+              className="flex flex-wrap items-center justify-center gap-x-[.24em] gap-y-[.28em]"
+              style={{ fontSize: currentLine.words.length > 12 ? 'clamp(.95rem, min(3.1vw, 5vh), 2.55rem)' : 'clamp(1.15rem, min(4.7vw, 7vh), 3.6rem)' }}
             >
               {currentLine.words.map((w: TokenizedWord, wIdx: number) => {
-                const isPunch = w.isPunch;
-                const isWordActive =
-                  (activeWordIndex >= 0 && wIdx === activeWordIndex) ||
-                  Boolean(activeWord && w.raw.toLowerCase().includes(activeWord.toLowerCase()));
-                
-                // Real Sequential Word Riot Chain:
-                // Word N arrives to fight Word N-1 for the spotlight.
-                // Has this word entered the fight yet?
-                const hasEntered = activeWordIndex === -1 ? true : wIdx <= Math.max(activeWordIndex, 0);
-
-                // Is this the immediate previous word that just got dethroned by the active word?
-                const wasJustDefeated = activeWordIndex >= 0 && wIdx === activeWordIndex - 1;
-
-                // Is this a future word awaiting its turn to attack?
-                const isWaitingInWings = activeWordIndex >= 0 && wIdx > activeWordIndex;
-
-                // Word Combat Positional Calculations:
-                // When Word 2 arrives, it charges into Word 1. Word 1 gets knocked back and recoils.
-                // When Word 3 arrives, it charges into Word 2, knocking Word 2 back, and so on.
-                const baseRot = ((wIdx % 5) - 2) * 2.8;
-                let dynamicRot = baseRot;
-                let dynamicY = 0;
-                let dynamicX = 0;
-                let dynamicScale = 1.0;
-
-                if (isWordActive) {
-                  // Active challenger charging in to steal spotlight:
-                  // Violent physical impact, jagged tilt, heavy stomping displacement
-                  dynamicRot = wIdx % 2 === 0 ? -9 : 9;
-                  dynamicY = -12;
-                  dynamicX = wIdx > 0 ? -8 : 0;
-                  dynamicScale = 1.15;
-                } else if (wasJustDefeated) {
-                  // The word that was just in spotlight, knocked back by the incoming word:
-                  // Rattled recoil, damaged bruised rotation (-11 deg), shoved backward
-                  dynamicRot = wIdx % 2 === 0 ? 12 : -12;
-                  dynamicY = 8;
-                  dynamicX = -12; // Knocked away hard
-                  dynamicScale = 0.92;
-                } else if (isWaitingInWings) {
-                  // Word waiting to attack
-                  dynamicScale = 0.85;
-                  dynamicY = 6;
-                }
-
-                // Dynamic Z-Index determines who stomps on top of who in the brawl
-                const zIndex = isWordActive ? 40 : wasJustDefeated ? 25 : isPunch ? 20 : 10;
-
-                // Flying Entrance: Dropping from ceiling / slapped onto wall
-                const entryX = (wIdx % 2 === 0 ? -70 : 70) * ((wIdx % 3) + 1);
-                const entryY = -90 - (wIdx % 4) * 25;
-                const entryRot = (wIdx % 2 === 0 ? -20 : 20);
-
+                const active = wIdx === activeWordIndex;
+                const entered = activeWordIndex < 0 || wIdx <= activeWordIndex;
+                const paper = active ? 'bg-[#ff392a] text-black' : w.isPunch ? 'bg-[#ffdc39] text-black' : wIdx % 2 ? 'bg-black text-[#ede8d9]' : 'bg-[#ede8d9] text-black';
                 return (
-                  <motion.div
-                    key={w.id}
-                    layout="position"
-                    initial={{
-                      opacity: 0,
-                      scale: 1.3,
-                      y: entryY,
-                      rotate: entryRot,
-                    }}
-                    animate={{
-                      opacity: hasEntered ? 1 : 0,
-                      x: dynamicX,
-                      y: dynamicY,
-                      scale: dynamicScale,
-                      rotate: dynamicRot,
-                    }}
-                    transition={{
-                      type: 'spring',
-                      stiffness: 420,
-                      damping: 26,
-                      mass: 0.6,
-                      delay: activeWordIndex === -1 ? wIdx * 0.05 : 0,
-                    }}
-                    onClick={() => {
-                      if (onLineClick && localActiveIndex >= 0) {
-                        onLineClick(visibleLyrics[localActiveIndex].timeMs);
-                      }
-                    }}
-                    className={`cursor-pointer pointer-events-auto transform transition-shadow relative will-change-transform ${
-                      isWordActive
-                        ? 'z-40'
-                        : wasJustDefeated
-                        ? 'z-25'
-                        : zIndex === 20
-                        ? 'z-20'
-                        : 'z-10'
-                    }`}
-                    style={{
-                      transform: `rotate(${dynamicRot}deg)`,
-                      display: hasEntered ? 'inline-block' : 'none',
-                    }}
-                  >
-                    {isWordActive ? (
-                      /* Active Champion Word: Aggressive Jagged Red Riot Stamp, Distressed Punk Cutout */
-                      <motion.span
-                        initial={{ x: 18, rotate: -8 }}
-                        animate={{ x: 0, rotate: 0 }}
-                        transition={{ type: 'spring', stiffness: 700, damping: 14 }}
-                        className="inline-block bg-[#FF2A20] text-black px-4 sm:px-6 py-1.5 text-3xl sm:text-5xl md:text-7xl font-bowlby uppercase tracking-tighter shadow-[7px_7px_0px_#000] border-4 border-black ring-4 ring-[#FF3028]/60 [clip-path:polygon(0%_4%,100%_0%,98%_96%,2%_100%)]"
-                      >
-                        <MultilingualText text={w.raw} mode="riot-zone" />
-                      </motion.span>
-                    ) : wasJustDefeated ? (
-                      /* Just-Defeated Word (Damaged / Bruised Jagged Paper Cutout Shoved Back) */
-                      <span className="inline-block bg-[#FFDE38] text-black px-3.5 sm:px-5 py-1 text-2xl sm:text-4xl md:text-6xl font-bowlby uppercase tracking-tight shadow-[4px_4px_0px_#000] border-2 border-black opacity-85 [clip-path:polygon(2%_0%,100%_6%,96%_100%,0%_92%)]">
-                        <MultilingualText text={w.raw} mode="riot-zone" />
-                      </span>
-                    ) : isPunch ? (
-                      /* Heavy Punch Word: Hot Photocopier Yellow */
-                      <span className="inline-block bg-[#FFDE38] text-black px-3.5 sm:px-5 py-1 text-2xl sm:text-4xl md:text-6xl font-bowlby uppercase tracking-tight shadow-[4px_4px_0px_#000] border-2 border-black hover:scale-105 transition-transform [clip-path:polygon(0%_2%,98%_0%,100%_98%,2%_96%)]">
-                        <MultilingualText text={w.raw} mode="riot-zone" />
-                      </span>
-                    ) : wIdx % 2 === 0 ? (
-                      /* High-Contrast Newspaper Cutout White with Torn Rough Edges */
-                      <span className="inline-block bg-[#E8E5DC] text-black px-3.5 sm:px-4 py-1 text-2xl sm:text-4xl md:text-6xl font-bowlby uppercase tracking-tight shadow-[4px_4px_0px_#000] border-2 border-black hover:scale-105 transition-transform [clip-path:polygon(1%_0%,99%_3%,97%_98%,0%_97%)]">
-                        <MultilingualText text={w.raw} mode="riot-zone" />
-                      </span>
-                    ) : (
-                      /* Raw Inverted Black Ink Badge with Torn Clipped Edges */
-                      <span className="inline-block bg-black text-[#E8E5DC] px-3.5 sm:px-4 py-1 border-3 border-white text-2xl sm:text-4xl md:text-6xl font-bowlby uppercase tracking-tight shadow-[4px_4px_0px_#000] hover:scale-105 transition-transform [clip-path:polygon(0%_3%,100%_0%,98%_97%,2%_100%)]">
-                        <MultilingualText text={w.raw} mode="riot-zone" />
-                      </span>
-                    )}
-                  </motion.div>
+                  <span key={w.id}
+                    onClick={() => currentRawLine && onLineClick?.(currentRawLine.timeMs)}
+                    className={`inline-block max-w-full break-words px-[.22em] py-[.06em] font-bowlby uppercase leading-tight tracking-tight shadow-[2px_2px_0_#000] ${paper}`}
+                    style={{ opacity: entered ? 1 : 0, transform: `rotate(${(wIdx % 3 - 1) * 1.3}deg)` }}>
+                    <MultilingualText text={w.raw} mode="riot-zone" />
+                  </span>
                 );
               })}
             </div>

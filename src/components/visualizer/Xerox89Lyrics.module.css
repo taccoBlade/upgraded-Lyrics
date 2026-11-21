@@ -173,3 +173,21 @@
 .printWord { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
 .unprinted { visibility: hidden; }
 .stage .line { width: 100%; text-align: start; text-wrap: wrap; }
+
+/* Burned emulsion curls in from the edges of the exposure. */
+.cover {
+  padding: .45rem .68rem .35rem;
+  background: linear-gradient(108deg,#231410,#522c1d 24%,#201613 70%,#733d22);
+  color: #f1d1a9;
+  box-shadow: 2px 4px 8px #24120d70;
+}
+.cover::before {
+  inset: .4rem auto .4rem .12rem; width: .3rem; height: auto; transform: none;
+  border: 0; background: repeating-linear-gradient(to bottom,#dac09a 0 4px,transparent 4px 12px);
+}
+.print::before {
+  content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: radial-gradient(ellipse at -6% 84%,#24100c 2%,#ffad21 8%,#e34b0ac4 15%,transparent 34%),
+    radial-gradient(ellipse at 102% 3%,#ffbf45d4, #b4321466 13%,transparent 33%),
+    linear-gradient(93deg,transparent 71%,#fff4c92e 71.3%,transparent 71.6%);
+}

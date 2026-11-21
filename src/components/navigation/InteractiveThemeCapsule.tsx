@@ -7,27 +7,14 @@ import { useThemeUnlockStore } from '@/stores/useThemeUnlockStore';
 import { VISUALIZER_THEMES, getThemeMeta } from '@/components/visualizer/themes/ThemeRegistry';
 import { triggerHaptic } from '@/lib/haptics';
 import { playMechanicalClick, playModeWhoosh } from '@/lib/soundFx';
-import { Lock, Sparkles, ChevronDown } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import styles from './InteractiveThemeCapsule.module.css';
 
 interface InteractiveThemeCapsuleProps {
-  onOpenGallery: () => void;
   className?: string;
 }
 
-const SHORT_NAMES: Partial<Record<VisualizerMode, string>> = {
-  'constellation': 'Constellation',
-  'js-terminal': 'JS Terminal',
-  'spotify-card-3d': 'Spotify 3D',
-  'swiss-editorial': 'Swiss Edit.',
-  'thermal-flir': 'Thermal FLIR',
-  'riot-zone': 'Riot Zone',
-  'xerox-89': "Xerox '89",
-  'void': 'The Void',
-  'overworld': 'Overworld',
-};
-
-export function InteractiveThemeCapsule({ onOpenGallery, className = '' }: InteractiveThemeCapsuleProps) {
+export function InteractiveThemeCapsule({ className = '' }: InteractiveThemeCapsuleProps) {
   const visualizerMode = usePlayerStore((s) => s.visualizerMode);
   const setVisualizerMode = usePlayerStore((s) => s.setVisualizerMode);
   const isThemeUnlocked = useThemeUnlockStore((s) => s.isThemeUnlocked);
@@ -36,9 +23,8 @@ export function InteractiveThemeCapsule({ onOpenGallery, className = '' }: Inter
   const [isHovered, setIsHovered] = useState(false);
   const closeTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  const palette = usePlayerStore((s) => s.currentTrack.palette);
   const activeMeta = getThemeMeta(visualizerMode);
-  const activeName = SHORT_NAMES[visualizerMode] || activeMeta?.name || 'Themes';
+  const activeName = activeMeta?.name || 'Themes';
 
   const handleMouseEnter = () => {
     if (closeTimeoutRef.current) {
@@ -79,11 +65,6 @@ export function InteractiveThemeCapsule({ onOpenGallery, className = '' }: Inter
             transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
             onClick={() => setIsHovered(true)}
             className={`${styles.capsule} flex items-center gap-2 h-7 sm:h-8 px-3 rounded-full cursor-pointer group`}
-            style={{
-              '--art-base': palette[1],
-              '--art-accent': palette[2],
-              '--art-light': palette[3],
-            } as React.CSSProperties}
             title="Hover or Click to Expand Theme Engine (shortcut: T)"
           >
             <span aria-hidden="true" className={styles.halo} />
@@ -130,16 +111,7 @@ export function InteractiveThemeCapsule({ onOpenGallery, className = '' }: Inter
                   {activeName}
                 </span>
               </div>
-              <button
-                onClick={() => {
-                  setIsHovered(false);
-                  onOpenGallery();
-                }}
-                className="text-[9px] font-mono uppercase font-bold text-emerald-400 hover:text-emerald-300 hover:underline flex items-center gap-1 cursor-pointer"
-              >
-                <Sparkles size={10} />
-                <span>Gallery View</span>
-              </button>
+
             </div>
 
             {/* Interactive Theme Cards Grid with Miniature Previews & Palettes */}
@@ -167,7 +139,7 @@ export function InteractiveThemeCapsule({ onOpenGallery, className = '' }: Inter
                         isSelected ? 'text-white font-bold' : 'text-neutral-400 group-hover/chip:text-neutral-100'
                       }`}
                     >
-                      {SHORT_NAMES[theme.id] || theme.name}
+                      {theme.name}
                     </span>
                   </button>
                 );

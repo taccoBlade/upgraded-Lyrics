@@ -45,7 +45,16 @@ export function SpotifyCard3d({ lyrics: supplied, className = '' }: VisualizerTh
       <div className="relative min-w-0 max-w-2xl text-center md:flex-1 md:text-left">
         <div className="mb-3 flex items-center justify-center gap-2 font-mono text-[9px] uppercase tracking-[.25em] text-white/55 md:justify-start"><span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: accent }} />{track.artist || 'GATEKEEP.'}</div>
         {previous && <p className="mb-3 line-clamp-2 text-sm text-white/40 sm:text-lg"><MultilingualText text={previous.text} mode="spotify-card-3d" /></p>}
-        <AnimatePresence mode="wait">{line && <motion.div key={`${index}-${line.timeMs}`} initial={{ opacity: 0, y: reduced ? 0 : 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: reduced ? 0 : -10 }} transition={{ duration: reduced ? 0.1 : 0.35 }} className="flex flex-wrap justify-center gap-x-[.22em] gap-y-1 text-balance text-[clamp(1.5rem,4vw,3.8rem)] font-bold leading-[1.18] tracking-tight md:justify-start">{words.map((word, i) => <span key={word.id} className={`max-w-full break-words transition-opacity duration-300 ${i === activeWord ? 'text-white' : 'text-white/75'}`} style={i === activeWord ? { textShadow: `0 0 28px ${accent}99` } : undefined}><MultilingualText text={word.text} mode="spotify-card-3d" /></span>)}</motion.div>}</AnimatePresence>
+        {line && (
+          <div key={line.timeMs} className={`${styles.phrase} flex flex-wrap justify-center gap-x-[.22em] gap-y-1 text-balance text-[clamp(1.5rem,4vw,3.8rem)] font-bold leading-[1.18] tracking-tight md:justify-start`}>
+            {words.map((word, i) => (
+              <span key={word.id} className={styles.word} data-active={i === activeWord}>
+                <MultilingualText text={word.text} mode="spotify-card-3d" />
+                {i === activeWord && <span aria-hidden="true" className={styles.echo}>{word.text}</span>}
+              </span>
+            ))}
+          </div>
+        )}
         {next && <p className="mt-3 line-clamp-2 text-sm text-white/35 sm:text-lg"><MultilingualText text={next.text} mode="spotify-card-3d" /></p>}
       </div>
     </div>

@@ -1,6 +1,6 @@
 export const CINEMATIC_THEMES = {
   'memory-exe': {
-    name: 'Memory.exe',
+    name: 'Dead Air Replay',
     category: 'Experimental',
     tagline: 'A damaged archive briefly resolves into words',
     accentColor: '#FF8787',

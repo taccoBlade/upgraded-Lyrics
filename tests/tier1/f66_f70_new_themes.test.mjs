@@ -38,7 +38,7 @@ const { VoidTheme } = await import('../../src/components/visualizer/themes/VoidT
 const { RiotZone } = await import('../../src/components/visualizer/themes/RiotZone.tsx');
 const { JsTerminalLyrics } = await import('../../src/components/visualizer/themes/JsTerminalLyrics.tsx');
 const { SpotifyCard3d } = await import('../../src/components/visualizer/themes/SpotifyCard3d.tsx');
-const { VisualizerThemeSelector } = await import('../../src/components/visualizer/VisualizerThemeSelector.tsx');
+const { InteractiveThemeCapsule } = await import('../../src/components/navigation/InteractiveThemeCapsule.tsx');
 const {
   createLyricEntranceVariants,
   createActiveWordVariants,
@@ -113,10 +113,10 @@ suite('Master Expansion: Decommissioned Themes Removed & ThemeRegistry Active', 
     expect(usePlayerStore.getState().visualizerMode).toBe(THEME_MODES[0]);
   });
 
-  test('T1.M01.4: VisualizerThemeSelector exports and renders cleanly', () => {
-    expect(typeof VisualizerThemeSelector).toBe('function');
-    expect(pageSrc).toContain('VisualizerThemeSelector');
-    expect(pageSrc).toContain('isThemeSelectorOpen');
+  test('T1.M01.4: the control bar hosts the theme picker without a second gallery', () => {
+    expect(typeof InteractiveThemeCapsule).toBe('function');
+    expect(pageSrc).toContain('<ControlBar />');
+    expect(pageSrc.includes('VisualizerThemeSelector')).toBe(false);
   });
 });
 

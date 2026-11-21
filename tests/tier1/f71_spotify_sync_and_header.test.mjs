@@ -42,12 +42,12 @@ test('ThemeRegistry: total theme count is 10 and getThemeMeta correctly looks up
   expect(VISUALIZER_THEMES).toHaveLength(10);
   const overworld = getThemeMeta('overworld');
   expect(overworld).not.toBe(undefined);
-  expect(overworld.name).toBe('The Overworld');
+  expect(overworld.name).toBe('Last Save');
   expect(overworld.accentColor).toBe('#55FF55');
 
   const swiss = getThemeMeta('swiss-editorial');
   expect(swiss).not.toBe(undefined);
-  expect(swiss.name).toBe('Swiss Editorial');
+  expect(swiss.name).toBe('Red Letter Day');
   expect(swiss.accentColor).toBe('#FF3B30');
 
   const decommissioned = [

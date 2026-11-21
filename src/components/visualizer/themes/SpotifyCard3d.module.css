@@ -54,3 +54,20 @@
   22% { opacity: .78; }
   100% { transform: translateX(85%); opacity: 0; }
 }
+
+.phrase { perspective: 650px; }
+.word { position: relative; max-width: 100%; overflow-wrap: anywhere; color: #ffffffbb; }
+.word[data-active='true'] { color: #fff; text-shadow: 0 0 .28em color-mix(in srgb,var(--foil) 65%,transparent); }
+.echo { display: none; }
+@media (prefers-reduced-motion:no-preference) {
+  .room[data-playing='true'] .phrase { animation: sleeveCut .28s ease-out both; }
+  .room[data-playing='true'] .word[data-active='true'] { animation: grooveStrike .25s ease-out; }
+  .room[data-playing='true'] .echo {
+    display: block; position: absolute; inset: 0; pointer-events: none;
+    color: var(--pearl); clip-path: inset(52% 0 17%);
+    animation: splitEcho .32s cubic-bezier(.16,.8,.2,1) both;
+  }
+}
+@keyframes sleeveCut { from { transform: rotateX(-9deg) translateY(.12em); } to { transform: none; } }
+@keyframes grooveStrike { from { transform: skewX(-6deg); text-shadow: -.055em 0 var(--foil), .055em 0 var(--pearl); } to { transform: none; } }
+@keyframes splitEcho { from { opacity: .9; transform: translateX(.23em); } to { opacity: 0; transform: translateX(0); } }

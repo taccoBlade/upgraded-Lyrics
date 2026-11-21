@@ -615,17 +615,6 @@
 .world[data-world='memory-exe'] .motion {
   mask-image: linear-gradient(90deg, transparent 0%, #0002 40%, black 72%);
 }
-@media (prefers-reduced-motion:no-preference) {
-  .world[data-world='memory-exe'][data-playing='true'] .albumArt:has(.memoryFragment) .memoryFragment {
-    animation: trackingSlip .88s steps(5,end) both;
-  }
-  @keyframes trackingSlip {
-    0% { opacity: .85; transform: translateX(-7%) scaleX(1.07); }
-    30% { opacity: .65; transform: translateX(4%); clip-path: inset(38% 0 39%); }
-    65% { opacity: .4; transform: translateX(-2%); clip-path: inset(74% 0 12%); }
-    100% { opacity: 0; transform: none; }
-  }
-}
 @media (max-width:650px) and (min-height:531px) {
   .world[data-world='memory-exe'] .stage { inset-inline: 7%; flex-direction: column-reverse; justify-content: center; gap: 1rem; }
   .world[data-world='memory-exe'] .albumArt { width: min(32vw,16vh); }
@@ -637,4 +626,20 @@
 @media (max-height:530px) {
   .world[data-world='memory-exe'] .stage { inset-inline: 5% 18%; }
   .world[data-world='memory-exe'] .albumArt { width: min(18vw,26vh); }
+}
+
+.filmFrame::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(0deg,transparent 0 3px,#120d183d 3px 4px);
+}
+@media (prefers-reduced-motion:no-preference) {
+  .world[data-world='memory-exe'][data-playing='true'] .albumArt .memoryFragment {
+    animation: tapeDrag .96s steps(5,end) both;
+  }
+  @keyframes tapeDrag {
+    0% { opacity: .9; clip-path: inset(12% 0 56%); transform: scaleX(1.25) translateX(-5%); filter: sepia(1) saturate(4) hue-rotate(300deg); }
+    32% { opacity: .8; clip-path: inset(44% 0 22%); transform: scaleX(-1.05); filter: hue-rotate(140deg); }
+    62% { opacity: .55; clip-path: inset(72% 0 9%); transform: skewX(-12deg) translateX(3%); }
+    100% { opacity: 0; clip-path: inset(92% 0 6%); transform: none; }
+  }
 }

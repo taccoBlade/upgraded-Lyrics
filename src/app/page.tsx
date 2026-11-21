@@ -10,7 +10,6 @@ import { AmbientShaderAuto } from '@/components/visualizer/AmbientShaderAuto';
 import { ParticleDust } from '@/components/visualizer/ParticleDust';
 import { AudioController } from '@/components/player/AudioController';
 import { SpotifyWebPlayer } from '@/components/player/SpotifyWebPlayer';
-import { VisualizerThemeSelector } from '@/components/visualizer/VisualizerThemeSelector';
 import { SpotifySetupModal } from '@/components/player/SpotifySetupModal';
 import { NoDeviceModal } from '@/components/modals/NoDeviceModal';
 import { LoginGateModal } from '@/components/modals/LoginGateModal';
@@ -21,7 +20,6 @@ import { ThemeBackgroundCover } from '@/components/visualizer/ThemeBackgroundCov
 import { isCinematicTheme } from '@/data/cinematicThemes';
 
 export default function HomePage() {
-  const [isThemeSelectorOpen, setIsThemeSelectorOpen] = useState(false);
   const isSetupModalOpen = useSpotifyStore((s) => s.isSetupModalOpen);
   const closeSetupModal = useSpotifyStore((s) => s.closeSetupModal);
   const initAuth = useSpotifyStore((s) => s.initAuth);
@@ -62,7 +60,7 @@ export default function HomePage() {
         </>}
 
         {/* Global Clean Top Navigation */}
-        <ControlBar onOpenThemeSelector={() => setIsThemeSelectorOpen(true)} />
+        <ControlBar />
 
         {/* Main Adaptive Workspace Viewport (Smoothly blurs in any theme when player is centered) */}
         <section
@@ -118,7 +116,6 @@ export default function HomePage() {
         {/* Background Audio Engine & Modals */}
         <AudioController />
         <SpotifyWebPlayer />
-        <VisualizerThemeSelector isOpen={isThemeSelectorOpen} onClose={() => setIsThemeSelectorOpen(false)} />
         <SpotifySetupModal isOpen={isSetupModalOpen} onClose={closeSetupModal} />
         <NoDeviceModal />
         <LoginGateModal />
