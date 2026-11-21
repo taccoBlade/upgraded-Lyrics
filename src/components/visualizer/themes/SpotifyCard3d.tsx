@@ -5,6 +5,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { MultilingualText } from '@/lib/typographyEngine';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
+import amber from '../../AmberLight.module.css';
 import styles from './SpotifyCard3d.module.css';
 import { useThemeTransition } from '../ThemeTransitionOrchestrator';
 import { VisualizerThemeProps } from './ThemeRegistry';
@@ -36,6 +37,8 @@ export function SpotifyCard3d({ lyrics: supplied, className = '' }: VisualizerTh
       <div className="relative aspect-square w-[min(48vw,26vh,230px)] shrink-0 md:w-[min(31vw,52vh,410px)]">
         <div aria-hidden="true" className={styles.pool} />
         <div aria-hidden="true" className={styles.record}><div className={styles.grooves} /></div>
+        <div aria-hidden="true" className={`${amber.light} ${styles.sleeveHalo}`} />
+        <div aria-hidden="true" className={`${amber.light} ${styles.sleeveRim}`} />
         <AnimatePresence mode="wait"><motion.div key={track.albumArt || 'empty'} initial={{ opacity: 0, rotateY: reduced ? 0 : -20 }} animate={{ opacity: 1, rotateY: 0 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? 0.1 : 0.55 }} className="absolute inset-0 overflow-hidden rounded-md border border-white/25 bg-[#171820] shadow-[0_30px_80px_rgba(0,0,0,.7)]" style={{ transformStyle: 'preserve-3d' }}>
           {track.albumArt && <img src={track.albumArt} alt={track.album || track.title} className="h-full w-full object-cover" />}
           <div aria-hidden="true" className={styles.edge} />

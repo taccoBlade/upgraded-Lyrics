@@ -1,0 +1,16 @@
+@font-face {
+  font-family: 'Warriot Strange';
+  src: url('/fonts/scenes/warriot-strange/warriotstrange-Bold.otf') format('opentype');
+  font-weight: bold;
+  font-display: swap;
+}
+.cutout { --jab: -.09em; --lean: -5deg; transform-origin: 50% 85%; }
+.cutout[data-hand='1'] { --jab: .09em; --lean: 5deg; }
+@media (prefers-reduced-motion: no-preference) {
+  .cutout[data-strike='true'] { animation: jab .19s cubic-bezier(.15,.9,.2,1) both; }
+  @keyframes jab {
+    0% { transform: translateX(var(--jab)) skewX(var(--lean)) scaleY(.89); }
+    45% { transform: translateY(-.035em) scaleY(1.045); }
+    100% { transform: none; }
+  }
+}

@@ -55,13 +55,20 @@ export function Xerox89Lyrics({ className = '', customLyrics }: Xerox89LyricsPro
       <div className={styles.light} aria-hidden="true" />
       <aside aria-hidden="true" className={styles.scrap} style={{ '--scrap-angle': `${-9 + (track.id.charCodeAt(0) || 0) % 13}deg` } as React.CSSProperties}>
         {track.artist}<br />{track.title.slice(0, Math.ceil(track.title.length / 2))}
+        {track.albumArt && (
+          <div className={styles.proofs}>
+            {[0, 1, 2].map((frame) => (
+              <span key={frame}><img src={track.albumArt} alt="" /></span>
+            ))}
+          </div>
+        )}
       </aside>
       {track.albumArt && (
         <figure className={styles.cover}>
           <div className={styles.print}>
             <img src={track.albumArt} alt={`Album artwork for ${track.album || track.title}`} />
           </div>
-          <figcaption>{track.title}<br /><span>{track.artist}</span></figcaption>
+          <figcaption><small className={styles.exposure}>35 MM {index >= 0 && ` / FRAME ${String(index + 1).padStart(2, '0')}`}</small>{track.title}<br /><span>{track.artist}</span></figcaption>
         </figure>
       )}
       <div className={styles.stage}>

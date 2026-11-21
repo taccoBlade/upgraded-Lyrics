@@ -1,0 +1,10 @@
+.light {
+  --art-base: #a53800;
+  --art-accent: #ff8700;
+  --art-light: #ffcb00;
+  background: linear-gradient(115deg, var(--art-base), var(--art-accent) 25%, var(--art-light) 45%, var(--art-base) 65%, var(--art-accent) 85%, var(--art-base));
+  background-size: 250% 100%;
+  animation: drift 7s ease-in-out infinite alternate;
+}
+@keyframes drift { to { background-position: 100% 50%; } }
+@media (prefers-reduced-motion: reduce) { .light { animation: none; } }

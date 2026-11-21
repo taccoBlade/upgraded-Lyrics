@@ -154,7 +154,7 @@ export const THEME_TYPOGRAPHY_CONFIG: Partial<Record<VisualizerMode, ThemeTypogr
   'riot-zone': {
     id: 'riot-zone',
     name: 'Riot Zone',
-    lyricsFont: 'Bowlby One SC',
+    lyricsFont: 'Warriot Strange',
     metadataFont: 'Special Elite',
     fontWeight: 400,
     fontStyle: 'normal',

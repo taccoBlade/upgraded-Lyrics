@@ -8,6 +8,7 @@ import { useThemeTransition } from '../ThemeTransitionOrchestrator';
 import { analyzeLyricLine, TokenizedWord } from '@/components/visualizer/keywordPuncher';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
 import { useVirtualizedLyrics } from '@/hooks/useVirtualizedLyrics';
+import styles from './RiotZone.module.css';
 import { MultilingualText } from '@/lib/typographyEngine';
 
 export function RiotZone({
@@ -245,9 +246,9 @@ export function RiotZone({
                 const entered = activeWordIndex < 0 || wIdx <= activeWordIndex;
                 const paper = active ? 'bg-[#ff392a] text-black' : w.isPunch ? 'bg-[#ffdc39] text-black' : wIdx % 2 ? 'bg-black text-[#ede8d9]' : 'bg-[#ede8d9] text-black';
                 return (
-                  <span key={w.id}
+                  <span key={w.id} data-strike={active} data-hand={wIdx % 2}
                     onClick={() => currentRawLine && onLineClick?.(currentRawLine.timeMs)}
-                    className={`inline-block max-w-full break-words px-[.22em] py-[.06em] font-bowlby uppercase leading-tight tracking-tight shadow-[2px_2px_0_#000] ${paper}`}
+                    className={`inline-block max-w-full break-words px-[.22em] py-[.06em] ${styles.cutout} uppercase leading-tight tracking-tight shadow-[2px_2px_0_#000] ${paper}`}
                     style={{ opacity: entered ? 1 : 0, transform: `rotate(${(wIdx % 3 - 1) * 1.3}deg)` }}>
                     <MultilingualText text={w.raw} mode="riot-zone" />
                   </span>

@@ -39,7 +39,7 @@ suite('Feature 73: Theme-Specific Typography System', () => {
     expect(THEME_TYPOGRAPHY_CONFIG.void.metadataFont).toBe('Geist Mono');
 
     // 7. Riot Zone
-    expect(THEME_TYPOGRAPHY_CONFIG['riot-zone'].lyricsFont).toBe('Bowlby One SC');
+    expect(THEME_TYPOGRAPHY_CONFIG['riot-zone'].lyricsFont).toBe('Warriot Strange');
     expect(THEME_TYPOGRAPHY_CONFIG['riot-zone'].metadataFont).toBe('Special Elite');
 
     // 8. Xerox 89

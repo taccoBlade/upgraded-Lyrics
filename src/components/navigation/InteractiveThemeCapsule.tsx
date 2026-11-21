@@ -8,6 +8,7 @@ import { VISUALIZER_THEMES, getThemeMeta } from '@/components/visualizer/themes/
 import { triggerHaptic } from '@/lib/haptics';
 import { playMechanicalClick, playModeWhoosh } from '@/lib/soundFx';
 import { ChevronDown } from 'lucide-react';
+import amber from '../AmberLight.module.css';
 import styles from './InteractiveThemeCapsule.module.css';
 
 interface InteractiveThemeCapsuleProps {
@@ -67,7 +68,8 @@ export function InteractiveThemeCapsule({ className = '' }: InteractiveThemeCaps
             className={`${styles.capsule} flex items-center gap-2 h-7 sm:h-8 px-3 rounded-full cursor-pointer group`}
             title="Hover or Click to Expand Theme Engine (shortcut: T)"
           >
-            <span aria-hidden="true" className={styles.halo} />
+            <span aria-hidden="true" className={`${styles.halo} ${amber.light}`} />
+            <span aria-hidden="true" className={`${styles.rim} ${amber.light}`} />
             <span aria-hidden="true" className={`${styles.beacon} w-2 h-2 rounded-full shrink-0`} />
 
             {/* Monospace Theme Title */}

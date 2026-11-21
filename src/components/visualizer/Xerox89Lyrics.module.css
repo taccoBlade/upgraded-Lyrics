@@ -191,3 +191,58 @@
     radial-gradient(ellipse at 102% 3%,#ffbf45d4, #b4321466 13%,transparent 33%),
     linear-gradient(93deg,transparent 71%,#fff4c92e 71.3%,transparent 71.6%);
 }
+
+.proofs {
+  display: flex; margin: .65rem -.3rem 0; gap: 3px;
+  padding: 5px 3px; background: #32221b;
+  border-block: 2px dotted #997959;
+}
+.proofs span { position: relative; flex: 1; min-width: 0; overflow: hidden; aspect-ratio: .94; }
+.proofs img { width: 100%; height: 100%; object-fit: cover; filter: grayscale(1) sepia(.45); }
+.proofs span:nth-child(2) img { transform: scale(1.6); transform-origin: 40% 35%; }
+.proofs span:last-child img { transform: scale(2); transform-origin: 70% 55%; filter: grayscale(1) invert(.85); }
+.proofs span:nth-child(2)::after { content: ''; position: absolute; inset: 2%; border: 2px solid #ba3327; border-radius: 50%; transform: rotate(-16deg); }
+.exposure { display: block; margin-bottom: .28rem; color: #edbc82; font: .55rem/1.4 monospace; letter-spacing: .09em; }
+@media (max-height:530px) { .proofs { display: none; } }
+
+/* Darkroom table, illuminated manuscript and a developed print. */
+.world { background: #171212; }
+.paper {
+  background:
+    radial-gradient(ellipse at 78% 32%, #a4321d5c, transparent 52%),
+    repeating-linear-gradient(96deg,transparent 0 89px,#09060433 90px 92px),
+    linear-gradient(110deg,#211c1ae8,#2e1d1be0 58%,#190b0cee),
+    url('/themes/xerox-paper.webp') center / cover;
+}
+.stage {
+  inset: 17% 33% 21% 12%; align-items: flex-start;
+  padding: clamp(1.5rem,4vw,4.8rem);
+  isolation: isolate; mix-blend-mode: normal;
+  filter: drop-shadow(1px 9px 7px #09020088);
+}
+.stage::before, .stage::after { content: ''; position: absolute; pointer-events: none; }
+.stage::before {
+  z-index: -1; inset: 0; transform: rotate(-1deg);
+  background: radial-gradient(ellipse at 100% 0%, #b8723780, transparent 36%),
+    linear-gradient(105deg,#e5d4b384,#f8eace99 45%,#d9bc8a77),
+    url('/themes/xerox-paper.webp') center / 48rem auto;
+  clip-path: polygon(0 1%,100% 0,99.5% 97%,96% 98%,91% 97.6%,86% 99%,79% 98%,75% 99.3%,67% 98%,60% 99.5%,52% 98.3%,46% 99%,38% 98.5%,32% 99.5%,24% 98%,17% 99%,10% 98.2%,4% 99%,0 97%);
+}
+.stage::after {
+  inset: 9% 5% auto; height: .45rem; border-top: 1px solid #774e3888;
+  border-left: 1px solid #774e38; border-right: 1px solid #774e38;
+}
+.stage .previous { text-align: start; opacity: .58; }
+.cover { z-index: 2; right: 8%; width: min(24vw,38vh,21rem); box-shadow: 0 12px 22px #0a0304ba; }
+.scrap { z-index: 1; left: 1%; bottom: 9%; width: clamp(7rem,13vw,12rem); opacity: 1; }
+@media (max-width:640px) and (min-height:531px) {
+  .cover { top: 4rem; right: 9%; width: min(31vw,18vh); }
+  .scrap { top: 4.6rem; left: 8%; bottom: auto; width: 35%; padding: .8rem; }
+  .stage { inset: max(13rem,32vh) 5% 7rem; padding: 1.3rem; }
+}
+@media (max-height:530px) {
+  .stage { inset: 3.4rem 30% 5.8rem 4%; padding: 1rem 1.4rem; }
+  .cover { right: 4%; width: min(22vw,36vh); top: 45%; }
+  .scrap { display: none; }
+  .stage .previous { display: none; }
+}

@@ -5,7 +5,6 @@ import { CINEMATIC_THEMES, cinematicArtwork, type CinematicThemeId } from '@/dat
 import type { LyricLine } from '@/lib/lrclib';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { computeLineWordTimings, resolveWordSyncState, type SyncedWord } from '@/lib/wordSyncEngine';
-import { SceneMotion } from './SceneMotion';
 import styles from './CinematicLyrics.module.css';
 
 function TimedLine({ line, words }: { line: LyricLine; words: SyncedWord[] }) {
@@ -43,9 +42,6 @@ export function CinematicLyrics({ mode, lyrics }: { mode: CinematicThemeId; lyri
   const albumArt = usePlayerStore((state) => state.currentTrack.albumArt);
   const albumName = usePlayerStore((state) => state.currentTrack.album || state.currentTrack.title);
   const duration = usePlayerStore((state) => state.currentTrack.durationMs);
-  const playing = usePlayerStore((state) => state.isPlaying);
-  const imageRef = React.useRef<HTMLImageElement>(null);
-  const seed = React.useMemo(() => Array.from(trackId).reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) % 8191, 1), [trackId]);
   const theme = CINEMATIC_THEMES[mode];
   const line = lyrics[index];
   const previous = lyrics[index - 1];
@@ -58,12 +54,11 @@ export function CinematicLyrics({ mode, lyrics }: { mode: CinematicThemeId; lyri
   } as React.CSSProperties;
 
   return (
-    <div className={styles.world} data-world={mode} data-playing={playing} style={style} aria-label={theme.name}>
-      <img ref={imageRef} className={styles.artwork} data-visible="true" src={cinematicArtwork(mode)}
+    <div className={styles.world} data-world={mode} style={style} aria-label={theme.name}>
+      <img className={styles.artwork} data-visible="true" src={cinematicArtwork(mode)}
         alt="" draggable={false} />
       <div className={styles.atmosphere} aria-hidden="true" />
       <div className={styles.effect} aria-hidden="true" />
-      <SceneMotion mode={mode} imageRef={imageRef} seed={seed} index={index} words={words} lineTime={line?.timeMs} />
       <div className={styles.stage}>
         {line && (
           <div className={styles.lyrics}>
@@ -82,7 +77,7 @@ export function CinematicLyrics({ mode, lyrics }: { mode: CinematicThemeId; lyri
           <figure className={styles.albumArt}>
             <div className={styles.filmFrame}>
               <img src={albumArt} alt={`Album artwork for ${albumName}`} />
-              <img key={`${trackId}-${index}`} className={styles.memoryFragment} src={albumArt} alt="" aria-hidden="true" />
+              <img className={styles.memoryFragment} src={albumArt} alt="" aria-hidden="true" />
             </div>
             <figcaption>{albumName}</figcaption>
           </figure>

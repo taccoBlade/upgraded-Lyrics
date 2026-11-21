@@ -71,3 +71,6 @@
 @keyframes sleeveCut { from { transform: rotateX(-9deg) translateY(.12em); } to { transform: none; } }
 @keyframes grooveStrike { from { transform: skewX(-6deg); text-shadow: -.055em 0 var(--foil), .055em 0 var(--pearl); } to { transform: none; } }
 @keyframes splitEcho { from { opacity: .9; transform: translateX(.23em); } to { opacity: 0; transform: translateX(0); } }
+
+.sleeveHalo, .sleeveRim { position: absolute; inset: -2px; border-radius: 8px; pointer-events: none; }
+.sleeveHalo { filter: blur(12px); opacity: .74; }
