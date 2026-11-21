@@ -1,0 +1,56 @@
+.room {
+  background: radial-gradient(ellipse at 27% 56%, color-mix(in srgb,var(--foil) 20%,#151119), transparent 53%), #08090e;
+  isolation: isolate;
+}
+.spotlight {
+  position: absolute;
+  inset: -15% 0 -8% -12%;
+  pointer-events: none;
+  background: conic-gradient(from 153deg at 46% 0%, transparent 0deg, color-mix(in srgb,var(--pearl) 12%,transparent) 6deg, transparent 9deg, color-mix(in srgb,var(--foil) 22%,transparent) 18deg, transparent 29deg);
+  mask-image: linear-gradient(to bottom,black 12%,#000a 62%,transparent 95%);
+  filter: blur(9px);
+  transform-origin: 46% 0;
+}
+.pool {
+  position: absolute;
+  inset: 91% -30% -13%;
+  background: radial-gradient(ellipse,color-mix(in srgb,var(--pearl) 48%,transparent),color-mix(in srgb,var(--foil) 24%,transparent) 30%,transparent 70%);
+  filter: blur(8px);
+}
+.record {
+  position: absolute;
+  inset: 3% -24% 3% 30%;
+  overflow: hidden;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb,var(--pearl) 50%,#29262c);
+  background: #14151a;
+  box-shadow: 3px 1px 1px #08090d, 7px 9px 22px #0009;
+}
+.grooves {
+  position: absolute; inset: 0; border-radius: inherit;
+  background: repeating-radial-gradient(circle,transparent 0 1px,#0005 2px,transparent 3px),
+    conic-gradient(from 25deg,#121218,var(--foil) 48deg,#282831 56deg,#0d0d13 86deg,#46434a 142deg,#111117 164deg,var(--pearl) 232deg,#25252b 245deg,#121218 325deg);
+}
+.edge, .glint { position: absolute; inset: 0; pointer-events: none; }
+.edge {
+  border-radius: inherit;
+  box-shadow: inset 1px 1px 1px #ffffffe0,inset -2px -1px 2px color-mix(in srgb,var(--foil) 72%,transparent);
+}
+.glint {
+  opacity: 0;
+  background: linear-gradient(112deg,transparent 38%,color-mix(in srgb,var(--pearl) 15%,transparent) 46%,#fff6 49%,transparent 50%,color-mix(in srgb,var(--foil) 20%,transparent) 52%,transparent 56%);
+  mix-blend-mode: screen;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .spotlight { animation: pan 19s ease-in-out infinite alternate; }
+  .grooves { animation: turn 24s linear infinite; }
+  .glint { animation: polish 1.45s ease-out both; }
+  .room[data-playing='false'] :is(.spotlight,.grooves,.glint) { animation-play-state: paused; }
+}
+@keyframes pan { from { transform: rotate(-7deg); } to { transform: rotate(8deg); } }
+@keyframes turn { to { transform: rotate(1turn); } }
+@keyframes polish {
+  0% { transform: translateX(-70%); opacity: 0; }
+  22% { opacity: .78; }
+  100% { transform: translateX(85%); opacity: 0; }
+}

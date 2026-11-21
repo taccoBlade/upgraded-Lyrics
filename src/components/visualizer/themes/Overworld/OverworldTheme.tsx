@@ -38,7 +38,7 @@ export const OverworldTheme: React.FC<VisualizerThemeProps> = ({
       />
 
       {/* 2. BACKGROUND SNOW LAYER (Drifting behind floating lyrics) */}
-      <OverworldSnow layer="background" particleCount={55} />
+      <OverworldSnow layer="background" particleCount={22} />
 
       {/* 3. FLOATING KINETIC MINECRAFT LYRICS (Positioned in open twilight sky above landscape) */}
       <div className="fixed inset-0 z-20 flex items-center justify-center pointer-events-auto px-4 pt-16 sm:pt-20 pb-36 sm:pb-44">
@@ -50,7 +50,7 @@ export const OverworldTheme: React.FC<VisualizerThemeProps> = ({
       </div>
 
       {/* 4. FOREGROUND SNOW LAYER (Cinematic flakes falling gently in front of lyrics) */}
-      <OverworldSnow layer="foreground" particleCount={32} />
+      <OverworldSnow layer="foreground" particleCount={8} />
     </div>
   );
 };

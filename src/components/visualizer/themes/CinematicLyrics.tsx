@@ -61,12 +61,6 @@ export function CinematicLyrics({ mode, lyrics }: { mode: CinematicThemeId; lyri
     <div className={styles.world} data-world={mode} data-playing={playing} style={style} aria-label={theme.name}>
       <img ref={imageRef} className={styles.artwork} data-visible="true" src={cinematicArtwork(mode)}
         alt="" draggable={false} />
-      {albumArt && (
-        <figure className={styles.albumArt}>
-          <img src={albumArt} alt={`Album artwork for ${albumName}`} />
-          {mode === 'memory-exe' && <img key={`${trackId}-${index}`} className={styles.memoryFragment} src={albumArt} alt="" aria-hidden="true" />}
-        </figure>
-      )}
       <div className={styles.atmosphere} aria-hidden="true" />
       <div className={styles.effect} aria-hidden="true" />
       <SceneMotion mode={mode} imageRef={imageRef} seed={seed} index={index} words={words} lineTime={line?.timeMs} />
@@ -83,6 +77,15 @@ export function CinematicLyrics({ mode, lyrics }: { mode: CinematicThemeId; lyri
               <p className={styles.upcoming} dir="auto" aria-hidden="true">{lyrics[index + 1].text}</p>
             )}
           </div>
+        )}
+        {albumArt && (
+          <figure className={styles.albumArt}>
+            <div className={styles.filmFrame}>
+              <img src={albumArt} alt={`Album artwork for ${albumName}`} />
+              <img key={`${trackId}-${index}`} className={styles.memoryFragment} src={albumArt} alt="" aria-hidden="true" />
+            </div>
+            <figcaption>{albumName}</figcaption>
+          </figure>
         )}
       </div>
     </div>

@@ -573,3 +573,68 @@
 @media (prefers-reduced-motion: reduce) {
   .world[data-world='memory-exe'] .albumArt .memoryFragment { animation: none; opacity: 0; }
 }
+
+/* Place the transcript in the architectural shadow and the film at its edge. */
+.world[data-world='memory-exe'] .stage {
+  inset-inline: 7% 34%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: clamp(1rem, 3vw, 3.25rem);
+}
+.world[data-world='memory-exe'] .lyrics { flex: 1; min-width: 0; text-align: start; }
+.world[data-world='memory-exe'] .albumArt {
+  position: relative;
+  inset: auto;
+  flex: none;
+  width: clamp(7rem, 14vw, 15rem);
+  aspect-ratio: auto;
+  transform: rotate(-2deg);
+  padding: .78rem .42rem .35rem;
+  border: 0;
+  opacity: 1;
+  background: #241f20;
+  box-shadow: inset 0 1px #bfb2a780, 0 4px 12px #080609a8;
+}
+.world[data-world='memory-exe'] .albumArt::before {
+  content: '';
+  position: absolute;
+  inset: .25rem .45rem auto;
+  height: .25rem;
+  background: repeating-linear-gradient(90deg, #978984 0 5px, transparent 5px 13px);
+}
+.world[data-world='memory-exe'] .albumArt::after { content: none; }
+.filmFrame { position: relative; overflow: hidden; aspect-ratio: 1; }
+.world[data-world='memory-exe'] .albumArt img { filter: brightness(1.14); }
+.albumArt figcaption {
+  padding: .35rem .1rem 0; color: #e3d8c9;
+  font: .73rem/1.3 monospace;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.world[data-world='memory-exe'] .albumArt .memoryFragment { inset: 0; width: 100%; height: 100%; }
+.world[data-world='memory-exe'] .motion {
+  mask-image: linear-gradient(90deg, transparent 0%, #0002 40%, black 72%);
+}
+@media (prefers-reduced-motion:no-preference) {
+  .world[data-world='memory-exe'][data-playing='true'] .albumArt:has(.memoryFragment) .memoryFragment {
+    animation: trackingSlip .88s steps(5,end) both;
+  }
+  @keyframes trackingSlip {
+    0% { opacity: .85; transform: translateX(-7%) scaleX(1.07); }
+    30% { opacity: .65; transform: translateX(4%); clip-path: inset(38% 0 39%); }
+    65% { opacity: .4; transform: translateX(-2%); clip-path: inset(74% 0 12%); }
+    100% { opacity: 0; transform: none; }
+  }
+}
+@media (max-width:650px) and (min-height:531px) {
+  .world[data-world='memory-exe'] .stage { inset-inline: 7%; flex-direction: column-reverse; justify-content: center; gap: 1rem; }
+  .world[data-world='memory-exe'] .albumArt { width: min(32vw,16vh); }
+}
+
+@media (max-width: 650px) and (min-height:531px) {
+  .world[data-world='memory-exe'] .lyrics { flex: none; text-align: center; }
+}
+@media (max-height:530px) {
+  .world[data-world='memory-exe'] .stage { inset-inline: 5% 18%; }
+  .world[data-world='memory-exe'] .albumArt { width: min(18vw,26vh); }
+}

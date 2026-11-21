@@ -38,10 +38,24 @@ export function Xerox89Lyrics({ className = '', customLyrics }: Xerox89LyricsPro
     return end;
   });
 
+  // Keep every word in the layout so typing cannot change its line break.
+  const printRuns = useMemo(() => {
+    const text = line?.text ?? '';
+    let offset = 0;
+    return (text.match(/\s+|\S+/gu) ?? []).map((text) => {
+      const start = offset;
+      offset += text.length;
+      return { text, start };
+    });
+  }, [line?.text]);
+
   return (
     <div className={`${styles.world} ${className}`} data-playing={playing}>
       <div className={styles.paper} aria-hidden="true" />
       <div className={styles.light} aria-hidden="true" />
+      <aside aria-hidden="true" className={styles.scrap} style={{ '--scrap-angle': `${-9 + (track.id.charCodeAt(0) || 0) % 13}deg` } as React.CSSProperties}>
+        {track.artist}<br />{track.title.slice(0, Math.ceil(track.title.length / 2))}
+      </aside>
       {track.albumArt && (
         <figure className={styles.cover}>
           <div className={styles.print}>
@@ -55,7 +69,17 @@ export function Xerox89Lyrics({ className = '', customLyrics }: Xerox89LyricsPro
         {line && (
           <p key={`${index}-${line.timeMs}`} className={styles.line} dir="auto">
             <span className="sr-only">{line.text}</span>
-            <span aria-hidden="true" className={styles.typed}>{line.text.slice(0, characterCount)}</span>
+            <span aria-hidden="true" className={styles.typed}>
+              {printRuns.map(({ text, start }) => {
+                if (/^\s/u.test(text)) return text;
+                const split = Math.max(0, characterCount - start);
+                return (
+                  <span className={styles.printWord} key={start}>
+                    {text.slice(0, split)}<span className={styles.unprinted}>{text.slice(split)}</span>
+                  </span>
+                );
+              })}
+            </span>
           </p>
         )}
       </div>

@@ -1,12 +1,4 @@
 export const CINEMATIC_THEMES = {
-  suiboku: {
-    name: 'Suiboku',
-    category: 'Minimal',
-    tagline: 'Ink washes into the mist on handmade paper',
-    accentColor: '#A32E27',
-    backdrop: '#D9C7A9',
-    glyph: '墨',
-  },
   'memory-exe': {
     name: 'Memory.exe',
     category: 'Experimental',

@@ -28,7 +28,7 @@ export function SpotifyLoginButton({ className = '', variant = 'full' }: Spotify
   const openSetupModal = useSpotifyStore((s) => s.openSetupModal);
 
   const isConnected = Boolean((session && session.user) || isStoreAuth);
-  const labelVisibility = variant === 'compact' ? 'hidden sm:inline' : '';
+  const labelVisibility = variant === 'compact' ? 'hidden' : '';
 
   const handleClick = () => {
     triggerHaptic('light');
@@ -38,7 +38,7 @@ export function SpotifyLoginButton({ className = '', variant = 'full' }: Spotify
   if (status === 'loading') {
     return (
       <div
-        className={`flex items-center justify-center w-8 h-8 rounded-full bg-black/40 border border-white/10 text-neutral-400 select-none ${className}`}
+        className={`flex items-center justify-center w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-black/40 border border-white/10 text-neutral-400 select-none ${className}`}
       >
         <Radio size={13} className="animate-spin text-emerald-400" />
       </div>
@@ -55,7 +55,7 @@ export function SpotifyLoginButton({ className = '', variant = 'full' }: Spotify
     return (
       <button
         onClick={handleClick}
-        className={`flex items-center h-7 sm:h-8 rounded-full border gap-2 backdrop-blur-xl transition-all cursor-pointer ${variant === 'compact' ? 'w-7 justify-center px-0 sm:w-auto sm:px-3' : 'px-2.5 sm:px-3'} ${
+        className={`flex items-center h-7 sm:h-8 rounded-full border gap-2 backdrop-blur-xl transition-all cursor-pointer ${variant === 'compact' ? 'w-7 sm:w-8 justify-center px-0' : 'px-2.5 sm:px-3'} ${
           hasError
             ? 'bg-amber-500/10 border-amber-500/30 text-amber-300 hover:bg-amber-500/20'
             : 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300 hover:border-emerald-400 hover:bg-emerald-900/50 shadow-[0_0_12px_rgba(29,185,84,0.25)]'
@@ -63,8 +63,8 @@ export function SpotifyLoginButton({ className = '', variant = 'full' }: Spotify
         title="Spotify Connected — Click for settings, guide & disconnect"
         aria-label="Spotify Settings"
       >
-        {variant === 'compact' && <SpotifyBrandIcon className="w-3.5 h-3.5 sm:hidden" fill="#1DB954" />}
-        <div className={`shrink-0 items-center justify-center w-4 h-4 ${variant === 'compact' ? 'hidden sm:flex' : 'flex'}`}>
+        {variant === 'compact' && <SpotifyBrandIcon className="w-3.5 h-3.5" fill="#1DB954" />}
+        <div className={`shrink-0 items-center justify-center w-4 h-4 ${variant === 'compact' ? 'hidden' : 'flex'}`}>
           {userImage ? (
             <img
               src={userImage}
@@ -90,7 +90,7 @@ export function SpotifyLoginButton({ className = '', variant = 'full' }: Spotify
   return (
     <button
       onClick={handleClick}
-      className={`flex items-center h-7 sm:h-8 rounded-full border border-emerald-500/35 bg-[#0A0C10]/85 hover:bg-emerald-500/15 hover:border-emerald-500/60 text-white font-mono text-[10px] sm:text-[11px] font-semibold px-2.5 sm:px-3.5 gap-2 transition-all cursor-pointer shadow-[0_0_10px_rgba(16,185,129,0.15)] ${className}`}
+      className={`flex items-center h-7 sm:h-8 rounded-full border border-emerald-500/35 bg-[#0A0C10]/85 hover:bg-emerald-500/15 hover:border-emerald-500/60 text-white font-mono text-[10px] sm:text-[11px] font-semibold ${variant === 'compact' ? 'w-7 sm:w-8 justify-center px-0' : 'px-2.5 sm:px-3.5'} gap-2 transition-all cursor-pointer shadow-[0_0_10px_rgba(16,185,129,0.15)] ${className}`}
       title="Connect Spotify for Live Synced Visualizer"
       aria-label="Connect Spotify"
     >

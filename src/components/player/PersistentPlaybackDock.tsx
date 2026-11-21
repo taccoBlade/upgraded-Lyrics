@@ -140,7 +140,7 @@ export function PersistentPlaybackDock() {
           },
         }}
         className={`relative pointer-events-auto select-none ${
-          isPlayingSong ? 'w-[calc(100%-2rem)] max-w-sm sm:max-w-md' : 'w-auto max-w-sm'
+          isPlayingSong ? 'w-[calc(100%-1.5rem)] max-w-sm sm:max-w-lg' : 'w-auto max-w-sm'
         }`}
         aria-label="Playback dock"
       >
@@ -277,7 +277,7 @@ export function PersistentPlaybackDock() {
 
         <motion.div
           layout
-          className="relative rounded-2xl bg-[#08090D]/90 backdrop-blur-2xl border border-white/15 px-3.5 py-2.5 sm:px-4 sm:py-2.5 shadow-[0_16px_50px_rgba(0,0,0,0.85)] overflow-hidden"
+          className="relative rounded-2xl bg-[#08090D]/90 backdrop-blur-2xl border border-white/15 px-3 py-1.5 sm:px-3 sm:py-2 shadow-[0_16px_50px_rgba(0,0,0,0.85)] overflow-hidden"
         >
           <AnimatePresence mode="wait">
             {!isPlayingSong ? (
@@ -326,9 +326,9 @@ export function PersistentPlaybackDock() {
                   />
                 </div>
 
-                <div className="flex items-center justify-between gap-2 sm:gap-3 min-w-0 mt-0.5">
+                <div className="grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-1 sm:flex sm:justify-between min-w-0 mt-0.5">
                   {/* Track Artwork & Info with Cinematic Cover Art Entrance */}
-                  <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+                  <div className="col-span-2 flex items-center gap-2 min-w-0 flex-1">
                     <motion.div
                       initial={{ scale: 0.4, opacity: 0, rotate: -8 }}
                       animate={{ scale: 1, opacity: 1, rotate: 0 }}
@@ -386,7 +386,7 @@ export function PersistentPlaybackDock() {
                   </div>
 
                   {/* Timecode, Sync Offset Calibration Pill & Fullscreen Trigger */}
-                  <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                  <div className="flex justify-end items-center gap-1 sm:gap-1.5 shrink-0">
                     {/* Sync Timing Calibration Pill */}
                     <button
                       onClick={() => {
@@ -403,11 +403,11 @@ export function PersistentPlaybackDock() {
                       aria-label="Calibrate sync timing"
                     >
                       <Timer size={12} className={syncOffsetMs !== 0 ? 'text-emerald-400' : 'text-neutral-400'} />
-                      <span>{syncOffsetMs > 0 ? `+${syncOffsetMs}ms` : syncOffsetMs < 0 ? `${syncOffsetMs}ms` : 'Sync'}</span>
+                      <span className="hidden sm:inline">{syncOffsetMs > 0 ? `+${syncOffsetMs}ms` : syncOffsetMs < 0 ? `${syncOffsetMs}ms` : 'Sync'}</span>
                     </button>
 
                     {/* Elapsed / Total Time */}
-                    <div className="flex items-center gap-1 font-mono text-[10px] sm:text-[11px] text-neutral-300 bg-[#14151B]/90 px-2.5 sm:px-3 py-1.5 rounded-full shadow-inner">
+                    <div className="flex items-center gap-1 font-mono text-[10px] sm:text-[11px] text-neutral-300 bg-[#14151B]/90 px-1 sm:px-2 py-1 rounded-full">
                       <span className="text-white font-medium">{elapsedTime}</span>
                       <span className="text-neutral-600">/</span>
                       <span className="text-neutral-400">{totalTime}</span>

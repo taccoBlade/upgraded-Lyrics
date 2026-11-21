@@ -27,6 +27,14 @@ export async function resolve(specifier, context, nextResolve) {
 }
 
 export async function load(url, context, nextLoad) {
+  if (url.endsWith('.module.css')) {
+    // Node component tests use local class names in place of Next's scoped names.
+    return {
+      format: 'module',
+      shortCircuit: true,
+      source: 'export default new Proxy({}, { get: (_, name) => name });',
+    };
+  }
   if (url.endsWith('.ts') || url.endsWith('.tsx')) {
     const filePath = fileURLToPath(url);
     const source = fs.readFileSync(filePath, 'utf-8');

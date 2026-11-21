@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { getAlbumArtConfig } from '@/lib/albumArtDirectionEngine';
 import { extractPaletteFromImage, Palette } from '@/lib/colorExtractor';
@@ -24,12 +24,10 @@ import { extractPaletteFromImage, Palette } from '@/lib/colorExtractor';
 export function DynamicAlbumArtWatcher() {
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const setTrack = usePlayerStore((s) => s.setTrack);
-  const lastProcessedUrl = useRef<string | null>(null);
 
   useEffect(() => {
     const artUrl = currentTrack?.albumArt;
-    if (!artUrl || artUrl === lastProcessedUrl.current) return;
-    lastProcessedUrl.current = artUrl;
+    if (!artUrl) return;
 
     let isCancelled = false;
 

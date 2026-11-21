@@ -1,0 +1,33 @@
+.capsule {
+  position: relative;
+  isolation: isolate;
+  background: transparent;
+  border: 1px solid transparent;
+}
+.capsule::before, .capsule::after, .halo {
+  position: absolute;
+  content: '';
+  border-radius: inherit;
+  pointer-events: none;
+}
+.capsule::before, .halo {
+  inset: -1px;
+  z-index: -2;
+  background: linear-gradient(115deg, var(--art-base), var(--art-accent) 25%, var(--art-light) 45%, var(--art-base) 65%, var(--art-accent) 85%, var(--art-base));
+  background-size: 250% 100%;
+  animation: drift 7s ease-in-out infinite alternate;
+}
+.halo { inset: -3px; z-index: -3; filter: blur(7px); opacity: .62; }
+.capsule::after {
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(120deg, color-mix(in srgb, var(--art-base) 45%, #090a10), #0a0b10 62%, color-mix(in srgb, var(--art-accent) 12%, #090a10));
+}
+.beacon {
+  background: var(--art-accent);
+  box-shadow: 0 0 8px var(--art-accent);
+}
+@keyframes drift { to { background-position: 100% 50%; } }
+@media (prefers-reduced-motion: reduce) {
+  .capsule::before, .halo { animation: none; }
+}

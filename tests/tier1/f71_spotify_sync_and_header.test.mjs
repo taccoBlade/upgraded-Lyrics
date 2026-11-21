@@ -38,8 +38,8 @@ test('parseSpotifyUrl: successfully handles raw spotify: URI format', () => {
   expect(res.id).toBe('7qiZfU4dY1lWllzX7mPBI3');
 });
 
-test('ThemeRegistry: total theme count is 11 and getThemeMeta correctly looks up metadata', () => {
-  expect(VISUALIZER_THEMES).toHaveLength(11);
+test('ThemeRegistry: total theme count is 10 and getThemeMeta correctly looks up metadata', () => {
+  expect(VISUALIZER_THEMES).toHaveLength(10);
   const overworld = getThemeMeta('overworld');
   expect(overworld).not.toBe(undefined);
   expect(overworld.name).toBe('The Overworld');
@@ -104,9 +104,9 @@ test('ControlBar & Player Actions: HUD, Playback Toggle and Visual Intensity', (
   expect(usePlayerStore.getState().syncOffsetMs).toBe(2000);
   player.setSyncOffsetMs(-4000); // Exceeds lower bound
   expect(usePlayerStore.getState().syncOffsetMs).toBe(-2000);
-  expect(DEFAULT_SYNC_OFFSET_MS).toBe(-1600);
+  expect(DEFAULT_SYNC_OFFSET_MS).toBe(-900);
   player.setSyncOffsetMs(DEFAULT_SYNC_OFFSET_MS); // Reset
-  expect(usePlayerStore.getState().syncOffsetMs).toBe(-1600);
+  expect(usePlayerStore.getState().syncOffsetMs).toBe(-900);
 });
 
 test('KRC Parser: successfully decrypts and parses word-level millisecond timestamps', async () => {

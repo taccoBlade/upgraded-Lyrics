@@ -139,3 +139,37 @@
   .cover { width: 5rem; top: 4rem; right: 1.5rem; }
   .stage { inset: 4rem 20% 5rem; }
 }
+
+@font-face {
+  font-family: 'Veteran Typewriter';
+  src: url('/fonts/scenes/veteran-typewriter/veteran-typewriter.ttf') format('truetype');
+  font-display: swap;
+}
+.world { --ribbon: 'Veteran Typewriter','Courier New',monospace; }
+.line,.previous,.cover,.scrap { font-family: var(--ribbon); color: #111; }
+.typed { color: #111; -webkit-text-fill-color: currentColor; background: none; filter: none; }
+.scrap {
+  position: absolute; left: -1rem; bottom: 14%; width: clamp(7rem,15vw,14rem);
+  padding: 2rem 1.4rem; overflow: hidden; overflow-wrap: anywhere;
+  transform: rotate(var(--scrap-angle)); opacity: .84;
+  background: radial-gradient(ellipse at 2% 98%,#221710 0 13%,#633e22 21%,transparent 46%),
+    url('/themes/xerox-paper.webp') center / cover;
+  clip-path: polygon(0 2%,95% 0,100% 16%,96% 37%,100% 56%,94% 78%,97% 92%,79% 96%,74% 92%,61% 100%,40% 93%,31% 99%,0 89%);
+}
+.cover { width: clamp(7rem,18vw,16rem); top: 48%; right: 6%; transform: translateY(-50%) rotate(3deg); }
+.cover::before {
+  content: ''; position: absolute; z-index: 1; left: 27%; top: -.5rem; width: 45%; height: 1.1rem;
+  transform: rotate(-8deg); background: #d4bd89b8; border-inline: 2px dotted #a28a60;
+}
+.print img { filter: grayscale(.8) contrast(1.22); }
+.print::after { background-image: radial-gradient(#1b1518 0.6px,transparent 1px),url('/themes/xerox-paper.webp'); background-size: 3px 3px,320px auto; }
+.stage { inset-inline: 18% 29%; }
+@media (max-width:640px) and (min-height:531px) {
+  .cover { width: min(29vw,16vh); top: 4rem; right: 10%; transform: rotate(3deg); }
+  .scrap { bottom: auto; top: 14%; width: 29%; font-size: .75rem; }
+  .stage { inset: max(12rem,34vh) 6% 6rem; }
+}
+
+.printWord { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
+.unprinted { visibility: hidden; }
+.stage .line { width: 100%; text-align: start; text-wrap: wrap; }

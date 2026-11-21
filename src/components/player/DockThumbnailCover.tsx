@@ -11,7 +11,7 @@ export function DockThumbnailCover() {
 
   if (!albumArt) {
     return (
-      <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-lg bg-white/[0.04] flex items-center justify-center text-neutral-500 shrink-0">
+      <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg bg-white/[0.04] flex items-center justify-center text-neutral-500 shrink-0">
         <Music size={16} />
       </div>
     );
@@ -19,7 +19,7 @@ export function DockThumbnailCover() {
 
   return (
     <div
-      className="relative w-10 h-10 sm:w-11 sm:h-11 rounded-lg overflow-hidden shrink-0 bg-black/60 shadow-sm"
+      className="relative w-7 h-7 sm:w-9 sm:h-9 rounded-lg overflow-hidden shrink-0 bg-black/60 shadow-sm"
     >
       <AnimatePresence>
         <motion.div

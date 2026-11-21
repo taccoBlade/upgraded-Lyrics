@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { LyricLine } from '@/lib/lrclib';
-import { CINEMATIC_THEME_IDS, CINEMATIC_THEMES, cinematicArtwork } from '@/data/cinematicThemes';
+import { CINEMATIC_THEME_IDS, CINEMATIC_THEMES } from '@/data/cinematicThemes';
 import type { VisualizerMode } from '@/stores/usePlayerStore';
 
 export interface VisualizerThemeProps {
@@ -21,20 +21,22 @@ export interface ThemeMeta {
   tagline: string;
   accentColor: string;
   bgPreviewClass: string;
-  previewImage?: string;
+  previewImage: string;
 }
 
 export const VISUALIZER_THEMES: ThemeMeta[] = [
   {
     id: 'overworld',
+    previewImage: '/themes/previews/overworld.webp',
     name: 'The Overworld',
     category: 'Atmospheric',
-    tagline: 'Cinematic 3D Minecraft Sunset, Living Campfire & Kinetic Lyrics',
+    tagline: 'Pixel lyrics in a softly lit room overlooking the city',
     accentColor: '#55FF55',
     bgPreviewClass: 'bg-[#1a3c1a] border border-emerald-500/50',
   },
   {
     id: 'constellation',
+    previewImage: '/themes/previews/constellation.webp',
     name: 'Constellation',
     category: 'Atmospheric',
     tagline: 'Kinetic star mapping, geometric word links and celestial drift',
@@ -43,14 +45,16 @@ export const VISUALIZER_THEMES: ThemeMeta[] = [
   },
   {
     id: 'spotify-card-3d',
+    previewImage: '/themes/previews/spotify-card-3d.webp',
     name: '3D Spotify Card',
     category: 'Experimental',
-    tagline: 'Perspective Card Tilt, Specular Gloss & Real-Time Waveforms',
+    tagline: 'A foil record sleeve under an album-colored spotlight',
     accentColor: '#1DB954',
     bgPreviewClass: 'bg-[#121212] border border-emerald-500/40',
   },
   {
     id: 'swiss-editorial',
+    previewImage: '/themes/previews/swiss-editorial.webp',
     name: 'Swiss Editorial',
     category: 'Editorial',
     tagline: 'Asymmetric Modernist Grid, Vermillion Accent & Grotesk Type',
@@ -59,6 +63,7 @@ export const VISUALIZER_THEMES: ThemeMeta[] = [
   },
   {
     id: 'js-terminal',
+    previewImage: '/themes/previews/js-terminal.webp',
     name: 'JavaScript Terminal',
     category: 'Experimental',
     tagline: 'V8 Execution Trace, AST Tokens & Live Developer Console',
@@ -67,6 +72,7 @@ export const VISUALIZER_THEMES: ThemeMeta[] = [
   },
   {
     id: 'thermal-flir',
+    previewImage: '/themes/previews/thermal-flir.webp',
     name: 'Thermal FLIR',
     category: 'Atmospheric',
     tagline: 'Ironbow Luma WebGL Shader & Dissipation Shockwaves',
@@ -75,6 +81,7 @@ export const VISUALIZER_THEMES: ThemeMeta[] = [
   },
   {
     id: 'void',
+    previewImage: '/themes/previews/void.webp',
     name: 'Void',
     category: 'Minimal',
     tagline: 'Abyssal Black, Negative Space, Celestial Dust & Weightless Drift',
@@ -83,6 +90,7 @@ export const VISUALIZER_THEMES: ThemeMeta[] = [
   },
   {
     id: 'riot-zone',
+    previewImage: '/themes/previews/riot-zone.webp',
     name: 'Riot Zone',
     category: 'Experimental',
     tagline: 'Punk DIY Fanzine, Torn Paper Cutouts, Tape & Rebel Collage',
@@ -91,9 +99,10 @@ export const VISUALIZER_THEMES: ThemeMeta[] = [
   },
   {
     id: 'xerox-89',
+    previewImage: '/themes/previews/xerox-89.webp',
     name: 'Xerox 89',
     category: 'Retro',
-    tagline: '1-Bit Floyd-Steinberg Dither & Ransom Note Cutouts',
+    tagline: 'Typewriter ink, weathered paper and a taped album print',
     accentColor: '#F4F4F4',
     bgPreviewClass: 'bg-neutral-900',
   },
@@ -101,7 +110,7 @@ export const VISUALIZER_THEMES: ThemeMeta[] = [
     id,
     ...CINEMATIC_THEMES[id],
     bgPreviewClass: 'bg-neutral-950',
-    previewImage: cinematicArtwork(id, true),
+    previewImage: `/themes/previews/${id}.webp`,
   })),
 ];
 

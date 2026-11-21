@@ -17,7 +17,6 @@ interface VisualizerThemeSelectorProps {
 export function VisualizerThemeSelector({ isOpen, onClose }: VisualizerThemeSelectorProps) {
   const visualizerMode = usePlayerStore((s) => s.visualizerMode);
   const setVisualizerMode = usePlayerStore((s) => s.setVisualizerMode);
-  const currentTrack = usePlayerStore((s) => s.currentTrack);
   const isThemeUnlocked = useThemeUnlockStore((s) => s.isThemeUnlocked);
   const openUnlockModal = useThemeUnlockStore((s) => s.openUnlockModal);
 
@@ -190,100 +189,7 @@ export function VisualizerThemeSelector({ isOpen, onClose }: VisualizerThemeSele
 
                   {/* Micro Live Preview Canvas / Stage (Aesthetic Signature Preview) */}
                   <div className={`relative h-28 w-full ${th.bgPreviewClass} overflow-hidden p-3 flex flex-col justify-between border-b border-white/5`}>
-                    {th.previewImage ? (
-                      <img src={th.previewImage} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover motion-safe:transition-transform motion-safe:duration-500 motion-safe:group-hover:scale-105" />
-                    ) : <>
-                    {/* Blended Album Art ghost if available */}
-                    {Boolean(currentTrack?.albumArt) && (
-                      <div
-                        className="absolute inset-0 bg-cover bg-center opacity-25 mix-blend-luminosity filter blur-sm group-hover:scale-110 group-hover:opacity-35 transition-all duration-500"
-                        style={{ backgroundImage: `url(${currentTrack.albumArt})` }}
-                      />
-                    )}
-
-                    {/* Mini Header Inside Preview */}
-                    <div className="relative z-10 flex items-center justify-between text-[10px] font-mono tracking-wider opacity-80">
-                      <span className="uppercase text-neutral-400 font-bold">{th.category}</span>
-                      {!isUnlocked ? (
-                        <span className="flex items-center gap-1 text-[9px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                          <Lock size={9} />
-                          LOCKED
-                        </span>
-                      ) : (
-                        <span className="text-neutral-400">FX // {th.id}</span>
-                      )}
-                    </div>
-
-                    {/* Signature Aesthetic Wordmark / Live Typographic Preview */}
-                    <div className="relative z-10 my-auto text-center flex flex-col items-center justify-center py-1">
-                      {th.id === 'constellation' && (
-                        <div className="flex items-center gap-1.5">
-                          <span className="w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_8px_#E2B857]" />
-                          <span className="text-base font-serif italic text-amber-200 tracking-wider">
-                            CONSTELLATION
-                          </span>
-                        </div>
-                      )}
-                      {th.id === 'swiss-editorial' && (
-                        <div className="text-left w-full pl-2">
-                          <span className="text-lg font-sans font-black tracking-tighter uppercase text-white leading-none block">
-                            SWISS
-                          </span>
-                          <span className="text-[10px] font-mono tracking-widest text-[#FF3B30] uppercase">
-                            MODERNIST GRID
-                          </span>
-                        </div>
-                      )}
-                      {th.id === 'thermal-flir' && (
-                        <span className="text-lg font-black tracking-widest uppercase bg-gradient-to-r from-red-500 via-orange-400 to-yellow-200 bg-clip-text text-transparent group-hover:scale-105 transition-transform">
-                          THERMAL FLIR
-                        </span>
-                      )}
-                      {th.id === 'riot-zone' && (
-                        <span className="text-lg font-black tracking-tight uppercase bg-red-600 text-black px-2 py-0.5 -rotate-3 group-hover:rotate-0 transition-transform">
-                          RIOT//PUNK
-                        </span>
-                      )}
-                      {th.id === 'xerox-89' && (
-                        <div className="flex gap-1">
-                          <span className="bg-white text-black px-1.5 font-mono font-black text-sm uppercase -rotate-2">
-                            XEROX
-                          </span>
-                          <span className="border border-white text-white px-1 font-mono text-sm uppercase rotate-2">
-                            1-BIT
-                          </span>
-                        </div>
-                      )}
-                      {th.id === 'js-terminal' && (
-                        <span className="text-xs font-mono font-bold text-[#00FF66] tracking-wider">
-                          &gt; node vocal.ast
-                        </span>
-                      )}
-                      {th.id === 'spotify-card-3d' && (
-                        <span className="text-sm font-black uppercase text-[#1DB954] tracking-tight">
-                          3D SPATIAL
-                        </span>
-                      )}
-                      {th.id === 'void' && (
-                        <span className="text-xs font-light tracking-[0.3em] text-neutral-300 uppercase">
-                          V O I D
-                        </span>
-                      )}
-                      {th.id === 'overworld' && (
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-xs sm:text-sm font-minecraft text-[#FFFF55] minecraft-shadow-yellow tracking-wider">
-                            THE OVERWORLD
-                          </span>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Mini Bottom Preview Status */}
-                    <div className="relative z-10 flex items-center justify-between text-[9px] font-mono text-neutral-400">
-                      <span>LIVE SHADER</span>
-                      <span style={{ color: th.accentColor }}>● ACTIVE ENG</span>
-                    </div>
-                    </>}
+                    <img src={th.previewImage} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
                   </div>
 
                   {/* Card Content & Metadata */}

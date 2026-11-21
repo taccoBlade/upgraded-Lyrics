@@ -144,7 +144,7 @@ export const EMPTY_TRACK: CurrentTrack = {
   storyQuote: '',
 };
 
-export const DEFAULT_SYNC_OFFSET_MS = -1600;
+export const DEFAULT_SYNC_OFFSET_MS = -900;
 
 function getInitialSyncOffset(): number {
   if (typeof window === 'undefined') return DEFAULT_SYNC_OFFSET_MS;

@@ -29,8 +29,6 @@ export const OverworldLyrics: React.FC<OverworldLyricsProps> = ({
   // Window size = 1 gives exactly 1 previous line, 1 active line, and 1 upcoming line
   const { visibleLyrics, localActiveIndex } = useVirtualizedLyrics(rawLyrics, 1);
 
-  const previousLine =
-    localActiveIndex > 0 ? visibleLyrics[localActiveIndex - 1] : null;
   const currentLine =
     localActiveIndex >= 0 && localActiveIndex < visibleLyrics.length
       ? visibleLyrics[localActiveIndex]
@@ -91,7 +89,7 @@ export const OverworldLyrics: React.FC<OverworldLyricsProps> = ({
             className="flex flex-col items-center text-center my-6"
           >
             <h1
-              className="font-minecraft text-3xl sm:text-5xl md:text-6xl text-[#F9FAFB] tracking-wider mb-2"
+              className="font-minecraft text-xl sm:text-3xl md:text-4xl text-[#F9FAFB] tracking-wider mb-2"
               style={{
                 textShadow: '2px 2px 0px #121212, 3px 3px 0px #000000, 0 2px 10px rgba(0,0,0,0.9)',
               }}
@@ -112,33 +110,7 @@ export const OverworldLyrics: React.FC<OverworldLyricsProps> = ({
 
       {/* 2. PURE FLOATING KINETIC MINECRAFT LYRICS STREAM (No containers, No subtitle cards) */}
       {!isIntro && (
-        <div className="w-full flex flex-col items-center space-y-2 sm:space-y-3 md:space-y-4">
-          {/* A. PREVIOUS LYRIC (Smaller typography, low opacity, positioned above) */}
-          <div className="min-h-[28px] sm:min-h-[34px] w-full grid grid-cols-1 grid-rows-1 items-center justify-items-center">
-            <AnimatePresence mode="popLayout">
-              {previousLine && (
-                <motion.div
-                  key={`prev-${previousLine.timeMs}-${previousLine.text}`}
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 0.38, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
-                  transition={{ duration: 0.18, ease: 'easeOut' }}
-                  onClick={() => handleLineClick(previousLine.timeMs)}
-                  className="col-start-1 row-start-1 cursor-pointer max-w-2xl sm:max-w-3xl text-center select-none py-0.5 px-3 hover:opacity-70 transition-opacity"
-                >
-                  <p
-                    className="font-minecraft text-xs sm:text-base md:text-lg text-[#D1D5DB] tracking-wide"
-                    style={{
-                      textShadow: '2px 2px 0px #0a0a0a, 0 1px 4px rgba(0,0,0,0.85)',
-                    }}
-                  >
-                    <MultilingualText text={previousLine.text} mode="overworld" />
-                  </p>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-
+        <div className="w-full flex flex-col items-center translate-y-[9vh]">
           {/* B. ACTIVE LYRIC (Dominant text, bright off-white, electric green word sync, NO container) */}
           <div className="min-h-[64px] sm:min-h-[80px] md:min-h-[96px] w-full grid grid-cols-1 grid-rows-1 items-center justify-items-center">
             <AnimatePresence mode="popLayout">
@@ -153,7 +125,7 @@ export const OverworldLyrics: React.FC<OverworldLyricsProps> = ({
                   className="col-start-1 row-start-1 cursor-pointer max-w-4xl text-center select-none py-1 px-4"
                 >
                   {lineWords.length > 0 ? (
-                    <div className="flex flex-wrap items-center justify-center gap-x-2.5 sm:gap-x-3.5 gap-y-1 sm:gap-y-1.5 text-center font-minecraft text-2xl sm:text-4xl md:text-5xl lg:text-[3.25rem] leading-tight sm:leading-snug">
+                    <div className="flex flex-wrap items-center justify-center gap-x-[.38em] gap-y-1 sm:gap-y-1.5 text-center font-minecraft text-[clamp(1.1rem,2.45vw,2.35rem)] leading-tight sm:leading-snug">
                       {lineWords.map((word, wIdx) => {
                         const isWordActive = wIdx === syncState.activeWordIndex;
                         const isWordPast = wIdx < syncState.activeWordIndex;
@@ -177,18 +149,14 @@ export const OverworldLyrics: React.FC<OverworldLyricsProps> = ({
                               className={`transition-colors duration-150 font-bold tracking-wide ${
                                 isWordActive
                                   ? isSecondary
-                                    ? 'text-[#FFAA00]'
-                                    : 'text-[#FFD700]'
+                                    ? 'text-[#ffd19a]'
+                                    : 'text-[#ffe2ae]'
                                   : isWordPast
                                   ? 'text-[#F3F4F6]'
                                   : 'text-[#FFFFFF]'
                               }`}
                               style={{
-                                textShadow: isWordActive
-                                  ? isSecondary
-                                    ? '3px 3px 0px #502800, 4px 4px 0px #000000, 0 0 26px rgba(255, 170, 0, 0.95), 0 0 50px rgba(255, 140, 0, 0.55)'
-                                    : '3px 3px 0px #4A3000, 4px 4px 0px #000000, 0 0 28px rgba(255, 215, 0, 0.95), 0 0 52px rgba(255, 160, 0, 0.6)'
-                                  : '2px 2px 0px #121212, 4px 4px 0px #000000, 0 4px 18px rgba(0,0,0,0.95)',
+                                textShadow: '0 2px 3px #100e14, 0 0 12px #100e1477',
                               }}
                             >
                               <MultilingualText text={word.text} mode="overworld" />
@@ -200,7 +168,7 @@ export const OverworldLyrics: React.FC<OverworldLyricsProps> = ({
                   ) : (
                     // Line-level fallback
                     <p
-                      className="font-minecraft text-2xl sm:text-4xl md:text-5xl lg:text-[3.25rem] text-[#F9FAFB] font-bold tracking-wide text-center leading-tight sm:leading-snug"
+                      className="font-minecraft text-[clamp(1.1rem,2.45vw,2.35rem)] text-[#F9FAFB] font-bold tracking-wide text-center leading-tight sm:leading-snug"
                       style={{
                         textShadow: '2px 2px 0px #121212, 3px 3px 0px #000000, 0 2px 10px rgba(0,0,0,0.85)',
                       }}
@@ -213,31 +181,6 @@ export const OverworldLyrics: React.FC<OverworldLyricsProps> = ({
             </AnimatePresence>
           </div>
 
-          {/* C. UPCOMING LYRIC (Smaller typography, lower opacity, positioned below) */}
-          <div className="min-h-[28px] sm:min-h-[34px] w-full grid grid-cols-1 grid-rows-1 items-center justify-items-center">
-            <AnimatePresence mode="popLayout">
-              {nextLine && (
-                <motion.div
-                  key={`next-${nextLine.timeMs}-${nextLine.text}`}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 0.46, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
-                  transition={{ duration: 0.18, ease: 'easeOut' }}
-                  onClick={() => handleLineClick(nextLine.timeMs)}
-                  className="col-start-1 row-start-1 cursor-pointer max-w-2xl sm:max-w-3xl text-center select-none py-0.5 px-3 hover:opacity-75 transition-opacity"
-                >
-                  <p
-                    className="font-minecraft text-xs sm:text-base md:text-lg text-[#E5E7EB] tracking-wide"
-                    style={{
-                      textShadow: '2px 2px 0px #0a0a0a, 0 1px 4px rgba(0,0,0,0.85)',
-                    }}
-                  >
-                    <MultilingualText text={nextLine.text} mode="overworld" />
-                  </p>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
         </div>
       )}
     </div>

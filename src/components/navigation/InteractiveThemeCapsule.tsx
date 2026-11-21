@@ -8,85 +8,23 @@ import { VISUALIZER_THEMES, getThemeMeta } from '@/components/visualizer/themes/
 import { triggerHaptic } from '@/lib/haptics';
 import { playMechanicalClick, playModeWhoosh } from '@/lib/soundFx';
 import { Lock, Sparkles, ChevronDown } from 'lucide-react';
-import { CINEMATIC_THEMES, isCinematicTheme } from '@/data/cinematicThemes';
+import styles from './InteractiveThemeCapsule.module.css';
 
 interface InteractiveThemeCapsuleProps {
   onOpenGallery: () => void;
   className?: string;
 }
 
-interface ThemePreviewData {
-  displayName: string;
-  glyph: string;
-  tag: string;
-  palette: [string, string, string, string];
-  bgGradient: string;
-}
-
-const THEME_PREVIEWS: Partial<Record<VisualizerMode, ThemePreviewData>> = {
-  'constellation': {
-    displayName: 'Constellation',
-    glyph: '✦',
-    tag: 'STARS',
-    palette: ['#04060E', '#1A233A', '#E2B857', '#38BDF8'],
-    bgGradient: 'linear-gradient(135deg, #050814 0%, #0F172A 50%, #1E293B 100%)',
-  },
-  'js-terminal': {
-    displayName: 'JS Terminal',
-    glyph: '>_',
-    tag: 'CODE',
-    palette: ['#0A0D12', '#161B22', '#00FF66', '#38EF7D'],
-    bgGradient: 'linear-gradient(135deg, #0A0D12 0%, #0D1117 50%, #161B22 100%)',
-  },
-  'spotify-card-3d': {
-    displayName: 'Spotify 3D',
-    glyph: 'ılı',
-    tag: 'VINYL',
-    palette: ['#0D0D0D', '#181818', '#1DB954', '#1ED760'],
-    bgGradient: 'linear-gradient(135deg, #0A0A0A 0%, #121212 50%, #1A2E20 100%)',
-  },
-  'swiss-editorial': {
-    displayName: 'Swiss Edit.',
-    glyph: '■',
-    tag: 'GRID',
-    palette: ['#000000', '#1C1C1E', '#FF3B30', '#FFFFFF'],
-    bgGradient: 'linear-gradient(135deg, #000000 0%, #111111 60%, #1C1C1E 100%)',
-  },
-  'thermal-flir': {
-    displayName: 'Thermal FLIR',
-    glyph: '♨',
-    tag: 'HEAT',
-    palette: ['#050014', '#7E22CE', '#FF5500', '#FFD700'],
-    bgGradient: 'linear-gradient(135deg, #050014 0%, #7E22CE 40%, #FF5500 75%, #FFD700 100%)',
-  },
-  'riot-zone': {
-    displayName: 'Riot Zone',
-    glyph: '//',
-    tag: 'PUNK',
-    palette: ['#121212', '#262626', '#FF2828', '#EBE5D8'],
-    bgGradient: 'linear-gradient(135deg, #141414 0%, #1F1F1F 55%, #380C0C 100%)',
-  },
-  'xerox-89': {
-    displayName: "Xerox '89",
-    glyph: ':::',
-    tag: 'DITHER',
-    palette: ['#08080C', '#1F2230', '#00F0FF', '#EC4899'],
-    bgGradient: 'linear-gradient(135deg, #08080C 0%, #121420 50%, #201328 100%)',
-  },
-  'void': {
-    displayName: 'The Void',
-    glyph: '○',
-    tag: 'ABYSS',
-    palette: ['#000000', '#171717', '#404040', '#F8FAFC'],
-    bgGradient: 'linear-gradient(135deg, #000000 0%, #080808 60%, #171717 100%)',
-  },
-  'overworld': {
-    displayName: 'Overworld',
-    glyph: '⛏',
-    tag: 'VOXEL',
-    palette: ['#1A3C1A', '#5B8C2C', '#55FF55', '#FFFF55'],
-    bgGradient: 'linear-gradient(135deg, #1A1230 0%, #9B2C58 45%, #FF6F3C 100%)',
-  },
+const SHORT_NAMES: Partial<Record<VisualizerMode, string>> = {
+  'constellation': 'Constellation',
+  'js-terminal': 'JS Terminal',
+  'spotify-card-3d': 'Spotify 3D',
+  'swiss-editorial': 'Swiss Edit.',
+  'thermal-flir': 'Thermal FLIR',
+  'riot-zone': 'Riot Zone',
+  'xerox-89': "Xerox '89",
+  'void': 'The Void',
+  'overworld': 'Overworld',
 };
 
 export function InteractiveThemeCapsule({ onOpenGallery, className = '' }: InteractiveThemeCapsuleProps) {
@@ -98,8 +36,9 @@ export function InteractiveThemeCapsule({ onOpenGallery, className = '' }: Inter
   const [isHovered, setIsHovered] = useState(false);
   const closeTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
+  const palette = usePlayerStore((s) => s.currentTrack.palette);
   const activeMeta = getThemeMeta(visualizerMode);
-  const activeName = THEME_PREVIEWS[visualizerMode]?.displayName || activeMeta?.name || 'Themes';
+  const activeName = SHORT_NAMES[visualizerMode] || activeMeta?.name || 'Themes';
 
   const handleMouseEnter = () => {
     if (closeTimeoutRef.current) {
@@ -139,17 +78,16 @@ export function InteractiveThemeCapsule({ onOpenGallery, className = '' }: Inter
             exit={{ opacity: 0, y: -4, scale: 0.95 }}
             transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
             onClick={() => setIsHovered(true)}
-            className="flex items-center gap-2 h-7 sm:h-8 px-3 rounded-full bg-[#07090D]/90 hover:bg-[#0C0F17] border border-white/15 hover:border-white/30 backdrop-blur-2xl shadow-[0_4px_20px_rgba(0,0,0,0.7)] transition-colors cursor-pointer group"
+            className={`${styles.capsule} flex items-center gap-2 h-7 sm:h-8 px-3 rounded-full cursor-pointer group`}
+            style={{
+              '--art-base': palette[1],
+              '--art-accent': palette[2],
+              '--art-light': palette[3],
+            } as React.CSSProperties}
             title="Hover or Click to Expand Theme Engine (shortcut: T)"
           >
-            {/* Luminous Pulsing Beacon matching active theme accent */}
-            <span
-              className="w-2 h-2 rounded-full shrink-0 transition-transform duration-300 group-hover:scale-125"
-              style={{
-                backgroundColor: activeMeta?.accentColor || '#1DB954',
-                boxShadow: `0 0 10px ${activeMeta?.accentColor || '#1DB954'}`,
-              }}
-            />
+            <span aria-hidden="true" className={styles.halo} />
+            <span aria-hidden="true" className={`${styles.beacon} w-2 h-2 rounded-full shrink-0`} />
 
             {/* Monospace Theme Title */}
             <span className="text-[10px] sm:text-[11px] font-mono font-bold tracking-widest uppercase text-white truncate max-w-[80px] sm:max-w-[120px]">
@@ -205,18 +143,10 @@ export function InteractiveThemeCapsule({ onOpenGallery, className = '' }: Inter
             </div>
 
             {/* Interactive Theme Cards Grid with Miniature Previews & Palettes */}
-            <div className="grid max-h-[55dvh] grid-cols-3 gap-1.5 overflow-y-auto overscroll-contain p-1 sm:grid-cols-6 sm:gap-2 lg:grid-cols-9">
+            <div className="grid max-h-[55dvh] grid-cols-3 gap-1.5 overflow-y-auto overscroll-contain p-1 sm:grid-cols-6 sm:gap-2 lg:grid-cols-5">
               {VISUALIZER_THEMES.map((theme) => {
                 const isSelected = theme.id === visualizerMode;
                 const unlocked = isThemeUnlocked(theme.id);
-                const preview = THEME_PREVIEWS[theme.id as VisualizerMode] || {
-                  displayName: theme.name,
-                  glyph: isCinematicTheme(theme.id) ? CINEMATIC_THEMES[theme.id].glyph : '●',
-                  tag: 'THEME',
-                  palette: ['#0A0A0A', '#1E1E1E', theme.accentColor, '#FFFFFF'],
-                  bgGradient: 'linear-gradient(135deg, #0A0A0A, #1A1A1A)',
-                };
-
                 return (
                   <button
                     key={theme.id}
@@ -229,47 +159,7 @@ export function InteractiveThemeCapsule({ onOpenGallery, className = '' }: Inter
                         : 'bg-white/[0.03] border-white/10 hover:bg-white/[0.08] hover:border-white/25 hover:scale-[1.02]'
                     }`}
                   >
-                    {/* Miniature Theme Preview Tile */}
-                    <div
-                      className="w-full h-8 sm:h-9 rounded-xl overflow-hidden relative flex flex-col justify-between p-1.5 border transition-all duration-200"
-                      style={{
-                        background: preview.bgGradient,
-                        borderColor: isSelected ? `${theme.accentColor}80` : 'rgba(255, 255, 255, 0.1)',
-                        boxShadow: isSelected ? `0 0 12px ${theme.accentColor}40` : 'none',
-                      }}
-                    >
-                      {theme.previewImage && (
-                        <img src={theme.previewImage} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover opacity-75" />
-                      )}
-                      {/* Top Row: Signature Glyph & Accent Beacon */}
-                      <div className="relative flex items-center justify-between w-full">
-                        <span
-                          className="text-[10px] font-mono font-bold leading-none select-none drop-shadow-sm"
-                          style={{ color: theme.accentColor }}
-                        >
-                          {preview.glyph}
-                        </span>
-                        <span
-                          className="w-1.5 h-1.5 rounded-full"
-                          style={{
-                            backgroundColor: theme.accentColor,
-                            boxShadow: `0 0 6px ${theme.accentColor}`,
-                          }}
-                        />
-                      </div>
-
-                      {/* Bottom Row: 4-Color Swatch Palette Strip */}
-                      <div className="relative flex items-center gap-0.5 w-full h-1 rounded-sm overflow-hidden bg-black/40 p-[1px]">
-                        {preview.palette.map((color, i) => (
-                          <span
-                            key={i}
-                            className="flex-1 h-full rounded-[1px]"
-                            style={{ backgroundColor: color }}
-                            title={color}
-                          />
-                        ))}
-                      </div>
-                    </div>
+                    <img src={theme.previewImage} alt="" loading="lazy" className="w-full aspect-[2/1] rounded-lg object-cover" />
 
                     {/* Full Untruncated Theme Name */}
                     <span
@@ -277,7 +167,7 @@ export function InteractiveThemeCapsule({ onOpenGallery, className = '' }: Inter
                         isSelected ? 'text-white font-bold' : 'text-neutral-400 group-hover/chip:text-neutral-100'
                       }`}
                     >
-                      {preview.displayName}
+                      {SHORT_NAMES[theme.id] || theme.name}
                     </span>
                   </button>
                 );

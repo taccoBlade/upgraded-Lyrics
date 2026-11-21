@@ -72,20 +72,26 @@ export const ConstellationTheme: React.FC<VisualizerThemeProps> = ({
         backgroundColor: '#000000',
       }}
     >
-      {/* 1. Song Cover Image: Dimmed Down with ~5% Subtle Blur */}
-      {currentTrack.albumArt ? (
-        <div className="absolute inset-0 w-full h-full overflow-hidden">
+      {currentTrack.albumArt && (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 grid place-items-center"
+          style={{
+            background: `radial-gradient(ellipse at center, color-mix(in srgb, ${currentTrack.palette[1]} 50%, #090b11), #06080d 72%, #020305)`,
+          }}
+        >
           <img
             src={currentTrack.albumArt}
-            alt={currentTrack.title || 'Song Cover'}
-            crossOrigin="anonymous"
-            className="w-full h-full object-cover blur-[3px] scale-[1.02] pointer-events-none transition-opacity duration-500 ease-out"
+            alt=""
+            draggable={false}
+            className="block h-auto w-auto max-h-[86%] max-w-[92%] object-contain opacity-[.35]"
+            style={{
+              width: 'min(92vw, 86dvh)',
+              maskImage: 'linear-gradient(to right, transparent, black 14%, black 86%, transparent), linear-gradient(to bottom, transparent, black 14%, black 86%, transparent)',
+              maskComposite: 'intersect',
+            }}
           />
-          {/* Uniform deep dimming layer so stars and lyrics stand out with maximum clarity */}
-          <div className="absolute inset-0 bg-black/75 pointer-events-none" />
         </div>
-      ) : (
-        <div className="absolute inset-0 bg-[#000000]" />
       )}
 
       {/* 2. Decoupled 60fps HTML5 Canvas (Dynamic N-Star Word Constellation, In-Flight Shooting Star, Connecting Trails) */}

@@ -1,11 +1,11 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { MultilingualText } from '@/lib/typographyEngine';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
-import { analyzeAlbumArtwork, deriveConfigFromPalette } from '@/lib/albumArtDirectionEngine';
+import styles from './SpotifyCard3d.module.css';
 import { useThemeTransition } from '../ThemeTransitionOrchestrator';
 import { VisualizerThemeProps } from './ThemeRegistry';
 
@@ -17,8 +17,9 @@ export function SpotifyCard3d({ lyrics: supplied, className = '' }: VisualizerTh
   const { displayedTrack } = useThemeTransition();
   const track = displayedTrack || currentTrack;
   const reduced = useReducedMotion();
-  const [tilt, setTilt] = useState({ x: 0, y: 0 });
-  const [accent, setAccent] = useState('#c9a6ec');
+  const playing = usePlayerStore((s) => s.isPlaying);
+  const palette = track.id === currentTrack.id ? currentTrack.palette : track.palette;
+  const accent = palette[2];
   const lyrics = supplied || stored;
   const line = lyrics[index];
   const previous = lyrics[index - 1];
@@ -26,30 +27,21 @@ export function SpotifyCard3d({ lyrics: supplied, className = '' }: VisualizerTh
   const words = useMemo(() => line ? computeLineWordTimings(line, next?.timeMs, track.durationMs) : [], [line, next, track.durationMs]);
   const activeWord = resolveWordSyncState(words, time).activeWordIndex;
 
-  useEffect(() => {
-    let cancelled = false;
-    const fallback = deriveConfigFromPalette(track.palette).palette.accent;
-    setAccent(fallback || '#c9a6ec');
-    if (!track.albumArt) return;
-    const image = new Image();
-    image.crossOrigin = 'anonymous';
-    image.onload = () => { if (!cancelled) setAccent(analyzeAlbumArtwork(image, track.palette).palette.accent || fallback || '#c9a6ec'); };
-    image.src = track.albumArt;
-    return () => { cancelled = true; };
-  }, [track.albumArt, track.palette]);
-
-  return <div className={`fixed inset-0 overflow-hidden bg-[#08090e] text-white ${className}`}>
-    <div aria-hidden="true" className="absolute inset-0 opacity-50 transition-colors duration-1000" style={{ background: `radial-gradient(ellipse at 25% 48%, ${accent}55, transparent 50%), radial-gradient(ellipse at 78% 75%, ${accent}22, transparent 45%)` }} />
-    <div aria-hidden="true" className="absolute inset-0 opacity-25" style={{ backgroundImage: 'radial-gradient(rgba(255,255,255,.3) .6px, transparent .6px)', backgroundSize: '5px 5px' }} />
-    <div className="absolute inset-x-5 bottom-28 top-20 mx-auto flex max-w-7xl flex-col items-center justify-center gap-6 md:inset-x-12 md:bottom-32 md:top-24 md:flex-row md:gap-[8%]" style={{ perspective: '1200px' }}>
-      <motion.div onPointerMove={(event) => { if (reduced || event.pointerType !== 'mouse') return; const rect = event.currentTarget.getBoundingClientRect(); setTilt({ x: (0.5 - (event.clientY - rect.top) / rect.height) * 9, y: ((event.clientX - rect.left) / rect.width - 0.5) * 9 }); }} onPointerLeave={() => setTilt({ x: 0, y: 0 })} animate={{ rotateX: reduced ? 0 : tilt.x, rotateY: reduced ? 0 : tilt.y }} transition={{ type: 'spring', stiffness: 130, damping: 20 }} className="relative aspect-square w-[min(52vw,28vh,230px)] shrink-0 md:w-[35vw] md:max-w-[440px]" style={{ transformStyle: 'preserve-3d' }}>
-        <div aria-hidden="true" className="absolute inset-[-8%] rounded-full blur-[65px]" style={{ backgroundColor: `${accent}55` }} />
-        <div aria-hidden="true" className="absolute inset-[4%] translate-x-[10%] rounded-full border border-white/10 bg-[#111218] shadow-2xl" style={{ backgroundImage: 'repeating-radial-gradient(circle, #15151a 0 2px, #282830 3px, #101014 4px)' }}><div className="absolute inset-[39%] rounded-full border border-white/20" style={{ backgroundColor: accent }} /></div>
+  return <div className={`${styles.room} fixed inset-0 overflow-hidden text-white ${className}`} data-playing={playing} style={{
+    '--foil': accent,
+    '--pearl': palette[3],
+  } as React.CSSProperties}>
+    <div aria-hidden="true" className={styles.spotlight} />
+    <div className="absolute inset-x-5 bottom-28 top-20 mx-auto flex max-w-7xl flex-col items-center justify-center gap-6 md:inset-x-12 md:bottom-32 md:top-24 md:flex-row md:gap-[11%]" style={{ perspective: '1200px' }}>
+      <div className="relative aspect-square w-[min(48vw,26vh,230px)] shrink-0 md:w-[min(31vw,52vh,410px)]">
+        <div aria-hidden="true" className={styles.pool} />
+        <div aria-hidden="true" className={styles.record}><div className={styles.grooves} /></div>
         <AnimatePresence mode="wait"><motion.div key={track.albumArt || 'empty'} initial={{ opacity: 0, rotateY: reduced ? 0 : -20 }} animate={{ opacity: 1, rotateY: 0 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? 0.1 : 0.55 }} className="absolute inset-0 overflow-hidden rounded-md border border-white/25 bg-[#171820] shadow-[0_30px_80px_rgba(0,0,0,.7)]" style={{ transformStyle: 'preserve-3d' }}>
           {track.albumArt && <img src={track.albumArt} alt={track.album || track.title} className="h-full w-full object-cover" />}
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/25 via-transparent to-black/25 mix-blend-screen" />
+          <div aria-hidden="true" className={styles.edge} />
+          {line && <div aria-hidden="true" key={line.timeMs} className={styles.glint} />}
         </motion.div></AnimatePresence>
-      </motion.div>
+      </div>
       <div className="relative min-w-0 max-w-2xl text-center md:flex-1 md:text-left">
         <div className="mb-3 flex items-center justify-center gap-2 font-mono text-[9px] uppercase tracking-[.25em] text-white/55 md:justify-start"><span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: accent }} />{track.artist || 'GATEKEEP.'}</div>
         {previous && <p className="mb-3 line-clamp-2 text-sm text-white/40 sm:text-lg"><MultilingualText text={previous.text} mode="spotify-card-3d" /></p>}

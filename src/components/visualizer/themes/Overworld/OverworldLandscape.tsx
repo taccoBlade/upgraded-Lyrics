@@ -60,7 +60,7 @@ export const OverworldLandscape: React.FC<OverworldLandscapeProps> = ({
           muted
           playsInline
           preload="auto"
-          className="absolute inset-0 w-full h-full object-cover max-[700px]:object-left pointer-events-none select-none"
+          className="absolute inset-0 w-full h-full object-cover max-[700px]:object-[73%_center] pointer-events-none select-none"
           style={{
             filter: 'contrast(108%) saturate(115%) brightness(82%)',
           }}
@@ -105,7 +105,7 @@ export const OverworldLandscape: React.FC<OverworldLandscapeProps> = ({
           }}
         />
         {albumArt && (
-          <div className="absolute left-1/2 top-1/2 aspect-video w-[max(100%,177.7778vh)] -translate-x-1/2 -translate-y-1/2 max-[700px]:left-0 max-[700px]:translate-x-0">
+          <div className="absolute left-1/2 top-1/2 aspect-video w-[max(100%,177.7778vh)] -translate-x-1/2 -translate-y-1/2 max-[700px]:hidden">
           <figure className="absolute left-[4.6%] top-[26%] max-[700px]:top-[14%] w-[7.3%] isolate" aria-label={`Album artwork: ${albumName || 'current album'}`} style={{ transform: 'perspective(700px) rotateY(8deg) rotateZ(-1deg)' }}>
             <div aria-hidden="true" className="absolute -z-10" style={{ inset: '-28% -32%', background: 'radial-gradient(ellipse, rgba(255, 166, 75, .4) 0%, rgba(242, 116, 42, .18) 35%, transparent 73%)', filter: 'blur(12px)' }} />
             <div className="relative border-[3px] sm:border-[5px] border-[#3c291d] bg-[#291b14] p-[2px]" style={{ boxShadow: 'inset 1px 1px #89634a, inset -2px -2px #130d0a, 3px 4px 6px #080408a0' }}>
