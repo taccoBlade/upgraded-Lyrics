@@ -1,11 +1,11 @@
 export const CINEMATIC_THEMES = {
   'memory-exe': {
-    name: 'Dead Air Replay',
+    name: 'Synapse Matrix',
     category: 'Experimental',
-    tagline: 'Switch feeds, tune the picture and replay a lyric on a damaged tape deck',
-    accentColor: '#FF8787',
-    backdrop: '#141114',
-    glyph: '▤',
+    tagline: '3D neural point clouds, electric axons & volumetric AI dreamscape',
+    accentColor: '#00F0FF',
+    backdrop: '#05040a',
+    glyph: '✦',
   },
 } as const;
 

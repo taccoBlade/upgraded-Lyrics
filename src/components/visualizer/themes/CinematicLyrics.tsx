@@ -124,9 +124,9 @@ export function CinematicLyrics({ mode, lyrics }: { mode: CinematicThemeId; lyri
           trackPicture(event);
         }}
         onPointerMove={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) trackPicture(event); }}>
-        <img key={feed} ref={imageRef} className={styles.artwork} src={source.image} alt="" draggable={false} />
+        <img key={`artwork-${feed}`} ref={imageRef} className={styles.artwork} src={source.image} alt="" draggable={false} />
         <div className={styles.tear}><img src={source.image} alt="" draggable={false} /></div>
-        <SceneMotion key={feed} mode={mode} words={words} index={index} lineTime={line?.timeMs} seed={feed + 1} imageRef={imageRef} focus={source.focus} />
+        <SceneMotion key={`motion-${feed}`} mode={mode} words={words} index={index} lineTime={line?.timeMs} seed={feed + 1} imageRef={imageRef} focus={source.focus} />
       </div>
       <div className={styles.grade} aria-hidden="true" />
       <div className={styles.frame}>

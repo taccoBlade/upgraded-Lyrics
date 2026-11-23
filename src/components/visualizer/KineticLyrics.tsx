@@ -19,6 +19,7 @@ import { JsTerminalLyrics } from './themes/JsTerminalLyrics';
 import { SpotifyCard3d } from './themes/SpotifyCard3d';
 import { VoidTheme } from './themes/VoidTheme';
 import { OverworldTheme } from './themes/Overworld/OverworldTheme';
+import { SynapseMatrixTheme } from './themes/SynapseMatrix/SynapseMatrixTheme';
 
 export const LYRIC_SPRING_CONFIG = {
   type: 'spring' as const,
@@ -183,7 +184,8 @@ export function KineticLyrics({
           >
             {activeMode === 'overworld' && <OverworldTheme lyrics={lyrics} />}
             {activeMode === 'constellation' && <ConstellationTheme lyrics={lyrics} />}
-            {isCinematicTheme(activeMode) && <CinematicLyrics mode={activeMode} lyrics={lyrics} />}
+            {activeMode === 'memory-exe' && <SynapseMatrixTheme lyrics={lyrics} />}
+            {isCinematicTheme(activeMode) && activeMode !== 'memory-exe' && <CinematicLyrics mode={activeMode} lyrics={lyrics} />}
             {activeMode === 'spotify-card-3d' && <SpotifyCard3d lyrics={lyrics} />}
             {activeMode === 'swiss-editorial' && <SwissEditorial lyrics={lyrics} />}
             {activeMode === 'js-terminal' && <JsTerminalLyrics lyrics={lyrics} />}

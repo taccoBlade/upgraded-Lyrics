@@ -43,6 +43,7 @@ export default function HomePage() {
     'void',
     'riot-zone',
     'xerox-89',
+    'memory-exe',
   ].includes(visualizerMode);
 
   // Player centered when stopped or no track playing
