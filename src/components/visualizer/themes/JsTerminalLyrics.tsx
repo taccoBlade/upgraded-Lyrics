@@ -71,34 +71,10 @@ export function JsTerminalLyrics({
     return lineWords.length > 0 && lineWords.some((w) => !w.isEstimated);
   }, [lineWords]);
 
-  // High-frequency 60fps word sync state with change-detection throttling
-  const [syncState, setSyncState] = useState(() => resolveWordSyncState(lineWords, currentTimeMs + syncOffsetMs));
-  const syncStateRef = useRef(syncState);
-  syncStateRef.current = syncState;
-
-  useEffect(() => {
-    let animId: number;
-    let lastCheckMs = 0;
-
-    const updateSync = () => {
-      const state = usePlayerStore.getState();
-      const effectiveMs = state.currentTimeMs + state.syncOffsetMs;
-
-      if (Math.abs(effectiveMs - lastCheckMs) >= 16) {
-        lastCheckMs = effectiveMs;
-        const next = resolveWordSyncState(lineWords, effectiveMs);
-        if (
-          next.activeWordIndex !== syncStateRef.current.activeWordIndex ||
-          next.isWaitingForVocal !== syncStateRef.current.isWaitingForVocal
-        ) {
-          setSyncState(next);
-        }
-      }
-      animId = requestAnimationFrame(updateSync);
-    };
-    animId = requestAnimationFrame(updateSync);
-    return () => cancelAnimationFrame(animId);
-  }, [lineWords]);
+  // Selective word sync: only re-renders when active word advances
+  const activeWordIndex = usePlayerStore((s) =>
+    resolveWordSyncState(lineWords, s.currentTimeMs + s.syncOffsetMs).activeWordIndex
+  );
 
   // Terminal cursor blink
   const [cursorBlink, setCursorBlink] = useState(true);
@@ -137,7 +113,7 @@ export function JsTerminalLyrics({
     }
   }, [activeLineIndex, rawLyrics, currentTimeMs]);
 
-  const activeWord = syncState.activeWord;
+  const activeWord = activeWordIndex >= 0 && activeWordIndex < lineWords.length ? lineWords[activeWordIndex] : null;
 
   // Dynamic binary stream ticker for cover art matrix effect
   const [binaryTicker, setBinaryTicker] = useState('01001100 01011001 01010010');
@@ -404,8 +380,8 @@ export function JsTerminalLyrics({
                   >
                     <span className="text-purple-400 font-bold text-sm sm:text-lg mr-1 font-fira-code">stdout &gt;</span>
                     {lineWords.map((word, idx) => {
-                      const isCurrent = idx === syncState.activeWordIndex;
-                      const isPast = syncState.activeWordIndex >= 0 && idx < syncState.activeWordIndex;
+                      const isCurrent = idx === activeWordIndex;
+                      const isPast = activeWordIndex >= 0 && idx < activeWordIndex;
 
                       return (
                         <span

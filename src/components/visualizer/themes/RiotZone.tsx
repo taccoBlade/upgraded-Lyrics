@@ -18,8 +18,6 @@ export function RiotZone({
 }: VisualizerThemeProps) {
   const storeLyrics = usePlayerStore((s) => s.lyrics);
   const activeLineIndex = usePlayerStore((s) => s.activeLineIndex);
-  const currentTimeMs = usePlayerStore((s) => s.currentTimeMs);
-  const syncOffsetMs = usePlayerStore((s) => s.syncOffsetMs);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const transition = useThemeTransition();
   const activeTrack = transition.displayedTrack || currentTrack;
@@ -35,35 +33,10 @@ export function RiotZone({
     return computeLineWordTimings(currentRawLine, nextRawLine ? nextRawLine.timeMs : undefined, currentTrack.durationMs);
   }, [currentRawLine, nextRawLine, currentTrack.durationMs]);
 
-  // High-frequency 60fps word sync state with frame-throttled state updates
-  const [syncState, setSyncState] = useState(() => resolveWordSyncState(lineWords, currentTimeMs + syncOffsetMs));
-  const syncStateRef = useRef(syncState);
-  syncStateRef.current = syncState;
-
-  useEffect(() => {
-    let animId: number;
-    let lastCheckMs = 0;
-
-    const updateSync = () => {
-      const state = usePlayerStore.getState();
-      const effectiveMs = state.currentTimeMs + state.syncOffsetMs;
-
-      // Only re-compute if time has moved by at least 16ms
-      if (Math.abs(effectiveMs - lastCheckMs) >= 16) {
-        lastCheckMs = effectiveMs;
-        const next = resolveWordSyncState(lineWords, effectiveMs);
-        if (
-          next.activeWordIndex !== syncStateRef.current.activeWordIndex ||
-          next.isWaitingForVocal !== syncStateRef.current.isWaitingForVocal
-        ) {
-          setSyncState(next);
-        }
-      }
-      animId = requestAnimationFrame(updateSync);
-    };
-    animId = requestAnimationFrame(updateSync);
-    return () => cancelAnimationFrame(animId);
-  }, [lineWords]);
+  // Selective word sync: only re-renders when active word advances
+  const activeWordIndex = usePlayerStore((s) =>
+    resolveWordSyncState(lineWords, s.currentTimeMs + s.syncOffsetMs).activeWordIndex
+  );
 
   const currentLine = useMemo(() => {
     if (localActiveIndex < 0 || localActiveIndex >= visibleLyrics.length) return null;
@@ -74,8 +47,6 @@ export function RiotZone({
     if (localActiveIndex <= 0 || localActiveIndex - 1 >= visibleLyrics.length) return null;
     return visibleLyrics[localActiveIndex - 1].text;
   }, [visibleLyrics, localActiveIndex]);
-
-  const activeWordIndex = syncState.activeWordIndex;
 
   return (
     <div

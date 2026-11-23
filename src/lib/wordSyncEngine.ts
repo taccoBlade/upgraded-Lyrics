@@ -116,7 +116,6 @@ export function computeLineWordTimings(
 
   // Vocal Onset Margin:
   // In LRC synchronized lyrics, timestamps mark the musical measure downbeat.
-  // Human vocal articulation occurs ~260ms to 380ms into the measure.
   // Clamping to a natural vocal attack margin prevents early pop-in before the voice articulates.
   const onsetMarginMs = Math.min(380, Math.max(260, Math.round(lineGap * 0.075)));
   const vocalStart = lineStart + onsetMarginMs;

@@ -17,7 +17,6 @@ import { PersistentPlaybackDock } from '@/components/player/PersistentPlaybackDo
 import { FirstTimeShortcutToast } from '@/components/overlays/FirstTimeShortcutToast';
 import { ThemeTransitionOrchestrator } from '@/components/visualizer/ThemeTransitionOrchestrator';
 import { ThemeBackgroundCover } from '@/components/visualizer/ThemeBackgroundCover';
-import { isCinematicTheme } from '@/data/cinematicThemes';
 
 export default function HomePage() {
   const isSetupModalOpen = useSpotifyStore((s) => s.isSetupModalOpen);
@@ -32,8 +31,7 @@ export default function HomePage() {
     initAuth();
   }, [initAuth]);
 
-  const cinematic = isCinematicTheme(visualizerMode);
-  const isBespokeTheme = cinematic || [
+  const isBespokeTheme = [
     'overworld',
     'constellation',
     'spotify-card-3d',
@@ -43,7 +41,6 @@ export default function HomePage() {
     'void',
     'riot-zone',
     'xerox-89',
-    'memory-exe',
   ].includes(visualizerMode);
 
   // Player centered when stopped or no track playing
@@ -68,8 +65,8 @@ export default function HomePage() {
           id="lyrics-viewport"
           className="fixed inset-0 z-10 flex items-center justify-center p-3 sm:p-6 md:p-10 pt-16 sm:pt-20 pb-20 sm:pb-24 pointer-events-none transition-all duration-700 ease-out"
           style={{
-            filter: !isPlayingSong && !cinematic ? 'blur(16px)' : 'none',
-            transform: !isPlayingSong && !cinematic ? 'scale(0.98)' : 'none',
+            filter: !isPlayingSong ? 'blur(16px)' : 'none',
+            transform: !isPlayingSong ? 'scale(0.98)' : 'none',
           }}
         >
           <div className="w-full h-full flex items-center justify-center pointer-events-auto">
@@ -80,7 +77,7 @@ export default function HomePage() {
         {/* Full-Screen Ambient Backdrop Blur & Soft Dimming Overlay when Player is Centered (Applies across ANY theme) */}
         <div
           className={`fixed inset-0 z-20 pointer-events-none transition-all duration-700 ease-out ${
-            !isPlayingSong && !cinematic
+            !isPlayingSong
               ? 'backdrop-blur-xl bg-black/45 opacity-100'
               : 'backdrop-blur-none bg-transparent opacity-0 pointer-events-none'
           }`}

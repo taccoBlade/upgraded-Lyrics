@@ -323,9 +323,8 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
         const now = performance.now();
 
         // High-precision latency compensation:
-        // 1. Network round-trip half-time: fetchDuration / 2
-        // 2. Spotify desktop Connect reporting buffer lead: ~750ms (calibrated to desktop client audio output)
-        const latencyLeadMs = data.is_playing ? Math.round(fetchDuration / 2) + 750 : 0;
+        // Half of fetch round-trip duration accounts for network transit time from Spotify to client
+        const latencyLeadMs = data.is_playing ? Math.round(fetchDuration / 2) : 0;
         const realProgressMs = (data.progress_ms || 0) + latencyLeadMs;
 
         set({

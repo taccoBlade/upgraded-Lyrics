@@ -99,7 +99,7 @@ suite('Master Expansion: Decommissioned Themes Removed & ThemeRegistry Active', 
     }
   });
 
-  test('T1.M01.3: cycleTheme traverses every registered theme and wraps after 10 states', () => {
+  test('T1.M01.3: cycleTheme traverses every registered theme and wraps after 9 states', () => {
     const store = usePlayerStore.getState();
     store.setVisualizerMode(THEME_MODES[0]);
     const visited = new Set();
@@ -107,8 +107,8 @@ suite('Master Expansion: Decommissioned Themes Removed & ThemeRegistry Active', 
       visited.add(usePlayerStore.getState().visualizerMode);
       store.cycleTheme();
     }
-    expect(THEME_MODES).toHaveLength(10);
-    expect(visited.size).toBe(10);
+    expect(THEME_MODES).toHaveLength(9);
+    expect(visited.size).toBe(9);
     expect(VISUALIZER_THEMES.map((theme) => theme.id)).toEqual(THEME_MODES);
     expect(usePlayerStore.getState().visualizerMode).toBe(THEME_MODES[0]);
   });

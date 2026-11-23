@@ -14,7 +14,6 @@ import { VisualizerThemeProps } from './ThemeRegistry';
 export function SpotifyCard3d({ lyrics: supplied, className = '' }: VisualizerThemeProps) {
   const stored = usePlayerStore((s) => s.lyrics);
   const index = usePlayerStore((s) => s.activeLineIndex);
-  const time = usePlayerStore((s) => s.currentTimeMs + s.syncOffsetMs);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const { displayedTrack } = useThemeTransition();
   const track = displayedTrack || currentTrack;
@@ -26,7 +25,9 @@ export function SpotifyCard3d({ lyrics: supplied, className = '' }: VisualizerTh
   const previous = lyrics[index - 1];
   const next = lyrics[index + 1];
   const words = useMemo(() => line ? computeLineWordTimings(line, next?.timeMs, track.durationMs) : [], [line, next, track.durationMs]);
-  const activeWord = resolveWordSyncState(words, time).activeWordIndex;
+  const activeWord = usePlayerStore((s) =>
+    resolveWordSyncState(words, s.currentTimeMs + s.syncOffsetMs).activeWordIndex
+  );
 
   return <div className={`${styles.room} fixed inset-0 overflow-hidden text-white ${className}`} data-playing={playing} style={{
     '--foil': accent,

@@ -245,7 +245,7 @@ export function ControlBar() {
                 {syncToast.offset > 0 ? `+${syncToast.offset}ms` : `${syncToast.offset}ms`}
               </span>
               <span className="text-[10px] text-neutral-400">
-                {syncToast.offset === 0 ? '(Default)' : syncToast.offset < 0 ? '(Earlier / Lead)' : '(Later / Delay)'}
+                {syncToast.offset === 0 ? '(Default)' : syncToast.offset > 0 ? '(Earlier / Advance)' : '(Later / Delay)'}
               </span>
             </div>
           </motion.div>

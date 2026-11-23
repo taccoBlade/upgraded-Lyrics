@@ -636,23 +636,9 @@ export async function fetchLyrics(
     return cached;
   }
 
-  // 0. Kugou KRC Word-by-Word Exact Synced Lyrics
-  try {
-    const kugouRes = await fetchFromKugou(trackName, artistName, durationSeconds);
-    if (kugouRes && hasUsableLyrics(kugouRes.synced)) {
-      const result: FetchLyricsResult = {
-        synced: kugouRes.synced,
-        source: 'kugou-krc-synced',
-      };
-      setCachedLyrics(cacheKey, result);
-      console.log(`[Lyrics] Found via kugou-krc-synced (exact word timestamps) for "${trackName}"`);
-      return result;
-    }
-  } catch {}
-
   let lrclibPlainLyrics: string | undefined;
 
-  // 1. LRCLIB Synced
+  // 1. LRCLIB Synced (Primary: Calibrated directly to Spotify catalog durations and studio recordings)
   try {
     const lrclibRes = await fetchFromLrclib(trackName, artistName, durationSeconds, (plain) => {
       lrclibPlainLyrics = plain;
@@ -665,6 +651,20 @@ export async function fetchLyrics(
       };
       setCachedLyrics(cacheKey, result);
       console.log(`[Lyrics] Found via lrclib-synced for "${trackName}"`);
+      return result;
+    }
+  } catch {}
+
+  // 2. Kugou KRC Word-by-Word Synced Lyrics (Fallback for tracks not in LRCLIB)
+  try {
+    const kugouRes = await fetchFromKugou(trackName, artistName, durationSeconds);
+    if (kugouRes && hasUsableLyrics(kugouRes.synced)) {
+      const result: FetchLyricsResult = {
+        synced: kugouRes.synced,
+        source: 'kugou-krc-synced',
+      };
+      setCachedLyrics(cacheKey, result);
+      console.log(`[Lyrics] Found via kugou-krc-synced (exact word timestamps) for "${trackName}"`);
       return result;
     }
   } catch {}

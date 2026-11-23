@@ -9,7 +9,6 @@ import { triggerHaptic } from '@/lib/haptics';
 import { playMechanicalClick } from '@/lib/soundFx';
 import { DockThumbnailCover } from './DockThumbnailCover';
 import { SpotifyBrandIcon } from '@/components/auth/SpotifyLoginButton';
-import { isCinematicTheme } from '@/data/cinematicThemes';
 import {
   Play,
   Pause,
@@ -30,7 +29,6 @@ export function PersistentPlaybackDock() {
   const durationSec = Math.floor((currentTrack.durationMs || 1000) / 1000);
   const isHudVisible = usePlayerStore((s) => s.isHudVisible);
   const mode = usePlayerStore((s) => s.mode);
-  const isCinematic = usePlayerStore((s) => isCinematicTheme(s.visualizerMode));
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
   const nextTrack = usePlayerStore((s) => s.nextTrack);
@@ -126,7 +124,7 @@ export function PersistentPlaybackDock() {
   return (
     <div
       className={`fixed inset-x-0 z-30 pointer-events-none flex justify-center transition-all duration-500 ease-out ${
-        isPlayingSong ? 'bottom-4 sm:bottom-6' : isCinematic ? 'bottom-10' : 'top-1/2 -translate-y-1/2'
+        isPlayingSong ? 'bottom-4 sm:bottom-6' : 'top-1/2 -translate-y-1/2'
       }`}
     >
       <motion.aside
@@ -185,7 +183,7 @@ export function PersistentPlaybackDock() {
                     setSyncOffsetMs(Math.max(-2000, syncOffsetMs - 50));
                   }}
                   className="w-9 h-9 rounded-xl bg-white/5 hover:bg-white/10 active:scale-95 border border-white/10 flex items-center justify-center text-white transition cursor-pointer"
-                  title="Nudge -50ms (Advance lyrics)"
+                  title="Nudge -50ms (Delay lyrics)"
                 >
                   <Minus size={15} />
                 </button>
@@ -202,8 +200,8 @@ export function PersistentPlaybackDock() {
                     {syncOffsetMs === DEFAULT_SYNC_OFFSET_MS
                       ? `Calibrated default (${DEFAULT_SYNC_OFFSET_MS}ms)`
                       : syncOffsetMs > 0
-                      ? 'Lyrics delayed (+)'
-                      : 'Lyrics advanced (-)'}
+                      ? 'Lyrics advanced (+)'
+                      : 'Lyrics delayed (-)'}
                   </span>
                 </div>
 
@@ -214,7 +212,7 @@ export function PersistentPlaybackDock() {
                     setSyncOffsetMs(Math.min(2000, syncOffsetMs + 50));
                   }}
                   className="w-9 h-9 rounded-xl bg-white/5 hover:bg-white/10 active:scale-95 border border-white/10 flex items-center justify-center text-white transition cursor-pointer"
-                  title="Nudge +50ms (Delay lyrics)"
+                  title="Nudge +50ms (Advance lyrics)"
                 >
                   <Plus size={15} />
                 </button>
@@ -222,7 +220,7 @@ export function PersistentPlaybackDock() {
 
               {/* Quick Preset Buttons */}
               <div className="grid grid-cols-5 gap-1.5 pt-1 pb-2.5">
-                {[DEFAULT_SYNC_OFFSET_MS, -300, -150, 0, 300].map((preset) => {
+                {[-300, -150, 0, 150, 300].map((preset) => {
                   const isCurrent = syncOffsetMs === preset;
                   return (
                     <button
@@ -240,7 +238,7 @@ export function PersistentPlaybackDock() {
                           : 'bg-white/5 hover:bg-white/10 text-neutral-300 border-white/5'
                       }`}
                     >
-                      {preset === DEFAULT_SYNC_OFFSET_MS ? `${preset}★` : preset > 0 ? `+${preset}` : `${preset}`}
+                      {preset === 0 ? '0★' : preset > 0 ? `+${preset}` : `${preset}`}
                     </button>
                   );
                 })}

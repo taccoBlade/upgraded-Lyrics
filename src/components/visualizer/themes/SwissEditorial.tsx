@@ -17,8 +17,6 @@ export function SwissEditorial({
 }: VisualizerThemeProps) {
   const storeLyrics = usePlayerStore((s) => s.lyrics);
   const activeLineIndex = usePlayerStore((s) => s.activeLineIndex);
-  const currentTimeMs = usePlayerStore((s) => s.currentTimeMs);
-  const syncOffsetMs = usePlayerStore((s) => s.syncOffsetMs);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const transition = useThemeTransition();
   const activeTrack = transition.displayedTrack || currentTrack;
@@ -36,20 +34,10 @@ export function SwissEditorial({
     return computeLineWordTimings(currentLine, nextLine ? nextLine.timeMs : undefined, currentTrack.durationMs);
   }, [currentLine, nextLine, currentTrack.durationMs]);
 
-  // High-frequency 60fps word sync state derived from audio clock
-  const [syncState, setSyncState] = useState(() => resolveWordSyncState(lineWords, currentTimeMs + syncOffsetMs));
-
-  useEffect(() => {
-    let animId: number;
-    const updateSync = () => {
-      const state = usePlayerStore.getState();
-      const effectiveMs = state.currentTimeMs + state.syncOffsetMs;
-      setSyncState(resolveWordSyncState(lineWords, effectiveMs));
-      animId = requestAnimationFrame(updateSync);
-    };
-    animId = requestAnimationFrame(updateSync);
-    return () => cancelAnimationFrame(animId);
-  }, [lineWords]);
+  // Selective word sync: only re-renders when the active word index advances
+  const activeWordIndex = usePlayerStore((s) =>
+    resolveWordSyncState(lineWords, s.currentTimeMs + s.syncOffsetMs).activeWordIndex
+  );
 
   const sectionNumber = String(Math.max(1, activeLineIndex + 1)).padStart(2, '0');
 
@@ -132,8 +120,8 @@ export function SwissEditorial({
                 }`}
               >
                 {lineWords.map((w, wIdx) => {
-                  const isCurrent = wIdx === syncState.activeWordIndex;
-                  const isPast = syncState.activeWordIndex >= 0 && wIdx < syncState.activeWordIndex;
+                  const isCurrent = wIdx === activeWordIndex;
+                  const isPast = activeWordIndex >= 0 && wIdx < activeWordIndex;
 
                   return (
                     <motion.span

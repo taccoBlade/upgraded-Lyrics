@@ -1,7 +1,6 @@
 import { create } from 'zustand';
 import { DEMO_TRACKS, ALL_DEMO_TRACKS, DemoTrack } from '@/data/demoTracks';
 import { LyricLine, cleanLyricText, parseEnhancedWordTimings, isCreditOrMetadataLine } from '@/lib/lrclib';
-import { CINEMATIC_THEME_IDS, type CinematicThemeId } from '@/data/cinematicThemes';
 
 export type PlaybackMode = 'demo' | 'spotify';
 export type VisualizerMode =
@@ -13,8 +12,7 @@ export type VisualizerMode =
   | 'thermal-flir'
   | 'void'
   | 'riot-zone'
-  | 'xerox-89'
-  | CinematicThemeId;
+  | 'xerox-89';
 
 export const THEME_MODES: VisualizerMode[] = [
   'overworld',
@@ -26,7 +24,6 @@ export const THEME_MODES: VisualizerMode[] = [
   'void',
   'riot-zone',
   'xerox-89',
-  ...CINEMATIC_THEME_IDS,
 ];
 
 export const TESTING_THEME_MODES: VisualizerMode[] = [];
@@ -144,7 +141,7 @@ export const EMPTY_TRACK: CurrentTrack = {
   storyQuote: '',
 };
 
-export const DEFAULT_SYNC_OFFSET_MS = -900;
+export const DEFAULT_SYNC_OFFSET_MS = 0;
 
 function getInitialSyncOffset(): number {
   if (typeof window === 'undefined') return DEFAULT_SYNC_OFFSET_MS;
@@ -153,8 +150,8 @@ function getInitialSyncOffset(): number {
     if (stored !== null) {
       const parsed = parseInt(stored, 10);
       if (!isNaN(parsed)) {
-        // Migrate the obsolete default to the current calibration.
-        if (parsed === -700) return DEFAULT_SYNC_OFFSET_MS;
+        // Reset obsolete legacy override defaults to calibrated 0ms
+        if (parsed === -700 || parsed === -900 || parsed === -1600) return DEFAULT_SYNC_OFFSET_MS;
         return Math.max(-2000, Math.min(2000, parsed));
       }
     }

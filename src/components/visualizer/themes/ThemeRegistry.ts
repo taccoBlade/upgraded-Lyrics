@@ -2,7 +2,6 @@
 
 import React from 'react';
 import { LyricLine } from '@/lib/lrclib';
-import { CINEMATIC_THEME_IDS, CINEMATIC_THEMES } from '@/data/cinematicThemes';
 import type { VisualizerMode } from '@/stores/usePlayerStore';
 
 export interface VisualizerThemeProps {
@@ -106,12 +105,6 @@ export const VISUALIZER_THEMES: ThemeMeta[] = [
     accentColor: '#F4F4F4',
     bgPreviewClass: 'bg-neutral-900',
   },
-  ...CINEMATIC_THEME_IDS.map((id) => ({
-    id,
-    ...CINEMATIC_THEMES[id],
-    bgPreviewClass: 'bg-neutral-950',
-    previewImage: `/themes/previews/${id}.webp`,
-  })),
 ];
 
 export const TESTING_VISUALIZER_THEMES: ThemeMeta[] = [];

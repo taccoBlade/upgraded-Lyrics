@@ -100,8 +100,6 @@ export function ThermalFlirLyrics({
 }: ThermalFlirLyricsProps) {
   const storeLyrics = usePlayerStore((s) => s.lyrics);
   const activeLineIndex = usePlayerStore((s) => s.activeLineIndex);
-  const currentTimeMs = usePlayerStore((s) => s.currentTimeMs);
-  const syncOffsetMs = usePlayerStore((s) => s.syncOffsetMs);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const transition = useThemeTransition();
   const activeTrack = transition.displayedTrack || currentTrack;
@@ -119,20 +117,10 @@ export function ThermalFlirLyrics({
     return computeLineWordTimings(currentLine, nextLine ? nextLine.timeMs : undefined, currentTrack.durationMs);
   }, [currentLine, nextLine, currentTrack.durationMs]);
 
-  // High-frequency 60fps word sync state
-  const [syncState, setSyncState] = useState(() => resolveWordSyncState(lineWords, currentTimeMs + syncOffsetMs));
-
-  useEffect(() => {
-    let animId: number;
-    const updateSync = () => {
-      const state = usePlayerStore.getState();
-      const effectiveMs = state.currentTimeMs + state.syncOffsetMs;
-      setSyncState(resolveWordSyncState(lineWords, effectiveMs));
-      animId = requestAnimationFrame(updateSync);
-    };
-    animId = requestAnimationFrame(updateSync);
-    return () => cancelAnimationFrame(animId);
-  }, [lineWords]);
+  // Selective word sync: only re-renders when active word advances
+  const activeWordIndex = usePlayerStore((s) =>
+    resolveWordSyncState(lineWords, s.currentTimeMs + s.syncOffsetMs).activeWordIndex
+  );
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const glRef = useRef<WebGLRenderingContext | null>(null);
@@ -459,8 +447,8 @@ export function ThermalFlirLyrics({
               className="flex flex-wrap items-center justify-center gap-3 sm:gap-4 md:gap-6 max-w-4xl font-rajdhani"
             >
               {lineWords.map((w, idx) => {
-                const isCurrent = idx === syncState.activeWordIndex;
-                const isPast = syncState.activeWordIndex >= 0 && idx < syncState.activeWordIndex;
+                const isCurrent = idx === activeWordIndex;
+                const isPast = activeWordIndex >= 0 && idx < activeWordIndex;
 
                 return (
                   <motion.div
