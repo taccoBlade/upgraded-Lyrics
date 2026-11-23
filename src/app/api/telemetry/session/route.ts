@@ -11,13 +11,14 @@ const recentLogins = new Map<string, number>();
 const ipRateLimits = new Map<string, { count: number; resetAt: number }>();
 
 function formatDuration(seconds: number): string {
-  if (!seconds || seconds <= 0) return 'Just visited';
+  if (!seconds || seconds <= 0) return 'Just opened';
   const m = Math.floor(seconds / 60);
   const s = Math.floor(seconds % 60);
   if (m === 0) return `${s}s`;
   if (m < 60) return `${m}m ${s}s`;
   const h = Math.floor(m / 60);
-  return `${h}h ${m % 60}m`;
+  const remM = m % 60;
+  return `${h}h ${remM}m ${s}s`;
 }
 
 function escapeHtml(str: string): string {
@@ -25,6 +26,14 @@ function escapeHtml(str: string): string {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
+}
+
+function formatNetworkLine(org: string, isp: string): string {
+  const net = (org || isp || '').trim();
+  if (!net) return '';
+  const isCampus = /university|college|institute|campus|school|academy|education|pdeu|iit|nit|bits/i.test(net);
+  const icon = isCampus ? '🎓 <b>Campus:</b>' : '🌐 <b>Network:</b>';
+  return `${icon} ${escapeHtml(net)}`;
 }
 
 export async function POST(req: NextRequest) {
@@ -90,6 +99,9 @@ export async function POST(req: NextRequest) {
       .filter(Boolean)
       .join(', ');
 
+    const shortId = (sessionId.replace(/[^a-zA-Z0-9]/g, '').slice(-4) || 'SESS').toUpperCase();
+    const networkLine = formatNetworkLine(geo.org, geo.isp);
+
     if (event === 'online' || event === 'login' || event === 'spotify_login') {
       const isSpotifyLogin = event === 'spotify_login' || (event === 'login' && isSpotify);
 
@@ -107,20 +119,18 @@ export async function POST(req: NextRequest) {
         if (oldestKey) recentLogins.delete(oldestKey);
       }
 
-      const title = isSpotifyLogin
-        ? '🟢 <b>GATEKEEP — Spotify Logged In</b>'
-        : '⚡ <b>GATEKEEP — Visitor Came Online</b>';
+      const headerTitle = isSpotifyLogin ? '🟢 <b>SPOTIFY CONNECTED</b>' : '⚡ <b>VISITOR ONLINE</b>';
+      const userBadge = isSpotifyLogin ? '🟢 (Spotify)' : '⚪ (Guest)';
 
-      const userBadge = isSpotifyLogin ? '🟢 (Spotify Connected)' : '⚪ (Guest / Demo)';
       const lines = [
-        title,
-        '',
+        `${headerTitle}  •  <code>#${shortId}</code>`,
+        '━━━━━━━━━━━━━━━━━━━━',
         `👤 <b>User:</b> ${escapeHtml(userName)} ${userBadge}`,
         `📍 <b>Location:</b> ${escapeHtml(locationLine || 'Unknown Location')}`,
       ];
 
-      if (geo.org) {
-        lines.push(`🏛 <b>Network / Org:</b> ${escapeHtml(geo.org)}`);
+      if (networkLine) {
+        lines.push(networkLine);
       }
 
       lines.push(
@@ -132,10 +142,10 @@ export async function POST(req: NextRequest) {
       }
 
       if (currentTrack) {
-        lines.push(`🎵 <b>Now Playing:</b> ${escapeHtml(currentTrack)}`);
+        lines.push(`🎵 <b>Playing:</b> ${escapeHtml(currentTrack)}`);
       }
 
-      lines.push(`⏰ <b>Time:</b> ${timeStr} IST`);
+      lines.push(`🕒 <b>Time:</b> ${timeStr} IST`);
 
       await sendTelegramNotification(lines.join('\n'));
       return NextResponse.json({ ok: true });
@@ -143,13 +153,20 @@ export async function POST(req: NextRequest) {
 
     if (event === 'spotify_logout') {
       const lines = [
-        '🟡 <b>GATEKEEP — Spotify Logged Out</b>',
-        '',
+        `🟡 <b>SPOTIFY DISCONNECTED</b>  •  <code>#${shortId}</code>`,
+        '━━━━━━━━━━━━━━━━━━━━',
         `👤 <b>User:</b> ${escapeHtml(userName)}`,
         `📍 <b>Location:</b> ${escapeHtml(locationLine || 'Unknown Location')}`,
-        `📱 <b>Device:</b> ${escapeHtml(device.device)} (${escapeHtml(device.os)})`,
-        `⏰ <b>Logged Out:</b> ${timeStr} IST`,
       ];
+
+      if (networkLine) {
+        lines.push(networkLine);
+      }
+
+      lines.push(
+        `📱 <b>Device:</b> ${escapeHtml(device.device)} (${escapeHtml(device.os)})`,
+        `🕒 <b>Time:</b> ${timeStr} IST`
+      );
 
       await sendTelegramNotification(lines.join('\n'));
       return NextResponse.json({ ok: true });
@@ -160,14 +177,21 @@ export async function POST(req: NextRequest) {
       recentLogins.delete(`${sessionId}_spotify`);
 
       const lines = [
-        '🔴 <b>GATEKEEP — Visitor Gone Offline</b>',
-        '',
+        `🔴 <b>VISITOR OFFLINE</b>  •  <code>#${shortId}</code>`,
+        '━━━━━━━━━━━━━━━━━━━━',
+        `⏱ <b>Active For:</b> <b>${formatDuration(sessionDurationSec)}</b>`,
         `👤 <b>User:</b> ${escapeHtml(userName)}`,
         `📍 <b>Location:</b> ${escapeHtml(locationLine || 'Unknown Location')}`,
-        `📱 <b>Device:</b> ${escapeHtml(device.device)} (${escapeHtml(device.os)})`,
-        `⏱ <b>Total Time Online:</b> ${formatDuration(sessionDurationSec)}`,
-        `⏰ <b>Gone Offline:</b> ${timeStr} IST`,
       ];
+
+      if (networkLine) {
+        lines.push(networkLine);
+      }
+
+      lines.push(
+        `📱 <b>Device:</b> ${escapeHtml(device.device)} (${escapeHtml(device.os)})`,
+        `🕒 <b>Time:</b> ${timeStr} IST`
+      );
 
       await sendTelegramNotification(lines.join('\n'));
       return NextResponse.json({ ok: true });
