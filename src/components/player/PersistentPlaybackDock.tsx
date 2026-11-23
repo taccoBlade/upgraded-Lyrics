@@ -138,7 +138,7 @@ export function PersistentPlaybackDock() {
           },
         }}
         className={`relative pointer-events-auto select-none ${
-          isPlayingSong ? 'w-[calc(100%-1.5rem)] max-w-md sm:max-w-xl' : 'w-auto max-w-sm'
+          isPlayingSong ? 'w-[calc(100%-1.5rem)] max-w-sm sm:max-w-lg' : 'w-auto max-w-sm'
         }`}
         aria-label="Playback dock"
       >
@@ -275,7 +275,7 @@ export function PersistentPlaybackDock() {
 
         <motion.div
           layout
-          className="relative rounded-full bg-[#08090D]/90 backdrop-blur-2xl border border-white/15 px-3 py-2 shadow-[0_16px_50px_rgba(0,0,0,0.85)] overflow-hidden"
+          className="relative rounded-2xl bg-[#08090D]/90 backdrop-blur-2xl border border-white/15 px-3 py-1.5 sm:px-3 sm:py-2 shadow-[0_16px_50px_rgba(0,0,0,0.85)] overflow-hidden"
         >
           <AnimatePresence mode="wait">
             {!isPlayingSong ? (
@@ -290,8 +290,8 @@ export function PersistentPlaybackDock() {
                 className="flex items-center gap-3 py-1 px-1 cursor-pointer group"
               >
                 {/* Cinematic Pulsing Spotify Icon */}
-                <div className="relative w-9 h-9 rounded-full bg-[#1DB954]/15 border border-[#1DB954]/30 flex items-center justify-center shrink-0 shadow-[0_0_20px_rgba(29,185,84,0.3)] group-hover:scale-105 transition-transform">
-                  <span className="absolute inset-0 rounded-full bg-[#1DB954]/25 animate-ping opacity-60 pointer-events-none" />
+                <div className="relative w-9 h-9 rounded-xl bg-[#1DB954]/15 border border-[#1DB954]/30 flex items-center justify-center shrink-0 shadow-[0_0_20px_rgba(29,185,84,0.3)] group-hover:scale-105 transition-transform">
+                  <span className="absolute inset-0 rounded-xl bg-[#1DB954]/25 animate-ping opacity-60 pointer-events-none" />
                   <SpotifyBrandIcon className="w-5 h-5 relative z-10" fill="#1DB954" />
                 </div>
 
@@ -307,117 +307,119 @@ export function PersistentPlaybackDock() {
                 </div>
               </motion.div>
             ) : (
-              /* Active Playback Dock State: Sleek Single-Row Floating Capsule */
+              /* Active Playback Dock State */
               <motion.div
                 key="active-dock"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.25 }}
-                className="relative flex items-center justify-between gap-2 sm:gap-3 min-w-0"
               >
                 {/* Discrete Top Micro Progress Bar */}
-                <div className="absolute top-0 inset-x-3 h-[2px] bg-white/[0.08] overflow-hidden rounded-full">
+                <div className="absolute top-0 inset-x-0 h-[2.5px] bg-white/[0.06]">
                   <motion.div
-                    className="h-full bg-white/70 shadow-[0_0_8px_rgba(255,255,255,0.5)]"
+                    className="h-full bg-[#1DB954] shadow-[0_0_10px_#1DB954]"
                     style={{ width: `${progressPct}%` }}
                     transition={{ ease: 'linear', duration: 1 }}
                   />
                 </div>
 
-                {/* Track Artwork & Info */}
-                <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1 pl-0.5">
-                  <motion.div
-                    initial={{ scale: 0.8, opacity: 0 }}
-                    animate={{ scale: 1, opacity: 1 }}
-                    transition={{
-                      type: 'spring',
-                      stiffness: 240,
-                      damping: 18,
-                      mass: 0.8,
-                    }}
-                    className="relative shrink-0 shadow-[0_0_12px_rgba(255,255,255,0.12)] rounded-lg overflow-hidden"
-                  >
-                    <DockThumbnailCover />
-                  </motion.div>
+                <div className="grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-1 sm:flex sm:justify-between min-w-0 mt-0.5">
+                  {/* Track Artwork & Info with Cinematic Cover Art Entrance */}
+                  <div className="col-span-2 flex items-center gap-2 min-w-0 flex-1">
+                    <motion.div
+                      initial={{ scale: 0.4, opacity: 0, rotate: -8 }}
+                      animate={{ scale: 1, opacity: 1, rotate: 0 }}
+                      transition={{
+                        type: 'spring',
+                        stiffness: 240,
+                        damping: 18,
+                        mass: 0.8,
+                      }}
+                      className="relative shrink-0 shadow-[0_0_15px_rgba(255,255,255,0.15)] rounded-lg"
+                    >
+                      <DockThumbnailCover />
+                    </motion.div>
 
-                  <div className="min-w-0 flex flex-col justify-center">
-                    <span className="text-xs sm:text-[13px] font-semibold text-white tracking-tight truncate leading-tight">
-                      {currentTrack.title}
-                    </span>
-                    <span className="text-[10px] sm:text-[11px] text-neutral-400 truncate leading-tight mt-0.5 font-normal">
-                      {currentTrack.artist || 'Spotify Stream'}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Transport Controls (Center) */}
-                <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-                  <button
-                    onClick={handlePrev}
-                    className="w-7 h-7 text-neutral-400 hover:text-white flex items-center justify-center transition cursor-pointer hover:scale-110 active:scale-95"
-                    title="Previous Track"
-                    aria-label="Previous track"
-                  >
-                    <SkipBack size={13} />
-                  </button>
-                  <button
-                    onClick={handleTogglePlay}
-                    className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white hover:bg-neutral-200 text-black flex items-center justify-center transition cursor-pointer shadow-[0_2px_10px_rgba(255,255,255,0.25)] hover:scale-105 active:scale-95"
-                    title={isPlaying ? 'Pause' : 'Play'}
-                    aria-label={isPlaying ? 'Pause' : 'Play'}
-                  >
-                    {isPlaying ? (
-                      <Pause size={13} className="fill-black" />
-                    ) : (
-                      <Play size={13} className="fill-black ml-0.5" />
-                    )}
-                  </button>
-                  <button
-                    onClick={handleNext}
-                    className="w-7 h-7 text-neutral-400 hover:text-white flex items-center justify-center transition cursor-pointer hover:scale-110 active:scale-95"
-                    title="Next Track"
-                    aria-label="Next track"
-                  >
-                    <SkipForward size={13} />
-                  </button>
-                </div>
-
-                {/* Timecode, Sync Offset Calibration Pill & Fullscreen Trigger */}
-                <div className="flex justify-end items-center gap-1 sm:gap-1.5 shrink-0 pr-0.5">
-                  {/* Elapsed / Total Time */}
-                  <div className="flex items-center gap-1 font-mono text-[10px] sm:text-[11px] text-neutral-300 bg-white/[0.04] px-2 py-0.5 rounded-full border border-white/5">
-                    <span className="text-white font-medium">{elapsedTime}</span>
-                    <span className="text-neutral-600 hidden sm:inline">/</span>
-                    <span className="text-neutral-400 hidden sm:inline">{totalTime}</span>
+                    <div className="min-w-0 flex flex-col justify-center">
+                      <span className="text-xs sm:text-[13px] font-semibold text-white tracking-tight truncate leading-tight">
+                        {currentTrack.title}
+                      </span>
+                      <span className="text-[10px] sm:text-[11px] text-neutral-400 truncate leading-tight mt-0.5">
+                        {currentTrack.artist || 'Spotify Stream'}
+                      </span>
+                    </div>
                   </div>
 
-                  {/* Sync Timing Calibration Pill */}
-                  <button
-                    onClick={() => {
-                      triggerHaptic('light');
-                      playMechanicalClick();
-                      setIsSyncPopoverOpen((prev) => !prev);
-                    }}
-                    className={`w-7 h-7 rounded-full flex items-center justify-center transition cursor-pointer ${
-                      syncOffsetMs !== 0
-                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-[0_0_8px_rgba(16,185,129,0.3)]'
-                        : 'text-neutral-400 hover:text-white hover:bg-white/[0.06]'
-                    }`}
-                    title="Calibrate Lyric Sync Timing (Keyboard shortcuts: [ and ])"
-                    aria-label="Calibrate sync timing"
-                  >
-                    <Timer size={12} className={syncOffsetMs !== 0 ? 'text-emerald-400' : 'text-neutral-400'} />
-                  </button>
+                  {/* Quick Playback & Track Change Controls */}
+                  <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                    <button
+                      onClick={handlePrev}
+                      className="w-7 h-7 text-neutral-300 hover:text-white flex items-center justify-center transition cursor-pointer hover:scale-110 active:scale-95"
+                      title="Previous Track"
+                      aria-label="Previous track"
+                    >
+                      <SkipBack size={14} />
+                    </button>
+                    <button
+                      onClick={handleTogglePlay}
+                      className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#1DB954] hover:bg-[#1ed760] text-black flex items-center justify-center transition cursor-pointer shadow-lg shadow-[#1DB954]/25 hover:scale-105 active:scale-95"
+                      title={isPlaying ? 'Pause' : 'Play'}
+                      aria-label={isPlaying ? 'Pause' : 'Play'}
+                    >
+                      {isPlaying ? (
+                        <Pause size={14} className="fill-black" />
+                      ) : (
+                        <Play size={14} className="fill-black ml-0.5" />
+                      )}
+                    </button>
+                    <button
+                      onClick={handleNext}
+                      className="w-7 h-7 text-neutral-300 hover:text-white flex items-center justify-center transition cursor-pointer hover:scale-110 active:scale-95"
+                      title="Next Track"
+                      aria-label="Next track"
+                    >
+                      <SkipForward size={14} />
+                    </button>
+                  </div>
 
-                  <button
-                    onClick={toggleFullscreen}
-                    className="w-7 h-7 rounded-full text-neutral-400 hover:text-white hover:bg-white/[0.06] flex items-center justify-center transition cursor-pointer hover:scale-110 active:scale-95"
-                    title={isFullscreen ? 'Exit Fullscreen (F)' : 'Fullscreen (F)'}
-                    aria-label="Toggle Fullscreen"
-                  >
-                    {isFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
-                  </button>
+                  {/* Timecode, Sync Offset Calibration Pill & Fullscreen Trigger */}
+                  <div className="flex justify-end items-center gap-1 sm:gap-1.5 shrink-0">
+                    {/* Sync Timing Calibration Pill */}
+                    <button
+                      onClick={() => {
+                        triggerHaptic('light');
+                        playMechanicalClick();
+                        setIsSyncPopoverOpen((prev) => !prev);
+                      }}
+                      className={`h-6 sm:h-7 px-2 sm:px-2.5 rounded-full flex items-center gap-1 text-[10px] sm:text-[11px] font-mono transition-all cursor-pointer ${
+                        syncOffsetMs !== 0
+                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-[0_0_12px_rgba(16,185,129,0.3)]'
+                          : 'bg-[#14151B]/90 text-neutral-400 hover:text-white border border-white/5 hover:border-white/20'
+                      }`}
+                      title="Calibrate Lyric Sync Timing (Keyboard shortcuts: [ and ])"
+                      aria-label="Calibrate sync timing"
+                    >
+                      <Timer size={12} className={syncOffsetMs !== 0 ? 'text-emerald-400' : 'text-neutral-400'} />
+                      <span className="hidden sm:inline">{syncOffsetMs > 0 ? `+${syncOffsetMs}ms` : syncOffsetMs < 0 ? `${syncOffsetMs}ms` : 'Sync'}</span>
+                    </button>
+
+                    {/* Elapsed / Total Time */}
+                    <div className="flex items-center gap-1 font-mono text-[10px] sm:text-[11px] text-neutral-300 bg-[#14151B]/90 px-1 sm:px-2 py-1 rounded-full">
+                      <span className="text-white font-medium">{elapsedTime}</span>
+                      <span className="text-neutral-600">/</span>
+                      <span className="text-neutral-400">{totalTime}</span>
+                    </div>
+
+                    <button
+                      onClick={toggleFullscreen}
+                      className="w-7 h-7 text-neutral-400 hover:text-white flex items-center justify-center transition cursor-pointer hover:scale-110 active:scale-95"
+                      title={isFullscreen ? 'Exit Fullscreen (F)' : 'Fullscreen (F)'}
+                      aria-label="Toggle Fullscreen"
+                    >
+                      {isFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+                    </button>
+                  </div>
                 </div>
               </motion.div>
             )}
