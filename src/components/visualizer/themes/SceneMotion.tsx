@@ -13,7 +13,7 @@ const noise = (seed: number) => fraction(Math.sin(seed * 78.233 + 11.3) * 43758.
 type Brush = CanvasRenderingContext2D;
 const sortedImages = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
 
-function splice(ctx: Brush, image: HTMLImageElement, width: number, height: number, age: number, seed: number, strength: number) {
+function splice(ctx: Brush, image: HTMLImageElement, width: number, height: number, age: number, seed: number, strength: number, focus: number) {
   if (age < 0 || age > 360 || !image.naturalWidth) return;
   const scale = Math.max(width / image.naturalWidth, height / image.naturalHeight);
   const w = image.naturalWidth * scale;
@@ -38,16 +38,16 @@ function splice(ctx: Brush, image: HTMLImageElement, width: number, height: numb
       }
       source = plate;
     }
-    ctx.drawImage(source, (width - w) / 2 + shift, (height - h) / 2, w, h);
+    ctx.drawImage(source, (width - w) * focus + shift, (height - h) / 2, w, h);
     ctx.fillStyle = i % 2 ? '#ec5e6755' : '#9ac5ce44';
     ctx.fillRect(0, y, width, 2);
     ctx.restore();
   }
 }
 
-export function SceneMotion({ mode, words, index, lineTime, seed, imageRef }: {
+export function SceneMotion({ mode, words, index, lineTime, seed, imageRef, focus = .5 }: {
   mode: CinematicThemeId; words: SyncedWord[]; index: number; lineTime?: number;
-  seed: number; imageRef: RefObject<HTMLImageElement | null>;
+  seed: number; imageRef: RefObject<HTMLImageElement | null>; focus?: number;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -87,7 +87,7 @@ export function SceneMotion({ mode, words, index, lineTime, seed, imageRef }: {
             ctx.fillRect((i % 7) * width / 7, Math.floor(i / 7) * height / 4, width / 7 + 1, height / 4 + 1);
           }
         }
-        splice(ctx, imageRef.current, width, height, recovery ? chapterAge / 3 : damageAge, phraseSeed + sync.activeWordIndex, recovery || cut ? .75 + progress * .25 : .28);
+        splice(ctx, imageRef.current, width, height, recovery ? chapterAge / 3 : damageAge, phraseSeed + sync.activeWordIndex, recovery || cut ? .75 + progress * .25 : .28, focus);
       }
       hasPaint = true;
     }
@@ -117,6 +117,6 @@ export function SceneMotion({ mode, words, index, lineTime, seed, imageRef }: {
       image?.removeEventListener('load', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [mode, words, index, lineTime, seed, imageRef]);
+  }, [mode, words, index, lineTime, seed, imageRef, focus]);
   return <canvas ref={ref} className={styles.motion} aria-hidden="true" />;
 }

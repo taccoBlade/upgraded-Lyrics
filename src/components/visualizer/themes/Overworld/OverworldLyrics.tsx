@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { LyricLine } from '@/lib/lrclib';
@@ -19,9 +19,7 @@ export const OverworldLyrics: React.FC<OverworldLyricsProps> = ({
   onLineClick,
 }) => {
   const storeLyrics = usePlayerStore((s) => s.lyrics);
-  const activeLineIndex = usePlayerStore((s) => s.activeLineIndex);
-  const currentTimeMs = usePlayerStore((s) => s.currentTimeMs);
-  const syncOffsetMs = usePlayerStore((s) => s.syncOffsetMs);
+  const isIntro = usePlayerStore((s) => s.activeLineIndex === -1 && s.currentTimeMs < 3500);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const seekTo = usePlayerStore((s) => s.seekTo);
 
@@ -48,22 +46,9 @@ export const OverworldLyrics: React.FC<OverworldLyricsProps> = ({
     );
   }, [currentLine, nextLine, currentTrack.durationMs]);
 
-  // High-precision 60fps word synchronization
-  const [syncState, setSyncState] = useState(() =>
-    resolveWordSyncState(lineWords, currentTimeMs + syncOffsetMs)
+  const activeWordIndex = usePlayerStore((s) =>
+    resolveWordSyncState(lineWords, s.currentTimeMs + s.syncOffsetMs).activeWordIndex
   );
-
-  useEffect(() => {
-    let animId: number;
-    const updateSync = () => {
-      const state = usePlayerStore.getState();
-      const effectiveMs = state.currentTimeMs + state.syncOffsetMs;
-      setSyncState(resolveWordSyncState(lineWords, effectiveMs));
-      animId = requestAnimationFrame(updateSync);
-    };
-    animId = requestAnimationFrame(updateSync);
-    return () => cancelAnimationFrame(animId);
-  }, [lineWords]);
 
   const handleLineClick = (timeMs: number) => {
     if (onLineClick) {
@@ -72,9 +57,6 @@ export const OverworldLyrics: React.FC<OverworldLyricsProps> = ({
       seekTo(timeMs);
     }
   };
-
-  // Song intro splash before lyrics begin
-  const isIntro = activeLineIndex === -1 && currentTimeMs < 3500;
 
   return (
     <div className="relative w-full max-w-4xl mx-auto flex flex-col items-center justify-center select-none px-4 z-20">
@@ -127,8 +109,8 @@ export const OverworldLyrics: React.FC<OverworldLyricsProps> = ({
                   {lineWords.length > 0 ? (
                     <div className="flex flex-wrap items-center justify-center gap-x-[.38em] gap-y-1 sm:gap-y-1.5 text-center font-minecraft text-[clamp(1.1rem,2.45vw,2.35rem)] leading-tight sm:leading-snug">
                       {lineWords.map((word, wIdx) => {
-                        const isWordActive = wIdx === syncState.activeWordIndex;
-                        const isWordPast = wIdx < syncState.activeWordIndex;
+                        const isWordActive = wIdx === activeWordIndex;
+                        const isWordPast = wIdx < activeWordIndex;
                         // Use yellow sparingly for punctuation / secondary cadence
                         const isSecondary =
                           isWordActive &&

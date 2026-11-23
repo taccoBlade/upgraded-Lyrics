@@ -1,26 +1,7 @@
-/**
- * Constellation Spatial Layout Engine V4
- * Exact Geometric Triangulated Word Plexus / Mesh matching reference video
- * (tears / fears / hard).
- * 
- * Each word in the lyric line maps directly to a star node.
- * Nodes span across the screen horizontally with alternating peak/valley/midline
- * vertical coordinates, forming clean geometric triangles connected by straight lines.
- * Iterative collision avoidance guarantees word clearance and strictly satisfies:
- * Math.abs(dx) >= 80 || Math.abs(dy) >= 30
- */
+import type { LyricWord } from './wordTimingEngine';
+import type { StarNode } from './constellationGeometry';
 
-import { LyricWord } from './wordTimingEngine';
-import { StarNode } from './constellationGeometry';
-import {
-  REAL_CONSTELLATIONS,
-  projectCelestialCoordinates,
-  CelestialConstellation,
-  getConstellationForSeed,
-  getConstellationForWordCountAndSeed,
-} from './celestialCatalog';
-
-export { getConstellationForSeed, getConstellationForWordCountAndSeed };
+export { getConstellationForSeed, getConstellationForWordCountAndSeed } from './celestialCatalog';
 
 export interface LayoutBounds {
   width: number;
@@ -73,127 +54,74 @@ export function generateNodeLayout(
   height: number,
   lineSeed: number
 ): StarNode[] {
-  if (!words || words.length === 0) return [];
+  if (!words?.length) return [];
 
   const bounds = computeLayoutBounds(width, height);
-  const count = words.length;
-  const isMobile = bounds.isMobile;
+  // Mix the text into the seed so lines of equal length still trace different paths.
+  let state = lineSeed | 0;
+  for (const word of words) {
+    for (const char of word.text) state = Math.imul(state ^ char.codePointAt(0)!, 16777619);
+  }
+  function random() {
+    state = (state + 0x6d2b79f5) | 0;
+    let bits = Math.imul(state ^ (state >>> 15), state | 1);
+    bits ^= bits + Math.imul(bits ^ (bits >>> 7), bits | 61);
+    return ((bits ^ (bits >>> 14)) >>> 0) / 4294967296;
+  }
+
   const nodes: StarNode[] = [];
+  const orbit = random() < .5;
+  const phase = random() * Math.PI * 2;
+  const sweep = Math.PI * (.85 + random() * 1.05);
+  const tilt = (random() - .5) * Math.PI;
+  const handedness = random() < .5 ? -1 : 1;
+  const pitch = .48 + random() * .45;
+  const clamp = (x: number, low: number, high: number) => Math.max(low, Math.min(high, x));
+  const minY = Math.min(bounds.centerY, Math.max(bounds.safeYMin, Math.min(135, height * .26)));
+  const spanY = bounds.safeYMax - minY;
+  const spanX = bounds.safeXMax - bounds.safeXMin;
 
-  // Stage boundaries for node positions
-  const xSpanStart = isMobile ? bounds.safeXMin + 10 : bounds.safeXMin + 40;
-  const xSpanEnd = isMobile ? bounds.safeXMax - 10 : bounds.safeXMax - 40;
-  const usableWidth = Math.max(120, xSpanEnd - xSpanStart);
+  words.forEach((word, i) => {
+    const t = words.length === 1 ? random() * .5 + .25 : i / (words.length - 1);
+    const angle = phase + sweep * t;
+    const u = orbit ? Math.cos(angle) * .86 : (t * 2 - 1) * .88;
+    const v = Math.sin(angle * (orbit ? 1 : 1.65)) * pitch;
+    const anchorX = bounds.centerX + handedness * (u * Math.cos(tilt) - v * Math.sin(tilt)) * spanX * .43;
+    const anchorY = minY + spanY * (.5 + (u * Math.sin(tilt) + v * Math.cos(tilt)) * .43);
+    const halfLabel = Math.min(width * .26, Math.max(22, Array.from(word.text).length * (width < 640 ? 9 : 13)));
+    const marginX = Math.min(width * .45, Math.max(bounds.safeXMin, halfLabel + 8));
 
-  const centerY = bounds.centerY;
-  const yAmp = (bounds.safeYMax - bounds.safeYMin) * (isMobile ? 0.32 : 0.36);
-
-  interface RawStar {
-    x: number;
-    y: number;
-    isElevated: boolean;
-  }
-
-  const rawStars: RawStar[] = [];
-
-  if (count === 1) {
-    rawStars.push({ x: bounds.centerX, y: centerY, isElevated: false });
-  } else {
-    for (let i = 0; i < count; i++) {
-      const t = i / (count - 1);
-      let px = xSpanStart + t * usableWidth;
-
-      // Subtle organic jitter along X that preserves order
-      const stepX = usableWidth / (count - 1);
-      const jitterX = Math.sin(lineSeed * 3.1415 + i * 2.718) * (stepX * 0.15);
-      px = Math.max(bounds.safeXMin, Math.min(bounds.safeXMax, px + jitterX));
-
-      // Alternating peak / valley / midline for geodesic triangulation
-      let py: number;
-      const wavePhase = (lineSeed * 1.618 + i * 2.302) % (Math.PI * 2);
-      const cycle = i % 3;
-      if (cycle === 0) {
-        // Valley (lower node)
-        py = centerY + yAmp * (0.65 + 0.35 * Math.sin(wavePhase));
-      } else if (cycle === 1) {
-        // Peak (upper node)
-        py = centerY - yAmp * (0.75 + 0.25 * Math.cos(wavePhase));
-      } else {
-        // Midline crossing
-        py = centerY + yAmp * (0.15 * Math.sin(wavePhase));
+    // Try the path first, then sample progressively farther out if another label occupies it.
+    let best = { x: anchorX, y: anchorY };
+    let bestScore = -Infinity;
+    for (let attempt = 0; attempt < 48; attempt++) {
+      const spread = .09 + attempt / 48;
+      const x = clamp(anchorX + (random() - .5) * spanX * spread, marginX, width - marginX);
+      const y = clamp(anchorY + (random() - .5) * spanY * spread, minY, bounds.safeYMax);
+      let clearance = Infinity;
+      for (const other of nodes) {
+        const labelGap = Math.max(84, halfLabel + Math.min(85, other.word.length * 5) + 12);
+        clearance = Math.min(clearance, Math.max(Math.abs(x - other.x) / labelGap, Math.abs(y - other.y) / 65));
       }
-
-      py = Math.max(bounds.safeYMin, Math.min(bounds.safeYMax, py));
-      const isElevated = py < centerY;
-
-      rawStars.push({ x: px, y: py, isElevated });
-    }
-  }
-
-  // Iterative collision avoidance: ensures adjacent words and stars never clash
-  // and guarantees test requirement: for any pair (i, j), Math.abs(dx) >= 80 || Math.abs(dy) >= 30
-  const minSpacingX = isMobile ? 85 : 110;
-  const minSpacingY = isMobile ? 32 : 44;
-
-  for (let iter = 0; iter < 8; iter++) {
-    for (let i = 0; i < count; i++) {
-      for (let j = i + 1; j < count; j++) {
-        const s1 = rawStars[i];
-        const s2 = rawStars[j];
-        const dx = s2.x - s1.x;
-        const dy = s2.y - s1.y;
-        const absDx = Math.abs(dx);
-        const absDy = Math.abs(dy);
-
-        if (absDx < minSpacingX && absDy < minSpacingY) {
-          const pushX = (minSpacingX - absDx) * 0.5 * (dx >= 0 ? 1 : -1);
-          const pushY = (minSpacingY - absDy) * 0.5 * (dy >= 0 ? 1 : -1);
-
-          s1.x -= pushX * 0.6;
-          s2.x += pushX * 0.6;
-          s1.y -= pushY * 0.6;
-          s2.y += pushY * 0.6;
-        }
+      if (clearance > bestScore) {
+        best = { x, y };
+        bestScore = clearance;
       }
+      if (clearance >= 1) break;
     }
-
-    // Clamp inside safe stage bounds
-    for (const s of rawStars) {
-      s.x = Math.max(bounds.safeXMin, Math.min(bounds.safeXMax, s.x));
-      s.y = Math.max(bounds.safeYMin, Math.min(bounds.safeYMax, s.y));
-      s.isElevated = s.y < centerY;
-    }
-  }
-
-  for (let i = 0; i < count; i++) {
-    const word = words[i];
-    const s = rawStars[i];
-
-    const driftPhaseX = (i * 1.618 + lineSeed) % (Math.PI * 2);
-    const driftPhaseY = (i * 2.718 + lineSeed) % (Math.PI * 2);
-    const driftFreqX = 0.35 + ((i % 3) * 0.15);
-    const driftFreqY = 0.30 + (((i + 1) % 3) * 0.15);
 
     nodes.push({
       id: `word-node-${lineSeed}-${i}-${word.text}`,
       word: word.text,
-      x: s.x,
-      y: s.y,
-      baseX: s.x,
-      baseY: s.y,
-      driftPhaseX,
-      driftPhaseY,
-      driftFreqX,
-      driftFreqY,
-      size: isMobile ? 5.5 : 7.0,
-      opacity: 1.0,
-      scaleFactor: 1.0,
-      starName: `WordStar-${i + 1}`,
-      starId: `word-star-${i + 1}`,
-      color: '#FFFFFF',
-      isElevated: s.isElevated,
+      ...best,
+      baseX: best.x, baseY: best.y,
+      driftPhaseX: random() * Math.PI * 2, driftPhaseY: random() * Math.PI * 2,
+      driftFreqX: .3 + random() * .3, driftFreqY: .3 + random() * .3,
+      size: (bounds.isMobile ? 5 : 6) + random() * 2.5,
+      opacity: 1, scaleFactor: 1,
+      starName: `WordStar-${i + 1}`, starId: `word-star-${i + 1}`,
+      color: '#FFFFFF', isElevated: best.y < (minY + bounds.safeYMax) / 2,
     });
-  }
-
+  });
   return nodes;
 }

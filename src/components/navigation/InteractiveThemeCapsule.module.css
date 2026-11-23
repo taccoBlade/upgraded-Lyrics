@@ -1,7 +1,4 @@
 .capsule {
-  --art-base: #a53800;
-  --art-accent: #ff8700;
-  --art-light: #ffcb00;
   position: relative;
   isolation: isolate;
   background: transparent;

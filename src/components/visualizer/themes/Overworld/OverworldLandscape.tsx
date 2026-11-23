@@ -1,13 +1,8 @@
 'use client';
 
 import React, { useEffect, useRef } from 'react';
-import { BiomeConfig, TimeOfDay } from './types';
 
 interface OverworldLandscapeProps {
-  biome?: BiomeConfig;
-  timeOfDay?: TimeOfDay;
-  progress?: number; // 0 to 1
-  isPlaying?: boolean;
   albumArt?: string;
   albumName?: string;
 }
@@ -16,29 +11,46 @@ export const OverworldLandscape: React.FC<OverworldLandscapeProps> = ({
   albumArt,
   albumName,
 }) => {
-  const containerRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
-  // Ensure video autoplays and seamlessly loops without interruption
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    const compact = window.matchMedia('(max-width: 900px)').matches || connection?.saveData;
+    const src = compact ? '/themes/overworld/cabin-720p.mp4' : '/themes/overworld/cabin-1080p.mp4';
 
-    video.muted = true;
-    video.playsInline = true;
-    video.loop = true;
-
-    const playPromise = video.play();
-    if (playPromise !== undefined) {
-      playPromise.catch(() => {
-        // Handled silently for standard browser autoplay policy
-      });
+    function updatePlayback() {
+      if (!video) return;
+      if (reducedMotion.matches) {
+        if (video.hasAttribute('src')) {
+          video.removeAttribute('src');
+          video.load();
+        }
+        return;
+      }
+      if (document.hidden) {
+        video.pause();
+        return;
+      }
+      if (!video.hasAttribute('src')) video.src = src;
+      void video.play().catch(() => { /* The poster remains available when autoplay is blocked. */ });
     }
+    updatePlayback();
+    document.addEventListener('visibilitychange', updatePlayback);
+    reducedMotion.addEventListener('change', updatePlayback);
+    return () => {
+      document.removeEventListener('visibilitychange', updatePlayback);
+      reducedMotion.removeEventListener('change', updatePlayback);
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
+    };
   }, []);
 
   return (
     <div
-      ref={containerRef}
       className="absolute inset-0 w-full h-full overflow-hidden pointer-events-none select-none bg-[#0a050f]"
     >
       <div className="absolute inset-0">
@@ -53,17 +65,12 @@ export const OverworldLandscape: React.FC<OverworldLandscapeProps> = ({
         {/* LIVE MINECRAFT CINEMATIC LOOP VIDEO BACKGROUND */}
         <video
           ref={videoRef}
-          src="/themes/overworld/overworld-loop.mp4"
-          poster="/themes/overworld/minecraft-cinematic-sunset.jpg"
-          autoPlay
+          poster="/themes/overworld/cabin-poster.webp"
           loop
           muted
           playsInline
-          preload="auto"
+          preload="none"
           className="absolute inset-0 w-full h-full object-cover max-[700px]:object-[73%_center] pointer-events-none select-none"
-          style={{
-            filter: 'contrast(108%) saturate(115%) brightness(82%)',
-          }}
         />
 
         {/* 1. CINEMATIC COLOR GRADE (Lo-Fi Atmospheric Twilight Wash) */}
@@ -81,10 +88,6 @@ export const OverworldLandscape: React.FC<OverworldLandscapeProps> = ({
           style={{
             background:
               'radial-gradient(ellipse at center, rgba(0, 0, 0, 0.45) 0%, rgba(10, 8, 20, 0.25) 55%, transparent 80%)',
-            backdropFilter: 'blur(3.5px)',
-            WebkitBackdropFilter: 'blur(3.5px)',
-            maskImage: 'radial-gradient(ellipse at center, black 40%, transparent 85%)',
-            WebkitMaskImage: 'radial-gradient(ellipse at center, black 40%, transparent 85%)',
           }}
         />
 

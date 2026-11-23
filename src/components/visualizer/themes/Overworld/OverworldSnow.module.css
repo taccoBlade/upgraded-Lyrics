@@ -1,0 +1,27 @@
+.snow {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.background { z-index: 10; }
+.foreground { z-index: 30; }
+.snow i {
+  position: absolute;
+  top: -6px;
+  aspect-ratio: 1;
+  background: white;
+  animation: fall linear infinite;
+}
+.foreground i { box-shadow: 0 0 4px #ffe6b473; }
+
+@keyframes fall {
+  from { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(var(--sway), calc(50vh + 6px), 0); }
+  to { transform: translate3d(8px, calc(100vh + 12px), 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snow { display: none; }
+  .snow i { animation: none; }
+}

@@ -13,14 +13,9 @@ export const OverworldTheme: React.FC<VisualizerThemeProps> = ({
   onLineClick,
   className = '',
 }) => {
-  const currentTimeMs = usePlayerStore((s) => s.currentTimeMs);
-  const durationMs = usePlayerStore((s) => s.durationMs);
-  const isPlaying = usePlayerStore((s) => s.isPlaying);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
 
   const currentBiome = BIOMES.plains;
-
-  const progress = durationMs > 0 ? currentTimeMs / durationMs : 0;
 
   return (
     <div
@@ -29,10 +24,6 @@ export const OverworldTheme: React.FC<VisualizerThemeProps> = ({
     >
       {/* 1. CINEMATIC LIVING MINECRAFT LANDSCAPE (No glitch lines, pure raytraced sunset loop) */}
       <OverworldLandscape
-        biome={currentBiome}
-        timeOfDay="sunset"
-        progress={progress}
-        isPlaying={isPlaying}
         albumArt={currentTrack.albumArt}
         albumName={currentTrack.album || currentTrack.title}
       />

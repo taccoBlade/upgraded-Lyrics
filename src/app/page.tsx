@@ -50,7 +50,7 @@ export default function HomePage() {
 
   return (
     <ThemeTransitionOrchestrator>
-      <main className="relative min-h-screen w-full overflow-hidden bg-[#050608] text-white selection:bg-white/20">
+      <main data-visualizer={visualizerMode} className="relative min-h-screen w-full overflow-hidden bg-[#050608] text-white selection:bg-white/20">
         {/* Dynamic Background System with bespoke per-theme cover transitions */}
         <ThemeBackgroundCover />
 

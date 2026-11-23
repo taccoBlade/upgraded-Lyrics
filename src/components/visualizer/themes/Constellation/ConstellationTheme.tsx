@@ -4,7 +4,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useReducedMotion } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { VisualizerThemeProps } from '../ThemeRegistry';
-import { getVerseForLineIndex, estimateWordTimings, LyricWord } from './wordTimingEngine';
+import { estimateWordTimings, LyricWord } from './wordTimingEngine';
 import { generateNodeLayout } from './constellationLayout';
 import { resolvePaletteFromTrack, ConstellationPalette } from './paletteExtractor';
 import { ConstellationCanvas } from './ConstellationCanvas';
@@ -39,8 +39,6 @@ export const ConstellationTheme: React.FC<VisualizerThemeProps> = ({
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  const isMobile = dimensions.height < 700 || dimensions.width < 600;
-
   // Track-adaptive palette resolution
   const palette: ConstellationPalette = useMemo(() => {
     return resolvePaletteFromTrack(currentTrack.palette);
@@ -57,7 +55,11 @@ export const ConstellationTheme: React.FC<VisualizerThemeProps> = ({
   }, [fallbackLine, nextLine, currentTrack.durationMs, activeLineIndex]);
 
   const words: LyricWord[] = lineWords;
-  const currentSeed = activeLineIndex >= 0 ? activeLineIndex : 0;
+  const currentSeed = useMemo(() => {
+    let seed = activeLineIndex + 1;
+    for (const char of currentTrack.id) seed = (Math.imul(seed, 31) + char.charCodeAt(0)) | 0;
+    return seed;
+  }, [currentTrack.id, activeLineIndex]);
 
   // Spatial node coordinates distributed across usable visual stage: exactly 1 star per word
   const nodes = useMemo(() => {
@@ -99,7 +101,6 @@ export const ConstellationTheme: React.FC<VisualizerThemeProps> = ({
         nodes={nodes}
         words={words}
         palette={palette}
-        seed={currentSeed}
         activeLineIndex={activeLineIndex}
         prefersReducedMotion={prefersReducedMotion}
         onWordClick={onLineClick}

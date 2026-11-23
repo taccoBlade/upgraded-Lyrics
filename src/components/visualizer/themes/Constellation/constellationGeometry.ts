@@ -428,43 +428,23 @@ export function drawConstellationHairline(
   ctx.restore();
 }
 
-/**
- * Build triangulated polygon edges between sequential words with cross-bracing.
- */
-export function buildConstellationEdges(nodeCount: number): ConstellationEdge[] {
-  if (nodeCount <= 1) return [];
-
+/** Connect the vocal path and add short local chords where the figure folds back. */
+export function buildConstellationEdges(nodes: StarNode[]): ConstellationEdge[] {
   const edges: ConstellationEdge[] = [];
-  const edgeSet = new Set<string>();
-
-  const addEdge = (from: number, to: number, hasTicks = false) => {
-    if (from === to || from < 0 || to < 0 || from >= nodeCount || to >= nodeCount) return;
-    const key = from < to ? `${from}-${to}` : `${to}-${from}`;
-    if (!edgeSet.has(key)) {
-      edgeSet.add(key);
-      edges.push({ fromIndex: from, toIndex: to, hasTicks });
+  for (let i = 1; i < nodes.length; i++) {
+    edges.push({ fromIndex: i - 1, toIndex: i });
+    if (i < 2) continue;
+    const distance = (j: number) => Math.hypot(nodes[i].x - nodes[j].x, nodes[i].y - nodes[j].y);
+    let closest = -1;
+    let limit = distance(i - 1) * 1.45;
+    for (let j = 0; j < i - 1; j++) {
+      const gap = distance(j);
+      if (gap < limit) {
+        closest = j;
+        limit = gap;
+      }
     }
-  };
-
-  // Narrative sequential backbone
-  for (let i = 0; i < nodeCount - 1; i++) {
-    addEdge(i, i + 1, i % 2 === 1);
+    if (closest >= 0) edges.push({ fromIndex: closest, toIndex: i });
   }
-
-  // Cross-braces forming triangles
-  for (let i = 0; i < nodeCount - 2; i++) {
-    if (i % 2 === 0) {
-      addEdge(i, i + 2, false);
-    }
-  }
-
-  // Polygon chord closure for longer phrases
-  if (nodeCount >= 5) {
-    addEdge(0, Math.min(3, nodeCount - 1), true);
-  }
-  if (nodeCount >= 7) {
-    addEdge(2, Math.min(5, nodeCount - 1), false);
-  }
-
   return edges;
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { cleanLyricText } from '@/lib/lrclib';
 import { getCanvasFontForWord } from '@/lib/typographyEngine';
@@ -11,11 +11,6 @@ import {
   buildConstellationEdges,
 } from './constellationGeometry';
 import { ConstellationPalette } from './paletteExtractor';
-import {
-  getConstellationForWordCountAndSeed,
-  projectCelestialCoordinates,
-  CelestialConstellation,
-} from './celestialCatalog';
 
 interface BackgroundStar {
   x: number;
@@ -42,8 +37,7 @@ interface BackgroundMeteor {
 interface ExitingConstellation {
   nodes: StarNode[];
   words: LyricWord[];
-  seed: number;
-  constellation: CelestialConstellation;
+  edges: ReturnType<typeof buildConstellationEdges>;
   exitStartTime: number;
 }
 
@@ -51,7 +45,6 @@ interface ConstellationCanvasProps {
   nodes?: StarNode[];
   words: LyricWord[];
   palette: ConstellationPalette;
-  seed?: number;
   activeLineIndex?: number;
   prefersReducedMotion?: boolean;
   onWordClick?: (timeMs: number) => void;
@@ -61,7 +54,6 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
   nodes = [],
   words = [],
   palette,
-  seed = 0,
   activeLineIndex = 0,
   prefersReducedMotion = false,
   onWordClick,
@@ -71,15 +63,14 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
   const nodesRef = useRef<StarNode[]>(nodes);
   const wordsRef = useRef<LyricWord[]>(words);
   const paletteRef = useRef<ConstellationPalette>(palette);
-  const seedRef = useRef<number>(seed);
-  const activeLineIndexRef = useRef<number>(activeLineIndex);
+  const edges = useMemo(() => buildConstellationEdges(nodes), [nodes]);
+  const edgesRef = useRef(edges);
   const reducedMotionRef = useRef<boolean>(prefersReducedMotion);
 
   nodesRef.current = nodes;
   wordsRef.current = words;
   paletteRef.current = palette;
-  seedRef.current = seed;
-  activeLineIndexRef.current = activeLineIndex;
+  edgesRef.current = edges;
   reducedMotionRef.current = prefersReducedMotion;
 
   // Inter-constellation morphing / transition tracking with fast dissolution
@@ -93,15 +84,10 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
   useEffect(() => {
     if (activeLineIndex !== prevLineIndexRef.current) {
       if (prevNodesRef.current.length > 0) {
-        const exitConstellation = getConstellationForWordCountAndSeed(
-          prevWordsRef.current.length,
-          prevLineIndexRef.current
-        );
         exitingConstellationRef.current = {
           nodes: [...prevNodesRef.current],
           words: [...prevWordsRef.current],
-          seed: prevLineIndexRef.current,
-          constellation: exitConstellation,
+          edges: buildConstellationEdges(prevNodesRef.current),
           exitStartTime: performance.now(),
         };
       }
@@ -186,19 +172,8 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
       const currentPalette = paletteRef.current;
       const currentWords = wordsRef.current;
       const currentNodes = nodesRef.current;
-      const currentSeed = seedRef.current;
       const isReduced = reducedMotionRef.current;
       const isMobile = width < 640;
-
-      // Select authentic real constellation for active word count
-      const activeConstellation = getConstellationForWordCountAndSeed(
-        currentWords.length,
-        currentSeed
-      );
-
-      const baseDim = Math.min(width * 0.82, height * 0.62);
-      const celestialScale = isMobile ? baseDim * 2.30 : baseDim * 2.95;
-      const celestialDriftAngle = isReduced ? 0 : Math.sin(now * 0.001 * 0.02) * 0.015;
 
       // 1. Ambient Deep Space Twinkling Starfield
       for (let i = 0; i < stars.length; i++) {
@@ -298,36 +273,7 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
       const enterAlpha = enterProgress;
       const nodeCount = currentNodes.length;
 
-      // Project celestial coordinates for all stars in this authentic constellation
-      const projectedStarsMap = new Map<string, { x: number; y: number }>();
-      for (const s of activeConstellation.stars) {
-        const pt = projectCelestialCoordinates(
-          s.raHours,
-          s.decDeg,
-          activeConstellation.centerRa,
-          activeConstellation.centerDec,
-          celestialScale,
-          width,
-          height,
-          celestialDriftAngle
-        );
-        projectedStarsMap.set(s.id, pt);
-      }
-
-      // Map star positions from currentNodes if available for exact alignment
-      const starNodePosMap = new Map<string, { x: number; y: number }>();
-      for (const n of currentNodes) {
-        if (n.starId) starNodePosMap.set(n.starId, { x: n.x, y: n.y });
-        if (n.starName) starNodePosMap.set(n.starName.toLowerCase(), { x: n.x, y: n.y });
-        const parts = n.id.split('-');
-        if (parts.length >= 3) {
-          const starId = parts.slice(1, -1).join('-');
-          starNodePosMap.set(starId, { x: n.x, y: n.y });
-        }
-      }
-
-      // 2. Geometric Triangulated Word Plexus Wireframe (Only revealed as stars are unlocked for maximum WOW factor)
-      const meshEdges = buildConstellationEdges(nodeCount);
+      const meshEdges = edgesRef.current;
       ctx.save();
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
       ctx.lineWidth = 1.0;
@@ -360,8 +306,7 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
           const driftExpand = exitProgress * 6;
 
           // Connect existing constellation lines (STRAIGHT)
-          const exitingEdges = buildConstellationEdges(exiting.nodes.length);
-          for (const edge of exitingEdges) {
+          for (const edge of exiting.edges) {
             const n1 = exiting.nodes[edge.fromIndex];
             const n2 = exiting.nodes[edge.toIndex];
             if (n1 && n2) {
@@ -523,7 +468,7 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
           ctx.fill();
         } else if (isStarVisited) {
           // Pure White 4-Pointed Starburst (Visited Word)
-          const r = isMobile ? 14 : 18;
+          const r = node.size * 2.4;
           drawCelestialStar(
             ctx,
             node.x,
@@ -559,7 +504,9 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
               ctx.shadowBlur = 24;
               ctx.fillStyle = '#FFFFFF';
               ctx.globalAlpha = 1.0 * enterAlpha * dissolveAlpha;
-              ctx.fillText(cleanText, node.x, node.y + textOffsetY);
+              const labelWidth = Math.min(ctx.measureText(cleanText).width, width * .87);
+              const labelX = Math.max(labelWidth / 2 + 6, Math.min(width - labelWidth / 2 - 6, node.x));
+              ctx.fillText(cleanText, labelX, node.y + textOffsetY, width * .87);
             } else if (isStarVisited) {
               const fontSize = isMobile ? 13 : 15;
               ctx.font = getCanvasFontForWord(cleanText, 'constellation', fontSize, 600);

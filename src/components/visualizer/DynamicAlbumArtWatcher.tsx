@@ -23,7 +23,6 @@ import { extractPaletteFromImage, Palette } from '@/lib/colorExtractor';
  */
 export function DynamicAlbumArtWatcher() {
   const currentTrack = usePlayerStore((s) => s.currentTrack);
-  const setTrack = usePlayerStore((s) => s.setTrack);
 
   useEffect(() => {
     const artUrl = currentTrack?.albumArt;
@@ -61,14 +60,11 @@ export function DynamicAlbumArtWatcher() {
           const newPalette: Palette = [p.background, p.primary, p.accent, p.highlight];
           const curr = usePlayerStore.getState().currentTrack;
           if (
-            curr.id === currentTrack.id &&
-            (curr.palette[0] !== newPalette[0] ||
-              curr.palette[2] !== newPalette[2])
+            curr.id === currentTrack.id && curr.albumArt === artUrl &&
+            newPalette.some((color, i) => color !== curr.palette[i])
           ) {
-            setTrack({
-              ...curr,
-              palette: newPalette,
-            });
+            // Updating a cover's lighting must preserve the playback clock and any pending seek.
+            usePlayerStore.setState({ currentTrack: { ...curr, palette: newPalette } });
           }
         });
       } catch {
@@ -85,7 +81,7 @@ export function DynamicAlbumArtWatcher() {
     return () => {
       isCancelled = true;
     };
-  }, [currentTrack?.albumArt, currentTrack?.id, setTrack]);
+  }, [currentTrack?.albumArt, currentTrack?.id]);
 
   return null;
 }

@@ -1,5 +1,5 @@
 .room {
-  background: radial-gradient(ellipse at 27% 56%, color-mix(in srgb,var(--foil) 20%,#151119), transparent 53%), #08090e;
+  background: radial-gradient(ellipse at 27% 56%, color-mix(in srgb,var(--foil) 34%,#111), transparent 62%), color-mix(in srgb,var(--art-base) 18%,#070707);
   isolation: isolate;
 }
 .spotlight {

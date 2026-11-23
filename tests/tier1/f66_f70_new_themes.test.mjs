@@ -176,7 +176,7 @@ suite('Modern Expansion: JavaScript Console, 3D Spotify Card & Constellation', (
   test('T1.M07.2: SpotifyCard3d implements album-colored vinyl and sleeve lighting', () => {
     expect(spotifyCardSrc).toContain("perspective: '1200px'");
     expect(spotifyCardSrc).toContain("transformStyle: 'preserve-3d'");
-    expect(spotifyCardSrc).toContain('currentTrack.palette');
+    expect(spotifyCardSrc).toContain('useCoverColors(track.albumArt)');
     expect(typeof SpotifyCard3d).toBe('function');
   });
 

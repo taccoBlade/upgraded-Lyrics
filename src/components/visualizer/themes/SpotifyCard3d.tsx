@@ -6,6 +6,7 @@ import { usePlayerStore } from '@/stores/usePlayerStore';
 import { MultilingualText } from '@/lib/typographyEngine';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
 import amber from '../../AmberLight.module.css';
+import { useCoverColors } from '@/hooks/useCoverColors';
 import styles from './SpotifyCard3d.module.css';
 import { useThemeTransition } from '../ThemeTransitionOrchestrator';
 import { VisualizerThemeProps } from './ThemeRegistry';
@@ -19,8 +20,7 @@ export function SpotifyCard3d({ lyrics: supplied, className = '' }: VisualizerTh
   const track = displayedTrack || currentTrack;
   const reduced = useReducedMotion();
   const playing = usePlayerStore((s) => s.isPlaying);
-  const palette = track.id === currentTrack.id ? currentTrack.palette : track.palette;
-  const accent = palette[2];
+  const { base, accent, light } = useCoverColors(track.albumArt);
   const lyrics = supplied || stored;
   const line = lyrics[index];
   const previous = lyrics[index - 1];
@@ -30,7 +30,10 @@ export function SpotifyCard3d({ lyrics: supplied, className = '' }: VisualizerTh
 
   return <div className={`${styles.room} fixed inset-0 overflow-hidden text-white ${className}`} data-playing={playing} style={{
     '--foil': accent,
-    '--pearl': palette[3],
+    '--pearl': light,
+    '--art-base': base,
+    '--art-accent': accent,
+    '--art-light': light,
   } as React.CSSProperties}>
     <div aria-hidden="true" className={styles.spotlight} />
     <div className="absolute inset-x-5 bottom-28 top-20 mx-auto flex max-w-7xl flex-col items-center justify-center gap-6 md:inset-x-12 md:bottom-32 md:top-24 md:flex-row md:gap-[11%]" style={{ perspective: '1200px' }}>

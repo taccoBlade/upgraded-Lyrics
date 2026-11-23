@@ -2,7 +2,7 @@ export const CINEMATIC_THEMES = {
   'memory-exe': {
     name: 'Dead Air Replay',
     category: 'Experimental',
-    tagline: 'A damaged archive briefly resolves into words',
+    tagline: 'Switch feeds, tune the picture and replay a lyric on a damaged tape deck',
     accentColor: '#FF8787',
     backdrop: '#141114',
     glyph: '▤',

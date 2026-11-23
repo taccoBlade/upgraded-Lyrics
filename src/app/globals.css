@@ -141,3 +141,6 @@ body {
 .font-special-elite { font-family: 'Special Elite', 'Courier Prime', Courier, monospace !important; }
 .font-silkscreen { font-family: 'Silkscreen', monospace !important; }
 .font-courier-prime { font-family: 'Courier Prime', Courier, monospace !important; }
+html:has(main[data-visualizer='void']) {
+  filter: grayscale(1);
+}

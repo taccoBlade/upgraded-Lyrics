@@ -8,6 +8,7 @@ import { VISUALIZER_THEMES, getThemeMeta } from '@/components/visualizer/themes/
 import { triggerHaptic } from '@/lib/haptics';
 import { playMechanicalClick, playModeWhoosh } from '@/lib/soundFx';
 import { ChevronDown } from 'lucide-react';
+import { useCoverColors } from '@/hooks/useCoverColors';
 import amber from '../AmberLight.module.css';
 import styles from './InteractiveThemeCapsule.module.css';
 
@@ -24,6 +25,8 @@ export function InteractiveThemeCapsule({ className = '' }: InteractiveThemeCaps
   const [isHovered, setIsHovered] = useState(false);
   const closeTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
+  const art = usePlayerStore(s => s.currentTrack.albumArt);
+  const colors = useCoverColors(art);
   const activeMeta = getThemeMeta(visualizerMode);
   const activeName = activeMeta?.name || 'Themes';
 
@@ -52,6 +55,9 @@ export function InteractiveThemeCapsule({ className = '' }: InteractiveThemeCaps
   return (
     <div
       className={`relative select-none ${className}`}
+      style={{
+        '--art-base': colors.base, '--art-accent': colors.accent, '--art-light': colors.light,
+      } as React.CSSProperties}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
     >
@@ -100,11 +106,7 @@ export function InteractiveThemeCapsule({ className = '' }: InteractiveThemeCaps
             <div className="flex items-center justify-between px-2 pt-0.5 border-b border-white/10 pb-2">
               <div className="flex items-center gap-2">
                 <span
-                  className="w-2 h-2 rounded-full animate-ping"
-                  style={{
-                    backgroundColor: activeMeta?.accentColor || '#10B981',
-                    boxShadow: `0 0 8px ${activeMeta?.accentColor || '#10B981'}`,
-                  }}
+                  className={`${styles.beacon} w-2 h-2 rounded-full animate-ping`}
                 />
                 <span className="text-[10px] font-mono font-bold tracking-[0.2em] text-neutral-300 uppercase">
                   {VISUALIZER_THEMES.length} Themes
