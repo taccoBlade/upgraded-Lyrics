@@ -272,76 +272,6 @@ interface SubmarineSearchlight {
 }
 
 // =========================================================================
-// Telemetry HUD Component (Isolated to prevent full theme re-renders)
-// =========================================================================
-const TelemetryHUD = memo(function TelemetryHUD({
-  onSonarPing,
-}: {
-  onSonarPing: () => void;
-}) {
-  const [pressure, setPressure] = useState(1093);
-  const [sonarActive, setSonarActive] = useState(false);
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setPressure(1093 + Math.floor(Math.sin(Date.now() / 4500) * 3));
-    }, 4000);
-    return () => clearInterval(timer);
-  }, []);
-
-  const handlePing = useCallback(() => {
-    setSonarActive(true);
-    setPressure((p) => p + 1);
-    onSonarPing();
-    setTimeout(() => setSonarActive(false), 2400);
-  }, [onSonarPing]);
-
-  return (
-    <div className="absolute top-[72px] sm:top-16 left-6 right-6 flex items-center justify-between text-[9px] sm:text-[10px] font-mono tracking-[0.2em] text-[#64858A] uppercase pointer-events-auto z-20 border-b border-[#0A4045]/30 pb-1.5 sm:pb-2">
-      {/* Top-Left: Identity, Depth & Sonar */}
-      <button
-        onClick={handlePing}
-        className="flex items-center gap-2 group cursor-pointer hover:text-[#E2EBE9] transition-colors text-left"
-        title="Emit bathymetric acoustic ping"
-      >
-        <span
-          className={`w-1.5 h-1.5 rounded-full transition-all duration-300 ${
-            sonarActive
-              ? 'bg-[#00D5D8] scale-150 shadow-[0_0_8px_#00D5D8]'
-              : 'bg-[#39B9B5]/80 group-hover:scale-125'
-          }`}
-        />
-        <div className="flex flex-col sm:flex-row sm:items-center sm:gap-2 leading-tight">
-          <span className="font-semibold text-[#E2EBE9]/90 tracking-[0.2em] sm:tracking-[0.25em]">
-            <span className="sm:hidden">HADAL // MARIANA</span>
-            <span className="hidden sm:inline">HADAL ZONE // MARIANA TRENCH</span>
-          </span>
-          <span className="text-[#39B9B5] text-[8px] sm:text-[9px]">
-            DEPTH: 10,928M
-          </span>
-          <span
-            className={`hidden md:inline px-1.5 py-0.5 rounded text-[8px] border transition-colors ${
-              sonarActive
-                ? 'bg-[#00D5D8]/20 border-[#00D5D8]/50 text-[#00D5D8]'
-                : 'bg-[#0A4045]/20 border-[#0A4045]/40 text-[#64858A]'
-            }`}
-          >
-            SONAR STATUS: {sonarActive ? 'ACTIVE PING' : 'PASSIVE'}
-          </span>
-        </div>
-      </button>
-
-      {/* Top-Right: Deep-sea oceanographic telemetry */}
-      <div className="flex items-center gap-2 sm:gap-4 text-[8px] sm:text-[9px] text-[#64858A] pointer-events-none text-right">
-        <span>{pressure} BAR</span>
-        <span className="hidden sm:inline">• SALINITY: 34.8 PSU</span>
-        <span className="hidden sm:inline">• TEMP: 1.4°C</span>
-      </div>
-    </div>
-  );
-});
-
-// =========================================================================
 // Main Abyssal Trench Theme Component
 // =========================================================================
 export function AbyssalTrenchTheme({
@@ -409,19 +339,6 @@ export function AbyssalTrenchTheme({
       }
     }
   }, [activeSyncState.activeWordIndex]);
-
-  // Sonar Ping Trigger from HUD
-  const triggerSonarPing = useCallback(() => {
-    if (typeof window === 'undefined') return;
-    ripplesRef.current.push({
-      x: window.innerWidth * 0.15,
-      y: window.innerHeight * 0.1,
-      radius: 12,
-      maxRadius: Math.max(window.innerWidth, window.innerHeight) * 0.9,
-      alpha: 0.55,
-    });
-    lyricPulseRef.current = 1.0;
-  }, []);
 
   // Handle pointer movements
   const handlePointerMove = (e: React.PointerEvent) => {
@@ -771,7 +688,7 @@ export function AbyssalTrenchTheme({
         tentacles: Array.from({ length: 5 }, () =>
           Array.from({ length: 8 }, () => ({ x: 0, y: 0, vx: 0, vy: 0 }))
         ),
-        glowHue: 182,
+        glowHue: 40,
         pulseGlow: 0,
         flankSide: 'right',
       },
@@ -787,7 +704,7 @@ export function AbyssalTrenchTheme({
         tentacles: Array.from({ length: 4 }, () =>
           Array.from({ length: 6 }, () => ({ x: 0, y: 0, vx: 0, vy: 0 }))
         ),
-        glowHue: 174,
+        glowHue: 36,
         pulseGlow: 0,
         flankSide: 'left',
       },
@@ -1062,7 +979,7 @@ export function AbyssalTrenchTheme({
         ctx.quadraticCurveTo(fish.size * 0.25, fish.size * 0.20, fish.size, 0);
         ctx.closePath();
 
-        ctx.fillStyle = `rgba(${Math.floor(7 + fishIllum * 35)}, ${Math.floor(29 + fishIllum * 50)}, ${Math.floor(37 + fishIllum * 60)}, ${0.68 + fishIllum * 0.22})`;
+        ctx.fillStyle = `rgba(${Math.floor(48 + fishIllum * 40)}, ${Math.floor(28 + fishIllum * 30)}, ${Math.floor(8 + fishIllum * 16)}, ${0.72 + fishIllum * 0.22})`;
         ctx.fill();
 
         ctx.beginPath();
@@ -1071,7 +988,7 @@ export function AbyssalTrenchTheme({
         ctx.lineTo(-fish.size * 1.32, tailWag);
         ctx.lineTo(-fish.size * 1.45, tailWag + 2.8);
         ctx.closePath();
-        ctx.fillStyle = 'rgba(10, 64, 69, 0.40)';
+        ctx.fillStyle = 'rgba(180, 110, 25, 0.45)';
         ctx.fill();
 
         // Photophores along the ventral line
@@ -1081,9 +998,9 @@ export function AbyssalTrenchTheme({
           const py = fish.size * 0.10;
           ctx.beginPath();
           ctx.arc(px, py, 0.75, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(0, 213, 216, 0.75)';
-          ctx.shadowColor = '#00D5D8';
-          ctx.shadowBlur = 2.5 + fishIllum * 2;
+          ctx.fillStyle = 'rgba(255, 205, 75, 0.90)';
+          ctx.shadowColor = '#FFA826';
+          ctx.shadowBlur = 3 + fishIllum * 2;
           ctx.fill();
         }
 
@@ -1097,7 +1014,7 @@ export function AbyssalTrenchTheme({
       ctx.save();
       ctx.beginPath();
       ctx.lineWidth = 0.9;
-      ctx.strokeStyle = `rgba(0, 213, 216, ${0.12 + activePulse * 0.14})`;
+      ctx.strokeStyle = `rgba(255, 175, 45, ${0.16 + activePulse * 0.14})`;
 
       for (let i = 0; i < siphonophoreNodes.length; i++) {
         const node = siphonophoreNodes[i];
@@ -1121,9 +1038,9 @@ export function AbyssalTrenchTheme({
 
         ctx.beginPath();
         ctx.arc(node.x, node.y, node.size * (0.85 + pulse * 0.20), 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(0, 213, 216, ${0.20 + pulse * 0.25})`;
-        ctx.shadowColor = '#00D5D8';
-        ctx.shadowBlur = 4 + pulse * 5;
+        ctx.fillStyle = `rgba(255, 190, 50, ${0.28 + pulse * 0.25})`;
+        ctx.shadowColor = '#FFA826';
+        ctx.shadowBlur = 4 + pulse * 4;
         ctx.fill();
 
         if (i % 2 === 0) {
@@ -1133,7 +1050,7 @@ export function AbyssalTrenchTheme({
             node.x + Math.sin(time * 0.9 + i) * 8 - 5,
             node.y + 12 + Math.cos(time * 0.65 + i) * 4
           );
-          ctx.strokeStyle = 'rgba(57, 185, 181, 0.12)';
+          ctx.strokeStyle = 'rgba(255, 160, 40, 0.15)';
           ctx.lineWidth = 0.5;
           ctx.stroke();
         }
@@ -1190,15 +1107,15 @@ export function AbyssalTrenchTheme({
         ctx.closePath();
 
         const bellGrad = ctx.createRadialGradient(0, -bellHeight * 0.4, 2, 0, 0, bellWidth);
-        bellGrad.addColorStop(0, `rgba(57, 185, 181, ${0.16 + jellyPulse * 0.22})`);
-        bellGrad.addColorStop(0.65, `rgba(10, 64, 69, ${0.06 + jellyPulse * 0.10})`);
+        bellGrad.addColorStop(0, `rgba(255, 188, 55, ${0.22 + jellyPulse * 0.22})`);
+        bellGrad.addColorStop(0.65, `rgba(150, 85, 18, ${0.08 + jellyPulse * 0.10})`);
         bellGrad.addColorStop(1, 'rgba(2, 8, 14, 0.02)');
         ctx.fillStyle = bellGrad;
-        ctx.shadowColor = '#00D5D8';
-        ctx.shadowBlur = 5 + jellyPulse * 8;
+        ctx.shadowColor = '#FFA826';
+        ctx.shadowBlur = 5 + jellyPulse * 6;
         ctx.fill();
 
-        ctx.strokeStyle = `rgba(0, 213, 216, ${0.28 + jellyPulse * 0.25})`;
+        ctx.strokeStyle = `rgba(255, 195, 60, ${0.32 + jellyPulse * 0.25})`;
         ctx.lineWidth = 0.85;
         ctx.stroke();
 
@@ -1209,7 +1126,8 @@ export function AbyssalTrenchTheme({
           const gy = -bellHeight * 0.35 + Math.sin(gAngle) * (bellHeight * 0.10);
           ctx.beginPath();
           ctx.arc(gx, gy, bellWidth * 0.07, 0, Math.PI * 2);
-          ctx.fillStyle = `rgba(0, 213, 216, ${0.25 + jellyPulse * 0.25})`;
+          ctx.fillStyle = `rgba(255, 210, 70, ${0.35 + jellyPulse * 0.25})`;
+          ctx.shadowColor = '#FFA826';
           ctx.shadowBlur = 4;
           ctx.fill();
         }
@@ -1242,7 +1160,7 @@ export function AbyssalTrenchTheme({
             ctx.lineTo(joint.x, joint.y);
           }
 
-          ctx.strokeStyle = `rgba(0, 213, 216, ${0.20 + jellyPulse * 0.18})`;
+          ctx.strokeStyle = `rgba(255, 175, 45, ${0.22 + jellyPulse * 0.18})`;
           ctx.lineWidth = 0.7;
           ctx.stroke();
         }
@@ -1292,18 +1210,18 @@ export function AbyssalTrenchTheme({
       ctx.closePath();
 
       const anglerGrad = ctx.createRadialGradient(0, 0, 8, -6, 0, 58);
-      anglerGrad.addColorStop(0, `rgba(7, 29, 37, ${0.92 + anglerIllum * 0.08})`);
-      anglerGrad.addColorStop(0.7, 'rgba(4, 18, 26, 0.98)');
+      anglerGrad.addColorStop(0, `rgba(32, 20, 10, ${0.92 + anglerIllum * 0.08})`);
+      anglerGrad.addColorStop(0.7, 'rgba(18, 10, 5, 0.98)');
       anglerGrad.addColorStop(1, '#02080E');
       ctx.fillStyle = anglerGrad;
       ctx.fill();
 
-      ctx.strokeStyle = `rgba(10, 64, 69, ${0.30 + anglerIllum * 0.30})`;
+      ctx.strokeStyle = `rgba(130, 80, 25, ${0.35 + anglerIllum * 0.30})`;
       ctx.lineWidth = 0.85;
       ctx.stroke();
 
       // Sharp fine needle teeth (upperTeeth token)
-      ctx.strokeStyle = anglerIllum > 0.15 ? '#E2EBE9' : 'rgba(226, 235, 233, 0.65)';
+      ctx.strokeStyle = anglerIllum > 0.15 ? '#FFF5E0' : 'rgba(255, 235, 210, 0.65)';
       ctx.lineWidth = 0.85;
       const upperTeeth = [
         [24, -5, 21, 2],
@@ -1321,9 +1239,9 @@ export function AbyssalTrenchTheme({
       // Milky deep-sea eye
       ctx.beginPath();
       ctx.arc(12, -12, 2.2, 0, Math.PI * 2);
-      ctx.fillStyle = anglerIllum > 0.2 ? '#E2EBE9' : 'rgba(226, 235, 233, 0.60)';
-      ctx.shadowColor = '#00D5D8';
-      ctx.shadowBlur = 3 + anglerIllum * 4;
+      ctx.fillStyle = anglerIllum > 0.2 ? '#FFF5D0' : 'rgba(255, 220, 150, 0.65)';
+      ctx.shadowColor = '#FFA826';
+      ctx.shadowBlur = 3 + anglerIllum * 3;
       ctx.fill();
 
       // Pectoral Fin
@@ -1332,8 +1250,8 @@ export function AbyssalTrenchTheme({
       ctx.rotate(finAngle);
       ctx.beginPath();
       ctx.ellipse(0, 0, 11, 5, 0.30, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(10, 64, 69, 0.30)';
-      ctx.strokeStyle = 'rgba(57, 185, 181, 0.28)';
+      ctx.fillStyle = 'rgba(75, 45, 15, 0.35)';
+      ctx.strokeStyle = 'rgba(255, 175, 45, 0.35)';
       ctx.lineWidth = 0.65;
       ctx.fill();
       ctx.stroke();
@@ -1348,8 +1266,8 @@ export function AbyssalTrenchTheme({
       ctx.lineTo(-22, -15);
       ctx.quadraticCurveTo(-14, 0, -22, 15);
       ctx.closePath();
-      ctx.fillStyle = 'rgba(10, 64, 69, 0.35)';
-      ctx.strokeStyle = 'rgba(57, 185, 181, 0.30)';
+      ctx.fillStyle = 'rgba(75, 45, 15, 0.35)';
+      ctx.strokeStyle = 'rgba(255, 175, 45, 0.35)';
       ctx.lineWidth = 0.75;
       ctx.fill();
       ctx.stroke();
@@ -1383,7 +1301,7 @@ export function AbyssalTrenchTheme({
       ctx.beginPath();
       ctx.moveTo(stalkBaseX, stalkBaseY);
       ctx.quadraticCurveTo(node1.x, node1.y, node2.x, node2.y);
-      ctx.strokeStyle = 'rgba(57, 185, 181, 0.55)';
+      ctx.strokeStyle = 'rgba(255, 185, 50, 0.65)';
       ctx.lineWidth = 1.2;
       ctx.stroke();
 
@@ -1392,9 +1310,9 @@ export function AbyssalTrenchTheme({
       const escaY = node2.y;
       const escaRadius = 14 * anglerfish.escaGlow;
       const escaGrad = ctx.createRadialGradient(escaX, escaY, 1, escaX, escaY, escaRadius);
-      escaGrad.addColorStop(0, '#FFFFFF');
-      escaGrad.addColorStop(0.35, `rgba(0, 213, 216, ${0.60 * anglerfish.escaGlow})`);
-      escaGrad.addColorStop(0.75, `rgba(10, 64, 69, ${0.15 * anglerfish.escaGlow})`);
+      escaGrad.addColorStop(0, '#FFFDF0');
+      escaGrad.addColorStop(0.35, `rgba(255, 185, 40, ${0.65 * anglerfish.escaGlow})`);
+      escaGrad.addColorStop(0.75, `rgba(150, 80, 15, ${0.18 * anglerfish.escaGlow})`);
       escaGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
 
       ctx.fillStyle = escaGrad;
@@ -1405,7 +1323,7 @@ export function AbyssalTrenchTheme({
       ctx.beginPath();
       ctx.arc(escaX, escaY, 2.5, 0, Math.PI * 2);
       ctx.fillStyle = '#FFFFFF';
-      ctx.shadowColor = '#00D5D8';
+      ctx.shadowColor = '#FFA826';
       ctx.shadowBlur = 6 * anglerfish.escaGlow;
       ctx.fill();
 
@@ -1705,9 +1623,6 @@ export function AbyssalTrenchTheme({
           </div>
         )}
       </AnimatePresence>
-
-      {/* Mariana Hadal Trench Telemetry HUD Headers */}
-      <TelemetryHUD onSonarPing={triggerSonarPing} />
 
       {/* Main Kinetic Pelagic Lyrics Container — Uncluttered, Pure Negative Space Safe Zone */}
       <div className="relative z-10 w-full max-w-4xl flex flex-col items-center justify-center text-center gap-6 sm:gap-8 px-6">
