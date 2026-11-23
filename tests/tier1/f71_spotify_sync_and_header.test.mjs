@@ -142,3 +142,22 @@ test('KRC Parser: successfully decrypts and parses word-level millisecond timest
   expect(lines[1].words[0].text).toBe("And");
   expect(lines[1].words[0].startMs).toBe(32865);
 });
+
+test('Telemetry: parseUserAgent accurately detects device, OS and browser', async () => {
+  const { parseUserAgent } = await import('../../src/lib/telemetry.ts');
+
+  const iphone = parseUserAgent('Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1');
+  expect(iphone.device).toBe('Apple iPhone');
+  expect(iphone.os).toBe('iOS');
+  expect(iphone.browser).toBe('Safari');
+
+  const winChrome = parseUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36');
+  expect(winChrome.device).toBe('Windows PC');
+  expect(winChrome.os).toBe('Windows');
+  expect(winChrome.browser).toBe('Chrome');
+
+  const macBrave = parseUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36');
+  expect(macBrave.device).toBe('Apple Mac');
+  expect(macBrave.os).toBe('macOS');
+});
+
