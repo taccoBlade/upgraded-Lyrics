@@ -324,101 +324,115 @@ export function PersistentPlaybackDock() {
                   />
                 </div>
 
-                <div className="grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-1 sm:flex sm:justify-between min-w-0 mt-0.5">
-                  {/* Track Artwork & Info with Cinematic Cover Art Entrance */}
-                  <div className="col-span-2 flex items-center gap-2 min-w-0 flex-1">
-                    <motion.div
-                      initial={{ scale: 0.4, opacity: 0, rotate: -8 }}
-                      animate={{ scale: 1, opacity: 1, rotate: 0 }}
-                      transition={{
-                        type: 'spring',
-                        stiffness: 240,
-                        damping: 18,
-                        mass: 0.8,
-                      }}
-                      className="relative shrink-0 shadow-[0_0_15px_rgba(255,255,255,0.15)] rounded-lg"
-                    >
-                      <DockThumbnailCover />
-                    </motion.div>
+                <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between min-w-0 mt-0.5">
+                  {/* Track Artwork & Info (Row 1 on Mobile / Left on Desktop) */}
+                  <div className="flex items-center justify-between sm:justify-start gap-2 min-w-0 flex-1">
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <motion.div
+                        initial={{ scale: 0.4, opacity: 0, rotate: -8 }}
+                        animate={{ scale: 1, opacity: 1, rotate: 0 }}
+                        transition={{
+                          type: 'spring',
+                          stiffness: 240,
+                          damping: 18,
+                          mass: 0.8,
+                        }}
+                        className="relative shrink-0 shadow-[0_0_15px_rgba(255,255,255,0.15)] rounded-lg"
+                      >
+                        <DockThumbnailCover />
+                      </motion.div>
 
-                    <div className="min-w-0 flex flex-col justify-center">
-                      <span className="text-xs sm:text-[13px] font-semibold text-white tracking-tight truncate leading-tight">
-                        {currentTrack.title}
-                      </span>
-                      <span className="text-[10px] sm:text-[11px] text-neutral-400 truncate leading-tight mt-0.5">
-                        {currentTrack.artist || 'Spotify Stream'}
-                      </span>
+                      <div className="min-w-0 flex flex-col justify-center">
+                        <span className="text-xs sm:text-[13px] font-semibold text-white tracking-tight truncate leading-tight">
+                          {currentTrack.title}
+                        </span>
+                        <span className="text-[10px] sm:text-[11px] text-neutral-400 truncate leading-tight mt-0.5">
+                          {currentTrack.artist || 'Spotify Stream'}
+                        </span>
+                      </div>
                     </div>
-                  </div>
 
-                  {/* Quick Playback & Track Change Controls */}
-                  <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-                    <button
-                      onClick={handlePrev}
-                      className="w-7 h-7 text-neutral-300 hover:text-white flex items-center justify-center transition cursor-pointer hover:scale-110 active:scale-95"
-                      title="Previous Track"
-                      aria-label="Previous track"
-                    >
-                      <SkipBack size={14} />
-                    </button>
-                    <button
-                      onClick={handleTogglePlay}
-                      className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#1DB954] hover:bg-[#1ed760] text-black flex items-center justify-center transition cursor-pointer shadow-lg shadow-[#1DB954]/25 hover:scale-105 active:scale-95"
-                      title={isPlaying ? 'Pause' : 'Play'}
-                      aria-label={isPlaying ? 'Pause' : 'Play'}
-                    >
-                      {isPlaying ? (
-                        <Pause size={14} className="fill-black" />
-                      ) : (
-                        <Play size={14} className="fill-black ml-0.5" />
-                      )}
-                    </button>
-                    <button
-                      onClick={handleNext}
-                      className="w-7 h-7 text-neutral-300 hover:text-white flex items-center justify-center transition cursor-pointer hover:scale-110 active:scale-95"
-                      title="Next Track"
-                      aria-label="Next track"
-                    >
-                      <SkipForward size={14} />
-                    </button>
-                  </div>
-
-                  {/* Timecode, Sync Offset Calibration Pill & Fullscreen Trigger */}
-                  <div className="flex justify-end items-center gap-1 sm:gap-1.5 shrink-0">
-                    {/* Sync Timing Calibration Pill */}
-                    <button
-                      onClick={() => {
-                        triggerHaptic('light');
-                        playMechanicalClick();
-                        setIsSyncPopoverOpen((prev) => !prev);
-                      }}
-                      className={`h-6 sm:h-7 px-2 sm:px-2.5 rounded-full flex items-center gap-1 text-[10px] sm:text-[11px] font-mono transition-all cursor-pointer ${
-                        syncOffsetMs !== 0
-                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-[0_0_12px_rgba(16,185,129,0.3)]'
-                          : 'bg-[#14151B]/90 text-neutral-400 hover:text-white border border-white/5 hover:border-white/20'
-                      }`}
-                      title="Calibrate Lyric Sync Timing (Keyboard shortcuts: [ and ])"
-                      aria-label="Calibrate sync timing"
-                    >
-                      <Timer size={12} className={syncOffsetMs !== 0 ? 'text-emerald-400' : 'text-neutral-400'} />
-                      <span className="hidden sm:inline">{syncOffsetMs > 0 ? `+${syncOffsetMs}ms` : syncOffsetMs < 0 ? `${syncOffsetMs}ms` : 'Sync'}</span>
-                    </button>
-
-                    {/* Elapsed / Total Time */}
-                    <div className="flex items-center gap-1 font-mono text-[10px] sm:text-[11px] text-neutral-300 bg-[#14151B]/90 px-1 sm:px-2 py-1 rounded-full">
+                    {/* Elapsed / Total Time (Row 1 right on Mobile) */}
+                    <div className="sm:hidden flex items-center gap-1 font-mono text-[10px] text-neutral-300 bg-[#14151B]/90 px-2 py-0.5 rounded-full border border-white/5 shrink-0">
                       <span className="text-white font-medium">{elapsedTime}</span>
                       <span className="text-neutral-600">/</span>
                       <span className="text-neutral-400">{totalTime}</span>
                     </div>
+                  </div>
 
-                    <button
-                      onClick={toggleFullscreen}
-                      className="w-7 h-7 text-neutral-400 hover:text-white flex items-center justify-center transition cursor-pointer hover:scale-110 active:scale-95"
-                      title={isFullscreen ? 'Exit Fullscreen (F)' : 'Fullscreen (F)'}
-                      aria-label="Toggle Fullscreen"
-                    >
-                      {isFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
-                    </button>
+                  {/* Controls Container: Centered & Proportioned on Mobile (Row 2), Flex on Desktop */}
+                  <div className="grid grid-cols-[1fr_auto_1fr] sm:flex sm:items-center items-center gap-2 sm:gap-2 shrink-0">
+                    {/* Sync Timing Calibration (Left on Mobile / Right on Desktop) */}
+                    <div className="flex items-center justify-start sm:order-2">
+                      <button
+                        onClick={() => {
+                          triggerHaptic('light');
+                          playMechanicalClick();
+                          setIsSyncPopoverOpen((prev) => !prev);
+                        }}
+                        className={`h-6 sm:h-7 px-2 sm:px-2.5 rounded-full flex items-center gap-1 text-[10px] sm:text-[11px] font-mono transition-all cursor-pointer ${
+                          syncOffsetMs !== 0
+                            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-[0_0_12px_rgba(16,185,129,0.3)]'
+                            : 'bg-[#14151B]/90 text-neutral-400 hover:text-white border border-white/5 hover:border-white/20'
+                        }`}
+                        title="Calibrate Lyric Sync Timing (Keyboard shortcuts: [ and ])"
+                        aria-label="Calibrate sync timing"
+                      >
+                        <Timer size={12} className={syncOffsetMs !== 0 ? 'text-emerald-400' : 'text-neutral-400'} />
+                        <span className="text-[9px] sm:text-[11px]">{syncOffsetMs > 0 ? `+${syncOffsetMs}ms` : syncOffsetMs < 0 ? `${syncOffsetMs}ms` : 'Sync'}</span>
+                      </button>
+                    </div>
+
+                    {/* Transport Controls (Centered on Mobile / Middle on Desktop) */}
+                    <div className="flex items-center justify-center gap-2 sm:gap-1.5 sm:order-1">
+                      <button
+                        onClick={handlePrev}
+                        className="w-7 h-7 text-neutral-300 hover:text-white flex items-center justify-center transition cursor-pointer hover:scale-110 active:scale-95"
+                        title="Previous Track"
+                        aria-label="Previous track"
+                      >
+                        <SkipBack size={14} />
+                      </button>
+                      <button
+                        onClick={handleTogglePlay}
+                        className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#1DB954] hover:bg-[#1ed760] text-black flex items-center justify-center transition cursor-pointer shadow-lg shadow-[#1DB954]/25 hover:scale-105 active:scale-95"
+                        title={isPlaying ? 'Pause' : 'Play'}
+                        aria-label={isPlaying ? 'Pause' : 'Play'}
+                      >
+                        {isPlaying ? (
+                          <Pause size={14} className="fill-black" />
+                        ) : (
+                          <Play size={14} className="fill-black ml-0.5" />
+                        )}
+                      </button>
+                      <button
+                        onClick={handleNext}
+                        className="w-7 h-7 text-neutral-300 hover:text-white flex items-center justify-center transition cursor-pointer hover:scale-110 active:scale-95"
+                        title="Next Track"
+                        aria-label="Next track"
+                      >
+                        <SkipForward size={14} />
+                      </button>
+                    </div>
+
+                    {/* Right Utilities: Time (Desktop) & Fullscreen Toggle */}
+                    <div className="flex items-center justify-end gap-1 sm:gap-1.5 sm:order-3">
+                      {/* Desktop Elapsed / Total Time */}
+                      <div className="hidden sm:flex items-center gap-1 font-mono text-[10px] sm:text-[11px] text-neutral-300 bg-[#14151B]/90 px-1 sm:px-2 py-1 rounded-full">
+                        <span className="text-white font-medium">{elapsedTime}</span>
+                        <span className="text-neutral-600">/</span>
+                        <span className="text-neutral-400">{totalTime}</span>
+                      </div>
+
+                      <button
+                        onClick={toggleFullscreen}
+                        className="w-7 h-7 text-neutral-400 hover:text-white flex items-center justify-center transition cursor-pointer hover:scale-110 active:scale-95"
+                        title={isFullscreen ? 'Exit Fullscreen (F)' : 'Fullscreen (F)'}
+                        aria-label="Toggle Fullscreen"
+                      >
+                        {isFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+                      </button>
+                    </div>
                   </div>
                 </div>
               </motion.div>
