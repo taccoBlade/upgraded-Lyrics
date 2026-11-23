@@ -12,7 +12,6 @@ import { SpotifySetupModal } from '@/components/player/SpotifySetupModal';
 import { NoDeviceModal } from '@/components/modals/NoDeviceModal';
 import { LoginGateModal } from '@/components/modals/LoginGateModal';
 import { PersistentPlaybackDock } from '@/components/player/PersistentPlaybackDock';
-import { FirstTimeShortcutToast } from '@/components/overlays/FirstTimeShortcutToast';
 import { ThemeTransitionOrchestrator } from '@/components/visualizer/ThemeTransitionOrchestrator';
 import { ThemeBackgroundCover } from '@/components/visualizer/ThemeBackgroundCover';
 
@@ -80,11 +79,6 @@ export default function HomePage() {
 
         {/* Redesigned Compact Persistent Playback Dock */}
         <PersistentPlaybackDock />
-
-        {/* First-time Pro Tip Shortcut Toast */}
-        <FirstTimeShortcutToast
-          onOpenShortcuts={() => window.dispatchEvent(new CustomEvent('gatekeep:open-shortcuts'))}
-        />
 
         {/* Minimal Footer Info with 10% Ambient Luminescence */}
         <footer className={`fixed bottom-3 left-4 sm:left-8 z-20 pointer-events-auto flex items-center gap-2.5 text-[9px] font-mono tracking-widest uppercase transition-all duration-300 ${
