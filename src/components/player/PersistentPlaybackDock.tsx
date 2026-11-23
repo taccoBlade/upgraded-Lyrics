@@ -21,7 +21,9 @@ import {
   Plus,
   X,
   RotateCcw,
+  Ticket,
 } from 'lucide-react';
+import { TicketStubExportModal } from '@/components/modals/TicketStubExportModal';
 
 export function PersistentPlaybackDock() {
   const currentTrack = usePlayerStore((s) => s.currentTrack);
@@ -43,7 +45,23 @@ export function PersistentPlaybackDock() {
 
   // Sync Delay popover state
   const [isSyncPopoverOpen, setIsSyncPopoverOpen] = useState(false);
+  const [isTicketModalOpen, setIsTicketModalOpen] = useState(false);
   const popoverRef = useRef<HTMLDivElement | null>(null);
+
+  // Keyboard shortcut [S] to open Ticket Stub export modal
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.key === 's' || e.key === 'S') {
+        if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+          e.preventDefault();
+          setIsTicketModalOpen((prev) => !prev);
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   // Close sync popover on click outside or Escape
   useEffect(() => {
@@ -411,6 +429,20 @@ export function PersistentPlaybackDock() {
                       <span className="text-neutral-400">{totalTime}</span>
                     </div>
 
+                    {/* One-Click Aesthetic Story / Ticket Stub Export */}
+                    <button
+                      onClick={() => {
+                        triggerHaptic('light');
+                        playMechanicalClick();
+                        setIsTicketModalOpen(true);
+                      }}
+                      className="w-7 h-7 text-neutral-400 hover:text-cyan-300 flex items-center justify-center transition cursor-pointer hover:scale-110 active:scale-95"
+                      title="Export Aesthetic Concert Ticket Stub (S)"
+                      aria-label="Export Ticket Stub"
+                    >
+                      <Ticket size={13} />
+                    </button>
+
                     <button
                       onClick={toggleFullscreen}
                       className="w-7 h-7 text-neutral-400 hover:text-white flex items-center justify-center transition cursor-pointer hover:scale-110 active:scale-95"
@@ -426,6 +458,12 @@ export function PersistentPlaybackDock() {
           </AnimatePresence>
         </motion.div>
       </motion.aside>
+
+      {/* Aesthetic Story / Concert Ticket Stub Export Modal */}
+      <TicketStubExportModal
+        isOpen={isTicketModalOpen}
+        onClose={() => setIsTicketModalOpen(false)}
+      />
     </div>
   );
 }

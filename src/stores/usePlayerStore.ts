@@ -12,7 +12,8 @@ export type VisualizerMode =
   | 'thermal-flir'
   | 'void'
   | 'riot-zone'
-  | 'xerox-89';
+  | 'xerox-89'
+  | 'abyssal-trench';
 
 export const THEME_MODES: VisualizerMode[] = [
   'overworld',
@@ -24,6 +25,7 @@ export const THEME_MODES: VisualizerMode[] = [
   'void',
   'riot-zone',
   'xerox-89',
+  'abyssal-trench',
 ];
 
 export const TESTING_THEME_MODES: VisualizerMode[] = [];

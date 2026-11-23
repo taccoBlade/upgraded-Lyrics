@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePlayerStore, VisualizerMode } from '@/stores/usePlayerStore';
 import { useThemeUnlockStore } from '@/stores/useThemeUnlockStore';
@@ -29,6 +29,30 @@ export function InteractiveThemeCapsule({ className = '' }: InteractiveThemeCaps
   const colors = useCoverColors(art);
   const activeMeta = getThemeMeta(visualizerMode);
   const activeName = activeMeta?.name || 'Themes';
+
+  // Preload theme preview WebPs on idle
+  useEffect(() => {
+    const preload = () => {
+      VISUALIZER_THEMES.forEach((theme) => {
+        if (theme.previewImage && typeof window !== 'undefined') {
+          const img = new Image();
+          img.src = theme.previewImage;
+        }
+      });
+    };
+
+    if (typeof window !== 'undefined') {
+      if ('requestIdleCallback' in window) {
+        const handle = (window as any).requestIdleCallback(preload, { timeout: 2000 });
+        return () => {
+          if ('cancelIdleCallback' in window) (window as any).cancelIdleCallback(handle);
+        };
+      } else {
+        const timer = setTimeout(preload, 1000);
+        return () => clearTimeout(timer);
+      }
+    }
+  }, []);
 
   const handleMouseEnter = () => {
     if (closeTimeoutRef.current) {

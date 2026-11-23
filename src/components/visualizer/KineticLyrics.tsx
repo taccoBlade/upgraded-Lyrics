@@ -17,6 +17,7 @@ import { JsTerminalLyrics } from './themes/JsTerminalLyrics';
 import { SpotifyCard3d } from './themes/SpotifyCard3d';
 import { VoidTheme } from './themes/VoidTheme';
 import { OverworldTheme } from './themes/Overworld/OverworldTheme';
+import { AbyssalTrenchTheme } from './themes/AbyssalTrenchTheme';
 
 export const LYRIC_SPRING_CONFIG = {
   type: 'spring' as const,
@@ -188,6 +189,7 @@ export function KineticLyrics({
             {activeMode === 'void' && <VoidTheme lyrics={lyrics} />}
             {activeMode === 'riot-zone' && <RiotZone lyrics={lyrics} />}
             {activeMode === 'xerox-89' && <Xerox89Lyrics customLyrics={lyrics} />}
+            {activeMode === 'abyssal-trench' && <AbyssalTrenchTheme lyrics={lyrics} />}
           </motion.div>
         </AnimatePresence>
       </div>

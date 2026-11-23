@@ -63,8 +63,8 @@ const xeroxSrc = fs.readFileSync(
   path.join(process.cwd(), 'src/components/visualizer/Xerox89Lyrics.tsx'),
   'utf-8'
 );
-const liquidSrc = fs.readFileSync(
-  path.join(process.cwd(), 'src/components/visualizer/themes/LiquidType.tsx'),
+const abyssalSrc = fs.readFileSync(
+  path.join(process.cwd(), 'src/components/visualizer/themes/AbyssalTrenchTheme.tsx'),
   'utf-8'
 );
 const voidSrc = fs.readFileSync(
@@ -159,11 +159,11 @@ suite('Tier 1: Per-Theme Song Cover Transitions Engine', () => {
     expect(xeroxSrc.includes('state.currentTimeMs + state.syncOffsetMs')).toBe(true);
   });
 
-  test('LiquidType implements viscous fluid drip and submerged bubble-up overshoot', () => {
-    expect(liquidSrc.includes('useThemeTransition')).toBe(true);
-    expect(liquidSrc.includes('scaleY: 2.2')).toBe(true);
-    expect(liquidSrc.includes('y: 80')).toBe(true);
-    expect(liquidSrc.includes('AnimatePresence')).toBe(true);
+  test('AbyssalTrenchTheme implements viscous fluid drip and submerged bubble-up overshoot', () => {
+    expect(abyssalSrc.includes('useThemeTransition')).toBe(true);
+    expect(abyssalSrc.includes('scaleY: 2.2')).toBe(true);
+    expect(abyssalSrc.includes('y: 80')).toBe(true);
+    expect(abyssalSrc.includes('AnimatePresence')).toBe(true);
   });
 
   test('VoidTheme implements gravitational singularity collapse and star birth shockwave', () => {

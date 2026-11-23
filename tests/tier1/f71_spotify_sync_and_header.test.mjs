@@ -38,8 +38,13 @@ test('parseSpotifyUrl: successfully handles raw spotify: URI format', () => {
   expect(res.id).toBe('7qiZfU4dY1lWllzX7mPBI3');
 });
 
-test('ThemeRegistry: total theme count is 9 and getThemeMeta correctly looks up metadata', () => {
-  expect(VISUALIZER_THEMES).toHaveLength(9);
+test('ThemeRegistry: total theme count is 10 and getThemeMeta correctly looks up metadata', () => {
+  expect(VISUALIZER_THEMES).toHaveLength(10);
+  const abyssal = getThemeMeta('abyssal-trench');
+  expect(abyssal).not.toBe(undefined);
+  expect(abyssal.name).toBe('Abyssal Trench');
+  expect(abyssal.accentColor).toBe('#00F5FF');
+
   const overworld = getThemeMeta('overworld');
   expect(overworld).not.toBe(undefined);
   expect(overworld.name).toBe('Last Save');

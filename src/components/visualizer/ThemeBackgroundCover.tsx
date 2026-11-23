@@ -17,6 +17,7 @@ export function ThemeBackgroundCover() {
     'void',
     'riot-zone',
     'xerox-89',
+    'abyssal-trench',
   ].includes(displayedMode);
 
   const albumArt = displayedTrack?.albumArt;
@@ -29,6 +30,7 @@ export function ThemeBackgroundCover() {
     if (displayedMode === 'thermal-flir') return 0.18;
     if (displayedMode === 'xerox-89') return 0.12;
     if (displayedMode === 'riot-zone') return 0.14;
+    if (displayedMode === 'abyssal-trench') return 0.12;
     return isBespokeTheme ? 0.15 : 0.3;
   }, [displayedMode, isBespokeTheme]);
 

@@ -6,8 +6,6 @@ import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
 import { ControlBar } from '@/components/navigation/ControlBar';
 import { KineticLyrics } from '@/components/visualizer/KineticLyrics';
-import { AmbientShaderAuto } from '@/components/visualizer/AmbientShaderAuto';
-import { ParticleDust } from '@/components/visualizer/ParticleDust';
 import { AudioController } from '@/components/player/AudioController';
 import { SpotifyWebPlayer } from '@/components/player/SpotifyWebPlayer';
 import { SpotifySetupModal } from '@/components/player/SpotifySetupModal';
@@ -17,6 +15,7 @@ import { PersistentPlaybackDock } from '@/components/player/PersistentPlaybackDo
 import { FirstTimeShortcutToast } from '@/components/overlays/FirstTimeShortcutToast';
 import { ThemeTransitionOrchestrator } from '@/components/visualizer/ThemeTransitionOrchestrator';
 import { ThemeBackgroundCover } from '@/components/visualizer/ThemeBackgroundCover';
+import { LivePulseBadge } from '@/components/navigation/LivePulseBadge';
 
 export default function HomePage() {
   const isSetupModalOpen = useSpotifyStore((s) => s.isSetupModalOpen);
@@ -41,6 +40,7 @@ export default function HomePage() {
     'void',
     'riot-zone',
     'xerox-89',
+    'abyssal-trench',
   ].includes(visualizerMode);
 
   // Player centered when stopped or no track playing
@@ -51,11 +51,6 @@ export default function HomePage() {
       <main data-visualizer={visualizerMode} className="relative min-h-screen w-full overflow-hidden bg-[#050608] text-white selection:bg-white/20">
         {/* Dynamic Background System with bespoke per-theme cover transitions */}
         <ThemeBackgroundCover />
-
-        {!isBespokeTheme && <>
-          <AmbientShaderAuto />
-          <ParticleDust />
-        </>}
 
         {/* Global Clean Top Navigation */}
         <ControlBar />
@@ -93,9 +88,10 @@ export default function HomePage() {
         />
 
         {/* Minimal Footer Info with 10% Ambient Luminescence */}
-        <footer className={`fixed bottom-3 left-4 sm:left-8 z-20 pointer-events-auto flex items-center gap-2.5 text-[9px] font-mono tracking-widest uppercase transition-all duration-300 ${
+        <footer className={`fixed bottom-3 left-4 sm:left-8 z-20 pointer-events-auto flex items-center gap-3 text-[9px] font-mono tracking-widest uppercase transition-all duration-300 ${
           isHudVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-95 pointer-events-none'
         }`}>
+          <LivePulseBadge />
           <Link
             href="/terms"
             className="text-neutral-300/80 hover:text-white transition-all drop-shadow-[0_0_8px_rgba(255,255,255,0.22)] hover:drop-shadow-[0_0_14px_rgba(255,255,255,0.6)]"

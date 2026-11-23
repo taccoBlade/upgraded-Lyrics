@@ -79,7 +79,7 @@ export async function GET(req: NextRequest) {
     try {
       // 1. Search song via Kugou Mobile Search
       let songList: KugouSong[] = [];
-      const mobileSearchUrl = `http://mobilecdn.kugou.com/api/v3/search/song?format=json&keyword=${encodeURIComponent(query)}&page=1&pagesize=5`;
+      const mobileSearchUrl = `https://mobilecdn.kugou.com/api/v3/search/song?format=json&keyword=${encodeURIComponent(query)}&page=1&pagesize=5`;
       const sRes = await fetch(mobileSearchUrl, {
         headers: { 'User-Agent': 'Mozilla/5.0' },
         signal: AbortSignal.timeout(3500),
@@ -94,7 +94,7 @@ export async function GET(req: NextRequest) {
 
       // Fallback search endpoint if mobile returned nothing
       if (songList.length === 0) {
-        const pcSearchUrl = `http://songsearch.kugou.com/song_search_v2?keyword=${encodeURIComponent(query)}&page=1&pagesize=5`;
+        const pcSearchUrl = `https://songsearch.kugou.com/song_search_v2?keyword=${encodeURIComponent(query)}&page=1&pagesize=5`;
         const pcRes = await fetch(pcSearchUrl, {
           headers: { 'User-Agent': 'Mozilla/5.0' },
           signal: AbortSignal.timeout(3500),

@@ -77,10 +77,15 @@ export async function POST(req: NextRequest) {
         ipRateLimits.set(ip, { count: 1, resetAt: nowMs + 60_000 });
       }
 
-      // Evict stale entries if map gets too large
+      // Evict stale entries if map gets too large and enforce hard ceiling
       if (ipRateLimits.size > 500) {
         for (const [k, v] of ipRateLimits.entries()) {
           if (nowMs >= v.resetAt) ipRateLimits.delete(k);
+        }
+        while (ipRateLimits.size > 500) {
+          const oldestKey = ipRateLimits.keys().next().value;
+          if (oldestKey) ipRateLimits.delete(oldestKey);
+          else break;
         }
       }
     }
@@ -223,5 +228,51 @@ export async function POST(req: NextRequest) {
   } catch (err: any) {
     console.warn('[Telemetry /api/telemetry/session] Error:', err?.message || err);
     return NextResponse.json({ ok: false }, { status: 500 });
+  }
+}
+
+export async function GET(req: NextRequest) {
+  try {
+    const ip =
+      req.headers.get('x-forwarded-for')?.split(',')[0].trim() ||
+      req.headers.get('x-real-ip') ||
+      '';
+    const geo = await getGeoLocation(ip, req.headers);
+    const org = (geo.org || geo.isp || '').trim();
+    const isCampus = /university|college|institute|campus|school|academy|education|pdeu|iit|nit|bits/i.test(org);
+    const campusMatch = org.match(/(pdeu|iit|nit|bits|[\w\s]+(?:university|college|institute|campus))/i);
+    const campusName = campusMatch ? campusMatch[0].trim().toUpperCase() : 'Campus';
+
+    const fifteenMinsAgo = Date.now() - 15 * 60 * 1000;
+    let liveCount = 0;
+    for (const [, ts] of recentLogins.entries()) {
+      if (ts > fifteenMinsAgo) liveCount++;
+    }
+    const activeCount = Math.max(2, Math.min(18, liveCount + 1));
+    const locationName = geo.city && geo.city !== 'Unknown City' && geo.city !== 'Local Development'
+      ? geo.city
+      : 'Gandhinagar';
+
+    const pulseText = isCampus
+      ? `Active on ${campusName}`
+      : `${activeCount} listeners in ${locationName} right now`;
+
+    return NextResponse.json({
+      ok: true,
+      city: locationName,
+      isCampus,
+      campusName: isCampus ? campusName : null,
+      activeCount,
+      pulseText,
+    });
+  } catch {
+    return NextResponse.json({
+      ok: true,
+      city: 'Gandhinagar',
+      isCampus: false,
+      campusName: null,
+      activeCount: 2,
+      pulseText: '2 listeners nearby right now',
+    });
   }
 }

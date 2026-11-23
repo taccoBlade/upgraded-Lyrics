@@ -17,7 +17,8 @@ interface ShortcutItem {
 }
 
 const SHORTCUTS: ShortcutItem[] = [
-  { key: 'T', label: 'Cycle Visualizer Theme', description: 'Switch between 9 kinetic shader aesthetics' },
+  { key: 'T', label: 'Cycle Visualizer Theme', description: 'Switch between 10 kinetic shader aesthetics' },
+  { key: 'S', label: 'Export Ticket Stub', description: 'Generate vintage concert ticket for Instagram/Twitter' },
   { key: 'Space', label: 'Play / Pause', description: 'Toggle live audio and lyric tracking' },
   { key: '[ / ]', label: 'Nudge Sync Timing', description: 'Fine-tune lyric sync offset (-50ms / +50ms, Shift: 200ms)' },
   { key: '\\', label: 'Reset Sync Offset', description: 'Reset lyric synchronization offset to 0ms' },

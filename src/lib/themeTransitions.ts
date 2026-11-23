@@ -84,6 +84,13 @@ export const THEME_COVER_TRANSITIONS: Record<VisualizerMode, ThemeCoverTransitio
     dockVariant: 'star-birth',
     accentColor: '#E2E8F0',
   },
+  'abyssal-trench': {
+    exitDurationMs: 600,
+    enterDurationMs: 900,
+    bgBehavior: 'viscous-melt',
+    dockVariant: 'viscous-drip',
+    accentColor: '#00F5FF',
+  },
   'constellation': {
     exitDurationMs: 300,
     enterDurationMs: 400,

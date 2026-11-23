@@ -9,7 +9,7 @@ const STORAGE_KEY = 'gatekeep_unlocked_themes';
 export const DEFAULT_UNLOCKED_THEMES: VisualizerMode[] = [...THEME_MODES];
 
 export const AUTHORIZED_CLIENT_ID =
-  process.env.NEXT_PUBLIC_SPOTIFY_CLIENT_ID || 'd34e3ccc73914f0c8a1462f2520a66c2';
+  process.env.NEXT_PUBLIC_SPOTIFY_CLIENT_ID || '';
 
 export function isAuthorizedClientIdConfigured(): boolean {
   if (typeof window === 'undefined') return true;

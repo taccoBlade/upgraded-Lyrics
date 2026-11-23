@@ -105,6 +105,15 @@ export const VISUALIZER_THEMES: ThemeMeta[] = [
     accentColor: '#F4F4F4',
     bgPreviewClass: 'bg-neutral-900',
   },
+  {
+    id: 'abyssal-trench',
+    previewImage: '/themes/previews/abyssal-trench.webp',
+    name: 'Abyssal Trench',
+    category: 'Atmospheric',
+    tagline: 'Mariana deep pelagic zone, comb jellies, siphonophores & bioluminescent pulses',
+    accentColor: '#00F5FF',
+    bgPreviewClass: 'bg-gradient-to-b from-[#020b18] via-[#010610] to-[#000205] border border-cyan-500/40',
+  },
 ];
 
 export const TESTING_VISUALIZER_THEMES: ThemeMeta[] = [];

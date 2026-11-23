@@ -127,6 +127,12 @@ export async function getGeoLocation(ip: string, headers?: Headers): Promise<Geo
   };
 }
 
+// Telegram Circuit Breaker
+let telegramFailureCount = 0;
+let telegramCircuitBreakerUntil = 0;
+const MAX_FAILURES_BEFORE_BREAK = 3;
+const CIRCUIT_BREAKER_COOLDOWN_MS = 5 * 60 * 1000; // 5 minutes
+
 /**
  * Send formatted HTML alert to Telegram Bot
  */
@@ -135,6 +141,12 @@ export async function sendTelegramNotification(messageHtml: string): Promise<boo
   const chatId = process.env.TELEGRAM_CHAT_ID;
 
   if (!token || !chatId) {
+    return false;
+  }
+
+  const now = Date.now();
+  if (now < telegramCircuitBreakerUntil) {
+    console.warn('[Telemetry] Telegram circuit breaker active; skipping notification');
     return false;
   }
 
@@ -151,8 +163,23 @@ export async function sendTelegramNotification(messageHtml: string): Promise<boo
       signal: AbortSignal.timeout(4000),
     });
 
-    return res.ok;
+    if (res.ok) {
+      telegramFailureCount = 0;
+      return true;
+    } else {
+      telegramFailureCount++;
+      if (telegramFailureCount >= MAX_FAILURES_BEFORE_BREAK) {
+        telegramCircuitBreakerUntil = Date.now() + CIRCUIT_BREAKER_COOLDOWN_MS;
+        console.warn(`[Telemetry] Telegram repeated failures (${telegramFailureCount}). Circuit opened for 5 minutes.`);
+      }
+      return false;
+    }
   } catch (err: any) {
+    telegramFailureCount++;
+    if (telegramFailureCount >= MAX_FAILURES_BEFORE_BREAK) {
+      telegramCircuitBreakerUntil = Date.now() + CIRCUIT_BREAKER_COOLDOWN_MS;
+      console.warn(`[Telemetry] Telegram repeated failures (${telegramFailureCount}). Circuit opened for 5 minutes.`);
+    }
     console.warn('[Telemetry] Failed to deliver Telegram notification:', err?.message || err);
     return false;
   }

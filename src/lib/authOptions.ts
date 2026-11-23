@@ -12,49 +12,72 @@ export const SPOTIFY_SCOPES = [
   'user-read-private',
 ].join(' ');
 
+const inFlightRefreshes = new Map<string, Promise<JWT>>();
+
 export async function refreshAccessToken(token: JWT): Promise<JWT> {
-  try {
-    const clientId = process.env.SPOTIFY_CLIENT_ID || process.env.NEXT_PUBLIC_SPOTIFY_CLIENT_ID || '';
-    const clientSecret = process.env.SPOTIFY_CLIENT_SECRET || '';
-
-    if (!token.refreshToken) {
+  const refreshTokenKey = typeof token.refreshToken === 'string' ? token.refreshToken : '';
+  if (!refreshTokenKey) {
+    try {
       throw new Error('No refresh token available');
+    } catch (error) {
+      console.error('NextAuth: Failed to refresh Spotify access token:', error);
+      return {
+        ...token,
+        error: 'RefreshAccessTokenError',
+      };
     }
-
-    const basicAuth = Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
-
-    const response = await fetch(SPOTIFY_REFRESH_TOKEN_URL, {
-      method: 'POST',
-      headers: {
-        Authorization: `Basic ${basicAuth}`,
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: new URLSearchParams({
-        grant_type: 'refresh_token',
-        refresh_token: token.refreshToken as string,
-      }),
-    });
-
-    const refreshedTokens = await response.json();
-
-    if (!response.ok) {
-      throw refreshedTokens;
-    }
-
-    return {
-      ...token,
-      accessToken: refreshedTokens.access_token,
-      accessTokenExpires: Date.now() + (refreshedTokens.expires_in ?? 3600) * 1000,
-      refreshToken: refreshedTokens.refresh_token ?? token.refreshToken,
-      error: undefined,
-    };
-  } catch (error) {
-    console.error('NextAuth: Failed to refresh Spotify access token:', error);
-    return {
-      ...token,
-      error: 'RefreshAccessTokenError',
-    };
   }
+
+  const existing = inFlightRefreshes.get(refreshTokenKey);
+  if (existing) {
+    return existing;
+  }
+
+  const promise = (async () => {
+    try {
+      const clientId = process.env.SPOTIFY_CLIENT_ID || process.env.NEXT_PUBLIC_SPOTIFY_CLIENT_ID || '';
+      const clientSecret = process.env.SPOTIFY_CLIENT_SECRET || '';
+
+      const basicAuth = Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
+
+      const response = await fetch(SPOTIFY_REFRESH_TOKEN_URL, {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${basicAuth}`,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: new URLSearchParams({
+          grant_type: 'refresh_token',
+          refresh_token: refreshTokenKey,
+        }),
+      });
+
+      const refreshedTokens = await response.json();
+
+      if (!response.ok) {
+        throw refreshedTokens;
+      }
+
+      return {
+        ...token,
+        accessToken: refreshedTokens.access_token,
+        accessTokenExpires: Date.now() + (refreshedTokens.expires_in ?? 3600) * 1000,
+        refreshToken: refreshedTokens.refresh_token ?? token.refreshToken,
+        error: undefined,
+      };
+    } catch (error) {
+      console.error('NextAuth: Failed to refresh Spotify access token:', error);
+      return {
+        ...token,
+        error: 'RefreshAccessTokenError',
+      };
+    } finally {
+      inFlightRefreshes.delete(refreshTokenKey);
+    }
+  })();
+
+  inFlightRefreshes.set(refreshTokenKey, promise);
+  return promise;
 }
 
 const spotifyProviderFn = (typeof SpotifyProvider === 'function' ? SpotifyProvider : (SpotifyProvider as any).default) as typeof SpotifyProvider;

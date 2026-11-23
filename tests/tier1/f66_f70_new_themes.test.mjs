@@ -33,7 +33,7 @@ const { usePlayerStore, THEME_MODES } = await import('../../src/stores/usePlayer
 const { VISUALIZER_THEMES, getThemeMeta } = await import('../../src/components/visualizer/themes/ThemeRegistry.ts');
 
 const { SwissEditorial } = await import('../../src/components/visualizer/themes/SwissEditorial.tsx');
-const { LiquidType } = await import('../../src/components/visualizer/themes/LiquidType.tsx');
+const { AbyssalTrenchTheme } = await import('../../src/components/visualizer/themes/AbyssalTrenchTheme.tsx');
 const { VoidTheme } = await import('../../src/components/visualizer/themes/VoidTheme.tsx');
 const { RiotZone } = await import('../../src/components/visualizer/themes/RiotZone.tsx');
 const { JsTerminalLyrics } = await import('../../src/components/visualizer/themes/JsTerminalLyrics.tsx');
@@ -46,7 +46,7 @@ const {
 } = await import('../../src/lib/motionSystem.ts');
 
 const swissSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/visualizer/themes/SwissEditorial.tsx'), 'utf-8');
-const liquidSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/visualizer/themes/LiquidType.tsx'), 'utf-8');
+const abyssalSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/visualizer/themes/AbyssalTrenchTheme.tsx'), 'utf-8');
 const voidSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/visualizer/themes/VoidTheme.tsx'), 'utf-8');
 const riotSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/visualizer/themes/RiotZone.tsx'), 'utf-8');
 const jsTerminalSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/visualizer/themes/JsTerminalLyrics.tsx'), 'utf-8');
@@ -92,6 +92,7 @@ suite('Master Expansion: Decommissioned Themes Removed & ThemeRegistry Active', 
       'void',
       'riot-zone',
       'xerox-89',
+      'abyssal-trench',
     ];
     for (const id of requiredThemes) {
       expect(THEME_MODES).toContain(id);
@@ -99,7 +100,7 @@ suite('Master Expansion: Decommissioned Themes Removed & ThemeRegistry Active', 
     }
   });
 
-  test('T1.M01.3: cycleTheme traverses every registered theme and wraps after 9 states', () => {
+  test('T1.M01.3: cycleTheme traverses every registered theme and wraps after 10 states', () => {
     const store = usePlayerStore.getState();
     store.setVisualizerMode(THEME_MODES[0]);
     const visited = new Set();
@@ -107,8 +108,8 @@ suite('Master Expansion: Decommissioned Themes Removed & ThemeRegistry Active', 
       visited.add(usePlayerStore.getState().visualizerMode);
       store.cycleTheme();
     }
-    expect(THEME_MODES).toHaveLength(9);
-    expect(visited.size).toBe(9);
+    expect(THEME_MODES).toHaveLength(10);
+    expect(visited.size).toBe(10);
     expect(VISUALIZER_THEMES.map((theme) => theme.id)).toEqual(THEME_MODES);
     expect(usePlayerStore.getState().visualizerMode).toBe(THEME_MODES[0]);
   });
@@ -133,14 +134,14 @@ suite('Theme: Swiss Editorial', () => {
 });
 
 // =========================================================================
-// Suite 3: Theme (LIQUID TYPE)
+// Suite 3: Theme (ABYSSAL TRENCH)
 // =========================================================================
-suite('Theme: Liquid Type', () => {
-  test('T1.M03.2: Liquid Type implements SVG caustic displacement and viscous stretching', () => {
-    expect(liquidSrc).toContain('feTurbulence');
-    expect(liquidSrc).toContain('feDisplacementMap');
-    expect(liquidSrc).toContain('isViscousStretch');
-    expect(typeof LiquidType).toBe('function');
+suite('Theme: Abyssal Trench', () => {
+  test('T1.M03.2: Abyssal Trench implements bioluminescent pelagic simulation and SVG caustic displacement', () => {
+    expect(abyssalSrc).toContain('feTurbulence');
+    expect(abyssalSrc).toContain('feDisplacementMap');
+    expect(abyssalSrc).toContain('Siphonophore');
+    expect(typeof AbyssalTrenchTheme).toBe('function');
   });
 });
 
