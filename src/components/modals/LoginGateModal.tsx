@@ -101,7 +101,7 @@ export function LoginGateModal() {
               Spotify Connect
             </h3>
             <p className="text-xs text-neutral-300 leading-relaxed max-w-sm mb-5">
-              Connect your Spotify Premium account for real-time synchronized lyrics, reactive audio shaders, and custom constellation visualizers.
+              Follow your music with synced lyrics. The setup guide shows you where to click in Spotify and what to paste back here.
             </p>
           </div>
 
@@ -111,7 +111,7 @@ export function LoginGateModal() {
               className="w-full flex items-center justify-center gap-2.5 py-3.5 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-black font-semibold text-xs tracking-wider uppercase font-mono shadow-[0_0_30px_rgba(16,185,129,0.4)] transition cursor-pointer"
             >
               <Key size={15} />
-              <span>Log in</span>
+              <span>Set up Spotify</span>
               <ArrowRight size={14} />
             </button>
             <button
