@@ -90,13 +90,16 @@ export async function POST(req: NextRequest) {
       .filter(Boolean)
       .join(', ');
 
-    if (event === 'login') {
-      // Debounce: don't send duplicate login within 60s for the same session
-      const lastLoginTime = recentLogins.get(sessionId) || 0;
-      if (Date.now() - lastLoginTime < 60_000) {
+    if (event === 'online' || event === 'login' || event === 'spotify_login') {
+      const isSpotifyLogin = event === 'spotify_login' || (event === 'login' && isSpotify);
+
+      // Debounce repeat signals for the exact same session within 45s
+      const dedupeKey = `${sessionId}_${isSpotifyLogin ? 'spotify' : 'online'}`;
+      const lastSignal = recentLogins.get(dedupeKey) || 0;
+      if (Date.now() - lastSignal < 45_000) {
         return NextResponse.json({ ok: true, skipped: 'debounced' });
       }
-      recentLogins.set(sessionId, Date.now());
+      recentLogins.set(dedupeKey, Date.now());
 
       // Trim map if large
       if (recentLogins.size > 200) {
@@ -104,11 +107,15 @@ export async function POST(req: NextRequest) {
         if (oldestKey) recentLogins.delete(oldestKey);
       }
 
-      const spotifyBadge = isSpotify ? '🟢 (Spotify Connected)' : '⚪ (Guest / Demo)';
+      const title = isSpotifyLogin
+        ? '🟢 <b>GATEKEEP — Spotify Logged In</b>'
+        : '⚡ <b>GATEKEEP — Visitor Came Online</b>';
+
+      const userBadge = isSpotifyLogin ? '🟢 (Spotify Connected)' : '⚪ (Guest / Demo)';
       const lines = [
-        '🟢 <b>GATEKEEP — User Logged In</b>',
+        title,
         '',
-        `👤 <b>User:</b> ${escapeHtml(userName)} ${spotifyBadge}`,
+        `👤 <b>User:</b> ${escapeHtml(userName)} ${userBadge}`,
         `📍 <b>Location:</b> ${escapeHtml(locationLine || 'Unknown Location')}`,
       ];
 
@@ -125,7 +132,7 @@ export async function POST(req: NextRequest) {
       }
 
       if (currentTrack) {
-        lines.push(`🎵 <b>Track:</b> ${escapeHtml(currentTrack)}`);
+        lines.push(`🎵 <b>Now Playing:</b> ${escapeHtml(currentTrack)}`);
       }
 
       lines.push(`⏰ <b>Time:</b> ${timeStr} IST`);
@@ -134,17 +141,32 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true });
     }
 
-    if (event === 'logout') {
-      recentLogins.delete(sessionId);
-
+    if (event === 'spotify_logout') {
       const lines = [
-        '🔴 <b>GATEKEEP — User Logged Out</b>',
+        '🟡 <b>GATEKEEP — Spotify Logged Out</b>',
         '',
         `👤 <b>User:</b> ${escapeHtml(userName)}`,
         `📍 <b>Location:</b> ${escapeHtml(locationLine || 'Unknown Location')}`,
         `📱 <b>Device:</b> ${escapeHtml(device.device)} (${escapeHtml(device.os)})`,
-        `⏱ <b>Session Duration:</b> ${formatDuration(sessionDurationSec)}`,
         `⏰ <b>Logged Out:</b> ${timeStr} IST`,
+      ];
+
+      await sendTelegramNotification(lines.join('\n'));
+      return NextResponse.json({ ok: true });
+    }
+
+    if (event === 'offline' || event === 'logout') {
+      recentLogins.delete(`${sessionId}_online`);
+      recentLogins.delete(`${sessionId}_spotify`);
+
+      const lines = [
+        '🔴 <b>GATEKEEP — Visitor Gone Offline</b>',
+        '',
+        `👤 <b>User:</b> ${escapeHtml(userName)}`,
+        `📍 <b>Location:</b> ${escapeHtml(locationLine || 'Unknown Location')}`,
+        `📱 <b>Device:</b> ${escapeHtml(device.device)} (${escapeHtml(device.os)})`,
+        `⏱ <b>Total Time Online:</b> ${formatDuration(sessionDurationSec)}`,
+        `⏰ <b>Gone Offline:</b> ${timeStr} IST`,
       ];
 
       await sendTelegramNotification(lines.join('\n'));

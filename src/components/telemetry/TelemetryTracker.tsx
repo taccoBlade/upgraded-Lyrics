@@ -35,7 +35,7 @@ export function TelemetryTracker() {
     sessionIdRef.current = getOrCreateSessionId();
     sessionStartTimeRef.current = Date.now();
 
-    const sendTelemetry = async (eventType: 'login' | 'logout') => {
+    const sendTelemetry = async (eventType: 'online' | 'spotify_login' | 'spotify_logout' | 'offline') => {
       let userName = 'Guest Listener';
       const isSpotify = Boolean(useSpotifyStore.getState().isAuthenticated);
 
@@ -68,7 +68,7 @@ export function TelemetryTracker() {
         sessionDurationSec: durationSec,
       };
 
-      if (eventType === 'logout') {
+      if (eventType === 'offline') {
         const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
         if (typeof navigator !== 'undefined' && navigator.sendBeacon) {
           navigator.sendBeacon('/api/telemetry/session', blob);
@@ -86,18 +86,19 @@ export function TelemetryTracker() {
       } catch {}
     };
 
-    // Send login alert on first mount
+    // Send online alert on first mount
     if (!hasSentLoginRef.current) {
       hasSentLoginRef.current = true;
-      sendTelemetry('login');
+      const isSpotify = Boolean(useSpotifyStore.getState().isAuthenticated);
+      sendTelemetry(isSpotify ? 'spotify_login' : 'online');
     }
 
     // Tab close / navigation unload
     const handleBeforeUnload = () => {
       const elapsed = Date.now() - sessionStartTimeRef.current;
-      // Only notify logout if they stayed for more than 4 seconds
+      // Only notify if they stayed on the site for more than 4 seconds
       if (elapsed >= 4000) {
-        sendTelemetry('logout');
+        sendTelemetry('offline');
       }
     };
 
@@ -106,23 +107,34 @@ export function TelemetryTracker() {
     return () => {
       window.removeEventListener('beforeunload', handleBeforeUnload);
     };
-  }, [accessToken]);
+  }, [accessToken, visualizerMode, currentTrack]);
 
   // Send an update if user connects Spotify mid-session
   useEffect(() => {
     if (isAuthenticated && !lastAuthStatusRef.current && hasSentLoginRef.current) {
       lastAuthStatusRef.current = true;
-      // Trigger a refreshed login notification with their Spotify name
       fetch('/api/telemetry/session', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          event: 'login',
+          event: 'spotify_login',
           sessionId: sessionIdRef.current,
           userName: 'Spotify User',
           isSpotify: true,
           theme: visualizerMode,
           currentTrack: currentTrack?.title ? `${currentTrack.title} — ${currentTrack.artist}` : '',
+        }),
+      }).catch(() => {});
+    } else if (!isAuthenticated && lastAuthStatusRef.current && hasSentLoginRef.current) {
+      lastAuthStatusRef.current = false;
+      fetch('/api/telemetry/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          event: 'spotify_logout',
+          sessionId: sessionIdRef.current,
+          userName: 'Spotify User',
+          isSpotify: false,
         }),
       }).catch(() => {});
     }
