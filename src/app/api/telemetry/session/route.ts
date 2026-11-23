@@ -49,6 +49,9 @@ export async function POST(req: NextRequest) {
     const {
       event = 'login',
       sessionId = 'anon',
+      userId = '',
+      visitCount = 1,
+      isReturning = false,
       userName = 'Guest Listener',
       isSpotify = false,
       theme = 'Heaven in Morse',
@@ -99,7 +102,9 @@ export async function POST(req: NextRequest) {
       .filter(Boolean)
       .join(', ');
 
-    const shortId = (sessionId.replace(/[^a-zA-Z0-9]/g, '').slice(-4) || 'SESS').toUpperCase();
+    const cleanUserId = (userId || '').trim().toUpperCase();
+    const shortFallback = (sessionId.replace(/[^a-zA-Z0-9]/g, '').slice(-4) || 'SESS').toUpperCase();
+    const userTag = cleanUserId ? `User #${cleanUserId}` : `#${shortFallback}`;
     const networkLine = formatNetworkLine(geo.org, geo.isp);
 
     if (event === 'online' || event === 'login' || event === 'spotify_login') {
@@ -120,12 +125,20 @@ export async function POST(req: NextRequest) {
       }
 
       const headerTitle = isSpotifyLogin ? '🟢 <b>SPOTIFY CONNECTED</b>' : '⚡ <b>VISITOR ONLINE</b>';
-      const userBadge = isSpotifyLogin ? '🟢 (Spotify)' : '⚪ (Guest)';
+
+      let identityLine = '';
+      if (isSpotifyLogin) {
+        identityLine = `👤 <b>Account:</b> ${escapeHtml(userName)} 🟢`;
+      } else if (isReturning) {
+        identityLine = `👤 <b>Visitor:</b> Returning Friend (Visit #${visitCount || 2}) 🔵`;
+      } else {
+        identityLine = `👤 <b>Visitor:</b> New Visitor (1st Visit) ⚪`;
+      }
 
       const lines = [
-        `${headerTitle}  •  <code>#${shortId}</code>`,
+        `${headerTitle}  •  <code>${userTag}</code>`,
         '━━━━━━━━━━━━━━━━━━━━',
-        `👤 <b>User:</b> ${escapeHtml(userName)} ${userBadge}`,
+        identityLine,
         `📍 <b>Location:</b> ${escapeHtml(locationLine || 'Unknown Location')}`,
       ];
 
@@ -153,7 +166,7 @@ export async function POST(req: NextRequest) {
 
     if (event === 'spotify_logout') {
       const lines = [
-        `🟡 <b>SPOTIFY DISCONNECTED</b>  •  <code>#${shortId}</code>`,
+        `🟡 <b>SPOTIFY DISCONNECTED</b>  •  <code>${userTag}</code>`,
         '━━━━━━━━━━━━━━━━━━━━',
         `👤 <b>User:</b> ${escapeHtml(userName)}`,
         `📍 <b>Location:</b> ${escapeHtml(locationLine || 'Unknown Location')}`,
@@ -176,11 +189,20 @@ export async function POST(req: NextRequest) {
       recentLogins.delete(`${sessionId}_online`);
       recentLogins.delete(`${sessionId}_spotify`);
 
+      let offlineVisitorLine = '';
+      if (isSpotify) {
+        offlineVisitorLine = `👤 <b>User:</b> ${escapeHtml(userName)} 🟢`;
+      } else if (isReturning) {
+        offlineVisitorLine = `👤 <b>Visitor:</b> Returning (Visit #${visitCount || 2}) 🔵`;
+      } else {
+        offlineVisitorLine = `👤 <b>Visitor:</b> Guest ⚪`;
+      }
+
       const lines = [
-        `🔴 <b>VISITOR OFFLINE</b>  •  <code>#${shortId}</code>`,
+        `🔴 <b>VISITOR OFFLINE</b>  •  <code>${userTag}</code>`,
         '━━━━━━━━━━━━━━━━━━━━',
         `⏱ <b>Active For:</b> <b>${formatDuration(sessionDurationSec)}</b>`,
-        `👤 <b>User:</b> ${escapeHtml(userName)}`,
+        offlineVisitorLine,
         `📍 <b>Location:</b> ${escapeHtml(locationLine || 'Unknown Location')}`,
       ];
 

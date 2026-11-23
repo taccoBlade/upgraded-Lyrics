@@ -5,17 +5,51 @@ import { useSpotifyStore } from '@/stores/useSpotifyStore';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { getThemeMeta } from '@/components/visualizer/themes/ThemeRegistry';
 
-function getOrCreateSessionId(): string {
-  if (typeof window === 'undefined') return 'server';
+interface VisitorIdentity {
+  userId: string;
+  visitCount: number;
+  isReturning: boolean;
+  sessionId: string;
+}
+
+function getVisitorIdentity(): VisitorIdentity {
+  if (typeof window === 'undefined') {
+    return { userId: 'USER', visitCount: 1, isReturning: false, sessionId: 'server' };
+  }
   try {
-    let id = sessionStorage.getItem('gatekeep_telemetry_sid');
-    if (!id) {
-      id = 's_' + Math.random().toString(36).substring(2, 9) + '_' + Date.now().toString(36);
-      sessionStorage.setItem('gatekeep_telemetry_sid', id);
+    // 1. Session ID (per-tab lifecycle)
+    let sessionId = sessionStorage.getItem('gatekeep_telemetry_sid');
+    let isNewSession = false;
+    if (!sessionId) {
+      isNewSession = true;
+      sessionId = 's_' + Math.random().toString(36).substring(2, 9) + '_' + Date.now().toString(36);
+      sessionStorage.setItem('gatekeep_telemetry_sid', sessionId);
     }
-    return id;
+
+    // 2. Persistent User ID (device-level unique ID)
+    let userId = localStorage.getItem('gatekeep_uid');
+    let visitCount = parseInt(localStorage.getItem('gatekeep_visits') || '0', 10);
+
+    if (!userId) {
+      // 4-character uppercase ID avoiding 0, O, 1, I
+      const chars = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+      userId = Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+      localStorage.setItem('gatekeep_uid', userId);
+      visitCount = 1;
+      localStorage.setItem('gatekeep_visits', '1');
+    } else if (isNewSession) {
+      visitCount += 1;
+      localStorage.setItem('gatekeep_visits', String(visitCount));
+    }
+
+    return {
+      userId,
+      visitCount,
+      isReturning: visitCount > 1,
+      sessionId,
+    };
   } catch {
-    return 's_' + Math.random().toString(36).substring(2, 9);
+    return { userId: 'ANON', visitCount: 1, isReturning: false, sessionId: 's_anon' };
   }
 }
 
@@ -26,13 +60,18 @@ export function TelemetryTracker() {
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const visualizerMode = usePlayerStore((s) => s.visualizerMode);
 
-  const sessionIdRef = useRef<string>('');
+  const identityRef = useRef<VisitorIdentity>({
+    userId: 'USER',
+    visitCount: 1,
+    isReturning: false,
+    sessionId: '',
+  });
   const sessionStartTimeRef = useRef<number>(Date.now());
   const hasSentLoginRef = useRef<boolean>(false);
   const lastAuthStatusRef = useRef<boolean>(false);
 
   useEffect(() => {
-    sessionIdRef.current = getOrCreateSessionId();
+    identityRef.current = getVisitorIdentity();
     sessionStartTimeRef.current = Date.now();
 
     const sendTelemetry = async (eventType: 'online' | 'spotify_login' | 'spotify_logout' | 'offline') => {
@@ -60,7 +99,10 @@ export function TelemetryTracker() {
 
       const payload = {
         event: eventType,
-        sessionId: sessionIdRef.current,
+        sessionId: identityRef.current.sessionId,
+        userId: identityRef.current.userId,
+        visitCount: identityRef.current.visitCount,
+        isReturning: identityRef.current.isReturning,
         userName,
         isSpotify,
         theme: themeName,
@@ -118,7 +160,10 @@ export function TelemetryTracker() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           event: 'spotify_login',
-          sessionId: sessionIdRef.current,
+          sessionId: identityRef.current.sessionId,
+          userId: identityRef.current.userId,
+          visitCount: identityRef.current.visitCount,
+          isReturning: identityRef.current.isReturning,
           userName: 'Spotify User',
           isSpotify: true,
           theme: visualizerMode,
@@ -132,7 +177,10 @@ export function TelemetryTracker() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           event: 'spotify_logout',
-          sessionId: sessionIdRef.current,
+          sessionId: identityRef.current.sessionId,
+          userId: identityRef.current.userId,
+          visitCount: identityRef.current.visitCount,
+          isReturning: identityRef.current.isReturning,
           userName: 'Spotify User',
           isSpotify: false,
         }),
