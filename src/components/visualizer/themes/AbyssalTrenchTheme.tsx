@@ -1560,8 +1560,104 @@ export function AbyssalTrenchTheme({
       onPointerDown={handlePointerDown}
       className={`fixed inset-0 w-screen h-screen overflow-hidden text-white flex flex-col items-center justify-center select-none pt-20 sm:pt-24 pb-24 sm:pb-28 px-6 bg-[#02080E] ${className}`}
     >
-      {/* Liquid Glass Refraction & Dispersion SVG Filters */}
+      {/* Framer Liquid Glass Chromatic Dispersion & Refraction Filter (LiquidGlass-Prod) */}
       <svg className="absolute w-0 h-0 pointer-events-none" aria-hidden="true">
+        <filter
+          id="framer-liquid-glass"
+          colorInterpolationFilters="sRGB"
+          x="-20%"
+          y="-20%"
+          width="140%"
+          height="140%"
+        >
+          {/* Procedural Water Wave Displacement Map */}
+          <feTurbulence
+            type="fractalNoise"
+            baseFrequency="0.016 0.024"
+            numOctaves="3"
+            result="noise"
+          >
+            <animate
+              attributeName="baseFrequency"
+              dur="16s"
+              values="0.014 0.020; 0.020 0.030; 0.014 0.020"
+              repeatCount="indefinite"
+            />
+          </feTurbulence>
+
+          {/* Red Channel Displacement */}
+          <feDisplacementMap
+            in="SourceGraphic"
+            in2="noise"
+            scale="10"
+            xChannelSelector="R"
+            yChannelSelector="B"
+            result="dispRed"
+          />
+          <feColorMatrix
+            in="dispRed"
+            type="matrix"
+            values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0"
+            result="red"
+          />
+
+          {/* Green Channel Displacement */}
+          <feDisplacementMap
+            in="SourceGraphic"
+            in2="noise"
+            scale="7"
+            xChannelSelector="R"
+            yChannelSelector="B"
+            result="dispGreen"
+          />
+          <feColorMatrix
+            in="dispGreen"
+            type="matrix"
+            values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0"
+            result="green"
+          />
+
+          {/* Blue Channel Displacement */}
+          <feDisplacementMap
+            in="SourceGraphic"
+            in2="noise"
+            scale="4"
+            xChannelSelector="R"
+            yChannelSelector="B"
+            result="dispBlue"
+          />
+          <feColorMatrix
+            in="dispBlue"
+            type="matrix"
+            values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0"
+            result="blue"
+          />
+
+          {/* Screen Blend RGB Channels for Chromatic Aberration */}
+          <feBlend in="red" in2="green" mode="screen" result="rg" />
+          <feBlend in="rg" in2="blue" mode="screen" result="chromatic" />
+
+          {/* Liquid Specular Sheen on Letter Curves */}
+          <feGaussianBlur in="SourceAlpha" stdDeviation="1.8" result="blurAlpha" />
+          <feSpecularLighting
+            in="blurAlpha"
+            surfaceScale="2"
+            specularConstant="1.2"
+            specularExponent="20"
+            lightingColor="#D8F8FF"
+            result="specLight"
+          >
+            <fePointLight x="250" y="-60" z="200">
+              <animate attributeName="x" dur="8s" values="100; 500; 100" repeatCount="indefinite" />
+            </fePointLight>
+          </feSpecularLighting>
+          <feComposite in="specLight" in2="SourceAlpha" operator="in" result="specular" />
+
+          <feMerge>
+            <feMergeNode in="chromatic" />
+            <feMergeNode in="specular" />
+          </feMerge>
+        </filter>
         <filter id="liquid-glass-water-displacement" x="-20%" y="-20%" width="140%" height="140%">
           <feTurbulence
             type="fractalNoise"
@@ -1693,31 +1789,31 @@ export function AbyssalTrenchTheme({
                 exit={{ opacity: 0, y: -14, scale: 0.96 }}
                 transition={{ duration: 0.38, ease: [0.16, 1, 0.3, 1] }}
                 onClick={() => onLineClick?.(item.timeMs)}
-                className="group relative cursor-pointer py-6 sm:py-8 px-8 sm:px-14 rounded-[2.5rem] transition-all duration-300 max-w-3xl"
+                className="group relative cursor-pointer py-6 sm:py-8 px-6 sm:px-12 max-w-4xl"
               >
-                {/* Deep Water Ambient Frosted Blur Halo (Liquid Lens) */}
+                {/* Seamless Progressive / Eased Blur (Zero Chunky Box, Zero Hard Edges) */}
                 <div
-                  className="absolute -inset-6 sm:-inset-10 rounded-[4rem] bg-[#020d18]/60 backdrop-blur-3xl -z-20 pointer-events-none"
+                  className="absolute -inset-8 sm:-inset-16 pointer-events-none -z-10"
+                  style={{
+                    backdropFilter: 'blur(36px) saturate(160%)',
+                    WebkitBackdropFilter: 'blur(36px) saturate(160%)',
+                    maskImage:
+                      'radial-gradient(ellipse 70% 65% at 50% 50%, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.7) 40%, rgba(0, 0, 0, 0.2) 65%, transparent 100%)',
+                    WebkitMaskImage:
+                      'radial-gradient(ellipse 70% 65% at 50% 50%, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.7) 40%, rgba(0, 0, 0, 0.2) 65%, transparent 100%)',
+                    background:
+                      'radial-gradient(ellipse 65% 60% at 50% 50%, rgba(2, 8, 14, 0.5) 0%, rgba(2, 8, 14, 0.25) 45%, transparent 80%)',
+                  }}
                   aria-hidden="true"
                 />
 
-                {/* Borderless Organic Liquid Glass Vessel */}
+                {/* Active Text: Flowing Pacifico with Framer LiquidGlass Chromatic Shader Filter */}
                 <div
-                  className="absolute inset-0 rounded-[3rem] bg-gradient-to-b from-[#031c26]/35 via-[#02111a]/45 to-[#020b12]/50 backdrop-blur-2xl sm:backdrop-blur-3xl shadow-[0_20px_60px_rgba(0,10,20,0.65),0_0_50px_rgba(0,213,216,0.12)] -z-10 overflow-hidden pointer-events-none"
-                  aria-hidden="true"
+                  className="relative font-pacifico text-3xl sm:text-5xl md:text-6xl tracking-wide text-[#F0F8F8] leading-relaxed select-none"
+                  style={{
+                    filter: 'url(#framer-liquid-glass)',
+                  }}
                 >
-                  {/* Liquid Water Ripple Distortion Layer */}
-                  <div
-                    className="absolute inset-0 opacity-40 pointer-events-none"
-                    style={{
-                      filter: 'url(#liquid-glass-water-displacement)',
-                      background: 'radial-gradient(ellipse at 50% 30%, rgba(255,255,255,0.18) 0%, rgba(0,213,216,0.06) 50%, transparent 80%)',
-                    }}
-                  />
-                </div>
-
-                {/* Active Text: Flowing Pacifico Cursive Typography with Liquid Luminous Glow */}
-                <div className="relative font-pacifico text-3xl sm:text-5xl md:text-6xl tracking-wide text-[#F0F8F8] leading-relaxed drop-shadow-[0_4px_20px_rgba(2,8,14,0.95)] select-none">
                   {wordTimings.length > 0 ? (
                     <div className="inline-flex flex-wrap items-center justify-center gap-x-3 sm:gap-x-4 gap-y-2">
                       {wordTimings.map((w, wIdx) => {
