@@ -15,7 +15,6 @@ import { PersistentPlaybackDock } from '@/components/player/PersistentPlaybackDo
 import { FirstTimeShortcutToast } from '@/components/overlays/FirstTimeShortcutToast';
 import { ThemeTransitionOrchestrator } from '@/components/visualizer/ThemeTransitionOrchestrator';
 import { ThemeBackgroundCover } from '@/components/visualizer/ThemeBackgroundCover';
-import { LivePulseBadge } from '@/components/navigation/LivePulseBadge';
 
 export default function HomePage() {
   const isSetupModalOpen = useSpotifyStore((s) => s.isSetupModalOpen);
@@ -88,10 +87,9 @@ export default function HomePage() {
         />
 
         {/* Minimal Footer Info with 10% Ambient Luminescence */}
-        <footer className={`fixed bottom-3 left-4 sm:left-8 z-20 pointer-events-auto flex items-center gap-3 text-[9px] font-mono tracking-widest uppercase transition-all duration-300 ${
+        <footer className={`fixed bottom-3 left-4 sm:left-8 z-20 pointer-events-auto flex items-center gap-2.5 text-[9px] font-mono tracking-widest uppercase transition-all duration-300 ${
           isHudVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-95 pointer-events-none'
         }`}>
-          <LivePulseBadge />
           <Link
             href="/terms"
             className="text-neutral-300/80 hover:text-white transition-all drop-shadow-[0_0_8px_rgba(255,255,255,0.22)] hover:drop-shadow-[0_0_14px_rgba(255,255,255,0.6)]"

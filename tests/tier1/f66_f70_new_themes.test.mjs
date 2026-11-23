@@ -143,6 +143,47 @@ suite('Theme: Abyssal Trench', () => {
     expect(abyssalSrc).toContain('Siphonophore');
     expect(typeof AbyssalTrenchTheme).toBe('function');
   });
+
+  test('T1.M03.3: Abyssal Trench implements deep-sea anglerfish, medusa jellies, and lanternfish school', () => {
+    // Anglerfish with spring-damped esca stalk and jaw modulation
+    expect(abyssalSrc).toContain('anglerfish');
+    expect(abyssalSrc).toContain('escaGlow');
+    expect(abyssalSrc).toContain('upperTeeth');
+    expect(abyssalSrc).toContain('Illicium');
+    expect(abyssalSrc).toContain('stalkNodes');
+    expect(abyssalSrc).toContain('springK');
+    expect(abyssalSrc).toContain('springDamp');
+    expect(abyssalSrc).toContain('mouthOpen');
+
+    // Medusa jellyfish with fluid drag trailing tentacles
+    expect(abyssalSrc).toContain('jellyfishList');
+    expect(abyssalSrc).toContain('propulsionSpeed');
+    expect(abyssalSrc).toContain('tentacles');
+
+    // School of lanternfish with photophores and shockwave scattering
+    expect(abyssalSrc).toContain('lanternfishSchool');
+    expect(abyssalSrc).toContain('photophoreCount');
+    expect(abyssalSrc).toContain('scatterTimer');
+    expect(abyssalSrc).toContain('distToShock');
+  });
+
+  test('T1.M03.4: Abyssal Trench implements submarine spotlight beam and hydrothermal vent bubbles', () => {
+    // Submarine spotlight with illumination evaluator
+    expect(abyssalSrc).toContain('searchlight');
+    expect(abyssalSrc).toContain('beamAngle');
+    expect(abyssalSrc).toContain('beamGrad');
+    expect(abyssalSrc).toContain('getSearchlightIllumination');
+
+    // Hydrothermal vents and wobbling bubbles with interactive popping
+    expect(abyssalSrc).toContain('ventChimneys');
+    expect(abyssalSrc).toContain('bubbles');
+    expect(abyssalSrc).toContain('isPopping');
+    expect(abyssalSrc).toContain('popProgress');
+
+    // Active vocal bioluminescent surge and High-DPI support
+    expect(abyssalSrc).toContain('lyricPulseRef');
+    expect(abyssalSrc).toContain('devicePixelRatio');
+  });
 });
 
 // =========================================================================

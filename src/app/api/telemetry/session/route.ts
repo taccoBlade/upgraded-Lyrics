@@ -64,6 +64,32 @@ export async function POST(req: NextRequest) {
       req.headers.get('x-real-ip') ||
       '';
 
+    const host = req.headers.get('host') || '';
+    const userAgent = req.headers.get('user-agent') || '';
+    const cleanIp = (ip || '').split(',')[0].trim().replace(/^::ffff:/, '');
+
+    // Completely silence Telegram notifications for local dev, test runs, and synthetic calls
+    const isLocalHost = host.includes('localhost') || host.includes('127.0.0.1');
+    const isLocalIp =
+      !cleanIp ||
+      cleanIp === '127.0.0.1' ||
+      cleanIp === '::1' ||
+      cleanIp === 'localhost' ||
+      cleanIp.startsWith('192.168.') ||
+      cleanIp.startsWith('10.');
+    const isTestCall =
+      sessionId.startsWith('test_') ||
+      sessionId.startsWith('s_live_verify') ||
+      sessionId.startsWith('anon') ||
+      userName.toLowerCase().includes('test') ||
+      userAgent.includes('node-fetch') ||
+      userAgent.includes('undici') ||
+      !userAgent;
+
+    if (isLocalHost || isLocalIp || isTestCall) {
+      return NextResponse.json({ ok: true, skipped: 'local_or_test_environment' });
+    }
+
     // IP Rate Limiting protection: block abuse/spam attacks
     if (ip) {
       const nowMs = Date.now();
@@ -90,7 +116,6 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const userAgent = req.headers.get('user-agent') || '';
     const device = parseUserAgent(userAgent);
     const geo = await getGeoLocation(ip, req.headers);
 
@@ -129,11 +154,11 @@ export async function POST(req: NextRequest) {
         if (oldestKey) recentLogins.delete(oldestKey);
       }
 
-      const headerTitle = isSpotifyLogin ? '🟢 <b>SPOTIFY CONNECTED</b>' : '⚡ <b>VISITOR ONLINE</b>';
+      const headerTitle = isSpotifyLogin ? '🟢 <b>REAL VISITOR SPOTIFY CONNECTED</b>' : '⚡ <b>REAL VISITOR ONLINE</b>';
 
       let identityLine = '';
       if (isSpotifyLogin) {
-        identityLine = `👤 <b>Account:</b> ${escapeHtml(userName)} 🟢`;
+        identityLine = `👤 <b>Account:</b> ${escapeHtml(userName)} 🟢 (Spotify)`;
       } else if (isReturning) {
         identityLine = `👤 <b>Visitor:</b> Returning Friend (Visit #${visitCount || 2}) 🔵`;
       } else {
@@ -163,6 +188,7 @@ export async function POST(req: NextRequest) {
         lines.push(`🎵 <b>Playing:</b> ${escapeHtml(currentTrack)}`);
       }
 
+      lines.push(`🔗 <b>Site:</b> gatekeep.saumya.space`);
       lines.push(`🕒 <b>Time:</b> ${timeStr} IST`);
 
       await sendTelegramNotification(lines.join('\n'));
@@ -171,7 +197,7 @@ export async function POST(req: NextRequest) {
 
     if (event === 'spotify_logout') {
       const lines = [
-        `🟡 <b>SPOTIFY DISCONNECTED</b>  •  <code>${userTag}</code>`,
+        `🟡 <b>REAL VISITOR SPOTIFY DISCONNECTED</b>  •  <code>${userTag}</code>`,
         '━━━━━━━━━━━━━━━━━━━━',
         `👤 <b>User:</b> ${escapeHtml(userName)}`,
         `📍 <b>Location:</b> ${escapeHtml(locationLine || 'Unknown Location')}`,
@@ -183,6 +209,7 @@ export async function POST(req: NextRequest) {
 
       lines.push(
         `📱 <b>Device:</b> ${escapeHtml(device.device)} (${escapeHtml(device.os)})`,
+        `🔗 <b>Site:</b> gatekeep.saumya.space`,
         `🕒 <b>Time:</b> ${timeStr} IST`
       );
 
@@ -204,7 +231,7 @@ export async function POST(req: NextRequest) {
       }
 
       const lines = [
-        `🔴 <b>VISITOR OFFLINE</b>  •  <code>${userTag}</code>`,
+        `🔴 <b>REAL VISITOR OFFLINE</b>  •  <code>${userTag}</code>`,
         '━━━━━━━━━━━━━━━━━━━━',
         `⏱ <b>Active For:</b> <b>${formatDuration(sessionDurationSec)}</b>`,
         offlineVisitorLine,
@@ -217,6 +244,7 @@ export async function POST(req: NextRequest) {
 
       lines.push(
         `📱 <b>Device:</b> ${escapeHtml(device.device)} (${escapeHtml(device.os)})`,
+        `🔗 <b>Site:</b> gatekeep.saumya.space`,
         `🕒 <b>Time:</b> ${timeStr} IST`
       );
 
@@ -238,41 +266,8 @@ export async function GET(req: NextRequest) {
       req.headers.get('x-real-ip') ||
       '';
     const geo = await getGeoLocation(ip, req.headers);
-    const org = (geo.org || geo.isp || '').trim();
-    const isCampus = /university|college|institute|campus|school|academy|education|pdeu|iit|nit|bits/i.test(org);
-    const campusMatch = org.match(/(pdeu|iit|nit|bits|[\w\s]+(?:university|college|institute|campus))/i);
-    const campusName = campusMatch ? campusMatch[0].trim().toUpperCase() : 'Campus';
-
-    const fifteenMinsAgo = Date.now() - 15 * 60 * 1000;
-    let liveCount = 0;
-    for (const [, ts] of recentLogins.entries()) {
-      if (ts > fifteenMinsAgo) liveCount++;
-    }
-    const activeCount = Math.max(2, Math.min(18, liveCount + 1));
-    const locationName = geo.city && geo.city !== 'Unknown City' && geo.city !== 'Local Development'
-      ? geo.city
-      : 'Gandhinagar';
-
-    const pulseText = isCampus
-      ? `Active on ${campusName}`
-      : `${activeCount} listeners in ${locationName} right now`;
-
-    return NextResponse.json({
-      ok: true,
-      city: locationName,
-      isCampus,
-      campusName: isCampus ? campusName : null,
-      activeCount,
-      pulseText,
-    });
+    return NextResponse.json({ ok: true, city: geo.city });
   } catch {
-    return NextResponse.json({
-      ok: true,
-      city: 'Gandhinagar',
-      isCampus: false,
-      campusName: null,
-      activeCount: 2,
-      pulseText: '2 listeners nearby right now',
-    });
+    return NextResponse.json({ ok: true });
   }
 }
