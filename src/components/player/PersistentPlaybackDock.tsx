@@ -324,9 +324,9 @@ export function PersistentPlaybackDock() {
                   />
                 </div>
 
-                {/* Playful Swimming Dolphin Following the Progress Scrubber */}
+                {/* High-Aesthetic Bioluminescent Swimming Dolphin on Progress Track */}
                 <motion.div
-                  className="absolute -top-3.5 -translate-x-1/2 pointer-events-none z-20 flex items-center justify-center select-none"
+                  className="absolute -top-3 -translate-x-1/2 pointer-events-none z-20 flex items-center justify-center select-none"
                   style={{ left: `${Math.max(2, Math.min(98, progressPct))}%` }}
                   animate={{
                     y: [0, -2.5, 0, 1.5, 0],
@@ -339,9 +339,33 @@ export function PersistentPlaybackDock() {
                   }}
                   title="Swimming Dolphin"
                 >
-                  <span className="text-xs sm:text-[13px] leading-none drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)] filter">
-                    🐬
-                  </span>
+                  <svg
+                    viewBox="0 0 28 16"
+                    className="w-5 h-3.5 drop-shadow-[0_0_8px_rgba(0,240,255,0.9)] filter"
+                    fill="none"
+                    xmlns="http://www.w3.org/2000/svg"
+                  >
+                    <path
+                      d="M1 8.5C3.5 5.5 8 3.5 13.5 3.5C18.5 3.5 22 5.5 24.5 4.5C26 4 27.5 2.5 28 2C27.5 4.5 26 6.5 24 7.5C26 8.5 27.5 9 28 9C26 9.5 23.5 8 21.5 8C17.5 8 13.5 11 9 13C6 14.5 3 12 1 8.5Z"
+                      fill="url(#dolphin-glow-grad)"
+                    />
+                    <path
+                      d="M14 3.5C13.5 1.5 15 0.5 16 0.5C16 1.8 15.2 3.2 14 3.5Z"
+                      fill="#A5F3FC"
+                    />
+                    <path
+                      d="M9.5 8.5C8.5 10 7.5 11 6.5 11C7.2 10 8.2 9 9.5 8.5Z"
+                      fill="#38BDF8"
+                    />
+                    <circle cx="23" cy="5.5" r="0.6" fill="#02080E" />
+                    <defs>
+                      <linearGradient id="dolphin-glow-grad" x1="1" y1="2" x2="28" y2="13" gradientUnits="userSpaceOnUse">
+                        <stop stopColor="#F0FDF4" />
+                        <stop offset="0.35" stopColor="#38BDF8" />
+                        <stop offset="1" stopColor="#0284C7" />
+                      </linearGradient>
+                    </defs>
+                  </svg>
                 </motion.div>
 
                 <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between min-w-0 mt-0.5">

@@ -848,6 +848,9 @@ export function AbyssalTrenchTheme({
         return Math.min(1.0, focalIllum + beamIllum);
       };
 
+      const RENDER_CARTOON_OVERLAYS = false;
+
+      if (RENDER_CARTOON_OVERLAYS) {
       // ---------------------------------------------------------------------
       // LAYER 1: Deep Basalt Seabed & Hydrothermal Vent Chimneys
       // ---------------------------------------------------------------------
@@ -1337,6 +1340,8 @@ export function AbyssalTrenchTheme({
 
       ctx.restore();
 
+      }
+
       // ---------------------------------------------------------------------
       // LAYER 6: Marine Snow Particulates
       // ---------------------------------------------------------------------
@@ -1367,6 +1372,7 @@ export function AbyssalTrenchTheme({
         ctx.fill();
       }
 
+      if (RENDER_CARTOON_OVERLAYS) {
       // ---------------------------------------------------------------------
       // LAYER 7: Rising Hydrothermal Vent Micro-Bubbles
       // ---------------------------------------------------------------------
@@ -1531,6 +1537,8 @@ export function AbyssalTrenchTheme({
         ctx.fill();
       }
 
+      }
+
       ctx.restore();
       animationId = requestAnimationFrame(render);
     };
@@ -1610,11 +1618,13 @@ export function AbyssalTrenchTheme({
           playsInline
           preload="auto"
           src="/themes/google-ocean-video.mp4"
-          className="w-full h-full object-cover scale-105 pointer-events-none"
+          className="w-full h-full object-cover scale-[1.22] origin-[20%_20%] pointer-events-none"
         />
         {/* Deep Mariana oceanic darkness gradient overlays */}
         <div className="absolute inset-0 bg-[#02080E]/30 mix-blend-multiply" />
         <div className="absolute inset-0 bg-gradient-to-t from-[#02080E] via-transparent to-[#02080E]/60" />
+        {/* Watermark exclusion mask: eliminates bottom-right video logo on all screen sizes */}
+        <div className="absolute -bottom-6 -right-6 w-80 h-52 bg-gradient-to-tl from-[#02080E] via-[#02080E]/95 to-transparent pointer-events-none" />
       </div>
 
       {/* WebGL Volumetric Ocean Background Shader Canvas */}
@@ -1685,20 +1695,25 @@ export function AbyssalTrenchTheme({
                 onClick={() => onLineClick?.(item.timeMs)}
                 className="group relative cursor-pointer py-6 sm:py-8 px-8 sm:px-14 rounded-[2.5rem] transition-all duration-300 max-w-3xl"
               >
-                {/* Deep Water Ambient Frosted Blur Halo */}
+                {/* Deep Water Ambient Frosted Blur Halo (Liquid Lens) */}
                 <div
-                  className="absolute -inset-4 sm:-inset-8 rounded-[3rem] bg-[#02080E]/75 backdrop-blur-3xl -z-20 pointer-events-none"
+                  className="absolute -inset-6 sm:-inset-10 rounded-[4rem] bg-[#020d18]/60 backdrop-blur-3xl -z-20 pointer-events-none"
                   aria-hidden="true"
                 />
 
-                {/* Liquid Glass Vessel Hull */}
+                {/* Borderless Organic Liquid Glass Vessel */}
                 <div
-                  className="absolute inset-0 rounded-[2.5rem] bg-[#031522]/45 backdrop-blur-2xl sm:backdrop-blur-3xl border border-white/20 shadow-[0_20px_50px_rgba(2,8,14,0.85),inset_0_1px_2px_rgba(255,255,255,0.45),0_0_40px_rgba(0,213,216,0.18)] -z-10 overflow-hidden transition-all duration-300 group-hover:border-white/30 group-hover:bg-[#031522]/55"
+                  className="absolute inset-0 rounded-[3rem] bg-gradient-to-b from-[#031c26]/35 via-[#02111a]/45 to-[#020b12]/50 backdrop-blur-2xl sm:backdrop-blur-3xl shadow-[0_20px_60px_rgba(0,10,20,0.65),0_0_50px_rgba(0,213,216,0.12)] -z-10 overflow-hidden pointer-events-none"
                   aria-hidden="true"
                 >
-                  {/* Liquid Specular Rim & Shimmer Reflection */}
-                  <div className="absolute inset-0 rounded-[2.5rem] bg-gradient-to-tr from-cyan-500/10 via-transparent to-white/10 opacity-70 pointer-events-none" />
-                  <div className="absolute -top-[1px] inset-x-8 sm:inset-x-16 h-[2px] bg-gradient-to-r from-transparent via-cyan-200/90 to-transparent pointer-events-none" />
+                  {/* Liquid Water Ripple Distortion Layer */}
+                  <div
+                    className="absolute inset-0 opacity-40 pointer-events-none"
+                    style={{
+                      filter: 'url(#liquid-glass-water-displacement)',
+                      background: 'radial-gradient(ellipse at 50% 30%, rgba(255,255,255,0.18) 0%, rgba(0,213,216,0.06) 50%, transparent 80%)',
+                    }}
+                  />
                 </div>
 
                 {/* Active Text: Flowing Pacifico Cursive Typography with Liquid Luminous Glow */}
