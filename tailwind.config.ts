@@ -15,6 +15,7 @@ const config: Config = {
         serif: ['var(--font-serif)', 'Georgia', 'serif'],
         display: ['var(--font-display)', 'system-ui', 'sans-serif'],
         minecraft: ['Minecraft', 'Minecraftia', 'monospace'],
+        pacifico: ['Pacifico', 'cursive', 'sans-serif'],
       },
       animation: {
         'spin-slow': 'spin 18s linear infinite',

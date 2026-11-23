@@ -125,7 +125,12 @@ void main() {
   float dither = (hash(gl_FragCoord.xy + fract(u_time * 1.3)) - 0.5) * (1.4 / 255.0);
   waterColor += vec3(dither);
 
-  gl_FragColor = vec4(waterColor, 1.0);
+  // Atmospheric caustic light accumulation for composite over ocean video
+  vec3 overlayLight = colTeal * (shafts * 1.3) + colCyan * (shafts * shafts * 0.2) + colSoft * (caustics * 1.5) * (1.0 + u_pulse * 0.3) + colCyan * vocalGlow;
+  overlayLight *= vignette;
+  float alpha = clamp(length(overlayLight) * 1.6 + (1.0 - vignette) * 0.35 + 0.12, 0.0, 0.75);
+
+  gl_FragColor = vec4(overlayLight + waterColor * 0.15, alpha);
 }
 `;
 
@@ -421,13 +426,16 @@ export function AbyssalTrenchTheme({
     if (!canvas) return;
 
     const gl =
-      canvas.getContext('webgl2', { alpha: false, depth: false, antialias: false }) ||
-      canvas.getContext('webgl', { alpha: false, depth: false, antialias: false });
+      canvas.getContext('webgl2', { alpha: true, depth: false, antialias: false }) ||
+      canvas.getContext('webgl', { alpha: true, depth: false, antialias: false });
 
     if (!gl) {
       setWebglAvailable(false);
       return;
     }
+
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
     const compileShader = (type: number, src: string) => {
       const s = gl.createShader(type);
@@ -1542,14 +1550,33 @@ export function AbyssalTrenchTheme({
     <div
       onPointerMove={handlePointerMove}
       onPointerDown={handlePointerDown}
-      className={`fixed inset-0 w-screen h-screen overflow-hidden text-white flex flex-col items-center justify-center select-none pt-20 sm:pt-24 pb-24 sm:pb-28 px-6 ${
-        webglAvailable
-          ? 'bg-[#02080E]'
-          : 'bg-[#02080E] [background:radial-gradient(ellipse_at_50%_15%,#071D25_0%,#03121A_50%,#02080E_100%)]'
-      } ${className}`}
+      className={`fixed inset-0 w-screen h-screen overflow-hidden text-white flex flex-col items-center justify-center select-none pt-20 sm:pt-24 pb-24 sm:pb-28 px-6 bg-[#02080E] ${className}`}
     >
-      {/* SVG Caustic Displacement Definition for Living Water Texture */}
-      <svg className="absolute w-0 h-0" aria-hidden="true">
+      {/* Liquid Glass Refraction & Dispersion SVG Filters */}
+      <svg className="absolute w-0 h-0 pointer-events-none" aria-hidden="true">
+        <filter id="liquid-glass-water-displacement" x="-20%" y="-20%" width="140%" height="140%">
+          <feTurbulence
+            type="fractalNoise"
+            baseFrequency="0.015 0.022"
+            numOctaves="3"
+            result="noise"
+          >
+            <animate
+              attributeName="baseFrequency"
+              dur="18s"
+              values="0.012 0.018; 0.018 0.028; 0.012 0.018"
+              repeatCount="indefinite"
+            />
+          </feTurbulence>
+          <feDisplacementMap
+            in="SourceGraphic"
+            in2="noise"
+            scale="7"
+            xChannelSelector="R"
+            yChannelSelector="G"
+            result="distort"
+          />
+        </filter>
         <filter id="abyssal-caustic-displacement">
           <feTurbulence
             type="fractalNoise"
@@ -1574,10 +1601,26 @@ export function AbyssalTrenchTheme({
         </filter>
       </svg>
 
+      {/* Cinematic Real Deep Ocean Video Background */}
+      <div className="absolute inset-0 pointer-events-none -z-30 overflow-hidden select-none">
+        <video
+          autoPlay
+          loop
+          muted
+          playsInline
+          preload="auto"
+          src="/themes/google-ocean-video.mp4"
+          className="w-full h-full object-cover scale-105 pointer-events-none"
+        />
+        {/* Deep Mariana oceanic darkness gradient overlays */}
+        <div className="absolute inset-0 bg-[#02080E]/30 mix-blend-multiply" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#02080E] via-transparent to-[#02080E]/60" />
+      </div>
+
       {/* WebGL Volumetric Ocean Background Shader Canvas */}
       <canvas
         ref={glCanvasRef}
-        className="absolute inset-0 w-full h-full pointer-events-none -z-20"
+        className="absolute inset-0 w-full h-full pointer-events-none -z-20 mix-blend-screen opacity-70"
       />
 
       {/* Interactive Deep-Sea Pelagic Simulation Canvas */}
@@ -1624,7 +1667,7 @@ export function AbyssalTrenchTheme({
         )}
       </AnimatePresence>
 
-      {/* Main Kinetic Pelagic Lyrics Container — Uncluttered, Pure Negative Space Safe Zone */}
+      {/* Main Kinetic Pelagic Lyrics Container — Liquid Glass Showcase */}
       <div className="relative z-10 w-full max-w-4xl flex flex-col items-center justify-center text-center gap-6 sm:gap-8 px-6">
         {visibleLyrics.map((item, idx) => {
           const isCurrent = idx === localActiveIndex;
@@ -1635,23 +1678,33 @@ export function AbyssalTrenchTheme({
               <motion.div
                 key={`${item.timeMs}-${idx}`}
                 layout
-                initial={{ opacity: 0, y: 12, scale: 0.98 }}
+                initial={{ opacity: 0, y: 14, scale: 0.96 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -12, scale: 0.98 }}
-                transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+                exit={{ opacity: 0, y: -14, scale: 0.96 }}
+                transition={{ duration: 0.38, ease: [0.16, 1, 0.3, 1] }}
                 onClick={() => onLineClick?.(item.timeMs)}
-                className="group relative cursor-pointer py-3 px-6 rounded-2xl transition-all duration-300 max-w-3xl"
+                className="group relative cursor-pointer py-6 sm:py-8 px-8 sm:px-14 rounded-[2.5rem] transition-all duration-300 max-w-3xl"
               >
-                {/* Subtle dark depth shade behind active line for maximum contrast */}
+                {/* Deep Water Ambient Frosted Blur Halo */}
                 <div
-                  className="absolute inset-0 rounded-2xl bg-[#02080E]/80 blur-md -z-10"
+                  className="absolute -inset-4 sm:-inset-8 rounded-[3rem] bg-[#02080E]/75 backdrop-blur-3xl -z-20 pointer-events-none"
                   aria-hidden="true"
                 />
 
-                {/* Active Text: Razor-sharp, Warm White with Bioluminescent Cyan Word Highlighting */}
-                <div className="text-2xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-[#E2EBE9] leading-snug drop-shadow-[0_2px_16px_rgba(2,8,14,0.95)]">
+                {/* Liquid Glass Vessel Hull */}
+                <div
+                  className="absolute inset-0 rounded-[2.5rem] bg-[#031522]/45 backdrop-blur-2xl sm:backdrop-blur-3xl border border-white/20 shadow-[0_20px_50px_rgba(2,8,14,0.85),inset_0_1px_2px_rgba(255,255,255,0.45),0_0_40px_rgba(0,213,216,0.18)] -z-10 overflow-hidden transition-all duration-300 group-hover:border-white/30 group-hover:bg-[#031522]/55"
+                  aria-hidden="true"
+                >
+                  {/* Liquid Specular Rim & Shimmer Reflection */}
+                  <div className="absolute inset-0 rounded-[2.5rem] bg-gradient-to-tr from-cyan-500/10 via-transparent to-white/10 opacity-70 pointer-events-none" />
+                  <div className="absolute -top-[1px] inset-x-8 sm:inset-x-16 h-[2px] bg-gradient-to-r from-transparent via-cyan-200/90 to-transparent pointer-events-none" />
+                </div>
+
+                {/* Active Text: Flowing Pacifico Cursive Typography with Liquid Luminous Glow */}
+                <div className="relative font-pacifico text-3xl sm:text-5xl md:text-6xl tracking-wide text-[#F0F8F8] leading-relaxed drop-shadow-[0_4px_20px_rgba(2,8,14,0.95)] select-none">
                   {wordTimings.length > 0 ? (
-                    <div className="inline-flex flex-wrap items-center justify-center gap-x-2 sm:gap-x-2.5 gap-y-1">
+                    <div className="inline-flex flex-wrap items-center justify-center gap-x-3 sm:gap-x-4 gap-y-2">
                       {wordTimings.map((w, wIdx) => {
                         const isWordSung = wIdx <= activeSyncState.activeWordIndex;
                         const isWordActive = wIdx === activeSyncState.activeWordIndex;
@@ -1661,41 +1714,53 @@ export function AbyssalTrenchTheme({
                             key={wIdx}
                             className={`transition-all duration-200 inline-block ${
                               isWordActive
-                                ? 'text-[#00D5D8] scale-[1.03] drop-shadow-[0_0_16px_rgba(0,213,216,0.85)]'
+                                ? 'text-[#00F0FF] scale-[1.06] drop-shadow-[0_0_24px_rgba(0,240,255,0.95)]'
                                 : isWordSung
-                                  ? 'text-[#E2EBE9] drop-shadow-[0_0_8px_rgba(226,235,233,0.3)]'
-                                  : 'text-[#E2EBE9]/45'
+                                  ? 'text-[#F0F8F8] drop-shadow-[0_0_12px_rgba(240,248,248,0.5)]'
+                                  : 'text-[#A5C4D4]/50'
                             }`}
                           >
-                            <MultilingualText text={w.text} />
+                            <MultilingualText
+                              text={w.text}
+                              mode="abyssal-trench"
+                              style={{ fontFamily: "'Pacifico', cursive" }}
+                            />
                           </span>
                         );
                       })}
                     </div>
                   ) : (
-                    <MultilingualText text={item.text} />
+                    <MultilingualText
+                      text={item.text}
+                      mode="abyssal-trench"
+                      style={{ fontFamily: "'Pacifico', cursive" }}
+                    />
                   )}
                 </div>
               </motion.div>
             );
           }
 
-          // Supporting Lines: Exactly 1 previous and 1 upcoming line
-          const opacity = dist === 1 ? 0.35 : 0.12;
-          const scale = dist === 1 ? 0.92 : 0.85;
+          // Supporting Lines: Exactly 1 previous and 1 upcoming line in Pacifico cursive
+          const opacity = dist === 1 ? 0.45 : 0.16;
+          const scale = dist === 1 ? 0.94 : 0.86;
 
           return (
             <motion.div
               key={`${item.timeMs}-${idx}`}
               layout
               onClick={() => onLineClick?.(item.timeMs)}
-              className="cursor-pointer transition-all duration-300 select-none text-[#64858A] hover:text-[#39B9B5] hover:opacity-75 text-base sm:text-xl font-medium tracking-wide"
+              className="cursor-pointer transition-all duration-300 select-none font-pacifico text-[#8CB4BA] hover:text-[#00D5D8] hover:opacity-85 text-xl sm:text-2xl md:text-3xl tracking-wide drop-shadow-[0_2px_12px_rgba(2,8,14,0.9)]"
               style={{
                 opacity,
                 transform: `scale(${scale})`,
               }}
             >
-              <MultilingualText text={item.text} />
+              <MultilingualText
+                text={item.text}
+                mode="abyssal-trench"
+                style={{ fontFamily: "'Pacifico', cursive" }}
+              />
             </motion.div>
           );
         })}

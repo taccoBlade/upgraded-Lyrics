@@ -34,6 +34,18 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: 'Pacifico';
+  src: url('/fonts/Pacifico-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+.font-pacifico {
+  font-family: 'Pacifico', cursive, sans-serif;
+}
+
 /* Authentic Minecraft in-game typography and text shadows */
 .font-minecraft {
   font-family: 'Minecraft', 'Minecraftia', monospace;

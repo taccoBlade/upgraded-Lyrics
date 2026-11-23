@@ -275,7 +275,7 @@ export function PersistentPlaybackDock() {
 
         <motion.div
           layout
-          className="relative rounded-2xl bg-[#08090D]/90 backdrop-blur-2xl border border-white/15 px-3 py-1.5 sm:px-3 sm:py-2 shadow-[0_16px_50px_rgba(0,0,0,0.85)] overflow-hidden"
+          className="relative rounded-2xl bg-[#08090D]/90 backdrop-blur-2xl border border-white/15 px-3 py-1.5 sm:px-3 sm:py-2 shadow-[0_16px_50px_rgba(0,0,0,0.85)]"
         >
           <AnimatePresence mode="wait">
             {!isPlayingSong ? (
@@ -316,13 +316,33 @@ export function PersistentPlaybackDock() {
                 transition={{ duration: 0.25 }}
               >
                 {/* Discrete Top Micro Progress Bar */}
-                <div className="absolute top-0 inset-x-0 h-[2.5px] bg-white/[0.06]">
+                <div className="absolute top-0 inset-x-0 h-[2.5px] bg-white/[0.06] rounded-t-2xl overflow-hidden">
                   <motion.div
                     className="h-full bg-[#1DB954] shadow-[0_0_10px_#1DB954]"
                     style={{ width: `${progressPct}%` }}
                     transition={{ ease: 'linear', duration: 1 }}
                   />
                 </div>
+
+                {/* Playful Swimming Dolphin Following the Progress Scrubber */}
+                <motion.div
+                  className="absolute -top-3.5 -translate-x-1/2 pointer-events-none z-20 flex items-center justify-center select-none"
+                  style={{ left: `${Math.max(2, Math.min(98, progressPct))}%` }}
+                  animate={{
+                    y: [0, -2.5, 0, 1.5, 0],
+                    rotate: [-6, 6, -6],
+                  }}
+                  transition={{
+                    repeat: Infinity,
+                    duration: 2.2,
+                    ease: 'easeInOut',
+                  }}
+                  title="Swimming Dolphin"
+                >
+                  <span className="text-xs sm:text-[13px] leading-none drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)] filter">
+                    🐬
+                  </span>
+                </motion.div>
 
                 <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between min-w-0 mt-0.5">
                   {/* Track Artwork & Info (Row 1 on Mobile / Left on Desktop) */}

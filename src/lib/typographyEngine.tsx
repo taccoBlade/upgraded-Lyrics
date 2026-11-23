@@ -190,6 +190,19 @@ export const THEME_TYPOGRAPHY_CONFIG: Partial<Record<VisualizerMode, ThemeTypogr
     textTransform: 'none',
     description: 'Authentic 8-bit voxel typography with pixel drop shadows',
   },
+  'abyssal-trench': {
+    id: 'abyssal-trench',
+    name: 'Abyssal Trench',
+    lyricsFont: 'Pacifico',
+    metadataFont: 'DM Mono',
+    fontWeight: 400,
+    fontStyle: 'normal',
+    letterSpacing: '0.02em',
+    wordSpacing: '0.04em',
+    lineHeight: '1.25',
+    textTransform: 'none',
+    description: 'Flowing cursive liquid glass oceanic typography',
+  },
 };
 
 export const SCRIPT_REGEX_MAP: Array<[SupportedScript, RegExp]> = [
