@@ -50,7 +50,16 @@ export function generateCodeVerifier(length = 64): string {
 export async function generateCodeChallenge(verifier: string): Promise<string> {
   const encoder = new TextEncoder();
   const data = encoder.encode(verifier);
-  const digest = await window.crypto.subtle.digest('SHA-256', data);
+
+  let digest: ArrayBuffer;
+  if (typeof window !== 'undefined' && window.crypto?.subtle) {
+    digest = await window.crypto.subtle.digest('SHA-256', data);
+  } else {
+    // Fallback if subtle crypto is unavailable (e.g. non-secure origin)
+    const { createHash } = await import('crypto');
+    const hash = createHash('sha256').update(data).digest();
+    digest = hash.buffer.slice(hash.byteOffset, hash.byteOffset + hash.byteLength);
+  }
 
   const base64 = btoa(String.fromCharCode(...new Uint8Array(digest)))
     .replace(/\+/g, '-')

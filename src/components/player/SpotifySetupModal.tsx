@@ -89,8 +89,10 @@ export function SpotifySetupModal({ isOpen, onClose }: { isOpen: boolean; onClos
       saveClientId(value);
       usePlayerStore.getState().setVisualizerMode('constellation');
       await initiateSpotifyLogin(value);
-    } catch {
-      setError('Spotify sign-in couldn’t start. Allow browser storage and try again.');
+    } catch (err: unknown) {
+      console.error('Failed to initiate Spotify login:', err);
+      const message = err instanceof Error ? err.message : String(err);
+      setError(`Spotify sign-in couldn’t start: ${message}`);
       setBusy(false);
     }
   }
