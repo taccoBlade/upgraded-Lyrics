@@ -47,6 +47,21 @@ export function ControlBar() {
   const [syncToast, setSyncToast] = useState<{ offset: number } | null>(null);
   const syncToastTimerRef = useRef<NodeJS.Timeout | null>(null);
 
+  // Live clock for minimal HUD hidden mode
+  const [currentTime, setCurrentTime] = useState<string>('');
+
+  useEffect(() => {
+    const updateClock = () => {
+      const now = new Date();
+      setCurrentTime(
+        now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })
+      );
+    };
+    updateClock();
+    const timer = setInterval(updateClock, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
   const triggerSyncToast = (offset: number) => {
     setSyncToast({ offset });
     if (syncToastTimerRef.current) {
@@ -185,7 +200,9 @@ export function ControlBar() {
       {/* Refined Fixed Top Navigation Grid */}
       <header className="fixed inset-x-0 top-0 z-40 select-none px-3 py-2.5 sm:px-8 sm:py-4 pointer-events-none flex items-center justify-between">
         {/* TOP LEFT: Brand */}
-        <div className="pointer-events-auto flex items-center gap-2 sm:gap-3">
+        <div className={`pointer-events-auto flex items-center gap-2 sm:gap-3 transition-all duration-300 ${
+          isHudVisible ? 'opacity-100 scale-100 pointer-events-auto' : 'opacity-0 scale-95 pointer-events-none'
+        }`}>
           <div className="flex items-center gap-1.5 sm:gap-2">
             <span className="text-[11px] sm:text-xs font-mono font-bold tracking-[0.25em] text-white">GATEKEEP.</span>
           </div>
@@ -194,33 +211,63 @@ export function ControlBar() {
         {/* CENTER TOP: Futuristic Dynamic Interactive Theme Engine */}
         <div className={`pointer-events-auto absolute left-1/2 -translate-x-1/2 transition-all duration-500 ease-out z-50 ${
           isHudVisible 
-            ? 'top-2 sm:top-2.5 scale-100 opacity-100' 
-            : 'top-3 sm:top-3.5 scale-95 opacity-90 hover:opacity-100'
+            ? 'top-2 sm:top-2.5 scale-100 opacity-100 pointer-events-auto' 
+            : 'top-3 sm:top-3.5 scale-95 opacity-0 pointer-events-none'
         }`}>
-          <div className={!isHudVisible ? 'relative group p-0.5 rounded-full ring-1 ring-white/10 bg-black/40 backdrop-blur-2xl shadow-[0_4px_24px_rgba(0,0,0,0.6)]' : ''}>
+          <div className="relative group p-0.5 rounded-full ring-1 ring-white/10 bg-black/40 backdrop-blur-2xl shadow-[0_4px_24px_rgba(0,0,0,0.6)]">
             <InteractiveThemeCapsule />
           </div>
         </div>
 
-        {/* TOP RIGHT: Spotify Connection & Shortcuts */}
-        <div className={`pointer-events-auto flex items-center gap-1.5 sm:gap-2 transition-all duration-300 ${
-          isHudVisible ? 'opacity-100 scale-100 pointer-events-auto' : 'opacity-0 scale-95 pointer-events-none'
-        }`}>
-          {/* Spotify Connection Button */}
-          <SpotifyLoginButton variant="compact" />
+        {/* TOP RIGHT: Spotify Connection & Shortcuts OR Live Clock when HUD is hidden */}
+        <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
+          <AnimatePresence mode="wait">
+            {isHudVisible ? (
+              <motion.div
+                key="hud-spotify-login"
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                transition={{ duration: 0.2 }}
+                className="flex items-center gap-1.5 sm:gap-2"
+              >
+                {/* Spotify Connection Button */}
+                <SpotifyLoginButton variant="compact" />
 
-          {/* Shortcuts Icon */}
-          <button
-            onClick={() => {
-              triggerHaptic('light');
-              setIsShortcutsOpen(true);
-            }}
-            className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#0A0C10]/70 hover:bg-white/10 border border-white/10 text-neutral-300 hover:text-white transition flex items-center justify-center cursor-pointer backdrop-blur-xl"
-            title="Keyboard Shortcuts (?)"
-            aria-label="Keyboard Shortcuts"
-          >
-            <Command size={12} />
-          </button>
+                {/* Shortcuts Icon */}
+                <button
+                  onClick={() => {
+                    triggerHaptic('light');
+                    setIsShortcutsOpen(true);
+                  }}
+                  className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#0A0C10]/70 hover:bg-white/10 border border-white/10 text-neutral-300 hover:text-white transition flex items-center justify-center cursor-pointer backdrop-blur-xl"
+                  title="Keyboard Shortcuts (?)"
+                  aria-label="Keyboard Shortcuts"
+                >
+                  <Command size={12} />
+                </button>
+              </motion.div>
+            ) : (
+              <motion.div
+                key="hud-clock"
+                initial={{ opacity: 0, scale: 0.92, y: -4 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.92, y: -4 }}
+                transition={{ duration: 0.25, ease: 'easeOut' }}
+                onClick={() => {
+                  triggerHaptic('light');
+                  toggleHud();
+                }}
+                className="flex items-center gap-2 px-3 py-1 rounded-full bg-black/40 border border-white/10 hover:border-white/20 hover:bg-black/60 transition-all backdrop-blur-xl shadow-[0_4px_24px_rgba(0,0,0,0.6)] select-none cursor-pointer"
+                title="Click or press 'H' to show controls"
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_8px_#34D399]" />
+                <span className="text-xs sm:text-sm font-mono font-medium tracking-wider text-neutral-200">
+                  {currentTime}
+                </span>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       </header>
 
