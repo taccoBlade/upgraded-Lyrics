@@ -9,8 +9,16 @@ export async function resolve(specifier, context, nextResolve) {
     const basePath = path.resolve(process.cwd(), 'src', rel);
     for (const ext of ['', '.ts', '.tsx', '.js', '.mjs']) {
       const candidate = basePath + ext;
-      if (fs.existsSync(candidate) && !fs.statSync(candidate).isDirectory()) {
-        return nextResolve(pathToFileURL(candidate).href, context);
+      if (fs.existsSync(candidate)) {
+        if (!fs.statSync(candidate).isDirectory()) {
+          return nextResolve(pathToFileURL(candidate).href, context);
+        }
+        for (const indexExt of ['.ts', '.tsx', '.js', '.mjs']) {
+          const indexCandidate = path.join(candidate, 'index' + indexExt);
+          if (fs.existsSync(indexCandidate) && !fs.statSync(indexCandidate).isDirectory()) {
+            return nextResolve(pathToFileURL(indexCandidate).href, context);
+          }
+        }
       }
     }
   } else if ((specifier.startsWith('./') || specifier.startsWith('../')) && context.parentURL) {
@@ -18,8 +26,16 @@ export async function resolve(specifier, context, nextResolve) {
     const resolvedPath = path.resolve(parentPath, specifier);
     for (const ext of ['', '.ts', '.tsx', '.js', '.mjs']) {
       const candidate = resolvedPath + ext;
-      if (fs.existsSync(candidate) && !fs.statSync(candidate).isDirectory()) {
-        return nextResolve(pathToFileURL(candidate).href, context);
+      if (fs.existsSync(candidate)) {
+        if (!fs.statSync(candidate).isDirectory()) {
+          return nextResolve(pathToFileURL(candidate).href, context);
+        }
+        for (const indexExt of ['.ts', '.tsx', '.js', '.mjs']) {
+          const indexCandidate = path.join(candidate, 'index' + indexExt);
+          if (fs.existsSync(indexCandidate) && !fs.statSync(indexCandidate).isDirectory()) {
+            return nextResolve(pathToFileURL(indexCandidate).href, context);
+          }
+        }
       }
     }
   }

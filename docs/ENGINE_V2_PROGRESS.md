@@ -15,7 +15,7 @@
 | **Phase 0** | **M1** | Worktree Setup & Ledger Initialization | **COMPLETED** | Isolated worktree, directory scaffold, progress ledger |
 | **Phase 0** | **M2** | Codebase Audit & Baseline Performance Profiling | **COMPLETED** | Production profiling, `docs/research/PERFORMANCE_AUDIT.md` |
 | **Phase 0** | **M3** | Music Player & Provider Research Suite | **COMPLETED** | 7 research documents in `docs/research/` |
-| **Phase 1** | **M4** | Architecture Specifications & TypeScript Contracts | PLANNED | 4 architecture documents in `docs/architecture/`, `src/engine/` contracts |
+| **Phase 1** | **M4** | Architecture Specifications & TypeScript Contracts | **COMPLETED** | 4 architecture documents in `docs/architecture/`, `src/engine/` contracts |
 | **Phase 1** | **M5** | Playback & Analysis Proof of Concept | PLANNED | Audio transport, 10-band EQ, analyser graph, `tests/poc/` |
 | **Phase 1** | **M6** | Integration Verification & Forensic Audit | PLANNED | 341 tests green, tsc clean, forensic integrity audit |
 
@@ -49,6 +49,29 @@ The following directory structures have been initialized on `feature/gatekeep-en
 | 2026-11-24T10:44:00Z | `feature/gatekeep-engine-v2` (M2) | `../gatekeep-engine-v2` (Node.js ESM harness + Next.js build) | 341 | 341 | 0 | 0 | 210.65 ms | `npm run build` & `npx tsc --noEmit` exited 0 | PASSED ✅ |
 | 2026-11-24T11:20:00Z | `feature/gatekeep-engine-v2` (M3) | `../gatekeep-engine-v2` (Node.js ESM harness + tsc) | 341 | 341 | 0 | 0 | 186.27 ms | `npx tsc --noEmit` exited 0 (0 errors) | PASSED ✅ |
 | 2026-11-24T11:40:00Z | `81743f1` (M3 Remediation) | `../gatekeep-engine-v2` (Node.js ESM harness + tsc) | 341 | 341 | 0 | 0 | 201.80 ms | `npx tsc --noEmit` exited 0 (0 errors) | PASSED ✅ |
+| 2026-11-24T12:05:00Z | `feature/gatekeep-engine-v2` (M4) | `../gatekeep-engine-v2` (Node.js ESM harness + tsc) | 341 | 341 | 0 | 0 | 203.87 ms | `npx tsc --noEmit` exited 0 (0 errors) | PASSED ✅ |
+
+### Milestone 4 Verification Details
+- **Architecture Specifications**: All 4 mandated specifications authored in `docs/architecture/`:
+  1. `ENGINE_V2.md`: Modular 6-subsystem architecture, system topology diagram, strict topological DAG hierarchy (Layer 0 to Layer 4), Dual-Element Audio Architecture (`dspAudioElement` for CORS vs unattached `nativeAudioElement` for opaque streams), W3C `createMediaElementSource` permanent output redirection constraint, Rule 2 (60 FPS smooth motion clock) and Rule 3 (frame-level lyric sync within 1-2 frames) enforcement, decoupled 60 FPS Frame Bus vs low-frequency React bridge (10 Hz).
+  2. `MIGRATION_ROADMAP.md`: Phase 0 through Phase 4 evolution plan, backward compatibility adapter lifecycle (`usePlayerStoreShim`), comprehensive component migration matrix across all 10 authentic visualizers (Astraeus, Daemon, Pyraxis, Axioma, Erebos, Eris, Euphonia, Mnemosyne, Oneiris, Thalassion), `IThemeLifecycle` teardown contracts with mandatory `WEBGL_lose_context`, and formal deprecation schedule.
+  3. `API_CONTRACTS.md`: Exhaustive TypeScript API specification, method signatures, parameter types, return types, event maps across all 6 subsystems (Catalog, Playback, Sound, Sync, Runtime, Queue) and backward-compatible adapters.
+  4. `RISK_REGISTER.md`: 10 primary architectural failure modes (CORS silence, EQ skirt accumulation & DAC clipping, WebGL context leaks, autoplay blocking, React 60Hz thrashing, background tab rAF throttling, premature ended events, CJK segmentation storms, Spotify DRM boundary, zero-proxy compliance), root causes, severity matrices, concrete mitigations, and automated verification tests.
+- **TypeScript Subsystem Contracts (`src/engine/`)**:
+  - `src/engine/types/`: `track.ts`, `playback.ts`, `sound.ts`, `sync.ts`, `runtime.ts`, `catalog.ts`, `queue.ts`, `index.ts`. Pure domain models, enums, interfaces with zero dependencies.
+  - `src/engine/sound/`: 10-band ISO equalizer constants (31.5 Hz to 16 kHz), quality factor Q derivation ($Q = \sqrt{2} \approx 1.4142$), master pre-attenuation gain compensation helper ($\Delta G = -\max(0, \text{peakCombinedGain} - 12.0\text{ dB})$), 4-band audio energy decomposition, procedural harmonic pulse fallback, and standard equalizer presets.
+  - `src/engine/catalog/`: Multi-provider registry (`ProviderRegistry`), error classes (`StreamResolutionError`, `ProviderQuotaExceededError`, `CORSVerificationError`), and provider contracts.
+  - `src/engine/playback/`: Deterministic Playback FSM (`VALID_PLAYBACK_TRANSITIONS`, `canTransition`, `playbackStateReducer`), transport timing defaults, and cooldown end-of-track guards (`shouldTriggerTrackEnd`).
+  - `src/engine/sync/`: Vocal onset dynamic clamping calculation helper ($\min(0.18 \times \Delta T_{\text{gap}}, \dots)$), phonetic syllable weighting (`calculateWordPhoneticWeight`), cached CJK segmenter singleton (`CjkSegmenterCache`), $O(\log N)$ binary search line index finder (`findActiveLineIndex`), and cubic smoothstep in-transit interpolation (`calculateTransitProgress`).
+  - `src/engine/runtime/`: Decoupled 60 FPS `FrameBus` implementation, monotonic Rule 2 clock advancing strictly at $16.667\text{ ms}$ per tick, delta time clamping (`clampDeltaTime` to $[8.0\text{ ms}, 50.0\text{ ms}]$), and low-frequency `ThrottledReactBridge` (10 Hz).
+  - `src/engine/queue/`: Fisher-Yates array permutation (`shuffleArray`), repeat mode cycling (`cycleRepeatMode`), and full in-memory `QueueManager` implementation.
+  - `src/engine/adapters/`: Backward-compatible `usePlayerStoreShim` facade contract and metadata mappers (`mapGatekeepTrackToCurrentTrack`, `mapCurrentTrackToGatekeepTrack`).
+  - `src/engine/index.ts`: Clean public re-export across all layers following strict DAG hierarchy.
+- **Dedicated Contract Verification Suite**:
+  - Authored `tests/poc/engine_contracts.test.mjs` verifying all 32 contract assertions and math algorithms (32/32 tests passed in 18.86 ms).
+- **Compilation & Regression Verification**:
+  - `npx tsc --noEmit` verified with 0 compilation errors.
+  - `npm test` verified with 341/341 existing tests passing in 203.87 ms.
 
 ### Milestone 3 Verification Details
 - **Research Suite Deliverables**: All 7 mandated research documents authored in `docs/research/`:
