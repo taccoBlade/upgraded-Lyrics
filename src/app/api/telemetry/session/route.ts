@@ -54,7 +54,7 @@ export async function POST(req: NextRequest) {
       isReturning = false,
       userName = 'Guest Listener',
       isSpotify = false,
-      theme = 'Heaven in Morse',
+      theme = 'ASTRAEUS',
       currentTrack = '',
       sessionDurationSec = 0,
     } = body;

@@ -16,15 +16,15 @@ export type VisualizerMode =
   | 'abyssal-trench';
 
 export const THEME_MODES: VisualizerMode[] = [
-  'overworld',
   'constellation',
-  'spotify-card-3d',
-  'swiss-editorial',
   'js-terminal',
   'thermal-flir',
+  'swiss-editorial',
   'void',
   'riot-zone',
+  'spotify-card-3d',
   'xerox-89',
+  'overworld',
   'abyssal-trench',
 ];
 

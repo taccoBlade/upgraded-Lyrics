@@ -42,17 +42,17 @@ test('ThemeRegistry: total theme count is 10 and getThemeMeta correctly looks up
   expect(VISUALIZER_THEMES).toHaveLength(10);
   const abyssal = getThemeMeta('abyssal-trench');
   expect(abyssal).not.toBe(undefined);
-  expect(abyssal.name).toBe('Abyssal Trench');
+  expect(abyssal.name).toBe('THALASSION');
   expect(abyssal.accentColor).toBe('#00F5FF');
 
   const overworld = getThemeMeta('overworld');
   expect(overworld).not.toBe(undefined);
-  expect(overworld.name).toBe('Last Save');
+  expect(overworld.name).toBe('ONEIRIS');
   expect(overworld.accentColor).toBe('#55FF55');
 
   const swiss = getThemeMeta('swiss-editorial');
   expect(swiss).not.toBe(undefined);
-  expect(swiss.name).toBe('Red Letter Day');
+  expect(swiss.name).toBe('AXIOMA');
   expect(swiss.accentColor).toBe('#FF3B30');
 
   const decommissioned = [
