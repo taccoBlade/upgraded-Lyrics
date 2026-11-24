@@ -14,7 +14,7 @@
 |---|---|---|---|---|
 | **Phase 0** | **M1** | Worktree Setup & Ledger Initialization | **COMPLETED** | Isolated worktree, directory scaffold, progress ledger |
 | **Phase 0** | **M2** | Codebase Audit & Baseline Performance Profiling | **COMPLETED** | Production profiling, `docs/research/PERFORMANCE_AUDIT.md` |
-| **Phase 0** | **M3** | Music Player & Provider Research Suite | PLANNED | 7 research documents in `docs/research/` |
+| **Phase 0** | **M3** | Music Player & Provider Research Suite | **COMPLETED** | 7 research documents in `docs/research/` |
 | **Phase 1** | **M4** | Architecture Specifications & TypeScript Contracts | PLANNED | 4 architecture documents in `docs/architecture/`, `src/engine/` contracts |
 | **Phase 1** | **M5** | Playback & Analysis Proof of Concept | PLANNED | Audio transport, 10-band EQ, analyser graph, `tests/poc/` |
 | **Phase 1** | **M6** | Integration Verification & Forensic Audit | PLANNED | 341 tests green, tsc clean, forensic integrity audit |
@@ -22,6 +22,14 @@
 ## 3. Directory Scaffold Initialization
 The following directory structures have been initialized on `feature/gatekeep-engine-v2`:
 - `docs/research/`: Research documents (audits, comparative analyses, landscape studies).
+  - `PERFORMANCE_AUDIT.md`: Baseline codebase audit and performance profiling.
+  - `MUSIC_PLAYER_LANDSCAPE.md`: Comparative analysis of open-source web audio players.
+  - `OPEN_SOURCE_REPOSITORIES.md`: Deep-dive repository patterns, licenses, and anti-patterns.
+  - `MUSIC_PROVIDER_COMPARISON.md`: Candidate streaming provider analysis and CORS evaluation.
+  - `SPOTIFY_IMPORT_STRATEGY.md`: PKCE OAuth, Exportify schemas, and catalog resolution bridge.
+  - `AUDIO_DSP_RESEARCH.md`: 10-band ISO equalizer, 256-bin analyser, and honest degradation.
+  - `LYRICS_ALIGNMENT_RESEARCH.md`: Vocal onset attack margins, phonetic weighting, and CJK segmentation.
+  - `FREE_INFRASTRUCTURE.md`: Zero-cost hosting, direct-to-client streaming, and client-side caching.
 - `docs/architecture/`: Architecture specifications, ADRs, migration plans, risk registers.
 - `src/engine/types/`: Domain models, interfaces, enums (`track.ts`, `playback.ts`, `sound.ts`, `sync.ts`, `runtime.ts`).
 - `src/engine/catalog/`: Catalog and provider adapters (Demo, Audius, Jamendo, Spotify).
@@ -39,19 +47,27 @@ The following directory structures have been initialized on `feature/gatekeep-en
 |---|---|---|---|---|---|---|---|---|---|
 | 2026-11-24T10:29:55Z | `38f566d` (baseline) | `../gatekeep-engine-v2` (Node.js ESM harness) | 341 | 341 | 0 | 0 | 260.66 ms | `npx tsc --noEmit` exited 0 (0 errors) | PASSED ✅ |
 | 2026-11-24T10:44:00Z | `feature/gatekeep-engine-v2` (M2) | `../gatekeep-engine-v2` (Node.js ESM harness + Next.js build) | 341 | 341 | 0 | 0 | 210.65 ms | `npm run build` & `npx tsc --noEmit` exited 0 | PASSED ✅ |
+| 2026-11-24T11:20:00Z | `feature/gatekeep-engine-v2` (M3) | `../gatekeep-engine-v2` (Node.js ESM harness + tsc) | 341 | 341 | 0 | 0 | 186.27 ms | `npx tsc --noEmit` exited 0 (0 errors) | PASSED ✅ |
 
-### Milestone 2 Verification Details
-- **Production Build**: `npm run build` compiled in 11.9s with 0 errors; Route `/` size 98 kB (248 kB First Load JS).
-- **Test Suite**: `npm test` passed 341/341 tests in 210.65 ms.
-- **Typecheck**: `npx tsc --noEmit` clean with 0 type errors.
-- **Audit Deliverable**: `docs/research/PERFORMANCE_AUDIT.md` complete with dedicated technical audits across all 5 mandated modules (`AudioController.tsx`, `usePlayerStore.ts`, `audioAnalysis.ts`, `wordSyncEngine.ts`, `ThemeRegistry.ts`), empirical measurement tables (frame times, render counts, long tasks, WebGL context leaks), and V2 target performance budgets.
+### Milestone 3 Verification Details
+- **Research Suite Deliverables**: All 7 mandated research documents authored in `docs/research/`:
+  1. `MUSIC_PLAYER_LANDSCAPE.md`: Comparative analysis of Cadence, OpenTune, Feishin, Spotube, Navidrome, Cider; buffer management, seeking strategies, comparative matrix.
+  2. `OPEN_SOURCE_REPOSITORIES.md`: Deep dive into open-source repositories, code patterns to adopt (Web Audio routing, Frame Bus, resilient LRC parsing), anti-patterns to avoid.
+  3. `MUSIC_PROVIDER_COMPARISON.md`: Audius, Jamendo, FMA, SoundCloud, Internet Archive; CORS headers, zero-proxy streaming, catalog tiers.
+  4. `SPOTIFY_IMPORT_STRATEGY.md`: OAuth PKCE, Exportify CSV / JSON schemas, preview_url deprecation, Web Playback SDK EME boundaries, fuzzy matching catalog bridge.
+  5. `AUDIO_DSP_RESEARCH.md`: 10-band ISO graphic EQ (31.5 Hz to 16 kHz, Q=1.414), 256-bin AnalyserNode tuning, pre-gain tap-point, honest degradation protocol.
+  6. `LYRICS_ALIGNMENT_RESEARCH.md`: Standard/Enhanced LRC, KRC, TTML; 260-380ms vocal onset attack margin, phonetic syllable weighting, cached CJK segmenter singleton, in-transit Bezier interpolation.
+  7. `FREE_INFRASTRUCTURE.md`: Zero-cost edge platform limits (Vercel, Cloudflare, GitHub Pages), zero-proxy security mandate, client-side IndexedDB caching, zero-budget scaling model.
+- **Regression Suite**: `npm test` verified 341/341 tests passing in 186.27 ms.
+- **Typecheck Verification**: `npx tsc --noEmit` verified 0 type errors.
 
 ## 5. Security & Zero-Leakage Checklist
 - [x] No credentials or secrets committed
 - [x] No audio stream proxy or relay endpoints created
 - [x] No uncommitted modifications to `main` worktree
 - [x] Feature branch work isolated to `../gatekeep-engine-v2`
+- [x] Zero-proxy streaming architecture enforced across all provider research
 
 ## 6. Blockers & Risks
 - **Current Blockers**: None.
-- **Risks**: None identified for Milestone 2. Codebase audit and baseline performance profiling complete across all five mandated modules. Downstream research (M3) and architecture specifications (M4) are unblocked.
+- **Risks**: None. All research foundations, mathematical formulations, and engineering patterns established for Phase 1 Architecture Contracts (M4) and Playback PoC (M5).
