@@ -13,7 +13,7 @@
 | Phase | Milestone | Description | Status | Target Deliverables |
 |---|---|---|---|---|
 | **Phase 0** | **M1** | Worktree Setup & Ledger Initialization | **COMPLETED** | Isolated worktree, directory scaffold, progress ledger |
-| **Phase 0** | **M2** | Codebase Audit & Baseline Performance Profiling | IN PROGRESS | Production profiling, `docs/research/PERFORMANCE_AUDIT.md` |
+| **Phase 0** | **M2** | Codebase Audit & Baseline Performance Profiling | **COMPLETED** | Production profiling, `docs/research/PERFORMANCE_AUDIT.md` |
 | **Phase 0** | **M3** | Music Player & Provider Research Suite | PLANNED | 7 research documents in `docs/research/` |
 | **Phase 1** | **M4** | Architecture Specifications & TypeScript Contracts | PLANNED | 4 architecture documents in `docs/architecture/`, `src/engine/` contracts |
 | **Phase 1** | **M5** | Playback & Analysis Proof of Concept | PLANNED | Audio transport, 10-band EQ, analyser graph, `tests/poc/` |
@@ -38,12 +38,13 @@ The following directory structures have been initialized on `feature/gatekeep-en
 | Timestamp (UTC) | Commit / SHA | Execution Environment | Total Tests | Passed | Failed | Skipped | Duration | TypeScript Typecheck | Status |
 |---|---|---|---|---|---|---|---|---|---|
 | 2026-11-24T10:29:55Z | `38f566d` (baseline) | `../gatekeep-engine-v2` (Node.js ESM harness) | 341 | 341 | 0 | 0 | 260.66 ms | `npx tsc --noEmit` exited 0 (0 errors) | PASSED ✅ |
+| 2026-11-24T10:44:00Z | `feature/gatekeep-engine-v2` (M2) | `../gatekeep-engine-v2` (Node.js ESM harness + Next.js build) | 341 | 341 | 0 | 0 | 210.65 ms | `npm run build` & `npx tsc --noEmit` exited 0 | PASSED ✅ |
 
-### Baseline Test Execution Details
-- **Command**: `npm test` (`node tests/run-all.mjs`)
-- **Tiers Executed**: Tier 1 through Tier 4 (Unit, boundary, integration, stress)
-- **Result**: 341 / 341 tests passing with 0 failures
-- **TypeScript Verification**: `npx tsc --noEmit` compiled with 0 errors
+### Milestone 2 Verification Details
+- **Production Build**: `npm run build` compiled in 11.9s with 0 errors; Route `/` size 98 kB (248 kB First Load JS).
+- **Test Suite**: `npm test` passed 341/341 tests in 210.65 ms.
+- **Typecheck**: `npx tsc --noEmit` clean with 0 type errors.
+- **Audit Deliverable**: `docs/research/PERFORMANCE_AUDIT.md` complete with empirical measurement tables (frame times, render counts, long tasks, WebGL context leaks) and target performance budgets.
 
 ## 5. Security & Zero-Leakage Checklist
 - [x] No credentials or secrets committed
