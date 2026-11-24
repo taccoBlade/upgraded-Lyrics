@@ -391,6 +391,121 @@ suite('Tier 2 (B61): Sound Lab Boundaries & Adversarial Guards', () => {
     core.dispose();
   });
 
+  test('SoundCore recovers from CONTEXT_FAULT once suspended AudioContext asynchronously transitions to running', async () => {
+    const { MockAudioContext } = createM8MockWebAudioEnvironment();
+    const createdContexts = [];
+
+    class AsyncSuspendedAudioContext extends MockAudioContext {
+      constructor(options) {
+        super(options);
+        this.state = 'suspended';
+        this._pendingResume = null;
+        createdContexts.push(this);
+      }
+      resume() {
+        if (this.state === 'closed') {
+          return Promise.reject(new DOMException('Cannot resume a closed AudioContext.', 'InvalidStateError'));
+        }
+        if (this.state === 'running') {
+          return Promise.resolve();
+        }
+        if (!this._pendingResume) {
+          this._pendingResume = new Promise((resolve) => {
+            setTimeout(() => {
+              if (this.state !== 'closed') {
+                this.state = 'running';
+              }
+              this._pendingResume = null;
+              resolve();
+            }, 25);
+          });
+        }
+        return this._pendingResume;
+      }
+    }
+
+    const prevAudioContext = globalThis.AudioContext;
+    const prevWindow = globalThis.window;
+    globalThis.AudioContext = AsyncSuspendedAudioContext;
+    if (prevWindow) {
+      globalThis.window = { ...prevWindow, AudioContext: AsyncSuspendedAudioContext };
+    }
+
+    const dspAudio = createMockMediaElement();
+    const nativeAudio = createMockMediaElement();
+    const core = new SoundCore();
+
+    try {
+      await core.initialize(dspAudio, nativeAudio);
+      core.dispose();
+      await core.initialize(dspAudio, nativeAudio);
+      await core.routeStream('/demo/async-resume.mp3', true);
+      await dspAudio.play();
+
+      const analyser = core.getAnalyserNode();
+      expect(Boolean(analyser)).toBe(true);
+      analyser.setSimulatedFrequencyData(new Uint8Array(128).fill(96));
+
+      const ctx = createdContexts[0];
+      expect(Boolean(ctx)).toBe(true);
+      expect(ctx.state).toBe('suspended');
+
+      const suspendedEnergy = core.getAudioEnergy();
+      expect(suspendedEnergy.analysisAvailable).toBe(false);
+      expect(suspendedEnergy.degradationReason).toBe('CONTEXT_FAULT');
+      expect(core.state.analysisAvailable).toBe(false);
+      expect(core.state.degradationReason).toBe('CONTEXT_FAULT');
+
+      // Wait for async ctx.resume() timer to transition ctx.state to 'running'
+      let waitCycles = 0;
+      while (ctx.state !== 'running' && waitCycles < 50) {
+        await new Promise((r) => setTimeout(r, 10));
+        waitCycles += 1;
+      }
+      expect(ctx.state).toBe('running');
+
+      // 1. Direct getAudioEnergy() recovery once ctx.state === 'running' (even before resumeContext())
+      const autoRecoveredEnergy = core.getAudioEnergy();
+      expect(autoRecoveredEnergy.analysisAvailable).toBe(true);
+      expect(autoRecoveredEnergy.degradationReason).toBe(undefined);
+      expect(autoRecoveredEnergy.overall > 0).toBe(true);
+      expect(core.state.analysisAvailable).toBe(true);
+      expect(core.state.degradationReason).toBe(undefined);
+
+      // 2. resumeContext() recovery when ctx.state already transitioned to 'running' prior to resumeContext() entry
+      await ctx.suspend();
+      const resuspendedEnergy = core.getAudioEnergy();
+      expect(resuspendedEnergy.analysisAvailable).toBe(false);
+      expect(resuspendedEnergy.degradationReason).toBe('CONTEXT_FAULT');
+
+      await ctx.resume();
+      expect(ctx.state).toBe('running');
+      expect(core.state.degradationReason).toBe('CONTEXT_FAULT');
+
+      await core.resumeContext();
+      expect(core.state.analysisAvailable).toBe(true);
+      expect(core.state.degradationReason).toBe(undefined);
+
+      const postResumeEnergy = core.getAudioEnergy();
+      expect(postResumeEnergy.analysisAvailable).toBe(true);
+      expect(postResumeEnergy.degradationReason).toBe(undefined);
+      expect(postResumeEnergy.overall > 0).toBe(true);
+      expect(core.state.analysisAvailable).toBe(true);
+    } finally {
+      core.dispose();
+      if (prevAudioContext === undefined) {
+        delete globalThis.AudioContext;
+      } else {
+        globalThis.AudioContext = prevAudioContext;
+      }
+      if (prevWindow === undefined) {
+        delete globalThis.window;
+      } else {
+        globalThis.window = prevWindow;
+      }
+    }
+  });
+
   test('AudioController guards demo->spotify mode-switch race and preserves seekTarget across async routeStream + load()', async () => {
     const { MockAudioContext } = createM8MockWebAudioEnvironment();
     const { doc, win, createdAudioElements } = createMinimalDomEnvironment(MockAudioContext);

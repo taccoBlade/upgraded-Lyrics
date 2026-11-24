@@ -372,6 +372,17 @@ export class SoundCore implements ISoundCore {
       return generateProceduralHarmonicPulse(timeMs, isPlaying, 'CONTEXT_FAULT');
     }
 
+    if (
+      this.audioCtx?.state === 'running' &&
+      this.degradationReason === 'CONTEXT_FAULT' &&
+      this.activeElement === this.dspAudio &&
+      !this.sourceAttachFailed
+    ) {
+      this.analysisAvailable = true;
+      this.degradationReason = undefined;
+      this.consecutiveSilentFrames = 0;
+    }
+
     const canProbeCorsRecovery =
       this.activeElement === this.dspAudio &&
       this.degradationReason === 'CORS_RESTRICTION';
@@ -585,17 +596,26 @@ export class SoundCore implements ISoundCore {
   }
 
   public async resumeContext(): Promise<void> {
-    if (this.audioCtx && this.audioCtx.state === 'suspended') {
+    if (!this.audioCtx) return;
+
+    if (this.audioCtx.state === 'suspended') {
       try {
         await this.audioCtx.resume();
-        if (this.activeElement !== this.nativeAudio) {
-          this.analysisAvailable = true;
-          this.degradationReason = undefined;
-          this.consecutiveSilentFrames = 0;
-        }
       } catch (err) {
         console.warn('[SoundCore] resumeContext failed:', err);
+        return;
       }
+    }
+
+    if (
+      this.audioCtx?.state === 'running' &&
+      this.activeElement !== this.nativeAudio &&
+      !this.sourceAttachFailed &&
+      this.degradationReason === 'CONTEXT_FAULT'
+    ) {
+      this.analysisAvailable = true;
+      this.degradationReason = undefined;
+      this.consecutiveSilentFrames = 0;
     }
   }
 

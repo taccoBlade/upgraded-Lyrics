@@ -19,7 +19,7 @@
 | **Phase 1** | **M5** | Playback & Analysis Proof of Concept | **COMPLETED** | SoundCore, PlaybackCore, Demo/Audius/Jamendo providers, 28/28 PoC verification tests green |
 | **Phase 1** | **M6** | Integration Verification & Forensic Audit | **COMPLETED** | Full regression suite (341/341 passed), contracts suite (32/32 passed), PoC playback & DSP suite (28/28 passed), tsc clean (0 errors), independent forensic integrity audit CLEAN. Phase 0 and Phase 1 objectives fully accomplished. |
 | **Phase 2** | **M7** | Searchable Online Catalog & Player Transport | **COMPLETED** | SearchDiscoveryDrawer with 300ms debouncing and AbortSignal cancellation; Audius, Jamendo, and Demo live direct-to-CDN catalog streaming; MediaSessionManager OS/lockscreen controls; QueueManager reordering & auto-advance; interactive seek scrubber with tooltip; VolumeControl slider & mute; QueueDrawer; seekTo(NaN) non-finite boundary remediation; 418/418 tests green (17 tests in `f74_mediasession_player_transport.test.mjs`). |
-| **Phase 2** | **M8** | Sound Lab & Advanced Audio Controls | **COMPLETED** | Glassmorphic `SoundLabDrawer` + 60fps pre-master-gain `SpectrumCanvas`; 10-band ISO parametric EQ (31.5 Hz – 16 kHz, ±12 dB); `SOUND_LAB_PRESETS` (`Flat`, `Bass Boost`, `Vocal Clarity`, `Late Night`, `Acoustic`, `Custom`) + `localStorage` custom preset persistence; preamp gain, `StereoPannerNode` balance, mono downmix; automated pre-attenuation compensation ($\Delta G = -\max(0, \text{peakCombinedGain} - 12.0\text{ dB})$) & visual headroom/clipping meter; 4-band energy (`subBass`, `lowMids`, `upperMids`, `treble`); live dual-element `AudioController` + `audioAnalysis` bridge; dock/control bar/`E` shortcut; Iteration 2 remediation (drawer DOM isolation, race-safe `SoundCore.routeStream` + `AudioController`, transient silence recovery, `dsp.ts` cycle break, headroom telemetry & lifecycle hardening); 438/438 tests green (11 in `f75_sound_lab_dsp.test.mjs`, 9 in `b61_sound_lab_boundaries.test.mjs`). |
+| **Phase 2** | **M8** | Sound Lab & Advanced Audio Controls | **COMPLETED** | Glassmorphic `SoundLabDrawer` + 60fps pre-master-gain `SpectrumCanvas`; 10-band ISO parametric EQ (31.5 Hz – 16 kHz, ±12 dB); `SOUND_LAB_PRESETS` (`Flat`, `Bass Boost`, `Vocal Clarity`, `Late Night`, `Acoustic`, `Custom`) + `localStorage` custom preset persistence; preamp gain, `StereoPannerNode` balance, mono downmix; automated pre-attenuation compensation ($\Delta G = -\max(0, \text{peakCombinedGain} - 12.0\text{ dB})$) & visual headroom/clipping meter; 4-band energy (`subBass`, `lowMids`, `upperMids`, `treble`); live dual-element `AudioController` + `audioAnalysis` bridge; dock/control bar/`E` shortcut; engine cycle removal (`0` cycles across `src/engine/`), StrictMode `WeakMap` audio element guard, DSP/UI hardening, and async `CONTEXT_FAULT` recovery; 441/441 tests green (381/381 4-tier including 11 in `f75_sound_lab_dsp.test.mjs` & 12 in `b61_sound_lab_boundaries.test.mjs`, 32/32 PoC contracts, 28/28 PoC playback/DSP), `npx tsc --noEmit` 0 errors, `npm run build` clean. |
 
 
 ## 3. Directory Scaffold Initialization
@@ -59,6 +59,22 @@ The following directory structures have been initialized on `feature/gatekeep-en
 | 2026-11-24T16:30:00Z | `feature/gatekeep-engine-v2` (M7 Remediation R2) | `../gatekeep-engine-v2` (Node.js ESM harness + tsc + poc) | 418 | 418 | 0 | 0 | 244.62 ms | `npx tsc --noEmit` exited 0 (0 errors) | PASSED ✅ |
 | 2026-11-24T17:55:00Z | `feature/gatekeep-engine-v2` (M8) | `../gatekeep-engine-v2` (Node.js ESM harness + tsc + poc + Next.js build) | 433 | 433 | 0 | 0 | 331.00 ms | `npx tsc --noEmit` exited 0 (0 errors) | PASSED ✅ |
 | 2026-11-24T18:05:00Z | `feature/gatekeep-engine-v2` (M8 Remediation R2) | `../gatekeep-engine-v2` (Node.js ESM harness + tsc + poc + Next.js build) | 438 | 438 | 0 | 0 | 1724.10 ms | `npx tsc --noEmit` exited 0 (0 errors) | PASSED ✅ |
+| 2026-11-24T22:09:57Z | `feature/gatekeep-engine-v2` (M8 Final / R5) | `../gatekeep-engine-v2` (Node.js ESM 4-tier + tsc + poc + Next.js build) | 441 | 441 | 0 | 0 | 2816.44 ms (4-tier) / 22.87 ms (contracts) / 10.76 ms (PoC) | `npx tsc --noEmit` 0 errors & `npm run build` exited 0 | PASSED ✅ |
+
+### Milestone 8 Finalization & Round 5 Remediation Details
+- **Async `CONTEXT_FAULT` Recovery (`src/engine/sound/SoundCore.ts`)**:
+  - Updated `SoundCore.getAudioEnergy()` to automatically clear `CONTEXT_FAULT` (`analysisAvailable = true`, `degradationReason = undefined`, `consecutiveSilentFrames = 0`) once `this.audioCtx?.state === 'running'` is observed on `this.dspAudio` without `sourceAttachFailed`, resuming live FFT analysis immediately without clobbering `CORS_RESTRICTION` or `UNSUPPORTED`.
+  - Updated `SoundCore.resumeContext()` so `CONTEXT_FAULT` clears whenever `this.audioCtx?.state === 'running'` on non-native audio without `sourceAttachFailed`, covering cases where `AudioContext.resume()` resolved asynchronously prior to `resumeContext()` entry.
+- **Boundary Regression Coverage & Architecture Integrity (`tests/tier2/b61_sound_lab_boundaries.test.mjs`, `src/engine/`)**:
+  - Expanded `b61_sound_lab_boundaries.test.mjs` to 12 tests (covering async `suspended -> running` `CONTEXT_FAULT` recovery via both `getAudioEnergy()` and `resumeContext()`).
+  - Verified `0` circular dependencies across all 25 TypeScript modules in `src/engine/`.
+- **Final Milestone 8 Verification Suite**:
+  - `npx tsc --noEmit`: 0 errors (exit 0).
+  - `npm test` (4-Tier Suite): `381/381` passed (`2816.44 ms`), including 11 tests in `f75_sound_lab_dsp.test.mjs` and 12 tests in `b61_sound_lab_boundaries.test.mjs`.
+  - `tests/poc/engine_contracts.test.mjs`: `32/32` passed (`22.87 ms`).
+  - `tests/poc/engine_playback_poc.test.mjs`: `28/28` passed (`10.76 ms`).
+  - `npm run build`: Clean production build (7/7 static pages, exit 0).
+  - **Grand Total**: `441/441` tests passed, `0` failed, `0` skipped.
 
 ### Milestone 8 Remediation (Iteration 2) Details
 - **UI/DOM & Accessibility Fixes (`PersistentPlaybackDock.tsx`, `SoundLabDrawer.tsx`, `QueueDrawer.tsx`, `SearchDiscoveryDrawer.tsx`, `SpectrumCanvas.tsx`)**:
@@ -297,9 +313,9 @@ Following adversarial evaluation by `challenger_m3_1` (`REQUEST_CHANGES`) and se
 - [x] Feature branch work completely isolated to `../gatekeep-engine-v2` (`feature/gatekeep-engine-v2`)
 - [x] Zero-proxy streaming architecture enforced across all provider research and PoC implementations
 - [x] TypeScript compiler (`npx tsc --noEmit`) passes with 0 errors
-- [x] Full regression test suite (`npm test`) passes with 341/341 tests green
+- [x] Full regression test suite (`npm test`) passes with 381/381 tests green
 - [x] Subsystem contracts test suite passes with 32/32 tests green
-- [x] PoC playback & DSP test suite passes with 28/28 tests green
+- [x] PoC playback & DSP test suite passes with 28/28 tests green (441/441 total)
 
 ## 6. Blockers & Risks
 - **Current Blockers**: None. All Phase 0 and Phase 1 objectives are 100% complete.
