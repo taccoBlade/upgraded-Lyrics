@@ -3,172 +3,350 @@
 import { useEffect, useRef, useCallback } from 'react';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
-import { registerActiveAnalyser } from '@/lib/audioAnalysis';
-import { Volume2 } from 'lucide-react';
+import { registerSoundCore } from '@/lib/audioAnalysis';
+import { getSharedSoundCore } from '@/engine/sound';
 
 export function AudioController() {
-  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const dspAudioRef = useRef<HTMLAudioElement | null>(null);
+  const nativeAudioRef = useRef<HTMLAudioElement | null>(null);
   const rafIdRef = useRef<number | null>(null);
-  const audioCtxRef = useRef<AudioContext | null>(null);
-  const sourceConnectedRef = useRef(false);
+  const currentTrackIdRef = useRef<string>('');
+  const routedSrcRef = useRef<string>('');
+  const routeRequestIdRef = useRef<number>(0);
+  const isRoutingRef = useRef<boolean>(false);
+  const lastTrackChangeTimeRef = useRef<number>(Date.now());
 
   const mode = usePlayerStore((s) => s.mode);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const volume = usePlayerStore((s) => s.volume);
   const isMuted = usePlayerStore((s) => s.isMuted);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
-  const currentTrackIdRef = useRef<string>(currentTrack.id);
   const seekTarget = usePlayerStore((s) => s.seekTarget);
-  const isAutoplayBlocked = usePlayerStore((s) => s.isAutoplayBlocked);
-  const lastTrackChangeTimeRef = useRef<number>(Date.now());
 
-  const setCurrentTimeMs = usePlayerStore((s) => s.setCurrentTimeMs);
-  const setIsPlaying = usePlayerStore((s) => s.setIsPlaying);
+  const eqBandsDb = usePlayerStore((s) => s.eqBandsDb);
+  const preampGainDb = usePlayerStore((s) => s.preampGainDb);
+  const stereoBalance = usePlayerStore((s) => s.stereoBalance);
+  const isMono = usePlayerStore((s) => s.isMono);
+
   const setIsAutoplayBlocked = usePlayerStore((s) => s.setIsAutoplayBlocked);
   const clearSeekTarget = usePlayerStore((s) => s.clearSeekTarget);
   const nextTrack = usePlayerStore((s) => s.nextTrack);
+  const setAudioAnalysisStatus = usePlayerStore((s) => s.setAudioAnalysisStatus);
 
-  const lastPollTimestamp = useSpotifyStore((s) => s.lastPollTimestamp);
-  const spotifyProgressMs = useSpotifyStore((s) => s.spotifyProgressMs);
+  const getActiveAudio = useCallback((): HTMLAudioElement | null => {
+    const core = getSharedSoundCore();
+    return core.getActiveElement() ?? dspAudioRef.current;
+  }, []);
 
-  // Sync volume and mute to audio element
+  const ensureSoundCoreInitialized = useCallback(async () => {
+    const dspAudio = dspAudioRef.current;
+    const nativeAudio = nativeAudioRef.current;
+    if (!dspAudio || !nativeAudio) return null;
+
+    const soundCore = getSharedSoundCore();
+    if (!soundCore.state.isInitialized) {
+      await soundCore.initialize(dspAudio, nativeAudio);
+
+      const storeState = usePlayerStore.getState();
+      for (let i = 0; i < 10; i++) {
+        soundCore.setBandGain(i, storeState.eqBandsDb[i] ?? 0);
+      }
+      soundCore.setPreampGain(storeState.preampGainDb);
+      soundCore.setStereoBalance(storeState.stereoBalance);
+      soundCore.setMono(storeState.isMono);
+      soundCore.setMasterVolume(storeState.isMuted ? 0 : storeState.volume);
+      setAudioAnalysisStatus(soundCore.state.analysisAvailable, soundCore.state.degradationReason);
+    }
+    if (usePlayerStore.getState().mode === 'demo') {
+      registerSoundCore(soundCore);
+    }
+    return soundCore;
+  }, [setAudioAnalysisStatus]);
+
+  // Clean unmount teardown
   useEffect(() => {
-    if (audioRef.current) {
-      audioRef.current.volume = isMuted ? 0 : volume;
-      audioRef.current.muted = isMuted;
+    return () => {
+      routeRequestIdRef.current += 1;
+      isRoutingRef.current = false;
+      currentTrackIdRef.current = '';
+      routedSrcRef.current = '';
+      registerSoundCore(null);
+      const core = getSharedSoundCore();
+      if (core.state.isInitialized) {
+        core.dispose();
+      }
+    };
+  }, []);
+
+  // Sync volume and mute to SoundCore (dspAudio stays 1.0, masterGain & nativeAudio scale)
+  useEffect(() => {
+    const targetVolume = isMuted ? 0 : volume;
+    const soundCore = getSharedSoundCore();
+    soundCore.setMasterVolume(targetVolume);
+    if (nativeAudioRef.current) {
+      nativeAudioRef.current.volume = targetVolume;
+      nativeAudioRef.current.muted = isMuted;
+    }
+    if (dspAudioRef.current) {
+      dspAudioRef.current.volume = 1.0;
+      dspAudioRef.current.muted = false;
     }
   }, [volume, isMuted]);
 
-  // Handle Seek requests
+  // Sync DSP parameters to SoundCore when updated
   useEffect(() => {
-    if (seekTarget !== null && audioRef.current && mode === 'demo') {
-      audioRef.current.currentTime = seekTarget / 1000;
-      clearSeekTarget();
+    const soundCore = getSharedSoundCore();
+    if (!soundCore.state.isInitialized) return;
+    for (let i = 0; i < 10; i++) {
+      soundCore.setBandGain(i, eqBandsDb[i] ?? 0);
     }
-  }, [seekTarget, mode, clearSeekTarget]);
+    soundCore.setPreampGain(preampGainDb);
+    soundCore.setStereoBalance(stereoBalance);
+    soundCore.setMono(isMono);
+  }, [eqBandsDb, preampGainDb, stereoBalance, isMono]);
 
-  const ensureAudioNodes = useCallback(() => {
-    const audio = audioRef.current;
-    if (!audio || sourceConnectedRef.current) return;
-
-    try {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!AudioCtx) return;
-
-      if (!audioCtxRef.current) {
-        audioCtxRef.current = new AudioCtx();
-      }
-      const ctx = audioCtxRef.current;
-      if (ctx.state === 'suspended') {
-        ctx.resume().catch(() => {});
-      }
-
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 64;
-      analyser.smoothingTimeConstant = 0.8;
-
-      const source = ctx.createMediaElementSource(audio);
-      source.connect(analyser);
-      analyser.connect(ctx.destination);
-
-      sourceConnectedRef.current = true;
-      registerActiveAnalyser(analyser);
-    } catch (err) {
-      console.warn('Web Audio DSP connection skipped:', err);
-    }
-  }, []);
-
-  // Immediately pause HTML audio when switching away from demo mode or when no audio source
+  // Immediately pause HTML audio and cancel pending routes when switching away from demo mode or when no audio source
   useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio) return;
     if (mode !== 'demo' || !currentTrack.audioSrc) {
-      if (!audio.paused) {
-        audio.pause();
+      routeRequestIdRef.current += 1;
+      isRoutingRef.current = false;
+      currentTrackIdRef.current = '';
+      routedSrcRef.current = '';
+      if (dspAudioRef.current && !dspAudioRef.current.paused) {
+        dspAudioRef.current.pause();
+      }
+      if (nativeAudioRef.current && !nativeAudioRef.current.paused) {
+        nativeAudioRef.current.pause();
+      }
+      if (mode === 'spotify') {
+        registerSoundCore(null);
+        setAudioAnalysisStatus(false, 'UNSUPPORTED');
       }
     }
-  }, [mode, currentTrack.audioSrc]);
+  }, [mode, currentTrack.audioSrc, setAudioAnalysisStatus]);
 
-  // Handle track changes in Demo mode
+  // Handle track changes in Demo / Online Catalog mode via dual-element SoundCore
   useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio || mode !== 'demo') return;
+    if (mode !== 'demo') {
+      routeRequestIdRef.current += 1;
+      isRoutingRef.current = false;
+      return;
+    }
 
     const rawSrc = currentTrack.audioSrc;
     if (!rawSrc) {
-      if (!audio.paused) audio.pause();
+      routeRequestIdRef.current += 1;
+      isRoutingRef.current = false;
+      if (dspAudioRef.current && !dspAudioRef.current.paused) dspAudioRef.current.pause();
+      if (nativeAudioRef.current && !nativeAudioRef.current.paused) nativeAudioRef.current.pause();
+      routedSrcRef.current = '';
       return;
     }
 
-    const resolvedTarget = new URL(rawSrc, window.location.origin).href;
     const trackChanged = currentTrackIdRef.current !== currentTrack.id;
+    const srcChanged = routedSrcRef.current !== rawSrc;
+    if (!trackChanged && !srcChanged) return;
+
     currentTrackIdRef.current = currentTrack.id;
+    routedSrcRef.current = rawSrc;
+    lastTrackChangeTimeRef.current = Date.now();
+    const requestId = ++routeRequestIdRef.current;
+    isRoutingRef.current = true;
 
-    if (audio.src !== resolvedTarget || trackChanged) {
-      lastTrackChangeTimeRef.current = Date.now();
-      audio.src = rawSrc;
-      audio.load();
+    const matchingQueueTrack = usePlayerStore.getState().queue.find((t) => t.id === currentTrack.id);
+    const expectedCORS = matchingQueueTrack?.stream?.requiresCORS ?? true;
 
-      if (isPlaying) {
-        audio
-          .play()
-          .then(() => {
-            setIsAutoplayBlocked(false);
-            ensureAudioNodes();
-          })
-          .catch((err) => {
-            if (err.name === 'NotAllowedError') {
-              setIsAutoplayBlocked(true);
-            } else {
-              console.warn('Audio play failed:', err);
-            }
-          });
+    void (async () => {
+      try {
+        const soundCore = await ensureSoundCoreInitialized();
+        if (!soundCore || routeRequestIdRef.current !== requestId) return;
+        if (usePlayerStore.getState().mode !== 'demo') return;
+
+        await soundCore.routeStream(rawSrc, expectedCORS);
+        if (routeRequestIdRef.current !== requestId) return;
+        if (usePlayerStore.getState().mode !== 'demo') return;
+
+        setAudioAnalysisStatus(soundCore.state.analysisAvailable, soundCore.state.degradationReason);
+
+        const storeState = usePlayerStore.getState();
+        soundCore.setMasterVolume(storeState.isMuted ? 0 : storeState.volume);
+
+        const activeAudio = soundCore.getActiveElement();
+        if (!activeAudio) return;
+        activeAudio.load();
+
+        // Apply any seekTarget queued before or during async routeStream + load()
+        const postLoadState = usePlayerStore.getState();
+        if (postLoadState.seekTarget !== null) {
+          if (Number.isFinite(postLoadState.seekTarget)) {
+            activeAudio.currentTime = Math.max(0, postLoadState.seekTarget) / 1000;
+          }
+          clearSeekTarget();
+        }
+
+        isRoutingRef.current = false;
+
+        if (postLoadState.mode !== 'demo' || !postLoadState.isPlaying) return;
+
+        await soundCore.resumeContext();
+        if (routeRequestIdRef.current !== requestId) return;
+        const prePlayState = usePlayerStore.getState();
+        if (prePlayState.mode !== 'demo' || !prePlayState.isPlaying) return;
+
+        try {
+          await activeAudio.play();
+          if (routeRequestIdRef.current !== requestId) {
+            activeAudio.pause();
+            return;
+          }
+          const postPlayState = usePlayerStore.getState();
+          if (postPlayState.mode !== 'demo' || !postPlayState.isPlaying) {
+            activeAudio.pause();
+            return;
+          }
+          setIsAutoplayBlocked(false);
+          setAudioAnalysisStatus(soundCore.state.analysisAvailable, soundCore.state.degradationReason);
+        } catch (err: any) {
+          if (routeRequestIdRef.current !== requestId) return;
+          if (err?.name === 'NotAllowedError') {
+            setIsAutoplayBlocked(true);
+          } else {
+            console.warn('Audio play failed:', err);
+          }
+        }
+      } finally {
+        if (routeRequestIdRef.current === requestId) {
+          isRoutingRef.current = false;
+        }
       }
-    }
-  }, [currentTrack.id, currentTrack.audioSrc, mode, isPlaying, setIsAutoplayBlocked, ensureAudioNodes]);
+    })();
 
-  // Handle Play / Pause commands in Demo mode
+    return () => {
+      routeRequestIdRef.current += 1;
+      if (isRoutingRef.current) {
+        currentTrackIdRef.current = '';
+        routedSrcRef.current = '';
+      }
+      isRoutingRef.current = false;
+    };
+  }, [
+    currentTrack.id,
+    currentTrack.audioSrc,
+    mode,
+    ensureSoundCoreInitialized,
+    setIsAutoplayBlocked,
+    setAudioAnalysisStatus,
+    clearSeekTarget,
+  ]);
+
+  // Handle Seek requests (deferred while async routeStream + load() is pending)
   useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio) return;
+    const routePending =
+      isRoutingRef.current ||
+      (mode === 'demo' &&
+        Boolean(currentTrack.audioSrc) &&
+        (currentTrackIdRef.current !== currentTrack.id || routedSrcRef.current !== currentTrack.audioSrc));
+    if (routePending) return;
 
+    const activeAudio = getActiveAudio();
+    if (seekTarget !== null && activeAudio && mode === 'demo') {
+      if (Number.isFinite(seekTarget)) {
+        activeAudio.currentTime = Math.max(0, seekTarget) / 1000;
+      }
+      clearSeekTarget();
+    }
+  }, [seekTarget, mode, currentTrack.id, currentTrack.audioSrc, clearSeekTarget, getActiveAudio]);
+
+  // Handle Play / Pause commands in Demo / Online Catalog mode
+  useEffect(() => {
     if (mode !== 'demo' || !currentTrack.audioSrc) {
-      if (!audio.paused) audio.pause();
+      if (dspAudioRef.current && !dspAudioRef.current.paused) dspAudioRef.current.pause();
+      if (nativeAudioRef.current && !nativeAudioRef.current.paused) nativeAudioRef.current.pause();
       return;
     }
+
+    const soundCore = getSharedSoundCore();
+    const activeAudio = soundCore.getActiveElement() ?? dspAudioRef.current;
+    if (!activeAudio) return;
 
     if (isPlaying) {
-      if (audio.paused) {
-        audio
-          .play()
-          .then(() => {
+      if (!isRoutingRef.current && activeAudio.paused && activeAudio.src) {
+        const requestId = routeRequestIdRef.current;
+        void (async () => {
+          const core = await ensureSoundCoreInitialized();
+          if (routeRequestIdRef.current !== requestId) return;
+          const afterInit = usePlayerStore.getState();
+          if (afterInit.mode !== 'demo' || !afterInit.isPlaying) return;
+
+          if (core) {
+            await core.resumeContext();
+            if (routeRequestIdRef.current !== requestId) return;
+            const afterResume = usePlayerStore.getState();
+            if (afterResume.mode !== 'demo' || !afterResume.isPlaying) return;
+            setAudioAnalysisStatus(core.state.analysisAvailable, core.state.degradationReason);
+          }
+
+          const targetAudio = core?.getActiveElement() ?? activeAudio;
+          if (!targetAudio.src) return;
+          try {
+            await targetAudio.play();
+            const afterPlay = usePlayerStore.getState();
+            if (
+              routeRequestIdRef.current !== requestId ||
+              afterPlay.mode !== 'demo' ||
+              !afterPlay.isPlaying
+            ) {
+              targetAudio.pause();
+              return;
+            }
             setIsAutoplayBlocked(false);
-            ensureAudioNodes();
-          })
-          .catch((err) => {
-            if (err.name === 'NotAllowedError') {
+          } catch (err: any) {
+            if (routeRequestIdRef.current !== requestId) return;
+            if (err?.name === 'NotAllowedError') {
               setIsAutoplayBlocked(true);
             } else {
               console.warn('Audio play failed:', err);
             }
-          });
+          }
+        })();
       }
     } else {
-      if (!audio.paused) {
-        audio.pause();
+      if (dspAudioRef.current && !dspAudioRef.current.paused) {
+        dspAudioRef.current.pause();
+      }
+      if (nativeAudioRef.current && !nativeAudioRef.current.paused) {
+        nativeAudioRef.current.pause();
       }
     }
-  }, [isPlaying, mode, currentTrack.audioSrc, setIsAutoplayBlocked, ensureAudioNodes]);
+  }, [
+    isPlaying,
+    mode,
+    currentTrack.audioSrc,
+    ensureSoundCoreInitialized,
+    setIsAutoplayBlocked,
+    setAudioAnalysisStatus,
+  ]);
 
   // High-frequency 60fps requestAnimationFrame synchronization loop
   const syncLoop = useCallback(() => {
     const playerState = usePlayerStore.getState();
 
     if (playerState.mode === 'demo') {
-      const audio = audioRef.current;
+      const soundCore = getSharedSoundCore();
+      const audio = soundCore.getActiveElement() ?? dspAudioRef.current;
       if (audio && !audio.paused && !audio.seeking) {
         const timeMs = Math.round(audio.currentTime * 1000);
         playerState.setCurrentTimeMs(timeMs);
+      }
+      if (
+        soundCore.state.isInitialized &&
+        (playerState.analysisAvailable !== soundCore.state.analysisAvailable ||
+          playerState.degradationReason !== soundCore.state.degradationReason)
+      ) {
+        playerState.setAudioAnalysisStatus(
+          soundCore.state.analysisAvailable,
+          soundCore.state.degradationReason
+        );
       }
     } else if (playerState.mode === 'spotify') {
       // 60fps interpolation for Spotify observer mode
@@ -204,61 +382,86 @@ export function AudioController() {
   }, [syncLoop]);
 
   // Resilient audio event listeners
-  const handleEnded = useCallback(() => {
-    const audio = audioRef.current;
-    if (!audio) return;
+  const handleEnded = useCallback(
+    (e: React.SyntheticEvent<HTMLAudioElement, Event>) => {
+      const soundCore = getSharedSoundCore();
+      const activeAudio = soundCore.getActiveElement() ?? dspAudioRef.current;
+      const audio = e.currentTarget;
+      if (!activeAudio || audio !== activeAudio) return;
 
-    // Cooldown guard: prevent spurious skips right after track load
-    if (Date.now() - lastTrackChangeTimeRef.current < 2500) {
-      return;
-    }
-
-    // Progress guard: ignore ended event if audio played less than 2s (spurious browser event)
-    if (audio.currentTime < 2) {
-      return;
-    }
-
-    // Only advance when audio actually reached the end of the track
-    if (audio.duration && audio.currentTime >= audio.duration - 1.5) {
-      nextTrack();
-    }
-  }, [nextTrack]);
-
-  const handleError = useCallback((e: React.SyntheticEvent<HTMLAudioElement, Event>) => {
-    console.warn('Demo audio error encountered:', e);
-    // CRITICAL: NEVER call nextTrack() on error to prevent cascading skip storms.
-    // If an external audio preview fails (CORS / network / expired CDN URL), fall back safely to a reliable local audio track:
-    const audio = audioRef.current;
-    if (audio && audio.src && audio.src.includes('audio-ssl.itunes.apple.com')) {
-      audio.src = '/demo/bathroom-vibes/somebody-else.mp3';
-      audio.load();
-      if (usePlayerStore.getState().isPlaying) {
-        audio.play().catch(() => {});
+      // Cooldown guard: prevent spurious skips right after track load
+      if (Date.now() - lastTrackChangeTimeRef.current < 2500) {
+        return;
       }
-    }
-  }, []);
 
-  const handleManualUnmute = () => {
-    if (audioRef.current) {
-      audioRef.current
-        .play()
-        .then(() => {
-          setIsAutoplayBlocked(false);
-          setIsPlaying(true);
-        })
-        .catch((err) => {
-          console.error('Manual play failed:', err);
-        });
-    }
-  };
+      // Progress guard: ignore ended event if audio played less than 2s (spurious browser event)
+      if (audio.currentTime < 2) {
+        return;
+      }
+
+      // Only advance when audio actually reached the end of the track
+      if (audio.duration && audio.currentTime >= audio.duration - 1.5) {
+        nextTrack();
+      }
+    },
+    [nextTrack]
+  );
+
+  const handleError = useCallback(
+    (e: React.SyntheticEvent<HTMLAudioElement, Event>) => {
+      if (usePlayerStore.getState().mode !== 'demo') return;
+      const soundCore = getSharedSoundCore();
+      const activeAudio = soundCore.getActiveElement() ?? dspAudioRef.current;
+      const audio = e.currentTarget;
+      if (audio !== activeAudio) return;
+
+      console.warn('Demo audio error encountered:', e);
+      // CRITICAL: NEVER call nextTrack() on error to prevent cascading skip storms.
+      // If an external audio preview fails (CORS / network / expired CDN URL), fall back safely to a reliable local audio track:
+      if (audio && audio.src && audio.src.includes('audio-ssl.itunes.apple.com')) {
+        const fallbackSrc = '/demo/bathroom-vibes/somebody-else.mp3';
+        routedSrcRef.current = fallbackSrc;
+        const requestId = ++routeRequestIdRef.current;
+        isRoutingRef.current = true;
+        void (async () => {
+          try {
+            await soundCore.routeStream(fallbackSrc, true);
+            if (routeRequestIdRef.current !== requestId || usePlayerStore.getState().mode !== 'demo') {
+              return;
+            }
+            const nextActive = soundCore.getActiveElement() ?? audio;
+            nextActive.load();
+            isRoutingRef.current = false;
+            const latest = usePlayerStore.getState();
+            if (latest.mode === 'demo' && latest.isPlaying) {
+              await nextActive.play().catch(() => {});
+            }
+          } finally {
+            if (routeRequestIdRef.current === requestId) {
+              isRoutingRef.current = false;
+            }
+          }
+        })();
+      }
+    },
+    []
+  );
 
   return (
-    <audio
-      ref={audioRef}
-      preload="none"
-      crossOrigin="anonymous"
-      onEnded={handleEnded}
-      onError={handleError}
-    />
+    <>
+      <audio
+        ref={dspAudioRef}
+        preload="none"
+        crossOrigin="anonymous"
+        onEnded={handleEnded}
+        onError={handleError}
+      />
+      <audio
+        ref={nativeAudioRef}
+        preload="none"
+        onEnded={handleEnded}
+        onError={handleError}
+      />
+    </>
   );
 }

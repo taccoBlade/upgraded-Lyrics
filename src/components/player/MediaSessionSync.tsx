@@ -1,0 +1,94 @@
+'use client';
+
+import { useEffect, useRef } from 'react';
+import { usePlayerStore } from '@/stores/usePlayerStore';
+import { MediaSessionManager } from '@/engine/playback/MediaSessionManager';
+
+export function MediaSessionSync() {
+  const managerRef = useRef<MediaSessionManager | null>(null);
+
+  const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const isPlaying = usePlayerStore((s) => s.isPlaying);
+  const currentTimeMs = usePlayerStore((s) => s.currentTimeMs);
+  const durationMs = usePlayerStore((s) => s.durationMs);
+
+  // Initialize and wire action handlers
+  useEffect(() => {
+    const manager = new MediaSessionManager();
+    managerRef.current = manager;
+
+    if (!manager.isSupported()) return;
+
+    manager.setActionHandlers({
+      play: () => usePlayerStore.getState().setIsPlaying(true),
+      pause: () => usePlayerStore.getState().setIsPlaying(false),
+      seekto: (details) => {
+        if (details.seekTime !== undefined) {
+          usePlayerStore.getState().seekTo(details.seekTime * 1000);
+        }
+      },
+      seekforward: (details) => {
+        const offsetSec = details.seekOffset ?? 10;
+        const state = usePlayerStore.getState();
+        state.seekTo(state.currentTimeMs + offsetSec * 1000);
+      },
+      seekbackward: (details) => {
+        const offsetSec = details.seekOffset ?? 10;
+        const state = usePlayerStore.getState();
+        state.seekTo(state.currentTimeMs - offsetSec * 1000);
+      },
+      previoustrack: () => usePlayerStore.getState().prevTrack(),
+      nexttrack: () => usePlayerStore.getState().nextTrack(),
+      stop: () => {
+        const state = usePlayerStore.getState();
+        state.setIsPlaying(false);
+        state.seekTo(0);
+      },
+    });
+
+    return () => {
+      manager.dispose();
+    };
+  }, []);
+
+  // Sync metadata
+  useEffect(() => {
+    const manager = managerRef.current;
+    if (!manager || !manager.isSupported()) return;
+
+    if (currentTrack && currentTrack.title) {
+      manager.updateMetadata({
+        title: currentTrack.title,
+        artist: currentTrack.artist || 'Unknown Artist',
+        album: currentTrack.album || 'GATEKEEP',
+        albumArt: currentTrack.albumArt || undefined,
+      });
+    } else {
+      manager.updateMetadata(null);
+    }
+  }, [currentTrack?.title, currentTrack?.artist, currentTrack?.album, currentTrack?.albumArt]);
+
+  // Sync playback state
+  useEffect(() => {
+    const manager = managerRef.current;
+    if (!manager || !manager.isSupported()) return;
+
+    manager.updatePlaybackState(isPlaying ? 'playing' : 'paused');
+  }, [isPlaying]);
+
+  // Sync position state (throttled inside manager)
+  useEffect(() => {
+    const manager = managerRef.current;
+    if (!manager || !manager.isSupported()) return;
+
+    if (durationMs > 0) {
+      manager.updatePositionState({
+        duration: durationMs / 1000,
+        position: currentTimeMs / 1000,
+        playbackRate: 1.0,
+      });
+    }
+  }, [currentTimeMs, durationMs]);
+
+  return null;
+}

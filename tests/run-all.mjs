@@ -51,7 +51,9 @@ async function loadSuites() {
       import('./tier1/f66_f70_new_themes.test.mjs'),
       import('./tier1/f71_spotify_sync_and_header.test.mjs'),
       import('./tier1/f72_theme_cover_transitions.test.mjs'),
-      import('./tier1/f73_typography_engine.test.mjs')
+      import('./tier1/f73_typography_engine.test.mjs'),
+      import('./tier1/f74_mediasession_player_transport.test.mjs'),
+      import('./tier1/f75_sound_lab_dsp.test.mjs')
     );
   }
 
@@ -63,6 +65,7 @@ async function loadSuites() {
       import('./tier2/b19_b24_shader_boundaries.test.mjs'),
       import('./tier2/b56_b60_nextauth_boundaries.test.mjs'),
       import('./tier2/b56_b60_adversarial_stress.test.mjs'),
+      import('./tier2/b61_sound_lab_boundaries.test.mjs'),
     );
   }
 

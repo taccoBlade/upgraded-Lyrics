@@ -20,7 +20,7 @@ import {
   PLAYBACK_TIMING_CONFIG,
   shouldTriggerTrackEnd,
   createInitialPlaybackSnapshot,
-} from './index';
+} from './fsm';
 
 export class PlaybackCore implements IPlaybackCore {
   private _snapshot: PlaybackStateSnapshot;
@@ -224,7 +224,8 @@ export class PlaybackCore implements IPlaybackCore {
   }
 
   public async seekTo(targetMs: number): Promise<void> {
-    const clamped = Math.max(0, Math.min(this._snapshot.durationMs || targetMs, targetMs));
+    const safeTargetMs = Number.isFinite(targetMs) ? targetMs : 0;
+    const clamped = Math.max(0, Math.min(this._snapshot.durationMs || safeTargetMs, safeTargetMs));
     this.dispatch({ type: 'SEEK_START', targetMs: clamped });
     this.updateSnapshot({ isSeeking: true, currentTimeMs: clamped });
 

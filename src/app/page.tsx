@@ -7,6 +7,7 @@ import { useSpotifyStore } from '@/stores/useSpotifyStore';
 import { ControlBar } from '@/components/navigation/ControlBar';
 import { KineticLyrics } from '@/components/visualizer/KineticLyrics';
 import { AudioController } from '@/components/player/AudioController';
+import { MediaSessionSync } from '@/components/player/MediaSessionSync';
 import { SpotifyWebPlayer } from '@/components/player/SpotifyWebPlayer';
 import { SpotifySetupModal } from '@/components/player/SpotifySetupModal';
 import { NoDeviceModal } from '@/components/modals/NoDeviceModal';
@@ -101,6 +102,7 @@ export default function HomePage() {
 
         {/* Background Audio Engine & Modals */}
         <AudioController />
+        <MediaSessionSync />
         <SpotifyWebPlayer />
         <SpotifySetupModal isOpen={isSetupModalOpen} onClose={closeSetupModal} />
         <NoDeviceModal />

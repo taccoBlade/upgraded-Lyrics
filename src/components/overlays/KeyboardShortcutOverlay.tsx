@@ -19,6 +19,8 @@ interface ShortcutItem {
 const SHORTCUTS: ShortcutItem[] = [
   { key: 'T', label: 'Cycle Visualizer Theme', description: 'Switch between 10 kinetic shader aesthetics' },
   { key: 'Space', label: 'Play / Pause', description: 'Toggle live audio and lyric tracking' },
+  { key: 'E', label: 'Toggle Sound Lab & EQ', description: 'Open 10-band equalizer, spectrum & DSP controls' },
+  { key: '/', label: 'Search Online Catalog', description: 'Open searchable Audius, Jamendo & Demo catalog' },
   { key: '[ / ]', label: 'Nudge Sync Timing', description: 'Fine-tune lyric sync offset (-50ms / +50ms, Shift: 200ms)' },
   { key: '\\', label: 'Reset Sync Offset', description: 'Reset lyric synchronization offset to 0ms' },
   { key: 'F', label: 'Toggle Fullscreen', description: 'Immersive edge-to-edge ambient display' },

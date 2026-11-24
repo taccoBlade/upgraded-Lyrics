@@ -11,7 +11,7 @@ import type {
 } from '../types/catalog';
 import type { GatekeepTrack, StreamDescriptor, CatalogSearchResult } from '../types/track';
 
-import { ProviderQuotaExceededError } from './index';
+import { ProviderQuotaExceededError } from './errors';
 
 export class JamendoProvider implements ICatalogProvider {
   public readonly id = 'jamendo';
@@ -26,19 +26,36 @@ export class JamendoProvider implements ICatalogProvider {
 
   private readonly clientId: string;
   private readonly baseUrl = 'https://api.jamendo.com/v3.0';
+  private readonly cache = new Map<string, { result: CatalogSearchResult; expiresAt: number }>();
+  private readonly CACHE_TTL_MS = 180_000; // 3 minutes TTL
 
   constructor(clientId = 'demo_client_id') {
     this.clientId = clientId;
   }
 
   public async search(query: CatalogSearchQuery): Promise<CatalogSearchResult> {
-    const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (query.signal?.aborted) {
+      throw new DOMException('Aborted', 'AbortError');
+    }
+
     const limit = query.limit ?? 20;
     const offset = query.offset ?? 0;
-    const url = `${this.baseUrl}/tracks/?client_id=${this.clientId}&format=json&search=${encodeURIComponent(query.query)}&audioformat=mp32&limit=${limit}&offset=${offset}&include=musicinfo`;
+    const genreParam = query.genre ? `&tags=${encodeURIComponent(query.genre)}` : '';
+    const cacheKey = `${(query.query || '').trim().toLowerCase()}:${limit}:${offset}:${query.genre || ''}`;
+
+    const cached = this.cache.get(cacheKey);
+    if (cached && Date.now() < cached.expiresAt) {
+      return {
+        ...cached.result,
+        latencyMs: 1,
+      };
+    }
+
+    const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const url = `${this.baseUrl}/tracks/?client_id=${this.clientId}&format=json&search=${encodeURIComponent(query.query)}&audioformat=mp32&limit=${limit}&offset=${offset}${genreParam}&include=musicinfo`;
 
     try {
-      const res = await fetch(url);
+      const res = await fetch(url, { signal: query.signal });
       if (res.status === 429) {
         throw new ProviderQuotaExceededError(this.id, 60);
       }
@@ -68,7 +85,7 @@ export class JamendoProvider implements ICatalogProvider {
       }));
 
       const end = typeof performance !== 'undefined' ? performance.now() : Date.now();
-      return {
+      const result: CatalogSearchResult = {
         tracks,
         total: data.headers?.results_count || tracks.length,
         offset,
@@ -76,7 +93,13 @@ export class JamendoProvider implements ICatalogProvider {
         providerId: this.id,
         latencyMs: Math.round(end - start),
       };
+
+      this.cache.set(cacheKey, { result, expiresAt: Date.now() + this.CACHE_TTL_MS });
+      return result;
     } catch (err: any) {
+      if (err?.name === 'AbortError' || (typeof DOMException !== 'undefined' && err instanceof DOMException && err.name === 'AbortError')) {
+        throw err;
+      }
       if (err instanceof ProviderQuotaExceededError) throw err;
       return {
         tracks: [],

@@ -17,6 +17,8 @@ import {
   Sparkles,
   Lock,
   Command,
+  Search,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { SpotifyLoginButton } from '@/components/auth/SpotifyLoginButton';
 import { KeyboardShortcutOverlay } from '@/components/overlays/KeyboardShortcutOverlay';
@@ -31,6 +33,15 @@ export function ControlBar() {
   const prevTrack = usePlayerStore((s) => s.prevTrack);
   const mode = usePlayerStore((s) => s.mode);
   const isHudVisible = usePlayerStore((s) => s.isHudVisible);
+  const toggleSearchDrawer = usePlayerStore((s) => s.toggleSearchDrawer);
+  const isSoundLabOpen = usePlayerStore((s) => s.isSoundLabOpen);
+  const toggleSoundLab = usePlayerStore((s) => s.toggleSoundLab);
+  const eqBandsDb = usePlayerStore((s) => s.eqBandsDb);
+  const preampGainDb = usePlayerStore((s) => s.preampGainDb);
+  const stereoBalance = usePlayerStore((s) => s.stereoBalance);
+  const isMono = usePlayerStore((s) => s.isMono);
+  const isDspModified =
+    eqBandsDb.some((g) => g !== 0) || preampGainDb !== 0 || stereoBalance !== 0 || isMono;
 
   const openSetupModal = useSpotifyStore((s) => s.openSetupModal);
 
@@ -84,7 +95,12 @@ export function ControlBar() {
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement ||
+        (e.target as HTMLElement | null)?.isContentEditable
+      ) {
         if (e.key === 'Escape') {
           setActivePopover(null);
           setIsShortcutsOpen(false);
@@ -115,6 +131,16 @@ export function ControlBar() {
         e.preventDefault();
         triggerHaptic('light');
         setIsShortcutsOpen((prev) => !prev);
+      } else if (e.key === '/' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (!usePlayerStore.getState().isHudVisible) return;
+        e.preventDefault();
+        triggerHaptic('light');
+        toggleSearchDrawer();
+      } else if ((e.key === 'e' || e.key === 'E') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (!usePlayerStore.getState().isHudVisible) return;
+        e.preventDefault();
+        triggerHaptic('light');
+        toggleSoundLab();
       } else if (e.key === 't' || e.key === 'T') {
         triggerHaptic('light');
         playModeWhoosh();
@@ -193,6 +219,8 @@ export function ControlBar() {
     mode,
     nextTrack,
     prevTrack,
+    toggleSearchDrawer,
+    toggleSoundLab,
   ]);
 
   return (
@@ -233,6 +261,36 @@ export function ControlBar() {
               >
                 {/* Spotify Connection Button */}
                 <SpotifyLoginButton variant="compact" />
+
+                {/* Search Online Catalog Button */}
+                <button
+                  onClick={() => {
+                    triggerHaptic('light');
+                    toggleSearchDrawer();
+                  }}
+                  className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#0A0C10]/70 hover:bg-white/10 border border-white/10 text-neutral-300 hover:text-white transition flex items-center justify-center cursor-pointer backdrop-blur-xl"
+                  title="Search Online Catalog (/)"
+                  aria-label="Search Online Catalog"
+                >
+                  <Search size={12} />
+                </button>
+
+                {/* Sound Lab & EQ Button */}
+                <button
+                  onClick={() => {
+                    triggerHaptic('light');
+                    toggleSoundLab();
+                  }}
+                  className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#0A0C10]/70 hover:bg-white/10 border transition flex items-center justify-center cursor-pointer backdrop-blur-xl ${
+                    isSoundLabOpen || isDspModified
+                      ? 'border-emerald-500/50 text-emerald-400'
+                      : 'border-white/10 text-neutral-300 hover:text-white'
+                  }`}
+                  title="Sound Lab & EQ (E)"
+                  aria-label="Toggle Sound Lab"
+                >
+                  <SlidersHorizontal size={12} />
+                </button>
 
                 {/* Shortcuts Icon */}
                 <button

@@ -24,10 +24,57 @@ export interface AudioEnergy {
   readonly treble: number;
   /** Composite psychoacoustically weighted energy (0.50*bass + 0.35*mid + 0.15*treble) */
   readonly overall: number;
+  /** Band 1 (4-band tap): Sub-bass energy (0.0 to 1.0, bins 0-3 ~ 0-689 Hz) */
+  readonly subBass?: number;
+  /** Band 2 (4-band tap): Low-mids energy (0.0 to 1.0, bins 4-19 ~ 689-3445 Hz) */
+  readonly lowMids?: number;
+  /** Band 3 (4-band tap): Upper-mids energy (0.0 to 1.0, bins 20-70 ~ 3445-12058 Hz) */
+  readonly upperMids?: number;
   /** True if real FFT frequency data was analyzed; false if procedural fallback is active */
   readonly analysisAvailable: boolean;
   /** Active degradation reason if analysisAvailable is false */
   readonly degradationReason?: DegradationReason;
+}
+
+/**
+ * Sound Lab preset identifiers.
+ */
+export type SoundLabPresetId =
+  | 'flat'
+  | 'bass-boost'
+  | 'vocal-clarity'
+  | 'late-night'
+  | 'acoustic'
+  | 'custom'
+  | (string & {});
+
+/**
+ * Live headroom & clipping protection telemetry computed from EQ/preamp
+ * cascade gain and pre-master-gain AnalyserNode peak levels.
+ */
+export interface HeadroomTelemetry {
+  readonly preampGainDb: number;
+  readonly peakCombinedGainDb: number;
+  readonly preAttenuationGainDb: number;
+  readonly headroomMarginDb: number;
+  readonly isCompensating: boolean;
+  readonly livePeakDbfs: number;
+  readonly compensatedPeakDbfs: number;
+  readonly clippingDetected: boolean;
+  readonly analysisAvailable: boolean;
+}
+
+/**
+ * Persisted Sound Lab user DSP configuration (stored in localStorage).
+ */
+export interface SoundLabPersistedSettings {
+  readonly activePresetId: string;
+  readonly bandsDb: readonly number[];
+  readonly customBandsDb: readonly number[];
+  readonly preampGainDb: number;
+  readonly stereoBalance: number;
+  readonly isMono: boolean;
+  readonly savedCustomPresets?: readonly EqualizerPreset[];
 }
 
 /**
@@ -65,6 +112,10 @@ export interface SoundCoreState {
   readonly analysisAvailable: boolean;
   readonly degradationReason?: DegradationReason;
   readonly masterVolume: number;
+  readonly preampGainDb: number;
+  readonly stereoBalance: number;
+  readonly isMono: boolean;
+  readonly peakCombinedGainDb: number;
   readonly preAttenuationGainDb: number;
   readonly bands: readonly EqualizerBand[];
 }
@@ -96,6 +147,27 @@ export interface ISoundCore {
 
   /** Reset all 10 bands to flat unity gain (0.0 dB) */
   resetEqualizer(): void;
+
+  /** Update preamp gain (-12.0 to +12.0 dB) upstream of the EQ cascade */
+  setPreampGain(gainDb: number): void;
+
+  /** Update stereo balance (-1.0 left to +1.0 right) via StereoPannerNode */
+  setStereoBalance(pan: number): void;
+
+  /** Enable or disable mono downmix upstream of StereoPannerNode */
+  setMono(isMono: boolean): void;
+
+  /** Read raw pre-master-gain 128-bin frequency spectrum data (returns null if unavailable) */
+  getFrequencyData(target?: Uint8Array): Uint8Array | null;
+
+  /** Compute live headroom compensation & peak clipping telemetry */
+  getHeadroomTelemetry(): HeadroomTelemetry;
+
+  /** Get the currently active HTMLAudioElement (dspAudio or nativeAudio) */
+  getActiveElement(): HTMLAudioElement | null;
+
+  /** Get the pre-master-gain AnalyserNode if initialized */
+  getAnalyserNode(): AnalyserNode | null;
 
   /** Set master volume gain */
   setMasterVolume(volume: number): void;

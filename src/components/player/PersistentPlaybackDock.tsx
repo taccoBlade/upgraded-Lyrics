@@ -21,7 +21,14 @@ import {
   Plus,
   X,
   RotateCcw,
+  Search,
+  ListMusic,
+  SlidersHorizontal,
 } from 'lucide-react';
+import { VolumeControl } from './VolumeControl';
+import { QueueDrawer } from './QueueDrawer';
+import { SearchDiscoveryDrawer } from '@/components/catalog/SearchDiscoveryDrawer';
+import { SoundLabDrawer } from '@/components/sound/SoundLabDrawer';
 
 export function PersistentPlaybackDock() {
   const currentTrack = usePlayerStore((s) => s.currentTrack);
@@ -38,11 +45,103 @@ export function PersistentPlaybackDock() {
   const prevTrack = usePlayerStore((s) => s.prevTrack);
   const syncOffsetMs = usePlayerStore((s) => s.syncOffsetMs);
   const setSyncOffsetMs = usePlayerStore((s) => s.setSyncOffsetMs);
+  const volume = usePlayerStore((s) => s.volume);
+  const isMuted = usePlayerStore((s) => s.isMuted);
+  const setVolume = usePlayerStore((s) => s.setVolume);
+  const toggleMute = usePlayerStore((s) => s.toggleMute);
+  const isSearchDrawerOpen = usePlayerStore((s) => s.isSearchDrawerOpen);
+  const setIsSearchDrawerOpen = usePlayerStore((s) => s.setIsSearchDrawerOpen);
+  const isQueueDrawerOpen = usePlayerStore((s) => s.isQueueDrawerOpen);
+  const setIsQueueDrawerOpen = usePlayerStore((s) => s.setIsQueueDrawerOpen);
+  const isSoundLabOpen = usePlayerStore((s) => s.isSoundLabOpen);
+  const setIsSoundLabOpen = usePlayerStore((s) => s.setIsSoundLabOpen);
+  const eqBandsDb = usePlayerStore((s) => s.eqBandsDb);
+  const preampGainDb = usePlayerStore((s) => s.preampGainDb);
+  const stereoBalance = usePlayerStore((s) => s.stereoBalance);
+  const isMono = usePlayerStore((s) => s.isMono);
+  const isDspActive =
+    eqBandsDb.some((g) => g !== 0) || preampGainDb !== 0 || stereoBalance !== 0 || isMono;
   const isAuthenticated = useSpotifyStore((s) => s.isAuthenticated);
   const openSetupModal = useSpotifyStore((s) => s.openSetupModal);
   const executePlaybackCommand = useSpotifyStore((s) => s.executePlaybackCommand);
   const pollCurrentlyPlaying = useSpotifyStore((s) => s.pollCurrentlyPlaying);
   const { isFullscreen, toggleFullscreen } = useFullscreen();
+
+  // Scrubber drag & debounce state
+  const [isDraggingScrubber, setIsDraggingScrubber] = useState(false);
+  const [hoverTimeMs, setHoverTimeMs] = useState<number | null>(null);
+  const [hoverPositionPct, setHoverPositionPct] = useState<number>(0);
+  const scrubberRef = useRef<HTMLDivElement | null>(null);
+  const lastSeekTimeRef = useRef<number>(0);
+  const seekDebounceTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  const calculateSeekTimeFromEvent = (clientX: number): number => {
+    if (!scrubberRef.current) return 0;
+    const rect = scrubberRef.current.getBoundingClientRect();
+    if (rect.width <= 0) return 0;
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    return ratio * durationMs;
+  };
+
+  const performDebouncedSeek = (targetMs: number, immediate = false) => {
+    if (!Number.isFinite(targetMs)) return;
+    const clampedMs = Math.max(0, Math.min(durationMs, targetMs));
+    const now = Date.now();
+    if (immediate || now - lastSeekTimeRef.current >= 30) {
+      lastSeekTimeRef.current = now;
+      if (seekDebounceTimerRef.current) clearTimeout(seekDebounceTimerRef.current);
+      usePlayerStore.getState().seekTo(clampedMs);
+    } else {
+      if (seekDebounceTimerRef.current) clearTimeout(seekDebounceTimerRef.current);
+      seekDebounceTimerRef.current = setTimeout(() => {
+        lastSeekTimeRef.current = Date.now();
+        usePlayerStore.getState().seekTo(clampedMs);
+      }, 30);
+    }
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setIsDraggingScrubber(true);
+    const targetMs = calculateSeekTimeFromEvent(e.clientX);
+    performDebouncedSeek(targetMs, true);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const targetMs = calculateSeekTimeFromEvent(e.clientX);
+    const pct = Math.max(0, Math.min(100, (targetMs / (durationMs || 1)) * 100));
+    setHoverTimeMs(targetMs);
+    setHoverPositionPct(pct);
+    if (isDraggingScrubber) {
+      performDebouncedSeek(targetMs, false);
+    }
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (isDraggingScrubber) {
+      setIsDraggingScrubber(false);
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {
+        // Ignore
+      }
+      const targetMs = calculateSeekTimeFromEvent(e.clientX);
+      performDebouncedSeek(targetMs, true);
+    }
+  };
+
+  const handlePointerLeave = () => {
+    if (!isDraggingScrubber) {
+      setHoverTimeMs(null);
+    }
+  };
+
+  const formatSec = (sec: number) => {
+    const safeSec = Math.max(0, sec);
+    const m = Math.floor(safeSec / 60);
+    const s = Math.floor(safeSec % 60);
+    return `${m}:${s.toString().padStart(2, '0')}`;
+  };
 
   // Sync Delay popover state
   const [isSyncPopoverOpen, setIsSyncPopoverOpen] = useState(false);
@@ -125,11 +224,12 @@ export function PersistentPlaybackDock() {
   const elapsedTime = formatTime(currentSec);
 
   return (
-    <div
-      className={`fixed inset-x-0 z-30 pointer-events-none flex justify-center transition-all duration-500 ease-out ${
-        isPlayingSong ? 'bottom-4 sm:bottom-6' : 'top-1/2 -translate-y-1/2'
-      }`}
-    >
+    <>
+      <div
+        className={`fixed inset-x-0 z-30 pointer-events-none flex justify-center transition-all duration-500 ease-out ${
+          isPlayingSong ? 'bottom-4 sm:bottom-6' : 'top-1/2 -translate-y-1/2'
+        }`}
+      >
       <motion.aside
         layout
         transition={{
@@ -308,6 +408,42 @@ export function PersistentPlaybackDock() {
                     <span>Waiting for playback...</span>
                   </span>
                 </div>
+
+                {/* Quick Online Catalog Search & Sound Lab Buttons */}
+                <div className="ml-auto flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      triggerHaptic('light');
+                      setIsSearchDrawerOpen(true);
+                    }}
+                    className="px-2.5 py-1 rounded-full bg-white/5 hover:bg-white/10 text-neutral-300 hover:text-white transition flex items-center gap-1.5 text-xs border border-white/5 cursor-pointer"
+                    title="Search Online Catalog (/)"
+                    aria-label="Open online music catalog"
+                  >
+                    <Search size={12} className="text-[#1DB954]" />
+                    <span className="text-[11px] font-medium text-white/90">Catalog</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      triggerHaptic('light');
+                      setIsSoundLabOpen(!isSoundLabOpen);
+                    }}
+                    className={`p-1.5 rounded-full bg-white/5 hover:bg-white/10 transition flex items-center justify-center border cursor-pointer ${
+                      isSoundLabOpen || isDspActive
+                        ? 'border-emerald-500/50 text-emerald-400'
+                        : 'border-white/5 text-neutral-300 hover:text-white'
+                    }`}
+                    title="Sound Lab & EQ (E)"
+                    aria-label="Sound Lab & Equalizer"
+                  >
+                    <SlidersHorizontal size={12} />
+                  </button>
+                </div>
               </motion.div>
             ) : (
               /* Active Playback Dock State */
@@ -318,15 +454,38 @@ export function PersistentPlaybackDock() {
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.25 }}
               >
-                {/* Discrete Top Micro Progress Bar (60fps ultra-smooth fill) */}
-                <div className="absolute top-0 inset-x-0 h-[2.5px] bg-white/[0.06] rounded-t-2xl overflow-hidden">
-                  <div
-                    className="h-full bg-[#1DB954] shadow-[0_0_10px_#1DB954]"
-                    style={{
-                      width: `${progressPct}%`,
-                      transition: 'width 80ms linear',
-                    }}
-                  />
+                {/* Interactive Top Micro Progress Scrubber */}
+                <div
+                  ref={scrubberRef}
+                  onPointerDown={handlePointerDown}
+                  onPointerMove={handlePointerMove}
+                  onPointerUp={handlePointerUp}
+                  onPointerLeave={handlePointerLeave}
+                  className="group/scrubber absolute -top-2 inset-x-0 h-4 cursor-pointer z-30 flex items-start"
+                  title="Click or drag to seek"
+                  data-testid="interactive-seek-scrubber"
+                >
+                  <div className="w-full h-[2.5px] group-hover/scrubber:h-[5px] bg-white/[0.08] group-hover/scrubber:bg-white/[0.18] rounded-t-2xl overflow-hidden transition-all duration-150">
+                    <div
+                      className="h-full bg-[#1DB954] shadow-[0_0_10px_#1DB954]"
+                      style={{
+                        width: `${progressPct}%`,
+                        transition: isDraggingScrubber ? 'none' : 'width 80ms linear',
+                      }}
+                    />
+                  </div>
+
+                  {/* Time Preview Tooltip */}
+                  {(hoverTimeMs !== null || isDraggingScrubber) && (
+                    <div
+                      className="absolute -top-7 -translate-x-1/2 px-2 py-0.5 rounded bg-black/90 border border-white/20 text-[10px] font-mono text-white pointer-events-none shadow-lg z-40 select-none"
+                      style={{
+                        left: `${hoverPositionPct}%`,
+                      }}
+                    >
+                      {formatSec(Math.floor((hoverTimeMs ?? 0) / 1000))}
+                    </div>
+                  )}
                 </div>
 
                 {/* Theme-Specific 60fps Ultra-Smooth Scrubber Companion */}
@@ -498,7 +657,7 @@ export function PersistentPlaybackDock() {
                       </button>
                     </div>
 
-                    {/* Right Utilities: Time (Desktop) & Fullscreen Toggle */}
+                    {/* Right Utilities: Time (Desktop), Volume, Queue, Search & Fullscreen Toggle */}
                     <div className="flex items-center justify-end gap-1 sm:gap-1.5 sm:order-3">
                       {/* Desktop Elapsed / Total Time */}
                       <div className="hidden sm:flex items-center gap-1 font-mono text-[10px] sm:text-[11px] text-neutral-300 bg-[#14151B]/90 px-1 sm:px-2 py-1 rounded-full">
@@ -506,6 +665,61 @@ export function PersistentPlaybackDock() {
                         <span className="text-neutral-600">/</span>
                         <span className="text-neutral-400">{totalTime}</span>
                       </div>
+
+                      {/* Volume Slider & Mute Toggle */}
+                      <VolumeControl
+                        volume={volume}
+                        isMuted={isMuted}
+                        onVolumeChange={setVolume}
+                        onToggleMute={toggleMute}
+                      />
+
+                      {/* Queue Button */}
+                      <button
+                        onClick={() => {
+                          triggerHaptic('light');
+                          setIsQueueDrawerOpen(!isQueueDrawerOpen);
+                        }}
+                        className={`w-7 h-7 flex items-center justify-center transition cursor-pointer hover:scale-110 active:scale-95 ${
+                          isQueueDrawerOpen ? 'text-[#1DB954]' : 'text-neutral-400 hover:text-white'
+                        }`}
+                        title="Play Queue"
+                        aria-label="Play Queue"
+                      >
+                        <ListMusic size={13} />
+                      </button>
+
+                      {/* Search Online Catalog Button */}
+                      <button
+                        onClick={() => {
+                          triggerHaptic('light');
+                          setIsSearchDrawerOpen(!isSearchDrawerOpen);
+                        }}
+                        className={`w-7 h-7 flex items-center justify-center transition cursor-pointer hover:scale-110 active:scale-95 ${
+                          isSearchDrawerOpen ? 'text-[#1DB954]' : 'text-neutral-400 hover:text-white'
+                        }`}
+                        title="Search Catalog (/)"
+                        aria-label="Search Catalog"
+                      >
+                        <Search size={13} />
+                      </button>
+
+                      {/* Sound Lab & EQ Button */}
+                      <button
+                        onClick={() => {
+                          triggerHaptic('light');
+                          setIsSoundLabOpen(!isSoundLabOpen);
+                        }}
+                        className={`w-7 h-7 flex items-center justify-center transition cursor-pointer hover:scale-110 active:scale-95 ${
+                          isSoundLabOpen || isDspActive
+                            ? 'text-[#1DB954]'
+                            : 'text-neutral-400 hover:text-white'
+                        }`}
+                        title="Sound Lab & EQ (E)"
+                        aria-label="Sound Lab & Equalizer"
+                      >
+                        <SlidersHorizontal size={13} />
+                      </button>
 
                       <button
                         onClick={toggleFullscreen}
@@ -523,7 +737,22 @@ export function PersistentPlaybackDock() {
           </AnimatePresence>
         </motion.div>
       </motion.aside>
-    </div>
+      </div>
+
+      {/* Drawers mounted outside the z-30 / pointer-events-none / -translate-y-1/2 dock wrapper */}
+      <SearchDiscoveryDrawer
+        isOpen={isSearchDrawerOpen}
+        onClose={() => setIsSearchDrawerOpen(false)}
+      />
+      <QueueDrawer
+        isOpen={isQueueDrawerOpen}
+        onClose={() => setIsQueueDrawerOpen(false)}
+      />
+      <SoundLabDrawer
+        isOpen={isSoundLabOpen}
+        onClose={() => setIsSoundLabOpen(false)}
+      />
+    </>
   );
 }
 

@@ -24,53 +24,17 @@ export type {
   IProviderRegistry,
 };
 
-/**
- * Thrown when a music provider fails to resolve a stream or returns an unplayable asset.
- */
-export class StreamResolutionError extends Error {
-  public readonly providerId: string;
-  public readonly trackId: string;
-  public readonly isRecoverable: boolean;
+import {
+  StreamResolutionError,
+  ProviderQuotaExceededError,
+  CORSVerificationError,
+} from './errors';
 
-  constructor(providerId: string, trackId: string, message: string, isRecoverable = false) {
-    super(`[${providerId}] Failed to resolve stream for track '${trackId}': ${message}`);
-    this.name = 'StreamResolutionError';
-    this.providerId = providerId;
-    this.trackId = trackId;
-    this.isRecoverable = isRecoverable;
-    Object.setPrototypeOf(this, StreamResolutionError.prototype);
-  }
-}
-
-/**
- * Thrown when an external provider's API quota or rate limit is exhausted.
- */
-export class ProviderQuotaExceededError extends Error {
-  public readonly providerId: string;
-  public readonly retryAfterSeconds?: number;
-
-  constructor(providerId: string, retryAfterSeconds?: number) {
-    super(`[${providerId}] API rate limit or request quota exceeded.`);
-    this.name = 'ProviderQuotaExceededError';
-    this.providerId = providerId;
-    this.retryAfterSeconds = retryAfterSeconds;
-    Object.setPrototypeOf(this, ProviderQuotaExceededError.prototype);
-  }
-}
-
-/**
- * Thrown when a stream fails CORS preflight checks and cannot be routed to Web Audio DSP.
- */
-export class CORSVerificationError extends Error {
-  public readonly streamUrl: string;
-
-  constructor(streamUrl: string, message = 'Audio stream endpoint does not provide Access-Control-Allow-Origin: * headers.') {
-    super(`CORS Verification Failed: ${message} (URL: ${streamUrl})`);
-    this.name = 'CORSVerificationError';
-    this.streamUrl = streamUrl;
-    Object.setPrototypeOf(this, CORSVerificationError.prototype);
-  }
-}
+export {
+  StreamResolutionError,
+  ProviderQuotaExceededError,
+  CORSVerificationError,
+};
 
 /**
  * In-memory registry managing heterogeneous music catalog providers.
@@ -106,27 +70,78 @@ export class ProviderRegistry implements IProviderRegistry {
     query: CatalogSearchQuery,
     preferredProviderId?: string
   ): Promise<CatalogSearchResult> {
-    if (preferredProviderId) {
+    if (query.signal?.aborted) {
+      throw new DOMException('Aborted', 'AbortError');
+    }
+
+    if (preferredProviderId && preferredProviderId !== 'all') {
       const provider = this.providers.get(preferredProviderId);
       if (provider) {
         return provider.search(query);
       }
     }
 
-    // Default to the first registered provider that supports search
-    for (const provider of this.providers.values()) {
-      if (provider.capabilities.supportsSearch) {
-        return provider.search(query);
+    const searchProviders = Array.from(this.providers.values()).filter(
+      (p) => p.capabilities.supportsSearch
+    );
+
+    if (searchProviders.length === 0) {
+      return {
+        tracks: [],
+        total: 0,
+        offset: query.offset ?? 0,
+        limit: query.limit ?? 20,
+        providerId: 'none',
+        latencyMs: 0,
+      };
+    }
+
+    if (searchProviders.length === 1 && (!preferredProviderId || preferredProviderId === 'all')) {
+      return searchProviders[0].search(query);
+    }
+
+    // Federated search across all search-capable providers using Promise.allSettled()
+    const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const results = await Promise.allSettled(
+      searchProviders.map((p) => p.search(query))
+    );
+
+    if (query.signal?.aborted) {
+      throw new DOMException('Aborted', 'AbortError');
+    }
+
+    const seenTracks = new Set<string>();
+    const mergedTracks: GatekeepTrack[] = [];
+    let aggregatedTotal = 0;
+    let maxLatency = 0;
+
+    for (const res of results) {
+      if (res.status === 'fulfilled') {
+        const result = res.value;
+        aggregatedTotal += result.total;
+        maxLatency = Math.max(maxLatency, result.latencyMs || 0);
+        for (const track of result.tracks) {
+          const key = `${track.title.toLowerCase().trim()}::${track.artist.toLowerCase().trim()}`;
+          if (!seenTracks.has(key)) {
+            seenTracks.add(key);
+            mergedTracks.push(track);
+          }
+        }
       }
     }
 
+    const limit = query.limit ?? 20;
+    const offset = query.offset ?? 0;
+    const paginated = mergedTracks.slice(offset, offset + limit);
+    const end = typeof performance !== 'undefined' ? performance.now() : Date.now();
+
     return {
-      tracks: [],
-      total: 0,
-      offset: query.offset ?? 0,
-      limit: query.limit ?? 20,
-      providerId: 'none',
-      latencyMs: 0,
+      tracks: paginated,
+      total: Math.max(mergedTracks.length, aggregatedTotal),
+      offset,
+      limit,
+      providerId: preferredProviderId || 'all',
+      latencyMs: maxLatency > 0 ? maxLatency : Math.round(end - start),
     };
   }
 

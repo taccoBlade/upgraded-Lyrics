@@ -154,6 +154,34 @@ export class QueueManager implements IQueueManager {
     return true;
   }
 
+  public reorder(fromIndex: number, toIndex: number): boolean {
+    const len = this._state.queue.length;
+    if (fromIndex < 0 || fromIndex >= len || toIndex < 0 || toIndex >= len) {
+      return false;
+    }
+    if (fromIndex === toIndex) return true;
+
+    const queue = [...this._state.queue];
+    const [moved] = queue.splice(fromIndex, 1);
+    queue.splice(toIndex, 0, moved);
+
+    const currentIndex = this._state.currentTrack
+      ? queue.findIndex((t) => t.id === this._state.currentTrack!.id)
+      : -1;
+
+    const originalOrder = !this._state.isShuffled ? [...queue] : this._state.originalOrder;
+
+    this._state = {
+      ...this._state,
+      queue,
+      originalOrder,
+      currentIndex,
+      currentTrack: currentIndex >= 0 ? queue[currentIndex] : null,
+    };
+    this.emit();
+    return true;
+  }
+
   public clearQueue(): void {
     this._state = {
       ...this._state,

@@ -2,7 +2,7 @@
  * GATEKEEPENGINE V2 - Layer 1: Sound Subsystem
  * Concrete implementation of ISoundCore: 10-band ISO graphic equalizer,
  * pre-gain tap-point AnalyserNode, dual-element audio routing, and honest degradation.
- * Strictly depends ONLY on Layer 0 (types) and Layer 1 (sound helpers).
+ * Strictly depends ONLY on Layer 0 (types) and Layer 1 leaf module (./dsp).
  */
 
 import type {
@@ -12,24 +12,41 @@ import type {
   EqualizerBand,
   EqualizerPreset,
   DegradationReason,
+  HeadroomTelemetry,
 } from '../types/sound';
 import {
   ISO_EQ_FREQUENCIES,
   ISO_PEAKING_Q,
   MIN_BAND_GAIN_DB,
   MAX_BAND_GAIN_DB,
+  MIN_PREAMP_GAIN_DB,
+  MAX_PREAMP_GAIN_DB,
+  MIN_STEREO_BALANCE,
+  MAX_STEREO_BALANCE,
+  HEADROOM_CEILING_DB,
   DEFAULT_EQ_BANDS,
+  computePeakCombinedGain,
   computePreAttenuationGain,
   calculateAudioEnergy,
   generateProceduralHarmonicPulse,
-} from './index';
+} from './dsp';
+
+const mediaElementSourceCache = new WeakMap<
+  HTMLAudioElement,
+  { ctx: AudioContext; source: MediaElementAudioSourceNode }
+>();
 
 export class SoundCore implements ISoundCore {
+  private static readonly SILENT_FRAME_THRESHOLD = 30;
+
   private audioCtx: AudioContext | null = null;
   private sourceNode: MediaElementAudioSourceNode | null = null;
+  private preampGainNode: GainNode | null = null;
   private eqFilters: BiquadFilterNode[] = [];
   private analyserNode: AnalyserNode | null = null;
   private preAttenuationGainNode: GainNode | null = null;
+  private monoDownmixNode: GainNode | null = null;
+  private stereoPannerNode: StereoPannerNode | null = null;
   private masterGainNode: GainNode | null = null;
 
   // Dual-Element Audio Architecture
@@ -42,19 +59,62 @@ export class SoundCore implements ISoundCore {
   private analysisAvailable = true;
   private degradationReason?: DegradationReason;
   private masterVolume = 1.0;
+  private preampGainDb = 0.0;
+  private stereoBalance = 0.0;
+  private isMono = false;
+  private peakCombinedGainDb = 0.0;
   private preAttenuationGainDb = 0.0;
   private freqDataBuffer: Uint8Array | null = null;
+  private timeDomainFloatBuffer: Float32Array | null = null;
+  private timeDomainByteBuffer: Uint8Array | null = null;
+
+  private routeSeq = 0;
+  private routeAbortController: AbortController | null = null;
+  private consecutiveSilentFrames = 0;
+  private sourceAttachFailed = false;
 
   public get state(): SoundCoreState {
     return {
       isInitialized: this.isInitialized,
-      contextState: this.audioCtx ? (this.audioCtx.state as any) : 'uninitialized',
+      contextState: this.audioCtx ? (this.audioCtx.state as SoundCoreState['contextState']) : 'uninitialized',
       analysisAvailable: this.analysisAvailable,
       degradationReason: this.degradationReason,
       masterVolume: this.masterVolume,
+      preampGainDb: this.preampGainDb,
+      stereoBalance: this.stereoBalance,
+      isMono: this.isMono,
+      peakCombinedGainDb: this.peakCombinedGainDb,
       preAttenuationGainDb: this.preAttenuationGainDb,
       bands: Object.freeze([...this.currentBands]),
     };
+  }
+
+  public getActiveElement(): HTMLAudioElement | null {
+    return this.activeElement;
+  }
+
+  public getAnalyserNode(): AnalyserNode | null {
+    return this.analyserNode;
+  }
+
+  private setAudioParamSmooth(param: AudioParam | undefined | null, value: number): void {
+    if (!param || !Number.isFinite(value)) return;
+    if (this.audioCtx && typeof param.setTargetAtTime === 'function') {
+      param.setTargetAtTime(value, this.audioCtx.currentTime, 0.02);
+    } else {
+      param.value = value;
+    }
+  }
+
+  private recalculateHeadroomCompensation(): void {
+    const gains = this.currentBands.map((b) => b.gainDb);
+    this.peakCombinedGainDb = computePeakCombinedGain(gains, this.preampGainDb);
+    this.preAttenuationGainDb = computePreAttenuationGain(gains, this.preampGainDb);
+
+    if (this.audioCtx && this.preAttenuationGainNode) {
+      const linearGain = Math.pow(10, this.preAttenuationGainDb / 20);
+      this.setAudioParamSmooth(this.preAttenuationGainNode.gain, linearGain);
+    }
   }
 
   public async initialize(
@@ -66,10 +126,29 @@ export class SoundCore implements ISoundCore {
 
     this.dspAudio = dspAudio;
     this.nativeAudio = nativeAudio;
+    this.activeElement = null;
+    this.analysisAvailable = true;
+    this.degradationReason = undefined;
+    this.consecutiveSilentFrames = 0;
+    this.sourceAttachFailed = false;
+
+    // Keep dspAudio at unity so pre-master-gain AnalyserNode receives full-scale signal
+    if (this.dspAudio) {
+      this.dspAudio.volume = 1.0;
+      this.dspAudio.muted = false;
+    }
+    if (this.nativeAudio) {
+      this.nativeAudio.volume = this.masterVolume;
+    }
+
+    const cachedEntry = this.dspAudio ? mediaElementSourceCache.get(this.dspAudio) : undefined;
+    const reusedCachedCtx = Boolean(!customAudioCtx && cachedEntry && cachedEntry.ctx && cachedEntry.ctx.state !== 'closed');
 
     // Obtain or construct AudioContext
     if (customAudioCtx) {
       this.audioCtx = customAudioCtx;
+    } else if (reusedCachedCtx && cachedEntry) {
+      this.audioCtx = cachedEntry.ctx;
     } else if (typeof window !== 'undefined') {
       const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
       if (AudioCtx) {
@@ -89,73 +168,147 @@ export class SoundCore implements ISoundCore {
 
     const ctx = this.audioCtx;
 
-    // 1. Create MediaElementAudioSourceNode (connected once to dspAudio)
+    // 1. Create or reuse MediaElementAudioSourceNode (StrictMode double-mount safe)
     if (this.dspAudio && typeof ctx.createMediaElementSource === 'function') {
-      try {
-        this.sourceNode = ctx.createMediaElementSource(this.dspAudio);
-      } catch (err) {
-        console.warn('[SoundCore] createMediaElementSource skipped or already attached:', err);
+      if (cachedEntry && cachedEntry.ctx === ctx) {
+        this.sourceNode = cachedEntry.source;
+      } else {
+        try {
+          this.sourceNode = ctx.createMediaElementSource(this.dspAudio);
+          mediaElementSourceCache.set(this.dspAudio, { ctx, source: this.sourceNode });
+        } catch (err) {
+          this.sourceAttachFailed = true;
+          console.warn('[SoundCore] createMediaElementSource skipped or already attached:', err);
+        }
       }
     }
 
-    // 2. Create 10 BiquadFilterNodes in series cascade
+    // 2. Create Preamp GainNode upstream of EQ cascade
+    this.preampGainNode = ctx.createGain();
+    this.preampGainNode.gain.value = Math.pow(10, this.preampGainDb / 20);
+
+    // 3. Create 10 BiquadFilterNodes in series cascade
     this.eqFilters = [];
     for (let i = 0; i < ISO_EQ_FREQUENCIES.length; i++) {
       const filter = ctx.createBiquadFilter();
       filter.frequency.value = ISO_EQ_FREQUENCIES[i];
       filter.type = i === 0 ? 'lowshelf' : i === 9 ? 'highshelf' : 'peaking';
       filter.Q.value = i === 0 || i === 9 ? 1.0 : ISO_PEAKING_Q;
-      filter.gain.value = 0.0;
+      filter.gain.value = this.currentBands[i]?.gainDb ?? 0.0;
       this.eqFilters.push(filter);
     }
 
-    // Wire serial EQ cascade: source -> filter0 -> filter1 -> ... -> filter9
+    // Wire serial cascade: source -> preamp -> filter0 -> filter1 -> ... -> filter9
     if (this.sourceNode) {
-      this.sourceNode.connect(this.eqFilters[0]);
+      this.sourceNode.connect(this.preampGainNode);
     }
+    this.preampGainNode.connect(this.eqFilters[0]);
     for (let i = 0; i < this.eqFilters.length - 1; i++) {
       this.eqFilters[i].connect(this.eqFilters[i + 1]);
     }
 
-    // 3. Create AnalyserNode (256-bin FFT -> 128 frequency bins)
+    // 4. Create AnalyserNode (256-bin FFT -> 128 frequency bins)
     this.analyserNode = ctx.createAnalyser();
     this.analyserNode.fftSize = 256;
     this.analyserNode.smoothingTimeConstant = 0.8;
     this.analyserNode.minDecibels = -90;
     this.analyserNode.maxDecibels = -10;
     this.freqDataBuffer = new Uint8Array(this.analyserNode.frequencyBinCount);
+    this.timeDomainFloatBuffer = new Float32Array(this.analyserNode.fftSize);
+    this.timeDomainByteBuffer = new Uint8Array(this.analyserNode.fftSize);
 
-    // 4. Create Pre-Attenuation and Master Gain nodes
+    // 5. Create Pre-Attenuation, Mono Downmix, Stereo Panner, and Master Gain nodes
     this.preAttenuationGainNode = ctx.createGain();
-    this.preAttenuationGainNode.gain.value = 1.0;
+    this.recalculateHeadroomCompensation();
+    this.preAttenuationGainNode.gain.value = Math.pow(10, this.preAttenuationGainDb / 20);
+
+    this.monoDownmixNode = ctx.createGain();
+    this.monoDownmixNode.gain.value = 1.0;
+    this.monoDownmixNode.channelCount = this.isMono ? 1 : 2;
+    this.monoDownmixNode.channelCountMode = this.isMono ? 'explicit' : 'max';
+    this.monoDownmixNode.channelInterpretation = 'speakers';
+
+    if (typeof ctx.createStereoPanner === 'function') {
+      this.stereoPannerNode = ctx.createStereoPanner();
+      this.stereoPannerNode.pan.value = this.stereoBalance;
+    } else {
+      this.stereoPannerNode = null;
+    }
 
     this.masterGainNode = ctx.createGain();
     this.masterGainNode.gain.value = this.masterVolume;
 
-    // 5. Connect Pre-Gain Split Point after Band 9:
-    //    Branch A (Tap-point): filter9 -> AnalyserNode (Visualizers, NO destination connection!)
-    //    Branch B (Audio): filter9 -> preAttenuationGain -> masterGain -> ctx.destination
+    // 6. Connect Pre-Master-Gain Split Point after Band 9:
+    //    Branch A (Tap-point): filter9 -> AnalyserNode (Visualizers & Spectrum, NO destination connection!)
+    //    Branch B (Audio): filter9 -> preAttenuationGain -> monoDownmix -> [stereoPanner] -> masterGain -> ctx.destination
     const lastFilter = this.eqFilters[this.eqFilters.length - 1];
     lastFilter.connect(this.analyserNode);
     lastFilter.connect(this.preAttenuationGainNode);
-    this.preAttenuationGainNode.connect(this.masterGainNode);
+    this.preAttenuationGainNode.connect(this.monoDownmixNode);
+    if (this.stereoPannerNode) {
+      this.monoDownmixNode.connect(this.stereoPannerNode);
+      this.stereoPannerNode.connect(this.masterGainNode);
+    } else {
+      this.monoDownmixNode.connect(this.masterGainNode);
+    }
     this.masterGainNode.connect(ctx.destination);
+
+    // If reusing a cached AudioContext suspended by a prior dispose() (e.g. StrictMode remount),
+    // trigger non-blocking resume so live analysis recovers without stalling pre-gesture init.
+    if (reusedCachedCtx && ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+      void ctx.resume().catch(() => {});
+    }
 
     this.isInitialized = true;
   }
 
   public async routeStream(streamUrl: string, expectedCORS: boolean): Promise<void> {
-    let corsValid = expectedCORS;
+    const seq = ++this.routeSeq;
+    if (this.routeAbortController) {
+      this.routeAbortController.abort();
+      this.routeAbortController = null;
+    }
+
+    let corsValid = expectedCORS && !this.sourceAttachFailed;
 
     // Preflight verification if expected to have CORS and running in browser
-    if (expectedCORS && typeof fetch !== 'undefined' && typeof window !== 'undefined') {
+    if (corsValid && typeof fetch !== 'undefined' && typeof window !== 'undefined') {
+      let isSameOrigin = false;
       try {
-        const res = await fetch(streamUrl, { method: 'HEAD', mode: 'cors' });
-        corsValid = res.ok;
+        const parsed = new URL(streamUrl, window.location.origin);
+        isSameOrigin = parsed.origin === window.location.origin;
       } catch {
-        corsValid = false;
+        isSameOrigin = streamUrl.startsWith('/');
+      }
+
+      if (isSameOrigin) {
+        corsValid = true;
+      } else {
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        this.routeAbortController = controller;
+        const timeoutId = controller ? setTimeout(() => controller.abort(), 2000) : null;
+        try {
+          const res = await fetch(streamUrl, {
+            method: 'HEAD',
+            mode: 'cors',
+            ...(controller ? { signal: controller.signal } : {}),
+          });
+          corsValid = res.ok || (res.status === 405 && res.type === 'cors');
+        } catch {
+          corsValid = false;
+        } finally {
+          if (timeoutId !== null) clearTimeout(timeoutId);
+          if (this.routeAbortController === controller) {
+            this.routeAbortController = null;
+          }
+        }
       }
     }
+
+    // Abort stale concurrent routeStream() calls before mutating any audio elements or state
+    if (seq !== this.routeSeq) return;
+
+    this.consecutiveSilentFrames = 0;
 
     if (corsValid && this.dspAudio) {
       // Route through DSP pipeline
@@ -164,6 +317,8 @@ export class SoundCore implements ISoundCore {
         this.nativeAudio.src = '';
       }
       this.dspAudio.crossOrigin = 'anonymous';
+      this.dspAudio.volume = 1.0;
+      this.dspAudio.muted = false;
       this.dspAudio.src = streamUrl;
       this.activeElement = this.dspAudio;
       this.analysisAvailable = true;
@@ -179,10 +334,11 @@ export class SoundCore implements ISoundCore {
       } else {
         (this.nativeAudio as any).crossOrigin = null;
       }
+      this.nativeAudio.volume = this.masterVolume;
       this.nativeAudio.src = streamUrl;
       this.activeElement = this.nativeAudio;
       this.analysisAvailable = false;
-      this.degradationReason = 'CORS_RESTRICTION';
+      this.degradationReason = this.sourceAttachFailed ? 'UNSUPPORTED' : 'CORS_RESTRICTION';
     }
   }
 
@@ -196,82 +352,180 @@ export class SoundCore implements ISoundCore {
         mid: 0,
         treble: 0,
         overall: 0,
+        subBass: 0,
+        lowMids: 0,
+        upperMids: 0,
         analysisAvailable: this.analysisAvailable,
         degradationReason: this.degradationReason,
       };
     }
 
-    // Context fault check
-    if (this.audioCtx && this.audioCtx.state === 'suspended') {
+    // Check nativeAudio BEFORE audioCtx.state === 'suspended' so CONTEXT_FAULT never overwrites CORS_RESTRICTION
+    if (this.activeElement === this.nativeAudio) {
+      return generateProceduralHarmonicPulse(timeMs, isPlaying, this.degradationReason || 'CORS_RESTRICTION');
+    }
+
+    // Context fault check (covers 'suspended', 'closed', and 'interrupted')
+    if (this.audioCtx && this.audioCtx.state !== 'running') {
       this.analysisAvailable = false;
       this.degradationReason = 'CONTEXT_FAULT';
       return generateProceduralHarmonicPulse(timeMs, isPlaying, 'CONTEXT_FAULT');
     }
 
-    // Fallback if running on native element or analysis marked unavailable
-    if (this.activeElement === this.nativeAudio || !this.analysisAvailable || !this.analyserNode) {
-      return generateProceduralHarmonicPulse(timeMs, isPlaying, this.degradationReason || 'CORS_RESTRICTION');
+    const canProbeCorsRecovery =
+      this.activeElement === this.dspAudio &&
+      this.degradationReason === 'CORS_RESTRICTION';
+
+    // Fallback if analysis marked unavailable for non-recoverable reasons or missing analyser
+    if ((!this.analysisAvailable && !canProbeCorsRecovery) || !this.analyserNode || !this.freqDataBuffer) {
+      return generateProceduralHarmonicPulse(timeMs, isPlaying, this.degradationReason || 'UNSUPPORTED');
     }
 
     // Read real frequency data from AnalyserNode
-    if (this.freqDataBuffer) {
-      this.analyserNode.getByteFrequencyData(this.freqDataBuffer as any);
+    this.analyserNode.getByteFrequencyData(this.freqDataBuffer as any);
 
-      let binSum = 0;
-      for (let i = 0; i < this.freqDataBuffer.length; i++) {
-        binSum += this.freqDataBuffer[i];
+    let binSum = 0;
+    for (let i = 0; i < this.freqDataBuffer.length; i++) {
+      binSum += this.freqDataBuffer[i];
+    }
+
+    if (binSum > 0) {
+      // Automatically recover live FFT analysis as soon as non-zero audio arrives
+      if (!this.analysisAvailable && this.degradationReason === 'CORS_RESTRICTION') {
+        this.analysisAvailable = true;
+        this.degradationReason = undefined;
       }
+      this.consecutiveSilentFrames = 0;
+      return calculateAudioEnergy(this.freqDataBuffer, true);
+    }
 
-      // Detect W3C CORS silent output trap: active audio playing, unmuted, but all FFT bins are 0
-      if (
-        binSum === 0 &&
-        this.activeElement &&
-        !this.activeElement.muted &&
-        this.activeElement.volume > 0
-      ) {
+    // binSum === 0: only degrade to CORS_RESTRICTION after sustained consecutive silent frames
+    if (this.activeElement && !this.activeElement.muted && this.activeElement.volume > 0) {
+      this.consecutiveSilentFrames += 1;
+      if (this.consecutiveSilentFrames >= SoundCore.SILENT_FRAME_THRESHOLD) {
         this.analysisAvailable = false;
         this.degradationReason = 'CORS_RESTRICTION';
         return generateProceduralHarmonicPulse(timeMs, isPlaying, 'CORS_RESTRICTION');
       }
-
+      if (!this.analysisAvailable) {
+        return generateProceduralHarmonicPulse(timeMs, isPlaying, this.degradationReason || 'CORS_RESTRICTION');
+      }
       return calculateAudioEnergy(this.freqDataBuffer, true);
     }
 
-    return generateProceduralHarmonicPulse(timeMs, isPlaying, 'UNSUPPORTED');
+    this.consecutiveSilentFrames = 0;
+    return calculateAudioEnergy(this.freqDataBuffer, true);
+  }
+
+  public getFrequencyData(target?: Uint8Array): Uint8Array | null {
+    if (
+      !this.analyserNode ||
+      !this.freqDataBuffer ||
+      !this.analysisAvailable ||
+      this.activeElement === this.nativeAudio ||
+      (this.audioCtx && this.audioCtx.state !== 'running')
+    ) {
+      if (target) target.fill(0);
+      return null;
+    }
+
+    const buf = target && target.length >= this.freqDataBuffer.length ? target : this.freqDataBuffer;
+    this.analyserNode.getByteFrequencyData(buf as any);
+    return buf;
+  }
+
+  public getHeadroomTelemetry(): HeadroomTelemetry {
+    let maxAbsSample = 0;
+    const canMeasureLive = Boolean(
+      this.analyserNode &&
+        this.analysisAvailable &&
+        this.activeElement === this.dspAudio &&
+        (!this.audioCtx || this.audioCtx.state === 'running')
+    );
+
+    if (canMeasureLive && this.analyserNode) {
+      if (
+        typeof this.analyserNode.getFloatTimeDomainData === 'function' &&
+        this.timeDomainFloatBuffer
+      ) {
+        this.analyserNode.getFloatTimeDomainData(this.timeDomainFloatBuffer as any);
+        for (let i = 0; i < this.timeDomainFloatBuffer.length; i++) {
+          const abs = Math.abs(this.timeDomainFloatBuffer[i]);
+          if (abs > maxAbsSample) maxAbsSample = abs;
+        }
+      } else if (
+        typeof this.analyserNode.getByteTimeDomainData === 'function' &&
+        this.timeDomainByteBuffer
+      ) {
+        this.analyserNode.getByteTimeDomainData(this.timeDomainByteBuffer as any);
+        for (let i = 0; i < this.timeDomainByteBuffer.length; i++) {
+          const abs = Math.abs((this.timeDomainByteBuffer[i] - 128) / 128);
+          if (abs > maxAbsSample) maxAbsSample = abs;
+        }
+      } else if (this.freqDataBuffer) {
+        this.analyserNode.getByteFrequencyData(this.freqDataBuffer as any);
+        let maxBin = 0;
+        for (let i = 0; i < this.freqDataBuffer.length; i++) {
+          if (this.freqDataBuffer[i] > maxBin) maxBin = this.freqDataBuffer[i];
+        }
+        maxAbsSample = maxBin / 255.0;
+      }
+    }
+
+    // Keep -90 dBFS noise floor without capping > +12 dBFS so clipping detection works for ΔG < -12 dB
+    const rawPeakDbfs =
+      maxAbsSample > 1e-5 ? Math.max(-90, 20 * Math.log10(maxAbsSample)) : -90;
+    const livePeakDbfs = Math.round(rawPeakDbfs * 100) / 100;
+    const compensatedPeakDbfs = Math.round((livePeakDbfs + this.preAttenuationGainDb) * 100) / 100;
+    const headroomMarginDb = Math.round((HEADROOM_CEILING_DB - this.peakCombinedGainDb) * 100) / 100;
+
+    return {
+      preampGainDb: this.preampGainDb,
+      peakCombinedGainDb: this.peakCombinedGainDb,
+      preAttenuationGainDb: this.preAttenuationGainDb,
+      headroomMarginDb,
+      isCompensating: this.preAttenuationGainDb < 0,
+      livePeakDbfs,
+      compensatedPeakDbfs,
+      clippingDetected: compensatedPeakDbfs >= -0.1,
+      analysisAvailable: this.analysisAvailable,
+    };
   }
 
   public setBandGain(bandIndex: number, gainDb: number): void {
-    if (bandIndex < 0 || bandIndex >= this.eqFilters.length) return;
+    if (
+      !Number.isInteger(bandIndex) ||
+      bandIndex < 0 ||
+      bandIndex >= this.currentBands.length ||
+      typeof gainDb !== 'number' ||
+      !Number.isFinite(gainDb)
+    ) {
+      return;
+    }
+
     const clampedGain = Math.max(MIN_BAND_GAIN_DB, Math.min(MAX_BAND_GAIN_DB, gainDb));
     this.currentBands[bandIndex] = { ...this.currentBands[bandIndex], gainDb: clampedGain };
 
     if (this.audioCtx) {
       const filter = this.eqFilters[bandIndex];
-      if (filter && filter.gain) {
-        if (typeof filter.gain.setTargetAtTime === 'function') {
-          filter.gain.setTargetAtTime(clampedGain, this.audioCtx.currentTime, 0.02);
-        } else {
-          filter.gain.value = clampedGain;
-        }
-      }
-
-      // Recompute pre-attenuation compensation to prevent DAC clipping
-      const gains = this.currentBands.map((b) => b.gainDb);
-      this.preAttenuationGainDb = computePreAttenuationGain(gains);
-      if (this.preAttenuationGainNode && this.preAttenuationGainNode.gain) {
-        const linearGain = Math.pow(10, this.preAttenuationGainDb / 20);
-        if (typeof this.preAttenuationGainNode.gain.setTargetAtTime === 'function') {
-          this.preAttenuationGainNode.gain.setTargetAtTime(linearGain, this.audioCtx.currentTime, 0.02);
-        } else {
-          this.preAttenuationGainNode.gain.value = linearGain;
-        }
+      if (filter) {
+        this.setAudioParamSmooth(filter.gain, clampedGain);
       }
     }
+
+    this.recalculateHeadroomCompensation();
   }
 
   public applyPreset(preset: EqualizerPreset): void {
-    if (!preset || !preset.gainsDb) return;
-    for (let i = 0; i < Math.min(preset.gainsDb.length, 10); i++) {
+    if (!preset || !Array.isArray(preset.gainsDb) || preset.gainsDb.length !== 10) return;
+    // Atomic validation: verify all 10 gains are finite numbers before mutating any band
+    for (let i = 0; i < 10; i++) {
+      const g = preset.gainsDb[i];
+      if (typeof g !== 'number' || !Number.isFinite(g)) {
+        return;
+      }
+    }
+    for (let i = 0; i < 10; i++) {
       this.setBandGain(i, preset.gainsDb[i]);
     }
   }
@@ -282,20 +536,51 @@ export class SoundCore implements ISoundCore {
     }
   }
 
+  public setPreampGain(gainDb: number): void {
+    if (typeof gainDb !== 'number' || !Number.isFinite(gainDb)) return;
+    const clamped = Math.max(MIN_PREAMP_GAIN_DB, Math.min(MAX_PREAMP_GAIN_DB, gainDb));
+    this.preampGainDb = clamped;
+
+    if (this.audioCtx && this.preampGainNode) {
+      const linearGain = Math.pow(10, clamped / 20);
+      this.setAudioParamSmooth(this.preampGainNode.gain, linearGain);
+    }
+
+    this.recalculateHeadroomCompensation();
+  }
+
+  public setStereoBalance(pan: number): void {
+    if (typeof pan !== 'number' || !Number.isFinite(pan)) return;
+    const clamped = Math.max(MIN_STEREO_BALANCE, Math.min(MAX_STEREO_BALANCE, pan));
+    this.stereoBalance = clamped;
+
+    if (this.audioCtx && this.stereoPannerNode) {
+      this.setAudioParamSmooth(this.stereoPannerNode.pan, clamped);
+    }
+  }
+
+  public setMono(isMono: boolean): void {
+    this.isMono = Boolean(isMono);
+    if (this.monoDownmixNode) {
+      this.monoDownmixNode.channelCount = this.isMono ? 1 : 2;
+      this.monoDownmixNode.channelCountMode = this.isMono ? 'explicit' : 'max';
+      this.monoDownmixNode.channelInterpretation = 'speakers';
+    }
+  }
+
   public setMasterVolume(volume: number): void {
+    if (typeof volume !== 'number' || !Number.isFinite(volume)) return;
     this.masterVolume = Math.max(0, Math.min(1, volume));
-    if (this.audioCtx && this.masterGainNode && this.masterGainNode.gain) {
-      if (typeof this.masterGainNode.gain.setTargetAtTime === 'function') {
-        this.masterGainNode.gain.setTargetAtTime(this.masterVolume, this.audioCtx.currentTime, 0.02);
-      } else {
-        this.masterGainNode.gain.value = this.masterVolume;
-      }
+    if (this.audioCtx && this.masterGainNode) {
+      this.setAudioParamSmooth(this.masterGainNode.gain, this.masterVolume);
     }
     if (this.nativeAudio) {
       this.nativeAudio.volume = this.masterVolume;
     }
+    // Keep dspAudio at unity so pre-master-gain AnalyserNode stays independent of volume
     if (this.dspAudio) {
-      this.dspAudio.volume = this.masterVolume;
+      this.dspAudio.volume = 1.0;
+      this.dspAudio.muted = false;
     }
   }
 
@@ -303,8 +588,11 @@ export class SoundCore implements ISoundCore {
     if (this.audioCtx && this.audioCtx.state === 'suspended') {
       try {
         await this.audioCtx.resume();
-        this.analysisAvailable = true;
-        this.degradationReason = undefined;
+        if (this.activeElement !== this.nativeAudio) {
+          this.analysisAvailable = true;
+          this.degradationReason = undefined;
+          this.consecutiveSilentFrames = 0;
+        }
       } catch (err) {
         console.warn('[SoundCore] resumeContext failed:', err);
       }
@@ -312,9 +600,19 @@ export class SoundCore implements ISoundCore {
   }
 
   public dispose(): void {
+    this.routeSeq += 1;
+    if (this.routeAbortController) {
+      this.routeAbortController.abort();
+      this.routeAbortController = null;
+    }
+
     if (this.sourceNode) {
       try { this.sourceNode.disconnect(); } catch {}
       this.sourceNode = null;
+    }
+    if (this.preampGainNode) {
+      try { this.preampGainNode.disconnect(); } catch {}
+      this.preampGainNode = null;
     }
     for (const filter of this.eqFilters) {
       try { filter.disconnect(); } catch {}
@@ -329,14 +627,54 @@ export class SoundCore implements ISoundCore {
       try { this.preAttenuationGainNode.disconnect(); } catch {}
       this.preAttenuationGainNode = null;
     }
+    if (this.monoDownmixNode) {
+      try { this.monoDownmixNode.disconnect(); } catch {}
+      this.monoDownmixNode = null;
+    }
+    if (this.stereoPannerNode) {
+      try { this.stereoPannerNode.disconnect(); } catch {}
+      this.stereoPannerNode = null;
+    }
     if (this.masterGainNode) {
       try { this.masterGainNode.disconnect(); } catch {}
       this.masterGainNode = null;
     }
+    const cachedEntry = this.dspAudio ? mediaElementSourceCache.get(this.dspAudio) : undefined;
+    const isCachedContext = Boolean(cachedEntry && cachedEntry.ctx === this.audioCtx);
     if (this.audioCtx && this.audioCtx.state !== 'closed') {
-      this.audioCtx.close().catch(() => {});
-      this.audioCtx = null;
+      if (isCachedContext) {
+        // W3C single-attachment: suspend instead of closing so cached { ctx, source } stays reusable across StrictMode remounts
+        if (typeof this.audioCtx.suspend === 'function') {
+          this.audioCtx.suspend().catch(() => {});
+        }
+      } else {
+        this.audioCtx.close().catch(() => {});
+      }
     }
+    this.audioCtx = null;
+    this.activeElement = null;
+    this.dspAudio = null;
+    this.nativeAudio = null;
+    this.analysisAvailable = false;
+    this.degradationReason = undefined;
+    this.consecutiveSilentFrames = 0;
+    this.sourceAttachFailed = false;
+    this.freqDataBuffer = null;
+    this.timeDomainFloatBuffer = null;
+    this.timeDomainByteBuffer = null;
     this.isInitialized = false;
   }
+}
+
+let sharedSoundCoreInstance: SoundCore | null = null;
+
+/**
+ * Returns the shared Layer-1 SoundCore singleton used by live playback,
+ * visualizers, and the Sound Lab DSP interface.
+ */
+export function getSharedSoundCore(): SoundCore {
+  if (!sharedSoundCoreInstance) {
+    sharedSoundCoreInstance = new SoundCore();
+  }
+  return sharedSoundCoreInstance;
 }

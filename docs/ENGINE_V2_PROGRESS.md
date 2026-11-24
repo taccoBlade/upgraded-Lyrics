@@ -18,6 +18,9 @@
 | **Phase 1** | **M4** | Architecture Specifications & TypeScript Contracts | **COMPLETED** | 4 architecture documents in `docs/architecture/`, `src/engine/` contracts |
 | **Phase 1** | **M5** | Playback & Analysis Proof of Concept | **COMPLETED** | SoundCore, PlaybackCore, Demo/Audius/Jamendo providers, 28/28 PoC verification tests green |
 | **Phase 1** | **M6** | Integration Verification & Forensic Audit | **COMPLETED** | Full regression suite (341/341 passed), contracts suite (32/32 passed), PoC playback & DSP suite (28/28 passed), tsc clean (0 errors), independent forensic integrity audit CLEAN. Phase 0 and Phase 1 objectives fully accomplished. |
+| **Phase 2** | **M7** | Searchable Online Catalog & Player Transport | **COMPLETED** | SearchDiscoveryDrawer with 300ms debouncing and AbortSignal cancellation; Audius, Jamendo, and Demo live direct-to-CDN catalog streaming; MediaSessionManager OS/lockscreen controls; QueueManager reordering & auto-advance; interactive seek scrubber with tooltip; VolumeControl slider & mute; QueueDrawer; seekTo(NaN) non-finite boundary remediation; 418/418 tests green (17 tests in `f74_mediasession_player_transport.test.mjs`). |
+| **Phase 2** | **M8** | Sound Lab & Advanced Audio Controls | **COMPLETED** | Glassmorphic `SoundLabDrawer` + 60fps pre-master-gain `SpectrumCanvas`; 10-band ISO parametric EQ (31.5 Hz – 16 kHz, ±12 dB); `SOUND_LAB_PRESETS` (`Flat`, `Bass Boost`, `Vocal Clarity`, `Late Night`, `Acoustic`, `Custom`) + `localStorage` custom preset persistence; preamp gain, `StereoPannerNode` balance, mono downmix; automated pre-attenuation compensation ($\Delta G = -\max(0, \text{peakCombinedGain} - 12.0\text{ dB})$) & visual headroom/clipping meter; 4-band energy (`subBass`, `lowMids`, `upperMids`, `treble`); live dual-element `AudioController` + `audioAnalysis` bridge; dock/control bar/`E` shortcut; Iteration 2 remediation (drawer DOM isolation, race-safe `SoundCore.routeStream` + `AudioController`, transient silence recovery, `dsp.ts` cycle break, headroom telemetry & lifecycle hardening); 438/438 tests green (11 in `f75_sound_lab_dsp.test.mjs`, 9 in `b61_sound_lab_boundaries.test.mjs`). |
+
 
 ## 3. Directory Scaffold Initialization
 The following directory structures have been initialized on `feature/gatekeep-engine-v2`:
@@ -52,6 +55,136 @@ The following directory structures have been initialized on `feature/gatekeep-en
 | 2026-11-24T12:05:00Z | `6772918` (M4) | `../gatekeep-engine-v2` (Node.js ESM harness + tsc) | 341 | 341 | 0 | 0 | 203.87 ms | `npx tsc --noEmit` exited 0 (0 errors) | PASSED ✅ |
 | 2026-11-24T12:45:00Z | `9dca8fb` (M5) | `../gatekeep-engine-v2` (Node.js ESM harness + tsc + poc) | 369 | 369 | 0 | 0 | 351.86 ms | `npx tsc --noEmit` exited 0 (0 errors) | PASSED ✅ |
 | 2026-11-24T13:10:00Z | `feature/gatekeep-engine-v2` (M6) | `../gatekeep-engine-v2` (Node.js ESM harness + tsc + poc) | 401 | 401 | 0 | 0 | 206.61 ms | `npx tsc --noEmit` exited 0 (0 errors) | PASSED ✅ |
+| 2026-11-24T16:05:00Z | `feature/gatekeep-engine-v2` (M7) | `../gatekeep-engine-v2` (Node.js ESM harness + tsc + poc) | 415 | 415 | 0 | 0 | 202.57 ms | `npx tsc --noEmit` exited 0 (0 errors) | PASSED ✅ |
+| 2026-11-24T16:30:00Z | `feature/gatekeep-engine-v2` (M7 Remediation R2) | `../gatekeep-engine-v2` (Node.js ESM harness + tsc + poc) | 418 | 418 | 0 | 0 | 244.62 ms | `npx tsc --noEmit` exited 0 (0 errors) | PASSED ✅ |
+| 2026-11-24T17:55:00Z | `feature/gatekeep-engine-v2` (M8) | `../gatekeep-engine-v2` (Node.js ESM harness + tsc + poc + Next.js build) | 433 | 433 | 0 | 0 | 331.00 ms | `npx tsc --noEmit` exited 0 (0 errors) | PASSED ✅ |
+| 2026-11-24T18:05:00Z | `feature/gatekeep-engine-v2` (M8 Remediation R2) | `../gatekeep-engine-v2` (Node.js ESM harness + tsc + poc + Next.js build) | 438 | 438 | 0 | 0 | 1724.10 ms | `npx tsc --noEmit` exited 0 (0 errors) | PASSED ✅ |
+
+### Milestone 8 Remediation (Iteration 2) Details
+- **UI/DOM & Accessibility Fixes (`PersistentPlaybackDock.tsx`, `SoundLabDrawer.tsx`, `QueueDrawer.tsx`, `SearchDiscoveryDrawer.tsx`, `SpectrumCanvas.tsx`)**:
+  - Wrapped `PersistentPlaybackDock` in a React Fragment (`<>...</>`) and moved `<SearchDiscoveryDrawer />`, `<QueueDrawer />`, and `<SoundLabDrawer />` outside the `fixed inset-x-0 z-30 pointer-events-none ... -translate-y-1/2` dock wrapper so modals are never blocked by `pointer-events-none`, trapped beneath `ControlBar` (`z-40`), or clipped when idle (`-translate-y-1/2`).
+  - Added explicit `pointer-events-auto` on `SoundLabDrawer`, `QueueDrawer`, and `SearchDiscoveryDrawer` overlays/containers; moved `<AnimatePresence>` outside `{isOpen && isHudVisible && (...)}` in `SoundLabDrawer.tsx` so modal exit animations execute; added `role="meter" aria-valuenow aria-valuemin={-12} aria-valuemax={36} aria-label="Headroom and clipping guard"` and initial focus on open (`closeButtonRef`).
+  - Hoisted `ctx.createLinearGradient(...)` outside the 48-bar loop in `SpectrumCanvas.tsx` (once per frame instead of 48 allocations per frame).
+- **Concurrency & Seek Preservation (`SoundCore.ts`, `AudioController.tsx`)**:
+  - Added monotonic `routeSeq` and `AbortController` cancellation in `SoundCore.routeStream()` (and `dispose()`), aborting superseded `HEAD` preflights and checking `seq !== this.routeSeq` before mutating `dspAudio`, `nativeAudio`, `activeElement`, `analysisAvailable`, or `degradationReason`.
+  - Added `WeakMap<HTMLAudioElement, { ctx, source }>` + `sourceAttachFailed` fallback in `SoundCore.initialize()` to guard React Strict Mode double-mount `createMediaElementSource` hazards without silencing playback.
+  - Hardened `AudioController.tsx` with `routeRequestIdRef` increments on `mode !== 'demo'`, `!rawSrc`, effect cleanup, and `handleError` fallback (updating `routedSrcRef`); added post-`await` `routeRequestIdRef` and `mode === 'demo' && isPlaying` checks after `ensureSoundCoreInitialized()`, `routeStream()`, `resumeContext()`, and `play()`; tracked `isRoutingRef` and deferred `seekTarget` application until after `activeAudio.load()` completes.
+- **DSP Telemetry, Lifecycle & Cycle Removal (`SoundCore.ts`, `src/engine/sound/dsp.ts`, `src/engine/sound/index.ts`)**:
+  - Replaced single-frame zero-FFT permanent lockout in `SoundCore.getAudioEnergy()` with `SILENT_FRAME_THRESHOLD = 30` consecutive zero frames and automatic recovery (`analysisAvailable = true; degradationReason = undefined;`) whenever non-zero bins resume on `dspAudio`.
+  - Removed the `+12 dBFS` upper cap in `SoundCore.getHeadroomTelemetry()` so `compensatedPeakDbfs` accurately flags digital clipping when $\Delta G < -12\text{ dB}$.
+  - Checked `activeElement === nativeAudio` before `audioCtx.state === 'suspended'` in `getAudioEnergy()` so `CONTEXT_FAULT` never overwrites `CORS_RESTRICTION`.
+  - Reset `activeElement`, `dspAudio`, `nativeAudio`, `analysisAvailable`, `degradationReason`, and `consecutiveSilentFrames` in `dispose()` (and cleanly at `initialize()`); made `applyPreset()` atomically validate all 10 `gainsDb` entries before mutating any band.
+  - Extracted DSP constants, presets, headroom math, 4-band energy helpers, and `localStorage` persistence into leaf module `src/engine/sound/dsp.ts` (depending only on Layer 0 `../types/sound`), breaking the `index.ts <-> SoundCore.ts` barrel cycle (`0` cycles in `src/engine/sound/`).
+- **Shortcuts & Persistence Hardening (`ControlBar.tsx`, `src/engine/sound/dsp.ts`)**:
+  - Guarded `E` and `/` shortcuts in `ControlBar.tsx` with `if (!usePlayerStore.getState().isHudVisible) return;`.
+  - Hardened `sanitizeBandsArray` (`typeof === 'number' && Number.isFinite`), `loadSoundLabSettings` (dangling `activePresetId` fallback), and `saveSoundLabSettings` (nullish preset guards).
+- **Updated Tests & Verification**:
+  - Updated `tests/tier1/f75_sound_lab_dsp.test.mjs` (11 tests) and expanded `tests/tier2/b61_sound_lab_boundaries.test.mjs` (from 4 to 9 tests) covering every remediated behavior.
+  - Regression Suite (`npm test`): 378/378 passed; Contracts (`engine_contracts`): 32/32 passed; PoC (`engine_playback_poc`): 28/28 passed; Grand Total: 438/438 passed, `npx tsc --noEmit` 0 errors, `npm run build` clean.
+
+### Milestone 8 Verification Details
+- **Layer 0 & Layer 1 Sound Engine (`src/engine/types/sound.ts`, `src/engine/sound/index.ts`, `src/engine/sound/SoundCore.ts`)**:
+  - Extended `AudioEnergy` with optional 4-band fields (`subBass?`, `lowMids?`, `upperMids?`) alongside `bass`, `mid`, `treble`, `overall`, `analysisAvailable`, and `degradationReason?`; populated all 4 bands in `calculateAudioEnergy()` and `generateProceduralHarmonicPulse()`.
+  - Added `HeadroomTelemetry`, `SoundLabPresetId`, `SoundLabPersistedSettings`, extended `SoundCoreState`, and `ISoundCore` methods (`setPreampGain`, `setStereoBalance`, `setMono`, `getFrequencyData`, `getHeadroomTelemetry`, `getActiveElement`, `getAnalyserNode`).
+  - Preserved `EQUALIZER_PRESETS` (6 items) unchanged for PoC compatibility; exported `SOUND_LAB_PRESETS` (`Flat`, `Bass Boost`, `Vocal Clarity`, `Late Night`, `Acoustic`) plus SSR/Node-safe `localStorage` persistence (`loadSoundLabSettings`, `saveSoundLabSettings`).
+  - Updated `computePeakCombinedGain(bandGainsDb, preampGainDb = 0)` and `computePreAttenuationGain(bandGainsDb, preampGainDb = 0)` implementing $\Delta G = -\max(0, \text{peakCombinedGain} - 12.0\text{ dB})$.
+  - Wired `SoundCore` graph: `dspAudio (volume=1.0) -> sourceNode -> preampGainNode -> eqFilters[0..9] -> [analyserNode (256-bin pre-master tap, never connected to destination) | preAttenuationGainNode -> monoDownmixNode (GainNode ch=1 'explicit' when mono else ch=2 'max') -> stereoPannerNode (feature-detected createStereoPanner) -> masterGainNode -> ctx.destination]`.
+  - Fixed `setMasterVolume()` so `dspAudio.volume` stays `1.0` (`muted = false`), applying master volume strictly to `masterGainNode` and `nativeAudio.volume`; added same-origin CORS fast-path in `routeStream()` and exported `getSharedSoundCore()`.
+- **Store & Live Playback Bridge (`src/stores/usePlayerStore.ts`, `src/lib/audioAnalysis.ts`, `src/components/player/AudioController.tsx`)**:
+  - Bridged `AudioController.tsx` dual `<audio>` elements (`dspAudioRef` with `crossOrigin="anonymous"`, `nativeAudioRef` without `crossOrigin`) to `getSharedSoundCore()`, hydrating and syncing EQ/preamp/balance/mono/volume and updating `analysisAvailable` / `degradationReason`.
+  - Bridged `src/lib/audioAnalysis.ts` (`registerSoundCore`, `getAudioEnergy`, `getSpectrumFrequencyData`) to `SoundCore` while keeping legacy fallback intact.
+  - Extended `usePlayerStore.ts` with `isSoundLabOpen`, `eqBandsDb`, `activeEqPresetId`, `customEqBandsDb`, `savedCustomPresets`, `preampGainDb`, `stereoBalance`, `isMono`, `peakCombinedGainDb`, `preAttenuationGainDb`, `analysisAvailable`, `degradationReason`, and custom preset save/delete/reset actions.
+- **Interactive Sound Lab UI, Dock & Shortcuts (`src/components/sound/SoundLabDrawer.tsx`, `src/components/sound/SpectrumCanvas.tsx`, `src/components/navigation/ControlBar.tsx`, `src/components/player/PersistentPlaybackDock.tsx`, `src/components/overlays/KeyboardShortcutOverlay.tsx`)**:
+  - Built dark glassmorphic `SoundLabDrawer` (`z-50`) with 10-band ISO vertical EQ sliders (`31.5 Hz` – `16 kHz`, `±12 dB`), preset selector + save/delete custom presets, preamp gain slider (`±12 dB`), stereo balance slider (`-1` to `+1`), mono `role="switch"` toggle, visual headroom/clipping meter (`SAFE`, `ATTENUATING ΔG`, `CLIP GUARD` with icons + text for `void` grayscale compatibility), and live 60fps pre-master-gain `SpectrumCanvas` (rAF active only while open & HUD visible, honest degradation notice when `analysisAvailable === false` or `mode === 'spotify'`).
+  - Wired Sound Lab toggle buttons into `PersistentPlaybackDock.tsx` (active & idle states) and `ControlBar.tsx`, bound `E`/`e` shortcut (with `HTMLInputElement`/`HTMLTextAreaElement`/`HTMLSelectElement`/`isContentEditable` and modifier-key guards), and updated `KeyboardShortcutOverlay.tsx`.
+- **Automated Tests & Verification**:
+  - Added `tests/tier1/f75_sound_lab_dsp.test.mjs` (11 tests), `tests/tier2/b61_sound_lab_boundaries.test.mjs` (4 tests), and `tests/helpers/sound-mocks.mjs`; registered in `tests/run-all.mjs`.
+  - Regression Suite (`npm test`): 373/373 passed (331.00 ms).
+  - Contracts Suite (`tests/poc/engine_contracts.test.mjs`): 32/32 passed (18.42 ms).
+  - PoC Playback & DSP Suite (`tests/poc/engine_playback_poc.test.mjs`): 28/28 passed (12.89 ms).
+  - TypeScript Compiler (`npx tsc --noEmit`): exited 0 (0 errors).
+  - Grand Total: 433 passed, 0 failed, 0 skipped.
+
+### Milestone 7 Remediation (Iteration 2) Details
+- **Non-Finite `seekTo(NaN)` Boundary Remediation**:
+  - `src/engine/playback/PlaybackCore.ts`:
+    - Clamped non-finite `targetMs` to 0 via `const safeTargetMs = Number.isFinite(targetMs) ? targetMs : 0;` before calculating `clamped = Math.max(0, Math.min(this._snapshot.durationMs || safeTargetMs, safeTargetMs));`.
+    - Prevents `NaN` from propagating to `HTMLMediaElement.currentTime`, eliminating the unhandled Web IDL `TypeError: Failed to set the 'currentTime' property on 'HTMLMediaElement': The provided double value is non-finite.` in the 30ms seek debounce timer.
+  - `src/stores/usePlayerStore.ts`:
+    - Added `if (!Number.isFinite(timeMs)) return;` early return in `seekTo(timeMs)`.
+    - Eliminates setting `seekTarget: NaN`, preventing React component unhandled exceptions in `AudioController.tsx`'s `useEffect`.
+  - `src/components/player/PersistentPlaybackDock.tsx`:
+    - Added `if (!Number.isFinite(targetMs)) return;` early return in `performDebouncedSeek(targetMs, immediate)`.
+  - `src/engine/queue/index.ts`:
+    - In `QueueManager.reorder(fromIndex, toIndex)`: synchronized `originalOrder` with `[...queue]` when `!this._state.isShuffled`, ensuring un-shuffled queue mutations persist properly across shuffle toggles.
+  - `tests/tier1/f74_mediasession_player_transport.test.mjs`:
+    - Added automated test: `PlaybackCore seeking: clamps non-finite NaN targets to 0 without throwing TypeError`.
+    - Added automated test: `usePlayerStore seeking: ignores non-finite NaN targets and does not set seekTarget to NaN`.
+    - Added automated test: `QueueManager.reorder: synchronizes originalOrder when un-shuffled`.
+  - Full Verification:
+    - Regression Suite (`npm test`): 358/358 passed (all 4 tiers green).
+    - Contracts Suite (`node --loader ./tests/helpers/path-loader.mjs tests/poc/engine_contracts.test.mjs`): 32/32 passed.
+    - PoC Playback & DSP Suite (`node --loader ./tests/helpers/path-loader.mjs tests/poc/engine_playback_poc.test.mjs`): 28/28 passed.
+    - TypeScript Typecheck (`npx tsc --noEmit`): 0 errors.
+    - Total tests: 418 passed, 0 failed, 0 skipped.
+
+### Milestone 7 Verification Details
+- **Search & Discovery UI (`src/components/catalog/SearchDiscoveryDrawer.tsx`)**:
+  - Slide-over / modal drawer matching GATEKEEP dark theme.
+  - Search input with 300ms debouncing, clear button, and `AbortController` cancellation per keystroke to prevent race conditions.
+  - Provider filter pills (`All`, `Audius (320k)`, `Jamendo (CC)`, `Demo`).
+  - Track list displaying artwork, title, artist, duration, provider badge, play button, and queue buttons (`Add to Queue`, `Play Next`).
+  - Pagination / infinite scroll with `offset` and `limit`.
+  - Responsive layout, closes on Escape, overlay click, or close button; respects HUD visibility (`H` key).
+- **Catalog Infrastructure & Providers (`src/engine/catalog/`)**:
+  - In `src/engine/types/catalog.ts`: Added `readonly signal?: AbortSignal;` to `CatalogSearchQuery`.
+  - In `src/engine/catalog/AudiusProvider.ts`: Passed `{ signal: query.signal }` to `fetch()`, added `limit` and `offset` params, re-throws `AbortError`, in-memory LRU query cache with 3-minute TTL.
+  - In `src/engine/catalog/JamendoProvider.ts`: Passed `{ signal: query.signal }` to `fetch()`, genre/tags filter support, re-throws `AbortError`, in-memory LRU query cache with 3-minute TTL.
+  - In `src/engine/catalog/DemoProvider.ts`: Checked `query.signal?.aborted` throwing `DOMException('Aborted', 'AbortError')`.
+  - In `src/engine/catalog/index.ts` (`ProviderRegistry`): Federated search across all search-capable providers via `Promise.allSettled()` when `preferredProviderId === 'all'` or undefined, with title+artist deduplication.
+  - Zero-Proxy Compliance: All online stream URLs resolve directly from client to authorized CDN endpoints; strictly zero server-side relay proxies and zero public audio upload endpoints.
+- **Playback Transport & MediaSession Sync**:
+  - `MediaSessionManager.ts` (`src/engine/playback/MediaSessionManager.ts`):
+    - Validates `typeof navigator !== 'undefined' && 'mediaSession' in navigator`.
+    - Updates `navigator.mediaSession.metadata = new MediaMetadata({ title, artist, album, artwork })` with 5 multi-resolution artwork targets (96px, 128px, 192px, 256px, 512px).
+    - Defensive hardware/lockscreen action handlers: `play`, `pause`, `seekto`, `seekforward`, `seekbackward`, `previoustrack`, `nexttrack`, `stop`.
+    - Updates `playbackState` ('playing' | 'paused') and throttled `positionState` (duration, playbackRate, position).
+    - Headless / SSR safety: all methods gracefully no-op without throwing when `mediaSession` is unavailable.
+  - `MediaSessionSync.tsx` (`src/components/player/MediaSessionSync.tsx`): Headless client component synchronizing `usePlayerStore` to `MediaSessionManager`.
+  - `IQueueManager` & `QueueManager` (`src/engine/types/queue.ts`, `src/engine/queue/index.ts`): Added `reorder(fromIndex: number, toIndex: number): boolean` preserving active track index tracking.
+  - `usePlayerStore.ts`: Exposed queue state (`queue`, `queueIndex`, `repeatMode`, `isShuffled`) and queue actions (`addToQueue`, `playNext`, `removeFromQueue`, `reorderQueue`, `clearQueue`, `cycleRepeatMode`, `toggleShuffle`, `jumpToQueueIndex`, `playGatekeepTrack`). Wired track-ended auto-advance via `queueManager.next()`.
+- **Dock & Navigation Controls**:
+  - `PersistentPlaybackDock.tsx`:
+    - Upgraded top micro progress bar to interactive seek scrubber with pointer capture (`onPointerDown`, `onPointerMove`, `onPointerUp`), tooltip hover time preview, and 30ms debounced seek calls (`seekTo(ms)`).
+    - Preserved theme companion animations (abyssal-trench bioluminescent dolphin, overworld pixel star, constellation needle star, spotify-card-3d turntable head).
+    - Added `VolumeControl.tsx`: dynamic volume icon (`Volume2`, `Volume1`, `VolumeX`) with mute toggle and slider.
+    - Added Queue button opening `QueueDrawer.tsx` (slide-out panel with now playing summary, repeat mode cycler, shuffle toggle, track list with reorder up/down and remove actions).
+    - Added Search button opening `SearchDiscoveryDrawer.tsx`.
+    - Added Catalog search button to the idle prompt for immediate discoverability.
+  - `ControlBar.tsx`:
+    - Added Search button in the top navigation bar.
+    - Registered `/` keyboard shortcut to toggle `SearchDiscoveryDrawer`.
+- **Automated Test Suite & Verification**:
+  - Created `tests/tier1/f74_mediasession_player_transport.test.mjs` containing 14 comprehensive tests:
+    - MediaSession SSR fallback without throwing.
+    - MediaSession metadata and multi-resolution artwork updates.
+    - MediaSession action handler registration and dispatching.
+    - MediaSession playbackState and positionState updates with IPC throttling.
+    - QueueManager reorder operations (normal, out-of-bounds, same-index).
+    - QueueManager traversal under repeatMode 'off', 'queue', and 'track'.
+    - QueueManager repeat mode cycling.
+    - QueueManager shuffle order preservation and restoration.
+    - DemoProvider, AudiusProvider, and JamendoProvider AbortSignal cancellation.
+    - ProviderRegistry federated search and deduplication.
+    - Scrubber seek position calculation and clamping.
+    - Zero-Proxy Mandate verification.
+  - Registered test suite in `tests/run-all.mjs`.
+  - Full Regression Suite (`npm test`): 355/355 passed (202.57 ms).
+  - Subsystem Contracts Suite: 32/32 passed (15.40 ms).
+  - Playback & DSP PoC Suite: 28/28 passed (8.09 ms).
+  - TypeScript Compiler (`npx tsc --noEmit`): Exited with code 0 and 0 errors across all 118 project source files.
+  - Grand Total: 415 tests executed across all project suites, 415 passed, 0 failed, 0 skipped.
+
 
 ### Milestone 6 Verification Details
 - **Final Integration Verification & Suite Execution**:

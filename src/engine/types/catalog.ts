@@ -22,6 +22,8 @@ export interface CatalogSearchQuery {
   readonly genre?: string;
   /** Optional language or locale code */
   readonly locale?: string;
+  /** Optional AbortSignal for in-flight request cancellation */
+  readonly signal?: AbortSignal;
 }
 
 /**

@@ -1,6 +1,24 @@
 import { create } from 'zustand';
 import { DEMO_TRACKS, ALL_DEMO_TRACKS, DemoTrack } from '@/data/demoTracks';
 import { LyricLine, cleanLyricText, parseEnhancedWordTimings, isCreditOrMetadataLine } from '@/lib/lrclib';
+import { QueueManager } from '@/engine/queue';
+import type { GatekeepTrack, RepeatMode, DegradationReason, EqualizerPreset } from '@/engine/types';
+import { mapGatekeepTrackToCurrentTrack, mapCurrentTrackToGatekeepTrack } from '@/engine/adapters';
+import {
+  SOUND_LAB_PRESETS,
+  EQUALIZER_PRESETS,
+  MIN_BAND_GAIN_DB,
+  MAX_BAND_GAIN_DB,
+  MIN_PREAMP_GAIN_DB,
+  MAX_PREAMP_GAIN_DB,
+  MIN_STEREO_BALANCE,
+  MAX_STEREO_BALANCE,
+  computePeakCombinedGain,
+  computePreAttenuationGain,
+  loadSoundLabSettings,
+  saveSoundLabSettings,
+  getSharedSoundCore,
+} from '@/engine/sound';
 
 export type PlaybackMode = 'demo' | 'spotify';
 export type VisualizerMode =
@@ -82,6 +100,37 @@ function demoTrackToCurrentTrack(demo: DemoTrack): CurrentTrack {
   };
 }
 
+export function demoTrackToGatekeepTrack(demo: DemoTrack): GatekeepTrack {
+  return {
+    id: demo.id,
+    title: demo.title,
+    artist: demo.artist,
+    album: demo.album,
+    albumArt: demo.albumArt,
+    durationMs: demo.durationMs,
+    palette: (demo.palette as any) || ['#05050A', '#1E1B4B', '#7C3AED', '#38BDF8'],
+    audioSrc: demo.audioSrc,
+    vibeTag: demo.vibeTag,
+    storyQuote: demo.storyQuote,
+    provider: 'demo',
+    stream: {
+      streamUrl: demo.audioSrc,
+      format: 'audio/mpeg',
+      requiresCORS: true,
+      isPermitted: true,
+      providerId: 'demo',
+      bitrateKbps: 320,
+    },
+  };
+}
+
+function getTrackLyrics(trackId: string): LyricLine[] {
+  const match = ALL_DEMO_TRACKS.find((d) => d.id === trackId);
+  return match?.lyrics || [];
+}
+
+export const queueManager = new QueueManager(ALL_DEMO_TRACKS.map(demoTrackToGatekeepTrack), 0);
+
 export interface PlayerState {
   mode: PlaybackMode;
   isPlaying: boolean;
@@ -98,6 +147,46 @@ export interface PlayerState {
   demoTrackIndex: number;
   lyrics: LyricLine[];
   activeLineIndex: number;
+
+  // Queue Subsystem
+  queue: GatekeepTrack[];
+  queueIndex: number;
+  repeatMode: RepeatMode;
+  isShuffled: boolean;
+
+  // Drawer Modals
+  isSearchDrawerOpen: boolean;
+  setIsSearchDrawerOpen: (open: boolean) => void;
+  toggleSearchDrawer: () => void;
+  isQueueDrawerOpen: boolean;
+  setIsQueueDrawerOpen: (open: boolean) => void;
+  toggleQueueDrawer: () => void;
+  isSoundLabOpen: boolean;
+  setIsSoundLabOpen: (open: boolean) => void;
+  toggleSoundLab: () => void;
+
+  // Sound Lab & Advanced Audio DSP
+  eqBandsDb: number[];
+  activeEqPresetId: string;
+  customEqBandsDb: number[];
+  savedCustomPresets: EqualizerPreset[];
+  preampGainDb: number;
+  stereoBalance: number;
+  isMono: boolean;
+  peakCombinedGainDb: number;
+  preAttenuationGainDb: number;
+  analysisAvailable: boolean;
+  degradationReason?: DegradationReason;
+  setEqBandGain: (bandIndex: number, gainDb: number) => void;
+  applyEqPreset: (presetId: string) => void;
+  saveCustomPreset: (name: string) => EqualizerPreset | null;
+  deleteCustomPreset: (presetId: string) => void;
+  resetEq: () => void;
+  setPreampGainDb: (gainDb: number) => void;
+  setStereoBalance: (pan: number) => void;
+  setIsMono: (isMono: boolean) => void;
+  toggleMono: () => void;
+  setAudioAnalysisStatus: (available: boolean, reason?: DegradationReason) => void;
 
   // Visualizer Mode
   visualizerMode: VisualizerMode;
@@ -116,6 +205,15 @@ export interface PlayerState {
   setSyncOffsetMs: (offset: number) => void;
   setIsAutoplayBlocked: (blocked: boolean) => void;
   setTrack: (track: CurrentTrack) => void;
+  playGatekeepTrack: (track: GatekeepTrack) => void;
+  addToQueue: (track: GatekeepTrack | CurrentTrack) => void;
+  playNext: (track: GatekeepTrack | CurrentTrack) => void;
+  removeFromQueue: (index: number) => void;
+  reorderQueue: (fromIndex: number, toIndex: number) => void;
+  clearQueue: () => void;
+  cycleRepeatMode: () => RepeatMode;
+  toggleShuffle: () => boolean;
+  jumpToQueueIndex: (index: number) => void;
   setLyrics: (lyrics: LyricLine[]) => void;
   selectDemoTrack: (index: number) => void;
   loadCustomTrack: (track: DemoTrack) => void;
@@ -163,6 +261,50 @@ function getInitialSyncOffset(): number {
   return DEFAULT_SYNC_OFFSET_MS;
 }
 
+const initialSoundLab = loadSoundLabSettings();
+const initialPeakCombinedGainDb = computePeakCombinedGain(
+  initialSoundLab.bandsDb,
+  initialSoundLab.preampGainDb
+);
+const initialPreAttenuationGainDb = computePreAttenuationGain(
+  initialSoundLab.bandsDb,
+  initialSoundLab.preampGainDb
+);
+
+function syncSoundCoreFromState(state: {
+  eqBandsDb: number[];
+  preampGainDb: number;
+  stereoBalance: number;
+  isMono: boolean;
+}) {
+  const core = getSharedSoundCore();
+  for (let i = 0; i < 10; i++) {
+    core.setBandGain(i, state.eqBandsDb[i] ?? 0);
+  }
+  core.setPreampGain(state.preampGainDb);
+  core.setStereoBalance(state.stereoBalance);
+  core.setMono(state.isMono);
+}
+
+syncSoundCoreFromState({
+  eqBandsDb: [...initialSoundLab.bandsDb],
+  preampGainDb: initialSoundLab.preampGainDb,
+  stereoBalance: initialSoundLab.stereoBalance,
+  isMono: initialSoundLab.isMono,
+});
+
+function persistSoundLabFromState(state: PlayerState) {
+  saveSoundLabSettings({
+    activePresetId: state.activeEqPresetId,
+    bandsDb: state.eqBandsDb,
+    customBandsDb: state.customEqBandsDb,
+    preampGainDb: state.preampGainDb,
+    stereoBalance: state.stereoBalance,
+    isMono: state.isMono,
+    savedCustomPresets: state.savedCustomPresets,
+  });
+}
+
 export const usePlayerStore = create<PlayerState>((set, get) => ({
   mode: 'spotify',
   isPlaying: false,
@@ -178,10 +320,190 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   demoTrackIndex: 0,
   lyrics: [],
   activeLineIndex: -1,
+  queue: [...queueManager.state.queue],
+  queueIndex: queueManager.state.currentIndex,
+  repeatMode: queueManager.state.repeatMode,
+  isShuffled: queueManager.state.isShuffled,
+  isSearchDrawerOpen: false,
+  isQueueDrawerOpen: false,
+  isSoundLabOpen: false,
+  eqBandsDb: [...initialSoundLab.bandsDb],
+  activeEqPresetId: initialSoundLab.activePresetId,
+  customEqBandsDb: [...initialSoundLab.customBandsDb],
+  savedCustomPresets: [...(initialSoundLab.savedCustomPresets ?? [])],
+  preampGainDb: initialSoundLab.preampGainDb,
+  stereoBalance: initialSoundLab.stereoBalance,
+  isMono: initialSoundLab.isMono,
+  peakCombinedGainDb: initialPeakCombinedGainDb,
+  preAttenuationGainDb: initialPreAttenuationGainDb,
+  analysisAvailable: true,
+  degradationReason: undefined,
   visualizerMode: 'constellation',
   isHudVisible: true,
   visualIntensity: 'medium',
   isThermalAlbumArtMode: true,
+
+  setIsSearchDrawerOpen: (isSearchDrawerOpen) => set({ isSearchDrawerOpen }),
+  toggleSearchDrawer: () => set((state) => ({ isSearchDrawerOpen: !state.isSearchDrawerOpen })),
+  setIsQueueDrawerOpen: (isQueueDrawerOpen) => set({ isQueueDrawerOpen }),
+  toggleQueueDrawer: () => set((state) => ({ isQueueDrawerOpen: !state.isQueueDrawerOpen })),
+  setIsSoundLabOpen: (isSoundLabOpen) => set({ isSoundLabOpen }),
+  toggleSoundLab: () => set((state) => ({ isSoundLabOpen: !state.isSoundLabOpen })),
+
+  setEqBandGain: (bandIndex, gainDb) => {
+    if (!Number.isInteger(bandIndex) || bandIndex < 0 || bandIndex >= 10 || !Number.isFinite(gainDb)) {
+      return;
+    }
+    const clamped = Math.max(MIN_BAND_GAIN_DB, Math.min(MAX_BAND_GAIN_DB, gainDb));
+    const current = get();
+    const nextBands = [...current.eqBandsDb];
+    nextBands[bandIndex] = clamped;
+    const nextCustomBands = [...nextBands];
+    const peakCombinedGainDb = computePeakCombinedGain(nextBands, current.preampGainDb);
+    const preAttenuationGainDb = computePreAttenuationGain(nextBands, current.preampGainDb);
+
+    getSharedSoundCore().setBandGain(bandIndex, clamped);
+
+    set({
+      eqBandsDb: nextBands,
+      customEqBandsDb: nextCustomBands,
+      activeEqPresetId: 'custom',
+      peakCombinedGainDb,
+      preAttenuationGainDb,
+    });
+    persistSoundLabFromState(get());
+  },
+
+  applyEqPreset: (presetId) => {
+    const current = get();
+    let targetBands: number[] | null = null;
+    let resolvedId = presetId;
+
+    if (presetId === 'custom') {
+      targetBands = [...current.customEqBandsDb];
+    } else {
+      const match =
+        SOUND_LAB_PRESETS.find((p) => p.id === presetId) ??
+        current.savedCustomPresets.find((p) => p.id === presetId) ??
+        EQUALIZER_PRESETS.find((p) => p.id === presetId);
+      if (!match) return;
+      targetBands = [...match.gainsDb];
+      resolvedId = match.id;
+    }
+
+    const peakCombinedGainDb = computePeakCombinedGain(targetBands, current.preampGainDb);
+    const preAttenuationGainDb = computePreAttenuationGain(targetBands, current.preampGainDb);
+
+    const core = getSharedSoundCore();
+    for (let i = 0; i < 10; i++) {
+      core.setBandGain(i, targetBands[i] ?? 0);
+    }
+
+    set({
+      eqBandsDb: targetBands,
+      activeEqPresetId: resolvedId,
+      peakCombinedGainDb,
+      preAttenuationGainDb,
+    });
+    persistSoundLabFromState(get());
+  },
+
+  saveCustomPreset: (name) => {
+    const current = get();
+    const trimmed = typeof name === 'string' ? name.trim() : '';
+    const finalName = trimmed || `Custom ${current.savedCustomPresets.length + 1}`;
+    const newPreset: EqualizerPreset = {
+      id: `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      name: finalName,
+      gainsDb: [...current.eqBandsDb],
+    };
+    const nextSaved = [...current.savedCustomPresets, newPreset];
+    set({
+      savedCustomPresets: nextSaved,
+      activeEqPresetId: newPreset.id,
+      customEqBandsDb: [...current.eqBandsDb],
+    });
+    persistSoundLabFromState(get());
+    return newPreset;
+  },
+
+  deleteCustomPreset: (presetId) => {
+    const current = get();
+    const nextSaved = current.savedCustomPresets.filter((p) => p.id !== presetId);
+    const nextActiveId = current.activeEqPresetId === presetId ? 'custom' : current.activeEqPresetId;
+    set({
+      savedCustomPresets: nextSaved,
+      activeEqPresetId: nextActiveId,
+    });
+    persistSoundLabFromState(get());
+  },
+
+  resetEq: () => {
+    const flatBands = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    const core = getSharedSoundCore();
+    core.resetEqualizer();
+    core.setPreampGain(0);
+    core.setStereoBalance(0);
+    core.setMono(false);
+
+    set({
+      eqBandsDb: flatBands,
+      activeEqPresetId: 'flat',
+      preampGainDb: 0,
+      stereoBalance: 0,
+      isMono: false,
+      peakCombinedGainDb: 0,
+      preAttenuationGainDb: 0,
+    });
+    persistSoundLabFromState(get());
+  },
+
+  setPreampGainDb: (gainDb) => {
+    if (typeof gainDb !== 'number' || !Number.isFinite(gainDb)) return;
+    const clamped = Math.max(MIN_PREAMP_GAIN_DB, Math.min(MAX_PREAMP_GAIN_DB, gainDb));
+    const current = get();
+    const peakCombinedGainDb = computePeakCombinedGain(current.eqBandsDb, clamped);
+    const preAttenuationGainDb = computePreAttenuationGain(current.eqBandsDb, clamped);
+
+    getSharedSoundCore().setPreampGain(clamped);
+
+    set({
+      preampGainDb: clamped,
+      peakCombinedGainDb,
+      preAttenuationGainDb,
+    });
+    persistSoundLabFromState(get());
+  },
+
+  setStereoBalance: (pan) => {
+    if (typeof pan !== 'number' || !Number.isFinite(pan)) return;
+    const clamped = Math.max(MIN_STEREO_BALANCE, Math.min(MAX_STEREO_BALANCE, pan));
+    getSharedSoundCore().setStereoBalance(clamped);
+    set({ stereoBalance: clamped });
+    persistSoundLabFromState(get());
+  },
+
+  setIsMono: (isMono) => {
+    const nextMono = Boolean(isMono);
+    getSharedSoundCore().setMono(nextMono);
+    set({ isMono: nextMono });
+    persistSoundLabFromState(get());
+  },
+
+  toggleMono: () => {
+    const nextMono = !get().isMono;
+    getSharedSoundCore().setMono(nextMono);
+    set({ isMono: nextMono });
+    persistSoundLabFromState(get());
+  },
+
+  setAudioAnalysisStatus: (analysisAvailable, degradationReason) =>
+    set((state) => {
+      if (state.analysisAvailable === analysisAvailable && state.degradationReason === degradationReason) {
+        return state;
+      }
+      return { analysisAvailable, degradationReason };
+    }),
 
   setMode: (mode) => set({ mode }),
 
@@ -222,13 +544,121 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   setIsAutoplayBlocked: (isAutoplayBlocked) => set({ isAutoplayBlocked }),
 
   setTrack: (track) => {
+    const qIndex = queueManager.state.queue.findIndex((t) => t.id === track.id);
+    if (qIndex >= 0) {
+      queueManager.jumpTo(qIndex);
+    } else {
+      queueManager.enqueue(mapCurrentTrackToGatekeepTrack(track), true);
+    }
     set({
       currentTrack: track,
       durationMs: track.durationMs || 0,
       currentTimeMs: 0,
       activeLineIndex: -1,
       seekTarget: null,
+      queue: [...queueManager.state.queue],
+      queueIndex: queueManager.state.currentIndex,
     });
+  },
+
+  playGatekeepTrack: (track: GatekeepTrack) => {
+    const qIndex = queueManager.state.queue.findIndex((t) => t.id === track.id);
+    if (qIndex >= 0) {
+      queueManager.jumpTo(qIndex);
+    } else {
+      queueManager.enqueue(track, true);
+    }
+    const current = mapGatekeepTrackToCurrentTrack(track);
+    set({
+      mode: 'demo',
+      currentTrack: current,
+      lyrics: getTrackLyrics(track.id),
+      durationMs: track.durationMs,
+      currentTimeMs: 0,
+      activeLineIndex: -1,
+      isPlaying: true,
+      seekTarget: 0,
+      queue: [...queueManager.state.queue],
+      queueIndex: queueManager.state.currentIndex,
+    });
+  },
+
+  addToQueue: (track) => {
+    const gkTrack = 'provider' in track ? (track as GatekeepTrack) : mapCurrentTrackToGatekeepTrack(track as CurrentTrack);
+    queueManager.enqueue(gkTrack, false);
+    set({
+      queue: [...queueManager.state.queue],
+      queueIndex: queueManager.state.currentIndex,
+    });
+  },
+
+  playNext: (track) => {
+    const gkTrack = 'provider' in track ? (track as GatekeepTrack) : mapCurrentTrackToGatekeepTrack(track as CurrentTrack);
+    queueManager.enqueue(gkTrack, true);
+    set({
+      queue: [...queueManager.state.queue],
+      queueIndex: queueManager.state.currentIndex,
+    });
+  },
+
+  removeFromQueue: (index) => {
+    queueManager.dequeue(index);
+    set({
+      queue: [...queueManager.state.queue],
+      queueIndex: queueManager.state.currentIndex,
+      currentTrack: queueManager.state.currentTrack ? mapGatekeepTrackToCurrentTrack(queueManager.state.currentTrack) : get().currentTrack,
+    });
+  },
+
+  reorderQueue: (fromIndex, toIndex) => {
+    queueManager.reorder(fromIndex, toIndex);
+    set({
+      queue: [...queueManager.state.queue],
+      queueIndex: queueManager.state.currentIndex,
+    });
+  },
+
+  clearQueue: () => {
+    queueManager.clearQueue();
+    set({
+      queue: [],
+      queueIndex: -1,
+    });
+  },
+
+  cycleRepeatMode: () => {
+    const mode = queueManager.cycleRepeatMode();
+    set({ repeatMode: mode });
+    return mode;
+  },
+
+  toggleShuffle: () => {
+    const isShuffled = queueManager.toggleShuffle();
+    set({
+      isShuffled,
+      queue: [...queueManager.state.queue],
+      queueIndex: queueManager.state.currentIndex,
+    });
+    return isShuffled;
+  },
+
+  jumpToQueueIndex: (index) => {
+    const track = queueManager.jumpTo(index);
+    if (track) {
+      const current = mapGatekeepTrackToCurrentTrack(track);
+      set({
+        mode: 'demo',
+        currentTrack: current,
+        lyrics: getTrackLyrics(track.id),
+        durationMs: track.durationMs,
+        currentTimeMs: 0,
+        activeLineIndex: -1,
+        isPlaying: true,
+        seekTarget: 0,
+        queue: [...queueManager.state.queue],
+        queueIndex: queueManager.state.currentIndex,
+      });
+    }
   },
 
   setLyrics: (lyrics) => {
@@ -262,6 +692,10 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     const safeIndex = Math.max(0, Math.min(DEMO_TRACKS.length - 1, index));
     const demo = DEMO_TRACKS[safeIndex];
     const track = demoTrackToCurrentTrack(demo);
+    const qIndex = queueManager.state.queue.findIndex((t) => t.id === track.id);
+    if (qIndex >= 0) {
+      queueManager.jumpTo(qIndex);
+    }
 
     set({
       mode: 'demo',
@@ -273,11 +707,19 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       activeLineIndex: 0,
       isPlaying: true,
       seekTarget: 0,
+      queue: [...queueManager.state.queue],
+      queueIndex: queueManager.state.currentIndex,
     });
   },
 
   loadCustomTrack: (track: DemoTrack) => {
     const current = demoTrackToCurrentTrack(track);
+    const qIndex = queueManager.state.queue.findIndex((t) => t.id === current.id);
+    if (qIndex >= 0) {
+      queueManager.jumpTo(qIndex);
+    } else {
+      queueManager.enqueue(demoTrackToGatekeepTrack(track), true);
+    }
     set({
       mode: 'demo',
       currentTrack: current,
@@ -287,10 +729,29 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       activeLineIndex: 0,
       isPlaying: true,
       seekTarget: 0,
+      queue: [...queueManager.state.queue],
+      queueIndex: queueManager.state.currentIndex,
     });
   },
 
   nextTrack: () => {
+    const qTrack = queueManager.next();
+    if (qTrack) {
+      const current = mapGatekeepTrackToCurrentTrack(qTrack);
+      set({
+        mode: 'demo',
+        currentTrack: current,
+        lyrics: getTrackLyrics(qTrack.id),
+        durationMs: qTrack.durationMs,
+        currentTimeMs: 0,
+        activeLineIndex: 0,
+        isPlaying: true,
+        seekTarget: 0,
+        queue: [...queueManager.state.queue],
+        queueIndex: queueManager.state.currentIndex,
+      });
+      return;
+    }
     const { currentTrack, loadCustomTrack } = get();
     const allIndex = ALL_DEMO_TRACKS.findIndex((t) => t.id === currentTrack.id);
     if (allIndex !== -1) {
@@ -302,6 +763,27 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   },
 
   prevTrack: () => {
+    if (get().currentTimeMs > 3000) {
+      get().seekTo(0);
+      return;
+    }
+    const qTrack = queueManager.prev();
+    if (qTrack) {
+      const current = mapGatekeepTrackToCurrentTrack(qTrack);
+      set({
+        mode: 'demo',
+        currentTrack: current,
+        lyrics: getTrackLyrics(qTrack.id),
+        durationMs: qTrack.durationMs,
+        currentTimeMs: 0,
+        activeLineIndex: 0,
+        isPlaying: true,
+        seekTarget: 0,
+        queue: [...queueManager.state.queue],
+        queueIndex: queueManager.state.currentIndex,
+      });
+      return;
+    }
     const { currentTrack, loadCustomTrack } = get();
     const allIndex = ALL_DEMO_TRACKS.findIndex((t) => t.id === currentTrack.id);
     if (allIndex !== -1) {
@@ -313,6 +795,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   },
 
   seekTo: (timeMs: number) => {
+    if (!Number.isFinite(timeMs)) return;
     const maxDuration = get().durationMs !== undefined && get().durationMs !== null ? get().durationMs : Infinity;
     const clamped = Math.max(0, Math.min(maxDuration, timeMs));
     const { lyrics, syncOffsetMs } = get();

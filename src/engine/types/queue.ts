@@ -51,6 +51,9 @@ export interface IQueueManager {
   /** Remove a track at a specific queue index */
   dequeue(index: number): boolean;
 
+  /** Reorder a track from one index to another */
+  reorder(fromIndex: number, toIndex: number): boolean;
+
   /** Clear all tracks from queue */
   clearQueue(): void;
 

@@ -61,6 +61,10 @@ export class DemoProvider implements ICatalogProvider {
   }
 
   public async search(query: CatalogSearchQuery): Promise<CatalogSearchResult> {
+    if (query.signal?.aborted) {
+      throw new DOMException('Aborted', 'AbortError');
+    }
+
     const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const q = (query.query || '').trim().toLowerCase();
     const limit = query.limit ?? 20;
