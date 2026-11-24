@@ -48,7 +48,7 @@ The following directory structures have been initialized on `feature/gatekeep-en
 | 2026-11-24T10:29:55Z | `38f566d` (baseline) | `../gatekeep-engine-v2` (Node.js ESM harness) | 341 | 341 | 0 | 0 | 260.66 ms | `npx tsc --noEmit` exited 0 (0 errors) | PASSED ✅ |
 | 2026-11-24T10:44:00Z | `feature/gatekeep-engine-v2` (M2) | `../gatekeep-engine-v2` (Node.js ESM harness + Next.js build) | 341 | 341 | 0 | 0 | 210.65 ms | `npm run build` & `npx tsc --noEmit` exited 0 | PASSED ✅ |
 | 2026-11-24T11:20:00Z | `feature/gatekeep-engine-v2` (M3) | `../gatekeep-engine-v2` (Node.js ESM harness + tsc) | 341 | 341 | 0 | 0 | 186.27 ms | `npx tsc --noEmit` exited 0 (0 errors) | PASSED ✅ |
-| 2026-11-24T11:40:00Z | `bb0833f` (M3 Remediation) | `../gatekeep-engine-v2` (Node.js ESM harness + tsc) | 341 | 341 | 0 | 0 | 201.80 ms | `npx tsc --noEmit` exited 0 (0 errors) | PASSED ✅ |
+| 2026-11-24T11:40:00Z | `81743f1` (M3 Remediation) | `../gatekeep-engine-v2` (Node.js ESM harness + tsc) | 341 | 341 | 0 | 0 | 201.80 ms | `npx tsc --noEmit` exited 0 (0 errors) | PASSED ✅ |
 
 ### Milestone 3 Verification Details
 - **Research Suite Deliverables**: All 7 mandated research documents authored in `docs/research/`:
