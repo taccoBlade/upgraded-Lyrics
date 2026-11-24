@@ -50,7 +50,7 @@ This document details:
 
 | Constraint / Metric | Vercel Hobby Free Tier | Cloudflare Free Tier | Risk to Web Music Player | Engine V2 Mitigation |
 |---|---|---|---|---|
-| **Monthly Egress Bandwidth** | 100 GB | **Unlimited** | **FATAL**: Proxying 1 audio file (8 MB) consumes 8 MB of quota. 12,500 plays = Account Suspension. | **Zero-Proxy Rule**: 0 bytes of audio pass through Vercel. Audio streams directly from provider CDNs. |
+| **Monthly Egress Bandwidth** | 100 GB | **Unlimited** | **FATAL**: Proxying audio exhausts quota rapidly (~1,000 full-album listens or ~10,400 single tracks at 320 kbps = 100 GB). Exceeding quota triggers account suspension. | **Zero-Proxy Rule**: 0 bytes of audio pass through Vercel. Audio streams directly from provider CDNs. |
 | **Max Function Execution Duration** | 10 seconds (15s max) | 10 ms CPU time | **FATAL**: Streaming a 4-minute song over an API route aborts at second 10 with `FUNCTION_INVOCATION_TIMEOUT`. | All audio playback handled by native browser `<audio>` tag. |
 | **Concurrent Invocations** | 1,000 | 1,000 burst | High concurrency collapses serverless proxy routes. | API routes used strictly for small (<2 kB) JSON metadata caching. |
 | **Database Compute / Storage** | Requires external DB | Cloudflare D1 (5M rows) | Paid database bills on scaling. | **Zero Central DB**: All playlists, history, and favorites stored in client IndexedDB. |
@@ -82,7 +82,16 @@ This document details:
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
-### 3.1 Security & Terms of Service Violations of Audio Relays
+### 3.1 Single Track vs. Full-Album Quota Exhaustion Breakdown
+To reconcile serverless bandwidth calculations across listening scenarios, the exact data transfer metrics for relay proxies are:
+- **Full-Album Streaming (45 minutes per album)**:
+  - **At 128 kbps ($16\text{ KB/s}$)**: A 45-minute album requires $45 \times 60 \times 16\text{ KB} = 43.2\text{ MB}$. Relaying $1,000$ full-album listens consumes **$43.2\text{ GB}$** (only $43.2\%$ of Vercel's $100\text{ GB}$ quota, requiring $2,315$ albums to exhaust).
+  - **At 320 kbps ($40\text{ KB/s}$)**: A 45-minute album requires $45 \times 60 \times 40\text{ KB} = 108.0\text{ MB}$. Relaying $1,000$ full-album listens consumes **$108.0\text{ GB}$** ($108\%$ of quota), which exhausts the $100\text{ GB}$ limit at $926$ albums.
+- **Single-Track Streaming (4 minutes per track)**:
+  - **At 128 kbps**: A 4-minute track is $240 \times 16\text{ KB} = 3.84\text{ MB}$. Relaying $1,000$ plays consumes **$3.84\text{ GB}$** ($26,042$ plays to exhaust $100\text{ GB}$).
+  - **At 320 kbps**: A 4-minute track is $240 \times 40\text{ KB} = 9.60\text{ MB}$. Relaying $1,000$ plays consumes **$9.60\text{ GB}$** ($10,417$ plays to exhaust $100\text{ GB}$).
+
+### 3.2 Security & Terms of Service Violations of Audio Relays
 In addition to catastrophic bandwidth costs, routing audio through intermediate servers violates upstream provider Terms of Service:
 1. **Audius API Terms**: Prohibits third parties from caching or re-serving raw audio bitstreams from private proxy origins. Apps must link directly to designated content node gateway URLs.
 2. **Jamendo Terms of Service**: Specifically forbids re-encoding or proxying audio streams to mask referrer or client identity.

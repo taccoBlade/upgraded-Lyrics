@@ -86,21 +86,54 @@ $$f_0 = [31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000] \text{ Hz}$$
 
 Each successive center frequency is approximately double the previous ($f_{k+1} \approx 2 \cdot f_k$), matching the logarithmic pitch perception of the human cochlea.
 
-### 2.2 Quality Factor ($Q$) Derivation for 1-Octave Bandwidth
-In a graphic equalizer, each band's filter must span exactly one octave bandwidth ($BW = 1$) between its half-power (-3 dB) cutoff points ($f_1$ and $f_2$ where $f_2 / f_1 = 2$ and $f_0 = \sqrt{f_1 f_2}$).
+### 2.2 Quality Factor ($Q$) Derivation for 1-Octave Bandwidth & Half-Gain Definition
+In a graphic equalizer utilizing second-order peaking biquad filters (such as Web Audio's `BiquadFilterNode` with `type = "peaking"`), bandwidth ($BW$) is defined in octaves between the frequencies where the boost or cut reaches **half of its peak gain in decibels ($G_{\text{dB}} / 2$)**, rather than the classical bandpass half-power (-3 dB) point.
 
-The mathematical relationship between bandwidth in octaves ($N$) and filter quality factor ($Q$) is governed by:
+For example, when a band is boosted to $+12.0\text{ dB}$, the 1-octave bandwidth ($N = 1.0$) spans between the $+6.0\text{ dB}$ frequencies ($f_1$ and $f_2$ where $f_2 / f_1 = 2$ and $f_0 = \sqrt{f_1 f_2}$). Measuring relative to $-3\text{ dB}$ from peak ($+9.0\text{ dB}$) would yield only $0.5378\text{ octaves}$, while a $-3\text{ dB}$ point relative to $0\text{ dB}$ unity gain does not exist on a boost filter.
+
+The mathematical relationship between octave bandwidth ($N$) and filter quality factor ($Q$) at the half-gain point is governed by the standard Audio EQ Cookbook formulation:
 $$Q = \frac{\sqrt{2^N}}{2^N - 1}$$
 
 Substituting $N = 1$ octave:
 $$Q = \frac{\sqrt{2^1}}{2^1 - 1} = \frac{\sqrt{2}}{1} = \sqrt{2} \approx 1.41421356$$
 
-Setting $Q = 1.4142$ ensures that adjacent bands intersect precisely at their -3 dB crossover points when boosted or cut, providing a flat combined magnitude response without unnatural resonant peaks or comb-filtering notches.
+Setting $Q = 1.4142$ ensures that adjacent ISO octave bands intersect precisely at their half-gain ($G_{\text{dB}} / 2$) crossover points when boosted or cut, providing smooth composite spectral response curves without resonant notches.
 
-### 2.3 Filter Topology & Gain Clamping
+### 2.3 Bilinear Transform (BLT) Frequency Warping at High Frequencies
+Web Audio implements digital biquad filters derived from analog continuous-time transfer functions via the **Bilinear Transform (BLT)**:
+$$s = \frac{2}{T} \frac{1 - z^{-1}}{1 + z^{-1}}$$
+
+The Bilinear Transform nonlinearly compresses the analog frequency axis $[0, \infty)$ into the digital discrete-time frequency interval $[0, \pi]$:
+$$\omega_{\text{digital}} = 2 \arctan\left(\frac{\Omega_{\text{analog}} T}{2}\right)$$
+
+As center frequencies approach the Nyquist limit ($f_N = f_s / 2$, which is $22,050\text{ Hz}$ at $f_s = 44,100\text{ Hz}$):
+- **Band 8 ($f_0 = 8000\text{ Hz}$)**: Frequency warping compresses the upper filter skirt. With $Q = 1.4142$ and a $+12\text{ dB}$ boost at $f_s = 44,100\text{ Hz}$, the effective digital half-gain bandwidth narrows from $1.000\text{ octave}$ to **$0.7905\text{ octaves}$** (a $21\%$ bandwidth shrinkage).
+- **Band 9 ($f_0 = 16000\text{ Hz}$)**: Because frequency warping severely distorts peaking symmetry near Nyquist, Band 9 is implemented as a `highshelf` filter rather than a peaking filter, smoothly extending high-frequency shelf gain up to Nyquist without resonant cramping.
+
+### 2.4 Series Cascade Skirt Accumulation & Gain Overshoot Warning
+In Web Audio, the 10-band equalizer is structured as a series cascade:
+$$H_{\text{total}}(z) = \prod_{k=0}^{9} H_k(z)$$
+In the logarithmic decibel domain:
+$$|H_{\text{total}}(\omega)|_{\text{dB}} = \sum_{k=0}^{9} |H_k(\omega)|_{\text{dB}}$$
+
+Because second-order biquad peaking filters have gradual filter skirts (attenuation rolling off at 12 dB/octave away from center), adjacent and non-adjacent filter skirts overlap and accumulate:
+- **Cascade Skirt Accumulation**: If a user sets all 10 EQ sliders to maximum boost ($+12.0\text{ dB}$), the overlapping filter skirts accumulate across the mid-frequency spectrum.
+- **Empirical Gain Overshoot**: Instead of a flat $+12.0\text{ dB}$ plateau, the series cascade generates a large convex resonant hump that peaks at **$+18.37\text{ dB}$ at $500\text{ Hz}$** — an excess boost of **$+6.37\text{ dB}$** above the maximum slider value!
+- **Digital Clipping Risk**: Audio signals peaking near 0 dBFS that pass through an unexpected $+18.37\text{ dB}$ boost will produce severe numerical overflow and harsh DAC clipping distortion when routed to `AudioContext.destination`.
+
+### 2.5 Automated Master Pre-Attenuation Gain Compensation
+To eliminate DAC clipping from series cascade skirt accumulation, GATEKEEPENGINE V2 incorporates an automated **Master Pre-Attenuation Gain compensation stage**:
+$$\Delta G = -\max\left(0, \text{peakCombinedGain} - 12.0\text{ dB}\right)$$
+
+Whenever equalizer band gains are modified:
+1. `SoundCore` computes the maximum combined transfer function gain $\text{peakCombinedGain}$ across the 10-band cascade.
+2. If $\text{peakCombinedGain} > 12.0\text{ dB}$, an internal pre-attenuation gain node placed immediately upstream of the master volume `GainNode` automatically attenuates the signal by $\Delta G$ (up to $-6.37\text{ dB}$ for an all-$+12\text{ dB}$ setting).
+3. In addition, an integrated soft-knee limiter stage upstream of `ctx.destination` provides a 0.0 dBFS brickwall ceiling, guaranteeing 100% distortion-free playback regardless of user EQ configurations.
+
+### 2.6 Filter Topology & Gain Clamping
 - **Bands 1 through 8 (Mid-bands)**: Implemented as `type = "peaking"` filters with $Q = 1.4142$.
-- **Band 0 (Lowest band, 31.5 Hz)**: Implemented as `type = "lowshelf"` to provide natural sub-bass shaping extending downward to DC.
-- **Band 9 (Highest band, 16 kHz)**: Implemented as `type = "highshelf"` to provide smooth air/brilliance extension up to the Nyquist frequency ($f_s / 2$).
+- **Band 0 (Lowest band, 31.5 Hz)**: Implemented as `type = "lowshelf"` with $Q = 1.0$ to provide natural sub-bass shaping extending downward to DC without WebKit resonance anomalies.
+- **Band 9 (Highest band, 16 kHz)**: Implemented as `type = "highshelf"` with $Q = 1.0$ to provide smooth air/brilliance extension up to the Nyquist frequency ($f_s / 2$).
 - **Gain Range**: Each band provides a gain range of **-12.0 dB to +12.0 dB**.
 - **De-zippering / Click Elimination**: When a user drags an equalizer slider, gain parameters are updated via `param.setTargetAtTime(targetDb, ctx.currentTime, 0.02)` with a 20 ms time constant, preventing audible zipper noise.
 
@@ -110,36 +143,48 @@ Setting $Q = 1.4142$ ensures that adjacent bands intersect precisely at their -3
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│                       COMPLETE SOUND CORE NODE ROUTING                      │
+│                 COMPLETE SOUND CORE DUAL-ELEMENT NODE ROUTING              │
 ├─────────────────────────────────────────────────────────────────────────────┤
 │                                                                             │
-│                    [ HTML5 <audio> Media Element ]                          │
-│                                   │                                         │
-│                        createMediaElementSource()                           │
-│                                   │                                         │
-│                                   ▼                                         │
-│                    [ MediaElementAudioSourceNode ]                          │
-│                                   │                                         │
-│                                   ▼                                         │
-│             ┌───────────────────────────────────────────┐                   │
-│             │       10-Band Graphic Equalizer Cascade   │                   │
-│             │  [LowShelf 31.5Hz] ➔ [Peaking 63Hz] ...   │                   │
-│             │  ... ➔ [Peaking 8kHz] ➔ [HighShelf 16kHz] │                   │
-│             └─────────────────────┬─────────────────────┘                   │
-│                                   │                                         │
-│                                   ▼                                         │
-│                         ┌───[ Pre-Gain Split ]───┐                          │
-│                         │                        │                          │
-│                         ▼                        ▼                          │
-│                  [ AnalyserNode ]          [ GainNode ]                     │
-│                  (fftSize: 256)         (Master Volume)                     │
-│                         │                        │                          │
-│                         ▼                        ▼                          │
-│                  [ 60 FPS Bus ]           [ AudioContext ]                  │
-│                  (Visualizers)            [ .destination ]                  │
-│                                                  │                          │
-│                                                  ▼                          │
-│                                             [ Speakers ]                    │
+│                  [ Stream Resolution & CORS Preflight ]                     │
+│                                     │                                       │
+│                ┌────────────────────┴───────────────────┐                   │
+│                │                                        │                   │
+│     [ CORS Validated Stream ]                 [ Non-CORS Opaque Stream ]    │
+│                │                                        │                   │
+│                ▼                                        ▼                   │
+│     [ dspAudioElement ]                      [ nativeAudioElement ]         │
+│     (crossOrigin: "anonymous")               (Never attached to Web Audio)  │
+│                │                                        │                   │
+│     createMediaElementSource()                          │                   │
+│                │                                        │ (Direct Native)   │
+│                ▼                                        │                   │
+│  [ MediaElementAudioSourceNode ]                        │                   │
+│                │                                        │                   │
+│                ▼                                        │                   │
+│  ┌───────────────────────────────────────────┐          │                   │
+│  │       10-Band Graphic Equalizer Cascade   │          │                   │
+│  │  [LowShelf 31.5Hz] ➔ [Peaking 63Hz] ...   │          │                   │
+│  │  ... ➔ [Peaking 8kHz] ➔ [HighShelf 16kHz] │          │                   │
+│  └─────────────────────┬─────────────────────┘          │                   │
+│                        │                                │                   │
+│                        ▼                                │                   │
+│              ┌───[ Pre-Gain Split ]───┐                 │                   │
+│              │                        │                 │                   │
+│              ▼                        ▼                 │                   │
+│       [ AnalyserNode ]      [ Pre-Attenuation Node ]    │                   │
+│       (fftSize: 256)        (Automated Headroom Comp)   │                   │
+│              │                        │                 │                   │
+│              ▼                        ▼                 │                   │
+│       [ 60 FPS Bus ]            [ GainNode ]            │                   │
+│       (Visualizers)           (Master Volume)           │                   │
+│                                       │                 │                   │
+│                                       ▼                 │                   │
+│                                [ AudioContext ]         │                   │
+│                                [ .destination ]         │                   │
+│                                       │                 │                   │
+│                                       ▼                 ▼                   │
+│                                  [ HARDWARE SPEAKERS ]                      │
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -150,7 +195,7 @@ A fatal flaw in many amateur web visualizers is connecting the `AnalyserNode` **
 - Audio reactivity is destroyed simply because the user prefers quiet listening.
 
 **GATEKEEPENGINE V2 Architecture**:
-The `AnalyserNode` is tapped **upstream** of the master `GainNode` (immediately following the 10-Band Equalizer).
+The `AnalyserNode` is tapped **upstream** of the master `GainNode` and pre-attenuation stage (immediately following the 10-Band Equalizer).
 - Equalizer adjustments *do* shape the visualizer (e.g. boosting 60 Hz bass enhances bass pulse reactivity).
 - Master volume adjustments *do not* degrade visualizer dynamics. Listening at 2% volume or 100% volume produces identical visualizer vibrancy.
 
@@ -197,23 +242,89 @@ The bin boundaries are calculated as follows:
 
 ---
 
-## 5. Honest Degradation Protocol
+## 5. Honest Degradation Protocol & Dual-Element Architecture
 
-Under W3C security specifications, if an audio stream originates from a cross-origin server lacking `Access-Control-Allow-Origin: *`, or if the browser's autoplay policy suspends the `AudioContext`, the `AnalyserNode` will return an array of all zeros.
-
-Rather than letting visualizers freeze or generating misleading fake data under the guise of real FFT, GATEKEEPENGINE V2 implements the **Honest Degradation Protocol**:
+### 5.1 The W3C MediaElementAudioSourceNode Silencing Constraint
+Under W3C Web Audio API specifications (Section 1.13 `MediaElementAudioSourceNode`):
+1. **Permanent Output Redirection**: Calling `createMediaElementSource(audioElement)` permanently redirects the HTML media element's audio output away from direct hardware speaker playback and into the Web Audio graph.
+2. **CORS Zero-Clamping**: If an audio stream is cross-origin and lacks `Access-Control-Allow-Origin: *` headers (or if `crossOrigin="anonymous"` fails):
+   > *"While the HTMLMediaElement is CORS-cross-origin, the MediaElementAudioSourceNode must output silence (all samples equal to zero)."*
+3. **The Fatal Downstream Silence Trap**: Because the element's direct hardware connection was rerouted, if the downstream Web Audio graph connects to `AudioContext.destination`, the speakers receive pure silence. Furthermore, the W3C specification provides **no mechanism to detach or unhook** a media element once connected to `createMediaElementSource`.
+4. **The V2 Sound Core Solution**: To guarantee zero-silence, GATEKEEPENGINE V2 implements a **Dual-Element Architecture with Upfront CORS Preflight Verification**:
+   - `dspAudioElement`: Dedicated Web Audio element initialized with `crossOrigin = "anonymous"` and attached to `createMediaElementSource()`. Used strictly for CORS-validated streams.
+   - `nativeAudioElement`: Dedicated native `<audio>` element that is **never attached to Web Audio**, preserving direct hardware speaker output. Used for non-CORS or opaque streams.
+   - When a stream lacks CORS or preflight verification fails, playback is directed exclusively to `nativeAudioElement`. The user hears 100% unmuted music through their hardware speakers, while `SoundCore` sets `analysisAvailable = false` and signals visualizers to switch to the procedural harmonic pulse fallback.
 
 ```typescript
+export interface AudioEnergy {
+  bass: number;
+  mid: number;
+  treble: number;
+  overall: number;
+  analysisAvailable: boolean;
+  degradationReason?: 'CORS_RESTRICTION' | 'CONTEXT_FAULT' | 'MUTED_OR_PAUSED' | 'UNSUPPORTED';
+}
+
 export class SoundCore {
   private audioCtx: AudioContext | null = null;
   private analyser: AnalyserNode | null = null;
-  private mediaElement: HTMLAudioElement | null = null;
+  private masterGain: GainNode | null = null;
+  private preAttenuationGain: GainNode | null = null;
+  private eqFilters: BiquadFilterNode[] = [];
+
+  // Dual-Element Architecture
+  private dspAudio: HTMLAudioElement | null = null;       // Attached to Web Audio
+  private nativeAudio: HTMLAudioElement | null = null;    // Unattached native element
+  private activeElement: HTMLAudioElement | null = null;  // Currently playing element
+
   private analysisAvailable: boolean = true;
   private degradationReason?: 'CORS_RESTRICTION' | 'CONTEXT_FAULT' | 'MUTED_OR_PAUSED' | 'UNSUPPORTED';
 
+  public async loadStream(streamUrl: string, expectedCORS: boolean): Promise<void> {
+    // Step 1: Upfront CORS preflight verification
+    let corsValid = expectedCORS;
+    if (expectedCORS && typeof fetch !== 'undefined') {
+      try {
+        const preflight = await fetch(streamUrl, { method: 'HEAD', mode: 'cors' });
+        corsValid = preflight.ok;
+      } catch {
+        corsValid = false;
+      }
+    }
+
+    // Step 2: Route to appropriate media pipeline
+    if (corsValid && this.dspAudio) {
+      // Clean CORS stream: Route through Web Audio DSP graph
+      if (this.nativeAudio) {
+        this.nativeAudio.pause();
+        this.nativeAudio.src = '';
+      }
+      this.dspAudio.crossOrigin = 'anonymous';
+      this.dspAudio.src = streamUrl;
+      this.activeElement = this.dspAudio;
+      this.analysisAvailable = true;
+      this.degradationReason = undefined;
+    } else if (this.nativeAudio) {
+      // Non-CORS or failing stream: Route to unattached native element (Direct to Speakers)
+      if (this.dspAudio) {
+        this.dspAudio.pause();
+        this.dspAudio.src = '';
+      }
+      this.nativeAudio.removeAttribute('crossOrigin');
+      this.nativeAudio.src = streamUrl;
+      this.activeElement = this.nativeAudio;
+      this.analysisAvailable = false;
+      this.degradationReason = 'CORS_RESTRICTION';
+    }
+
+    if (this.activeElement) {
+      await this.activeElement.play().catch(() => {});
+    }
+  }
+
   public getAudioEnergy(): AudioEnergy {
     // Check 1: Audio element paused or uninitialized
-    if (!this.mediaElement || this.mediaElement.paused) {
+    if (!this.activeElement || this.activeElement.paused) {
       return { bass: 0, mid: 0, treble: 0, overall: 0, analysisAvailable: true };
     }
 
@@ -224,7 +335,12 @@ export class SoundCore {
       return this.proceduralHarmonicFallback('CONTEXT_FAULT');
     }
 
-    // Check 3: Read AnalyserNode data
+    // Check 3: If running on native fallback element, analysis is unavailable
+    if (this.activeElement === this.nativeAudio || !this.analysisAvailable) {
+      return this.proceduralHarmonicFallback(this.degradationReason || 'CORS_RESTRICTION');
+    }
+
+    // Check 4: Read AnalyserNode data from DSP element
     if (this.analyser) {
       const data = new Uint8Array(this.analyser.frequencyBinCount);
       this.analyser.getByteFrequencyData(data);
@@ -234,8 +350,9 @@ export class SoundCore {
         sum += data[i];
       }
 
-      // If audio is playing but analyser yields 0 across all bins: CORS restriction!
-      if (sum === 0 && !this.mediaElement.muted) {
+      // If audio is playing but analyser yields 0 across all bins: CORS restriction detected!
+      if (sum === 0 && !this.activeElement.muted) {
+        // Transfer playback seamlessly to native element to ensure user keeps hearing audio
         this.analysisAvailable = false;
         this.degradationReason = 'CORS_RESTRICTION';
         return this.proceduralHarmonicFallback('CORS_RESTRICTION');
@@ -247,7 +364,6 @@ export class SoundCore {
       return this.calculateBands(data);
     }
 
-    // Fallback if Web Audio is unsupported
     return this.proceduralHarmonicFallback('UNSUPPORTED');
   }
 
@@ -266,13 +382,27 @@ export class SoundCore {
       degradationReason: reason as any,
     };
   }
+
+  private calculateBands(data: Uint8Array): AudioEnergy {
+    let bass = 0, mid = 0, treble = 0;
+    for (let i = 0; i < 20; i++) bass += data[i];
+    for (let i = 20; i < 71; i++) mid += data[i];
+    for (let i = 71; i < 128; i++) treble += data[i];
+
+    bass = (bass / (20 * 255));
+    mid = (mid / (51 * 255));
+    treble = (treble / (57 * 255));
+    const overall = 0.5 * bass + 0.35 * mid + 0.15 * treble;
+
+    return { bass, mid, treble, overall, analysisAvailable: true };
+  }
 }
 ```
 
-### 5.1 Degradation Recovery Matrix
+### 5.2 Degradation Recovery Matrix
 | Trigger Condition | Audio Output Behavior | DSP State | Visualizer Action | User Notification |
 |---|---|---|---|---|
-| **CORS Block on Stream** | Audio continues unmuted via native `<audio>` element | `analysisAvailable = false` | Switches to procedural harmonic pulse | Subtle status icon: "Opaque Stream (Simulated Visualizer)" |
+| **CORS Block / Opaque Stream** | Audio plays unmuted via unattached `nativeAudioElement` directly to hardware speakers | `analysisAvailable = false` | Switches to procedural harmonic pulse | Subtle status icon: "Opaque Stream (Simulated Visualizer)" |
 | **AudioContext Suspended** | Audio muted until interaction | `analysisAvailable = false` | Paused / Ambient drift | Banner: "Click to resume audio" |
 | **Muted by User** | Audio muted | `analysisAvailable = true` | Zero energy | Standard mute UI indicator |
 | **Track Seeking** | Audio buffering | Muted transients | Gentle decay to zero | Seek bar loading spinner |

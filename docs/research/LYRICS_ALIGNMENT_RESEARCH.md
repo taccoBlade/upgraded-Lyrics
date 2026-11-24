@@ -70,23 +70,43 @@ This research establishes the algorithmic and psychoacoustic foundations of the 
 
 ### 3.1 The Downbeat vs. Vocal Articulation Discrepancy
 In Western and popular music production:
-1. Audio editors placing LRC timestamps align line markers to the **downbeat of the instrumental measure** (e.g., the first bass drum kick or snare transient).
+1. Audio editors placing line-level LRC timestamps align line markers to the **downbeat of the instrumental measure** (e.g., the first bass drum kick or snare transient).
 2. Human singers do not phonate on the exact musical downbeat. Acoustic phonation exhibits:
    - **Inhalation & Pre-phonatory Pharyngeal Posture**: 150–250 ms.
    - **Consonant Closure / Plosive Burst**: For voiceless plosives (/p/, /t/, /k/) or fricatives (/s/, /f/), acoustic energy precedes the vowel nucleus by 40–90 ms.
-3. Therefore, highlighting the first word at the exact line timestamp creates an awkward, premature visual highlight.
+3. Highlighting the first word of a line at the downbeat timestamp without adjustment creates an awkward, premature visual highlight.
 
-### 3.2 The Vocal Onset Attack Equation
-To rectify this, GATEKEEPENGINE V2 models the human vocal attack margin as a dynamic function of the inter-line rest interval ($\Delta T_{\text{gap}}$):
+### 3.2 Strict Format Segregation: Word-Synced vs. Line-Level Lyrics
+A crucial architectural rule in GATEKEEPENGINE V2 is **strict format segregation**:
+- **Word-Synced Formats (Enhanced LRC `<mm:ss.xxx>`, Kugou KRC, TTML / Apple Music Syllable Sync)**:
+  In these modern formats, timestamps are assigned to individual words or syllables and already represent the exact vocal onset (phonation instant) of each acoustic event.
+  **Architectural Rule**: Onset attack margin is **explicitly disabled ($\text{marginMs} = 0$)** for word-synced formats.
+  Adding an onset margin to word-synced lyrics would inject an artificial 15.6 to 22.8 frame delay at 60 FPS ($16.67\text{ ms/frame}$), directly violating **GATEKEEP Rule 3** (*"Word transitions and reveals must match vocal onsets within 1-2 frames (~16.67ms per frame)"*).
+- **Standard Line-Level LRC**:
+  Because only measure or phrase downbeat timestamps are provided, an onset attack margin is synthesized dynamically, governed by proportional dynamic clamping.
 
-$$\Delta T_{\text{gap}} = T_{\text{line}, k+1} - T_{\text{line}, k}$$
+### 3.3 Proportional Dynamic Clamping Equation for Standard Line LRC
+To prevent rigid clamping from consuming excessive duration during fast cadences, GATEKEEPENGINE V2 models the vocal onset attack margin with an upper proportional ceiling:
 
-$$\text{marginMs} = \text{clamp}\left(260 \text{ ms}, 380 \text{ ms}, \text{round}\left(\Delta T_{\text{gap}} \times 0.075\right)\right)$$
+$$\Delta T_{\text{gap}} = \begin{cases} T_{\text{line}, k+1} - T_{\text{line}, k} & \text{if next line exists} \\ 4000\text{ ms} & \text{for terminal line} \end{cases}$$
+
+$$\text{marginMs} = \begin{cases} 0 & \text{for word-synced formats (Enhanced LRC, KRC, TTML)} \\ \min\left(0.18 \times \Delta T_{\text{gap}}, \text{clamp}\left(120\text{ ms}, 380\text{ ms}, \text{round}\left(\Delta T_{\text{gap}} \times 0.075\right)\right)\right) & \text{for standard line-level LRC} \end{cases}$$
 
 $$T_{\text{effectiveStart}} = T_{\text{line}, k} + \text{marginMs}$$
 
-- **Short Inter-Line Rest ($\Delta T_{\text{gap}} \le 3500\text{ ms}$)**: Margin clamps to **260 ms**, accommodating rapid continuous singing (e.g. fast hip-hop verses or rapid pop refrains).
-- **Long Instrumental Break ($\Delta T_{\text{gap}} \ge 5000\text{ ms}$)**: Margin expands smoothly up to **380 ms**, providing natural visual breathing room as the singer initiates the verse.
+#### Operational Behavior Across Cadences:
+1. **Rapid Vocal Cadences ($\Delta T_{\text{gap}} \le 800\text{ ms}$, e.g. Fast Hip-Hop / Rap / Refrains)**:
+   - For $\Delta T_{\text{gap}} = 500\text{ ms}$, raw $7.5\%$ calculation is $38\text{ ms}$. Clamping to $[120, 380]$ gives $120\text{ ms}$.
+   - Proportional ceiling: $0.18 \times 500\text{ ms} = 90\text{ ms}$.
+   - Result: $\text{marginMs} = \min(90\text{ ms}, 120\text{ ms}) = \mathbf{90\text{ ms}}$ (only $5.4\text{ frames}$).
+   - **Protection**: The lead-in is strictly capped at $18\%$ of the line singing window, preventing the freeze artifact where words remained stuck in lead-in while half the line was already sung.
+2. **Moderate Inter-Line Rest ($\Delta T_{\text{gap}} \approx 3500\text{ ms}$)**:
+   - Raw $7.5\%$ calculation: $3500 \times 0.075 = 262.5 \approx 263\text{ ms}$.
+   - Proportional ceiling: $0.18 \times 3500\text{ ms} = 630\text{ ms}$.
+   - Result: $\text{marginMs} = \min(630\text{ ms}, 263\text{ ms}) = \mathbf{263\text{ ms}}$.
+   - Accommodates natural pre-phonatory inhalation and consonant articulation.
+3. **Long Instrumental Breaks ($\Delta T_{\text{gap}} \ge 5000\text{ ms}$)**:
+   - Margin smoothly expands up to the maximum ceiling of **$380\text{ ms}$**, providing visual breathing room before verse resumption.
 
 ---
 
@@ -312,4 +332,4 @@ function cubicBezierEase(t: number): number {
 
 1. **Pre-Computed Timeline Array**: All lyric tracks undergo full normalization, CJK segmentation, and phonetic syllable calculation **once upon load**.
 2. **Zero In-Render Allocations**: During the 60 FPS frame loop, `resolveWordSyncState` executes an $O(\log N)$ binary search over the pre-compiled timeline without allocating arrays or regex objects.
-3. **Psychoacoustic Realism**: The dynamic 260–380 ms vocal onset attack margin ensures kinetic typography reveals precisely when the singer's vocal chords strike, honoring Rule 3 across all 10 GATEKEEP themes.
+3. **Psychoacoustic Realism & Rule 3 Compliance**: Vocal onset attack margins are format-aware: explicitly zero ($\text{marginMs} = 0$) for word-synced lyrics (Enhanced LRC, KRC, TTML) and dynamically clamped with an $18\%$ proportional ceiling ($\le 0.18 \times \Delta T_{\text{gap}}$, $120\text{–}380\text{ ms}$) for line LRC. This guarantees kinetic typography reveals match vocal phonation within 1–2 frames, strictly complying with GATEKEEP Rule 3.

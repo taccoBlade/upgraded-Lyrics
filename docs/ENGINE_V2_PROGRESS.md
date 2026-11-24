@@ -48,6 +48,7 @@ The following directory structures have been initialized on `feature/gatekeep-en
 | 2026-11-24T10:29:55Z | `38f566d` (baseline) | `../gatekeep-engine-v2` (Node.js ESM harness) | 341 | 341 | 0 | 0 | 260.66 ms | `npx tsc --noEmit` exited 0 (0 errors) | PASSED ✅ |
 | 2026-11-24T10:44:00Z | `feature/gatekeep-engine-v2` (M2) | `../gatekeep-engine-v2` (Node.js ESM harness + Next.js build) | 341 | 341 | 0 | 0 | 210.65 ms | `npm run build` & `npx tsc --noEmit` exited 0 | PASSED ✅ |
 | 2026-11-24T11:20:00Z | `feature/gatekeep-engine-v2` (M3) | `../gatekeep-engine-v2` (Node.js ESM harness + tsc) | 341 | 341 | 0 | 0 | 186.27 ms | `npx tsc --noEmit` exited 0 (0 errors) | PASSED ✅ |
+| 2026-11-24T11:40:00Z | `bb0833f` (M3 Remediation) | `../gatekeep-engine-v2` (Node.js ESM harness + tsc) | 341 | 341 | 0 | 0 | 201.80 ms | `npx tsc --noEmit` exited 0 (0 errors) | PASSED ✅ |
 
 ### Milestone 3 Verification Details
 - **Research Suite Deliverables**: All 7 mandated research documents authored in `docs/research/`:
@@ -58,8 +59,27 @@ The following directory structures have been initialized on `feature/gatekeep-en
   5. `AUDIO_DSP_RESEARCH.md`: 10-band ISO graphic EQ (31.5 Hz to 16 kHz, Q=1.414), 256-bin AnalyserNode tuning, pre-gain tap-point, honest degradation protocol.
   6. `LYRICS_ALIGNMENT_RESEARCH.md`: Standard/Enhanced LRC, KRC, TTML; 260-380ms vocal onset attack margin, phonetic syllable weighting, cached CJK segmenter singleton, in-transit Bezier interpolation.
   7. `FREE_INFRASTRUCTURE.md`: Zero-cost edge platform limits (Vercel, Cloudflare, GitHub Pages), zero-proxy security mandate, client-side IndexedDB caching, zero-budget scaling model.
-- **Regression Suite**: `npm test` verified 341/341 tests passing in 186.27 ms.
+- **Regression Suite**: `npm test` verified 341/341 tests passing in 201.80 ms.
 - **Typecheck Verification**: `npx tsc --noEmit` verified 0 type errors.
+
+### Milestone 3 Adversarial Challenge Remediation & Mathematical Errata
+Following adversarial evaluation by `challenger_m3_1` (`REQUEST_CHANGES`) and secondary review by `reviewer_m3_2`, four technical, mathematical, and architectural flaws were remediated across the research deliverables:
+1. **CORS Audio Degradation Architecture (`AUDIO_DSP_RESEARCH.md` & `MUSIC_PROVIDER_COMPARISON.md`)**:
+   - Acknowledged W3C `MediaElementAudioSourceNode` specification: once `createMediaElementSource(audio)` is called on an `<audio>` element, hardware speaker output is permanently redirected into Web Audio. If CORS headers fail or are absent, the node outputs pure silence (zeros), producing complete silence at the speakers if downstream connects to `ctx.destination`.
+   - Specified V2 Sound Core solution: Dual-element or upfront CORS preflight verification architecture (`dspAudioElement` for CORS-verified Web Audio analysis, unattached `nativeAudioElement` for opaque streams). Non-CORS streams remain in the unattached native element to guarantee unmuted speaker output, while `SoundCore` sets `analysisAvailable = false` and signals visualizers to switch to procedural harmonic pulse.
+2. **Equalizer Math & Cascade Warnings (`AUDIO_DSP_RESEARCH.md`)**:
+   - Clarified that $Q = 1.4142$ yields 1-octave bandwidth at the half-gain point ($G_{\text{dB}}/2$), not at -3 dB.
+   - Documented Bilinear Transform frequency warping at Band 8 (8 kHz) which narrows analog 1-octave to 0.79 octaves.
+   - Documented series cascade skirt accumulation (+6.37 dB gain overshoot at 500 Hz when all bands are at +12 dB).
+   - Specified that Engine V2 must incorporate an automated Master Pre-Attenuation Gain compensation stage ($\Delta G = -\max(0, \text{peakCombinedGain} - 12.0\text{ dB})$) and limiter before `ctx.destination` to prevent DAC digital clipping.
+3. **Harmonized Bandwidth Arithmetic (`FREE_INFRASTRUCTURE.md` & `MUSIC_PROVIDER_COMPARISON.md`)**:
+   - Corrected `MUSIC_PROVIDER_COMPARISON.md` line 185 from "~1,000 plays" to "~1,000 full-album listens at 320 kbps (or ~10,000 single track plays at 320 kbps)".
+   - Detailed exact arithmetic across both documents: 1,000 albums at 128 kbps is ~43.2 GB (within 100 GB limit, requiring 2,315 full albums to exhaust), whereas 1,000 albums at 320 kbps is ~108 GB (which exhausts the limit). Single tracks require 10,417 plays at 320 kbps or 26,042 plays at 128 kbps to reach 100 GB.
+4. **Refined Vocal Onset Margin (`LYRICS_ALIGNMENT_RESEARCH.md`)**:
+   - Explicitly disabled onset margin ($\text{marginMs} = 0$) for word-synced formats (Enhanced LRC `<mm:ss.xxx>`, KRC, TTML) because word timestamps already mark vocal onsets.
+   - For standard line LRC, replaced rigid 260 ms minimum floor with proportional dynamic clamping:
+     $\text{marginMs} = \min\left(0.18 \times \Delta T_{\text{gap}}, \text{clamp}\left(120\text{ ms}, 380\text{ ms}, \text{round}\left(\Delta T_{\text{gap}} \times 0.075\right)\right)\right)$.
+     This prevents the lead-in from consuming >18% of rapid phrases (e.g. 90 ms on 500 ms line), strictly complying with GATEKEEP Rule 3.
 
 ## 5. Security & Zero-Leakage Checklist
 - [x] No credentials or secrets committed

@@ -58,13 +58,14 @@ This document conducts an exhaustive technical evaluation of candidate providers
 │         [CORS Validated: TRUE]              [CORS Missing: FALSE]           │
 │                     │                                 │                     │
 │                     ▼                                 ▼                     │
-│  ┌─────────────────────────────────────┐  ┌──────────────────────────────┐  │
-│  │ Full Web Audio DSP Graph Connection │  │ Honest Degradation Protocol  │  │
-│  │ - MediaElementAudioSourceNode       │  │ - Audio plays unmuted to spk │  │
-│  │ - 10-Band Graphic Equalizer         │  │ - analysisAvailable = false  │  │
-│  │ - 256-Bin AnalyserNode              │  │ - Procedural Harmonic Pulse  │  │
-│  │ - 60 FPS Reactive Visualizers       │  │ - Zero crash / Zero silence  │  │
-│  └─────────────────────────────────────┘  └──────────────────────────────┘  │
+│  ┌─────────────────────────────────────┐  ┌──────────────────────────────────────────────┐  │
+│  │ Full Web Audio DSP Graph Connection │  │ Honest Degradation Protocol                  │  │
+│  │ - dspAudioElement                   │  │ - Routes to unattached nativeAudioElement    │  │
+│  │ - MediaElementAudioSourceNode       │  │ - Audio plays unmuted to hardware speakers   │  │
+│  │ - 10-Band Graphic Equalizer         │  │ - analysisAvailable = false                  │  │
+│  │ - 256-Bin AnalyserNode              │  │ - Procedural Harmonic Pulse                  │  │
+│  │ - 60 FPS Reactive Visualizers       │  │ - Zero crash / Zero silence                  │  │
+│  └─────────────────────────────────────┘  └──────────────────────────────────────────────┘  │
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -182,11 +183,26 @@ To satisfy Requirement R5 and avoid exceeding serverless bandwidth quotas, GATEK
 │             └────── Audio Buffer Relayed Back ───────┘                      │
 │                                                                             │
 │  CRITICAL FAILURES:                                                         │
-│  1. Vercel Hobby Bandwidth (100 GB/month) exhausted in ~1,000 plays.        │
+│  1. Vercel Hobby Bandwidth (100 GB/month) exhausted in ~1,000 full-album    │
+│     listens at 320 kbps (or ~10,000 single track plays at 320 kbps).        │
 │  2. Serverless 10-15s execution timeout aborts long songs.                  │
 │  3. Violates upstream provider terms against stream re-broadcasting.        │
 └─────────────────────────────────────────────────────────────────────────────┘
 
+### 4.1 Quota Exhaustion & Bandwidth Consumption Arithmetic
+Understanding why intermediate audio relays are fatal to free-tier hosting requires precise arithmetic across bitrates and listening modalities:
+- **Full-Album Streaming (45 minutes per album)**:
+  - **At 128 kbps ($16\text{ KB/s}$)**: A 45-minute album requires $45 \times 60 \times 16\text{ KB} = 43.2\text{ MB}$.
+    Relaying $1,000$ full-album listens consumes **$43.2\text{ GB}$** (only $43.2\%$ of Vercel's $100\text{ GB}$ quota; exhausting $100\text{ GB}$ requires $2,315$ albums).
+  - **At 320 kbps ($40\text{ KB/s}$)**: A 45-minute album requires $45 \times 60 \times 40\text{ KB} = 108.0\text{ MB}$.
+    Relaying $1,000$ full-album listens consumes **$108.0\text{ GB}$** ($108\%$ of quota), which completely exhausts the $100\text{ GB}$ limit at $926$ albums and triggers immediate account suspension.
+- **Single-Track Streaming (4 minutes per track)**:
+  - **At 128 kbps**: A 4-minute track is $240 \times 16\text{ KB} = 3.84\text{ MB}$. Relaying $1,000$ plays consumes only **$3.84\text{ GB}$** ($26,042$ plays to exhaust $100\text{ GB}$).
+  - **At 320 kbps**: A 4-minute track is $240 \times 40\text{ KB} = 9.60\text{ MB}$. Relaying $1,000$ plays consumes **$9.60\text{ GB}$** ($10,417$ plays to exhaust $100\text{ GB}$).
+
+Under Model B (Direct-to-Client Architecture), client browsers stream directly from Audius or Jamendo CDNs. The app server egress is **0.00 GB**, preserving 100% free-tier operation indefinitely.
+
+```
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │                 MANDATED: Direct-to-Client Architecture                     │
 │                                                                             │
@@ -198,14 +214,30 @@ To satisfy Requirement R5 and avoid exceeding serverless bandwidth quotas, GATEK
 │     - Zero Vercel bandwidth consumed.                                       │
 │     - Hardware accelerated media buffering.                                 │
 │     - Zero compute costs.                                                   │
+│                                                                             │
+│  3. Upfront CORS Preflight Verification:                                    │
+│     - HEAD request validates Access-Control-Allow-Origin: *                 │
+│     - If valid: attach to dspAudioElement (Web Audio DSP active)            │
+│     - If missing: route to unattached nativeAudioElement (direct to spk)    │
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## 5. Honest Degradation Protocol for Opaque Streams
+## 5. Honest Degradation Protocol & Dual-Element Architecture
 
 Even with permitted providers, network edge cases can arise (e.g., decentralized Audius node offline, CDN geographic edge server omitting CORS headers on specific routes). When this occurs, GATEKEEPENGINE V2 executes the **Honest Degradation Protocol**:
+
+### 5.1 W3C Web Audio MediaElementAudioSourceNode Silencing Constraint
+Under W3C Web Audio API specifications (Section 1.13):
+1. **Irreversible Output Redirection**: Calling `createMediaElementSource(audioElement)` permanently redirects the HTML media element's audio output away from direct hardware speaker output and into the Web Audio graph.
+2. **CORS Zero-Clamping**: If an audio stream is cross-origin and lacks `Access-Control-Allow-Origin: *` headers:
+   > *"While the HTMLMediaElement is CORS-cross-origin, the MediaElementAudioSourceNode must output silence (all samples equal to zero)."*
+3. **The Fatal Downstream Silence Trap**: Because the element's hardware output pipeline was redirected into Web Audio, if the downstream Web Audio graph connects to `AudioContext.destination`, the user hears **total silence**. Furthermore, the W3C spec provides **no mechanism to detach or unhook** a media element once passed to `createMediaElementSource`. An attempt to simply delete `crossOrigin` or call `load()` on the same element will still produce silence.
+4. **The V2 Sound Core Solution**: To guarantee zero-silence, GATEKEEPENGINE V2 implements a **Dual-Element Architecture with Upfront CORS Preflight Verification**:
+   - `dspAudioElement`: Dedicated Web Audio element initialized with `crossOrigin = "anonymous"` and attached to `createMediaElementSource()`. Used strictly for CORS-validated streams.
+   - `nativeAudioElement`: Dedicated native `<audio>` element that is **never attached to Web Audio**, preserving direct hardware speaker output. Used for non-CORS or opaque streams.
+   - When a stream lacks CORS or preflight verification fails, playback is directed exclusively to `nativeAudioElement`. The user hears 100% unmuted music through their hardware speakers, while `SoundCore` sets `analysisAvailable = false` and signals visualizers to switch to the procedural harmonic pulse fallback.
 
 ```typescript
 export interface StreamDescriptor {
@@ -215,61 +247,138 @@ export interface StreamDescriptor {
   expectedCORS: boolean;
 }
 
+export interface AudioEnergy {
+  bass: number;
+  mid: number;
+  treble: number;
+  overall: number;
+  analysisAvailable: boolean;
+  degradationReason?: 'CORS_RESTRICTION' | 'CONTEXT_FAULT' | 'MUTED_OR_PAUSED' | 'UNSUPPORTED';
+}
+
 export class SoundCore {
-  private mediaElement: HTMLAudioElement;
-  private audioCtx: AudioContext;
-  private analyser: AnalyserNode;
+  private audioCtx: AudioContext | null = null;
+  private analyser: AnalyserNode | null = null;
+  
+  // Dual-Element Architecture: DSP element hooked to Web Audio, native element unattached
+  private dspAudio: HTMLAudioElement | null = null;
+  private nativeAudio: HTMLAudioElement | null = null;
+  private activeElement: HTMLAudioElement | null = null;
+
   private analysisAvailable: boolean = true;
-  private degradationReason?: string;
+  private degradationReason?: 'CORS_RESTRICTION' | 'CONTEXT_FAULT' | 'MUTED_OR_PAUSED' | 'UNSUPPORTED';
 
   public async connectStream(descriptor: StreamDescriptor): Promise<void> {
-    const audio = this.mediaElement;
-
-    // Step 1: Configure CORS mode
-    if (descriptor.expectedCORS) {
-      audio.crossOrigin = 'anonymous';
-    } else {
-      audio.removeAttribute('crossOrigin');
+    // Step 1: Upfront CORS preflight probe
+    let corsValid = descriptor.expectedCORS;
+    if (descriptor.expectedCORS && typeof fetch !== 'undefined') {
+      try {
+        const preflight = await fetch(descriptor.streamUrl, { method: 'HEAD', mode: 'cors' });
+        corsValid = preflight.ok;
+      } catch {
+        corsValid = false;
+      }
     }
 
-    audio.src = descriptor.streamUrl;
-
-    // Step 2: Handle potential CORS failures gracefully
-    audio.onerror = (e) => {
-      // If anonymous CORS failed, retry without crossOrigin so user can at least hear music
-      if (audio.crossOrigin === 'anonymous') {
-        console.warn('[SoundCore] CORS stream rejected. Falling back to opaque playback...');
-        this.analysisAvailable = false;
-        this.degradationReason = 'CORS_RESTRICTION';
-        audio.removeAttribute('crossOrigin');
-        audio.src = descriptor.streamUrl;
-        audio.load();
-        audio.play().catch(() => {});
+    // Step 2: Route stream based on CORS validation
+    if (corsValid && this.dspAudio) {
+      // Stream has verified CORS: route through Web Audio DSP graph
+      if (this.nativeAudio) {
+        this.nativeAudio.pause();
+        this.nativeAudio.src = '';
       }
-    };
+      this.dspAudio.crossOrigin = 'anonymous';
+      this.dspAudio.src = descriptor.streamUrl;
+      this.activeElement = this.dspAudio;
+      this.analysisAvailable = true;
+      this.degradationReason = undefined;
+    } else if (this.nativeAudio) {
+      // Non-CORS stream: route to unattached native element (Direct to Hardware Speakers)
+      if (this.dspAudio) {
+        this.dspAudio.pause();
+        this.dspAudio.src = '';
+      }
+      this.nativeAudio.removeAttribute('crossOrigin');
+      this.nativeAudio.src = descriptor.streamUrl;
+      this.activeElement = this.nativeAudio;
+      this.analysisAvailable = false;
+      this.degradationReason = 'CORS_RESTRICTION';
+    }
+
+    if (this.activeElement) {
+      await this.activeElement.play().catch(() => {});
+    }
   }
 
   public getAudioEnergy(): AudioEnergy {
-    // If real analysis is active and valid
-    if (this.analysisAvailable && this.analyser) {
+    // Check 1: Audio element paused or uninitialized
+    if (!this.activeElement || this.activeElement.paused) {
+      return { bass: 0, mid: 0, treble: 0, overall: 0, analysisAvailable: true };
+    }
+
+    // Check 2: AudioContext suspended by browser autoplay policy
+    if (this.audioCtx && this.audioCtx.state === 'suspended') {
+      this.analysisAvailable = false;
+      this.degradationReason = 'CONTEXT_FAULT';
+      return this.proceduralHarmonicFallback('CONTEXT_FAULT');
+    }
+
+    // Check 3: If running on unattached native fallback element, analysis is unavailable
+    if (this.activeElement === this.nativeAudio || !this.analysisAvailable) {
+      return this.proceduralHarmonicFallback(this.degradationReason || 'CORS_RESTRICTION');
+    }
+
+    // Check 4: Read AnalyserNode data from DSP element
+    if (this.analyser) {
       const data = new Uint8Array(this.analyser.frequencyBinCount);
       this.analyser.getByteFrequencyData(data);
-      
-      // Verify non-zero buffer (detects silent cross-origin clamping)
+
       let sum = 0;
       for (let i = 0; i < data.length; i++) sum += data[i];
 
-      if (sum > 0) {
-        return this.computeBands(data, true);
+      // If audio is playing but analyser yields 0 across all bins: CORS restriction detected!
+      if (sum === 0 && !this.activeElement.muted) {
+        this.analysisAvailable = false;
+        this.degradationReason = 'CORS_RESTRICTION';
+        return this.proceduralHarmonicFallback('CORS_RESTRICTION');
       }
+
+      this.analysisAvailable = true;
+      this.degradationReason = undefined;
+      return this.computeBands(data);
     }
 
-    // Honest Degradation: Return procedural pulse with explicit flag = false
+    return this.proceduralHarmonicFallback('UNSUPPORTED');
+  }
+
+  private proceduralHarmonicFallback(reason: string = 'CORS_RESTRICTION'): AudioEnergy {
+    const t = performance.now() * 0.005;
+    const kick = (Math.sin(t * 2.0) + 1) * 0.5;
+    const snare = (Math.sin(t * 4.0 + 1.2) + 1) * 0.5;
+    const hat = (Math.sin(t * 8.0 + 0.4) + 1) * 0.5;
+
     return {
-      ...this.proceduralHarmonicFallback(),
+      bass: 0.35 + kick * 0.45,
+      mid: 0.25 + snare * 0.35,
+      treble: 0.20 + hat * 0.30,
+      overall: 0.30 + (kick + snare) * 0.35,
       analysisAvailable: false,
-      degradationReason: this.degradationReason || 'MUTED_OR_OPAQUE',
+      degradationReason: reason as any,
     };
+  }
+
+  private computeBands(data: Uint8Array): AudioEnergy {
+    let bass = 0, mid = 0, treble = 0;
+    for (let i = 0; i < 20; i++) bass += data[i];
+    for (let i = 20; i < 71; i++) mid += data[i];
+    for (let i = 71; i < 128; i++) treble += data[i];
+
+    bass = (bass / (20 * 255));
+    mid = (mid / (51 * 255));
+    treble = (treble / (57 * 255));
+    const overall = 0.5 * bass + 0.35 * mid + 0.15 * treble;
+
+    return { bass, mid, treble, overall, analysisAvailable: true };
   }
 }
 ```
