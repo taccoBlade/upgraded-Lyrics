@@ -41,6 +41,18 @@ interface ExitingConstellation {
   exitStartTime: number;
 }
 
+/**
+ * Organic Framer Spring Snap (elastic stretch and micro-settle for celestial lines)
+ */
+function framerSpringSnap(p: number): number {
+  const t = Math.max(0, Math.min(1, p));
+  if (t === 0) return 0;
+  if (t === 1) return 1;
+  const decay = Math.exp(-6 * t);
+  const osc = Math.cos(7.5 * t);
+  return 1 - decay * osc;
+}
+
 interface ConstellationCanvasProps {
   nodes?: StarNode[];
   words: LyricWord[];
@@ -267,10 +279,10 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
 
       const maxCompletedIdx = activeIdx >= 0 ? activeIdx : 0;
 
-      // Constellation Entrance Timing & Node Metrics
+      // Constellation Entrance Timing & Node Metrics (Framer Spring Easing)
       const enterElapsed = now - enterStartTimeRef.current;
-      const enterProgress = Math.min(1.0, enterElapsed / 200);
-      const enterAlpha = enterProgress;
+      const enterProgress = Math.min(1.0, enterElapsed / 320);
+      const enterAlpha = framerSpringSnap(enterProgress);
       const nodeCount = currentNodes.length;
 
       const meshEdges = edgesRef.current;
@@ -294,11 +306,11 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
       }
       ctx.restore();
 
-      // 3. Render Exiting Constellation (FAST Crisp Dissolve ~200ms per user request)
+      // 3. Render Exiting Constellation (Smooth 320ms Spring Dissolve)
       const exiting = exitingConstellationRef.current;
       if (exiting) {
         const elapsedExit = now - exiting.exitStartTime;
-        const exitProgress = Math.min(1.0, elapsedExit / 200); // Crisp 200ms fade
+        const exitProgress = Math.min(1.0, elapsedExit / 320);
         const exitAlpha = Math.max(0.0, 1.0 - exitProgress);
 
         if (exitAlpha > 0.01) {
@@ -383,7 +395,8 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
 
           if (effectiveTimeMs >= tStart) {
             const rawP = Math.max(0, Math.min(1, (effectiveTimeMs - tStart) / wordSpan));
-            const smoothP = rawP * rawP * (3 - 2 * rawP);
+            // Organic Framer spring snap interpolation: elastic stretch with micro-snap into destination star
+            const smoothP = framerSpringSnap(rawP);
             const n1 = currentNodes[activeIdx];
             const n2 = currentNodes[activeIdx + 1];
             if (n1 && n2) {

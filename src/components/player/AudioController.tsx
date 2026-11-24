@@ -176,14 +176,17 @@ export function AudioController() {
       const lastPoll = spotifyState.lastPollTimestamp;
       const baseProgress = spotifyState.spotifyProgressMs;
 
-      if (playerState.isPlaying && lastPoll > 0) {
+      // Only extrapolate if Spotify is actively playing, has an active device, and poll is fresh (< 3000ms)
+      if (playerState.isPlaying && spotifyState.hasActiveDevice && lastPoll > 0) {
         const elapsed = performance.now() - lastPoll;
-        const interpolated = Math.min(
-          playerState.durationMs,
-          Math.max(0, Math.round(baseProgress + elapsed))
-        );
-        playerState.setCurrentTimeMs(interpolated);
-      } else if (!playerState.isPlaying && baseProgress > 0 && playerState.currentTimeMs !== baseProgress) {
+        if (elapsed < 3000) {
+          const interpolated = Math.min(
+            playerState.durationMs,
+            Math.max(0, Math.round(baseProgress + elapsed))
+          );
+          playerState.setCurrentTimeMs(interpolated);
+        }
+      } else if (!playerState.isPlaying && baseProgress >= 0 && playerState.currentTimeMs !== baseProgress) {
         playerState.setCurrentTimeMs(baseProgress);
       }
     }

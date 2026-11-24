@@ -107,6 +107,16 @@ export const OverworldLandscape: React.FC<OverworldLandscapeProps> = ({
             background: 'linear-gradient(to top, rgba(6, 3, 10, 0.85) 0%, rgba(8, 4, 14, 0.4) 60%, transparent 100%)',
           }}
         />
+
+        {/* 5. COZY CABIN WINDOW & HEARTH WARMTH (Procedural soft breathing amber light) */}
+        <div
+          className="absolute inset-0 pointer-events-none mix-blend-screen animate-pulse"
+          style={{
+            background:
+              'radial-gradient(ellipse at 76% 48%, rgba(251, 191, 36, 0.22) 0%, rgba(245, 158, 11, 0.10) 28%, transparent 58%), radial-gradient(circle at 45% 72%, rgba(255, 160, 60, 0.14) 0%, transparent 35%)',
+            animationDuration: '3.8s',
+          }}
+        />
         {albumArt && (
           <div className="absolute left-1/2 top-1/2 aspect-video w-[max(100%,177.7778vh)] -translate-x-1/2 -translate-y-1/2 max-[700px]:hidden">
           <figure className="absolute left-[4.6%] top-[26%] max-[700px]:top-[14%] w-[7.3%] isolate" aria-label={`Album artwork: ${albumName || 'current album'}`} style={{ transform: 'perspective(700px) rotateY(8deg) rotateZ(-1deg)' }}>

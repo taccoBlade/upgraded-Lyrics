@@ -281,6 +281,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
 
       if (res.status === 204 || res.status === 202) {
         set({ hasActiveDevice: false });
+        usePlayerStore.getState().setIsPlaying(false);
         return;
       }
 
@@ -316,6 +317,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
         const data = await res.json();
         if (!data || !data.item) {
           set({ hasActiveDevice: false });
+          usePlayerStore.getState().setIsPlaying(false);
           return;
         }
 
@@ -463,6 +465,8 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
           storyQuote: `${trackItem.name} — ${artistNames}`,
           spotifyUri: trackItem.uri,
         });
+        playerStore.setIsPlaying(false);
+        playerStore.setCurrentTimeMs(0);
 
         // 4. Pre-fetch synchronized lyrics
         fetchLyrics(trackItem.name, artistNames, trackItem.duration_ms / 1000).then((lyricsResult) => {
