@@ -196,3 +196,6 @@ export function createInitialPlaybackSnapshot(
     timestamp: Date.now(),
   };
 }
+
+export { PlaybackCore } from './PlaybackCore';
+

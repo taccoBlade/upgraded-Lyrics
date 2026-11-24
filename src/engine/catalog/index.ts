@@ -147,3 +147,8 @@ export class ProviderRegistry implements IProviderRegistry {
     return provider.resolveStream(track);
   }
 }
+
+export { DemoProvider } from './DemoProvider';
+export { AudiusProvider } from './AudiusProvider';
+export { JamendoProvider } from './JamendoProvider';
+

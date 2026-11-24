@@ -5,6 +5,9 @@
 
 import type { GatekeepTrack, StreamDescriptor, CatalogSearchResult } from './track';
 
+export type { CatalogSearchResult };
+
+
 /**
  * Parameter payload for music catalog searches.
  */

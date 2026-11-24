@@ -16,7 +16,7 @@
 | **Phase 0** | **M2** | Codebase Audit & Baseline Performance Profiling | **COMPLETED** | Production profiling, `docs/research/PERFORMANCE_AUDIT.md` |
 | **Phase 0** | **M3** | Music Player & Provider Research Suite | **COMPLETED** | 7 research documents in `docs/research/` |
 | **Phase 1** | **M4** | Architecture Specifications & TypeScript Contracts | **COMPLETED** | 4 architecture documents in `docs/architecture/`, `src/engine/` contracts |
-| **Phase 1** | **M5** | Playback & Analysis Proof of Concept | PLANNED | Audio transport, 10-band EQ, analyser graph, `tests/poc/` |
+| **Phase 1** | **M5** | Playback & Analysis Proof of Concept | **COMPLETED** | SoundCore, PlaybackCore, Demo/Audius/Jamendo providers, 28/28 PoC verification tests green |
 | **Phase 1** | **M6** | Integration Verification & Forensic Audit | PLANNED | 341 tests green, tsc clean, forensic integrity audit |
 
 ## 3. Directory Scaffold Initialization
@@ -50,6 +50,46 @@ The following directory structures have been initialized on `feature/gatekeep-en
 | 2026-11-24T11:20:00Z | `feature/gatekeep-engine-v2` (M3) | `../gatekeep-engine-v2` (Node.js ESM harness + tsc) | 341 | 341 | 0 | 0 | 186.27 ms | `npx tsc --noEmit` exited 0 (0 errors) | PASSED ✅ |
 | 2026-11-24T11:40:00Z | `81743f1` (M3 Remediation) | `../gatekeep-engine-v2` (Node.js ESM harness + tsc) | 341 | 341 | 0 | 0 | 201.80 ms | `npx tsc --noEmit` exited 0 (0 errors) | PASSED ✅ |
 | 2026-11-24T12:05:00Z | `6772918` (M4) | `../gatekeep-engine-v2` (Node.js ESM harness + tsc) | 341 | 341 | 0 | 0 | 203.87 ms | `npx tsc --noEmit` exited 0 (0 errors) | PASSED ✅ |
+| 2026-11-24T12:45:00Z | `d153b22` (M5) | `../gatekeep-engine-v2` (Node.js ESM harness + tsc + poc) | 369 | 369 | 0 | 0 | 351.86 ms | `npx tsc --noEmit` exited 0 (0 errors) | PASSED ✅ |
+
+### Milestone 5 Verification Details
+- **SoundCore Implementation (`src/engine/sound/SoundCore.ts`)**:
+  - Implements `ISoundCore` interface.
+  - Series cascade of 10 BiquadFilterNodes (ISO 266 center frequencies: 31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000 Hz).
+  - Band 0: lowshelf (Q=1.0), Bands 1-8: peaking ($Q = \sqrt{2} \approx 1.4142$), Band 9: highshelf (Q=1.0).
+  - Automated pre-attenuation gain compensation $\Delta G = -\max(0, \text{peakCombinedGain} - 12.0\text{ dB})$ via `computePreAttenuationGain` to eliminate digital DAC clipping.
+  - Pre-gain tap-point routing: AnalyserNode connected downstream of Band 9 and upstream of pre-attenuation / master volume GainNode. AnalyserNode NEVER connects to `ctx.destination`, guaranteeing visualizer reactivity independent of volume attenuation.
+  - 4-band psychoacoustic audio energy decomposition (bass, mid, treble, overall) via `calculateAudioEnergy`.
+  - Dual-Element Audio Architecture: `dspAudioElement` (CORS-attached) vs `nativeAudioElement` (unattached to Web Audio, direct to hardware speakers) overcoming the W3C permanent redirection silencing constraint.
+  - Honest degradation protocol: if CORS fails, context faults, or silent analyser is detected, sets `analysisAvailable = false` with `degradationReason` and generates rhythmic 120 BPM procedural harmonic pulse via `generateProceduralHarmonicPulse`.
+  - Clean disposal logic releasing all nodes and event listeners.
+- **PlaybackCore Implementation (`src/engine/playback/PlaybackCore.ts`)**:
+  - Implements `IPlaybackCore` interface.
+  - Deterministic FSM transport with `VALID_PLAYBACK_TRANSITIONS` and `playbackStateReducer`.
+  - Dual-element management and event forwarding (`canplay`, `playing`, `pause`, `waiting`, `seeked`, `timeupdate`, `ended`, `error`).
+  - Seek debouncing using `PLAYBACK_TIMING_CONFIG.seekDebounceMs` (30ms).
+  - Track-end cooldown heuristic using `shouldTriggerTrackEnd(currentTime, duration, lastTrackChangeEpochMs)`.
+  - Autoplay blocking handling (`isAutoplayBlocked`) and user-gesture recovery via `resumeContext()`.
+  - Clean disposal releasing transport and timers.
+- **Concrete Catalog Providers (`src/engine/catalog/`)**:
+  - `DemoProvider.ts`: Local demo tracks provider, CORS-valid, 320 kbps MP3.
+  - `AudiusProvider.ts`: Audius discovery node search and 320 kbps direct CDN streaming descriptor.
+  - `JamendoProvider.ts`: Jamendo v3.0 REST API search and 192 kbps direct CDN streaming descriptor.
+  - Zero-Proxy Compliance: All stream descriptors point directly to permitted client CDNs; strictly no server-side relay proxies or upload endpoints.
+- **Automated PoC Verification Test Suite (`tests/poc/engine_playback_poc.test.mjs`)**:
+  - Authored and verified 28 tests across 6 suites:
+    1. Web Audio Graph & 10-Band ISO Equalizer Verification (5 tests: PoC.DSP.1 to PoC.DSP.5).
+    2. Downstream AnalyserNode & 4-Band Energy Decomposition (5 tests: PoC.ANALYSER.1 to PoC.ANALYSER.5).
+    3. Catalog Discovery, Metadata Resolution & Zero-Proxy Enforcement (5 tests: PoC.CATALOG.1 to PoC.CATALOG.3, PoC.SECURITY.1, PoC.SECURITY.2).
+    4. Playback Transport FSM, Seeking & Cooldown Guards (5 tests: PoC.TRANSPORT.1 to PoC.TRANSPORT.5).
+    5. Dual-Element Honest Degradation & Procedural Harmonic Pulse (5 tests: PoC.DEGRADE.1 to PoC.DEGRADE.5).
+    6. End-to-End PoC Playback & Audio Transport Integration (3 tests: PoC.E2E.1 to PoC.E2E.3).
+  - All 28 tests pass with 0 failures (10.85 ms).
+- **Regression Suite Verification**:
+  - Full project test suite (`node tests/run-all.mjs`) passes 341/341 tests (341.01 ms).
+  - Subsystem contracts suite (`engine_contracts.test.mjs`) passes 32/32 tests (30.82 ms).
+  - Clean TypeScript compilation: `npx tsc --noEmit` exits 0 with 0 errors.
+
 
 ### Milestone 4 Verification Details
 - **Architecture Specifications**: All 4 mandated specifications authored in `docs/architecture/`:
