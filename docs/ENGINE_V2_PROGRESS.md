@@ -44,7 +44,7 @@ The following directory structures have been initialized on `feature/gatekeep-en
 - **Production Build**: `npm run build` compiled in 11.9s with 0 errors; Route `/` size 98 kB (248 kB First Load JS).
 - **Test Suite**: `npm test` passed 341/341 tests in 210.65 ms.
 - **Typecheck**: `npx tsc --noEmit` clean with 0 type errors.
-- **Audit Deliverable**: `docs/research/PERFORMANCE_AUDIT.md` complete with empirical measurement tables (frame times, render counts, long tasks, WebGL context leaks) and target performance budgets.
+- **Audit Deliverable**: `docs/research/PERFORMANCE_AUDIT.md` complete with dedicated technical audits across all 5 mandated modules (`AudioController.tsx`, `usePlayerStore.ts`, `audioAnalysis.ts`, `wordSyncEngine.ts`, `ThemeRegistry.ts`), empirical measurement tables (frame times, render counts, long tasks, WebGL context leaks), and V2 target performance budgets.
 
 ## 5. Security & Zero-Leakage Checklist
 - [x] No credentials or secrets committed
@@ -54,4 +54,4 @@ The following directory structures have been initialized on `feature/gatekeep-en
 
 ## 6. Blockers & Risks
 - **Current Blockers**: None.
-- **Risks**: None identified for Milestone 1.
+- **Risks**: None identified for Milestone 2. Codebase audit and baseline performance profiling complete across all five mandated modules. Downstream research (M3) and architecture specifications (M4) are unblocked.
