@@ -330,85 +330,82 @@ export function PersistentPlaybackDock() {
                 </div>
 
                 {/* Theme-Specific 60fps Ultra-Smooth Scrubber Companion */}
-                <motion.div
-                  className="absolute -top-3.5 -translate-x-1/2 pointer-events-none z-20 flex items-center justify-center select-none"
-                  style={{
-                    left: `${Math.max(2, Math.min(98, progressPct))}%`,
-                    transition: 'left 80ms linear',
-                  }}
-                  animate={{
-                    y: [0, -2, 0, 1.5, 0],
-                    rotate: [-4, 4, -4],
-                  }}
-                  transition={{
-                    repeat: Infinity,
-                    duration: 2.5,
-                    ease: 'easeInOut',
-                  }}
-                >
-                  {visualizerMode === 'abyssal-trench' && (
-                    /* Bioluminescent Swimming Dolphin */
-                    <svg
-                      viewBox="0 0 28 16"
-                      className="w-5 h-3.5 drop-shadow-[0_0_8px_rgba(0,240,255,0.9)] filter"
-                      fill="none"
-                      xmlns="http://www.w3.org/2000/svg"
-                    >
-                      <path
-                        d="M1 8.5C3.5 5.5 8 3.5 13.5 3.5C18.5 3.5 22 5.5 24.5 4.5C26 4 27.5 2.5 28 2C27.5 4.5 26 6.5 24 7.5C26 8.5 27.5 9 28 9C26 9.5 23.5 8 21.5 8C17.5 8 13.5 11 9 13C6 14.5 3 12 1 8.5Z"
-                        fill="url(#dolphin-glow-grad)"
-                      />
-                      <path d="M14 3.5C13.5 1.5 15 0.5 16 0.5C16 1.8 15.2 3.2 14 3.5Z" fill="#A5F3FC" />
-                      <path d="M9.5 8.5C8.5 10 7.5 11 6.5 11C7.2 10 8.2 9 9.5 8.5Z" fill="#38BDF8" />
-                      <circle cx="23" cy="5.5" r="0.6" fill="#02080E" />
-                      <defs>
-                        <linearGradient id="dolphin-glow-grad" x1="1" y1="2" x2="28" y2="13" gradientUnits="userSpaceOnUse">
-                          <stop stopColor="#F0FDF4" />
-                          <stop offset="0.35" stopColor="#38BDF8" />
-                          <stop offset="1" stopColor="#0284C7" />
-                        </linearGradient>
-                      </defs>
-                    </svg>
-                  )}
-
-                  {visualizerMode === 'overworld' && (
-                    /* 8-Bit Glowing Gold Pixel Star (Last Save) */
-                    <svg viewBox="0 0 16 16" className="w-4 h-4 drop-shadow-[0_0_8px_#FBBF24]" fill="none">
-                      <rect x="7" y="1" width="2" height="2" fill="#FEF08A" />
-                      <rect x="6" y="3" width="4" height="2" fill="#FDE047" />
-                      <rect x="1" y="5" width="14" height="2" fill="#FACC15" />
-                      <rect x="2" y="7" width="12" height="2" fill="#EAB308" />
-                      <rect x="4" y="9" width="8" height="2" fill="#CA8A04" />
-                      <rect x="3" y="11" width="3" height="3" fill="#A16207" />
-                      <rect x="10" y="11" width="3" height="3" fill="#A16207" />
-                    </svg>
-                  )}
-
-                  {visualizerMode === 'constellation' && (
-                    /* Shimmering Celestial Needle Star Point (Heaven in Morse) */
-                    <svg viewBox="0 0 24 24" className="w-4 h-4 drop-shadow-[0_0_10px_#FFFFFF]" fill="none">
-                      <path d="M12 0L13.8 8.8L24 12L13.8 15.2L12 24L10.2 15.2L0 12L10.2 8.8Z" fill="#FFFFFF" />
-                      <circle cx="12" cy="12" r="2.4" fill="#E2B857" className="animate-pulse" />
-                    </svg>
-                  )}
-
-                  {visualizerMode === 'spotify-card-3d' && (
-                    /* Turntable Stylus Head Tracking Grooves (Needle Kiss) */
-                    <svg viewBox="0 0 24 16" className="w-5 h-3.5 drop-shadow-[0_0_8px_rgba(255,255,255,0.7)]" fill="none">
-                      <path d="M2 14L10 6L18 8L22 2" stroke="#E2E8F0" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                      <rect x="17" y="7" width="4" height="3" rx="1" fill="#38BDF8" />
-                      <circle cx="21" cy="10" r="1.2" fill="#F43F5E" />
-                    </svg>
-                  )}
-
-                  {visualizerMode !== 'abyssal-trench' &&
-                    visualizerMode !== 'overworld' &&
-                    visualizerMode !== 'constellation' &&
-                    visualizerMode !== 'spotify-card-3d' && (
-                      /* Minimal Neon Luminous Bead (Other themes) */
-                      <div className="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34D399]" />
+                {(visualizerMode === 'abyssal-trench' ||
+                  visualizerMode === 'overworld' ||
+                  visualizerMode === 'constellation' ||
+                  visualizerMode === 'spotify-card-3d') && (
+                  <motion.div
+                    className="absolute -top-3.5 -translate-x-1/2 pointer-events-none z-20 flex items-center justify-center select-none"
+                    style={{
+                      left: `${Math.max(2, Math.min(98, progressPct))}%`,
+                      transition: 'left 80ms linear',
+                    }}
+                    animate={{
+                      y: [0, -2, 0, 1.5, 0],
+                      rotate: [-4, 4, -4],
+                    }}
+                    transition={{
+                      repeat: Infinity,
+                      duration: 2.5,
+                      ease: 'easeInOut',
+                    }}
+                  >
+                    {visualizerMode === 'abyssal-trench' && (
+                      /* Bioluminescent Swimming Dolphin (Abyssal Trench exclusive) */
+                      <svg
+                        viewBox="0 0 28 16"
+                        className="w-5 h-3.5 drop-shadow-[0_0_8px_rgba(0,240,255,0.9)] filter"
+                        fill="none"
+                        xmlns="http://www.w3.org/2000/svg"
+                      >
+                        <path
+                          d="M1 8.5C3.5 5.5 8 3.5 13.5 3.5C18.5 3.5 22 5.5 24.5 4.5C26 4 27.5 2.5 28 2C27.5 4.5 26 6.5 24 7.5C26 8.5 27.5 9 28 9C26 9.5 23.5 8 21.5 8C17.5 8 13.5 11 9 13C6 14.5 3 12 1 8.5Z"
+                          fill="url(#dolphin-glow-grad)"
+                        />
+                        <path d="M14 3.5C13.5 1.5 15 0.5 16 0.5C16 1.8 15.2 3.2 14 3.5Z" fill="#A5F3FC" />
+                        <path d="M9.5 8.5C8.5 10 7.5 11 6.5 11C7.2 10 8.2 9 9.5 8.5Z" fill="#38BDF8" />
+                        <circle cx="23" cy="5.5" r="0.6" fill="#02080E" />
+                        <defs>
+                          <linearGradient id="dolphin-glow-grad" x1="1" y1="2" x2="28" y2="13" gradientUnits="userSpaceOnUse">
+                            <stop stopColor="#F0FDF4" />
+                            <stop offset="0.35" stopColor="#38BDF8" />
+                            <stop offset="1" stopColor="#0284C7" />
+                          </linearGradient>
+                        </defs>
+                      </svg>
                     )}
-                </motion.div>
+
+                    {visualizerMode === 'overworld' && (
+                      /* 8-Bit Glowing Gold Pixel Star (Last Save exclusive) */
+                      <svg viewBox="0 0 16 16" className="w-4 h-4 drop-shadow-[0_0_8px_#FBBF24]" fill="none">
+                        <rect x="7" y="1" width="2" height="2" fill="#FEF08A" />
+                        <rect x="6" y="3" width="4" height="2" fill="#FDE047" />
+                        <rect x="1" y="5" width="14" height="2" fill="#FACC15" />
+                        <rect x="2" y="7" width="12" height="2" fill="#EAB308" />
+                        <rect x="4" y="9" width="8" height="2" fill="#CA8A04" />
+                        <rect x="3" y="11" width="3" height="3" fill="#A16207" />
+                        <rect x="10" y="11" width="3" height="3" fill="#A16207" />
+                      </svg>
+                    )}
+
+                    {visualizerMode === 'constellation' && (
+                      /* Shimmering Celestial Needle Star Point (Heaven in Morse exclusive) */
+                      <svg viewBox="0 0 24 24" className="w-4 h-4 drop-shadow-[0_0_10px_#FFFFFF]" fill="none">
+                        <path d="M12 0L13.8 8.8L24 12L13.8 15.2L12 24L10.2 15.2L0 12L10.2 8.8Z" fill="#FFFFFF" />
+                        <circle cx="12" cy="12" r="2.4" fill="#E2B857" className="animate-pulse" />
+                      </svg>
+                    )}
+
+                    {visualizerMode === 'spotify-card-3d' && (
+                      /* Turntable Stylus Head Tracking Grooves (Needle Kiss exclusive) */
+                      <svg viewBox="0 0 24 16" className="w-5 h-3.5 drop-shadow-[0_0_8px_rgba(255,255,255,0.7)]" fill="none">
+                        <path d="M2 14L10 6L18 8L22 2" stroke="#E2E8F0" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                        <rect x="17" y="7" width="4" height="3" rx="1" fill="#38BDF8" />
+                        <circle cx="21" cy="10" r="1.2" fill="#F43F5E" />
+                      </svg>
+                    )}
+                  </motion.div>
+                )}
 
                 <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between min-w-0 mt-0.5">
                   {/* Track Artwork & Info (Row 1 on Mobile / Left on Desktop) */}
