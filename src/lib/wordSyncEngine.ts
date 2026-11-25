@@ -4,7 +4,7 @@
  * and punctuation cadence so lyrics align precisely when the singer articulates.
  */
 
-import { LyricLine, cleanLyricText, parseEnhancedWordTimings } from '@/lib/lrclib';
+import { LyricLine, cleanLyricText, cleanWordPunctuation, parseEnhancedWordTimings } from '@/lib/lrclib';
 
 export interface SyncedWord {
   id: string;
@@ -47,14 +47,14 @@ export function segmentWords(text: string): string[] {
       const segmenter = new (Intl as any).Segmenter(['ja', 'zh'], { granularity: 'word' });
       const segments = Array.from(segmenter.segment(clean));
       return segments
-        .map((s: any) => s.segment.trim())
+        .map((s: any) => cleanWordPunctuation(s.segment.trim()))
         .filter(Boolean);
     } catch {
       // Fallback below
     }
   }
 
-  return clean.trim().split(/\s+/).filter(Boolean);
+  return clean.trim().split(/\s+/).map(cleanWordPunctuation).filter(Boolean);
 }
 
 /**

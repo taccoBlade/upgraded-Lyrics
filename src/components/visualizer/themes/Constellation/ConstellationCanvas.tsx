@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef } from 'react';
 import { usePlayerStore } from '@/stores/usePlayerStore';
-import { cleanLyricText } from '@/lib/lrclib';
+import { cleanLyricText, cleanWordPunctuation } from '@/lib/lrclib';
 import { getCanvasFontForWord } from '@/lib/typographyEngine';
 import { LyricWord, findActiveWordIndex } from './wordTimingEngine';
 import {
@@ -301,7 +301,7 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
             drawCelestialStar(ctx, en.x, en.y, en.size * 1.3, currentPalette.starActive, false, 0.55 * exitAlpha, 0);
 
             if (ew && ew.text) {
-              const ewText = cleanLyricText(ew.text);
+              const ewText = cleanWordPunctuation(ew.text);
               ctx.font = getCanvasFontForWord(ewText, 'constellation', isMobile ? 14 : 18, 500);
               ctx.fillStyle = '#FFFFFF';
               ctx.globalAlpha = 0.30 * exitAlpha;
@@ -526,7 +526,7 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
 
         // Lyrical Word Typography
         if (word && word.text) {
-          const cleanText = cleanLyricText(word.text);
+          const cleanText = cleanWordPunctuation(word.text);
           if (cleanText) {
             const isElevated = node.isElevated ?? (node.y < height * 0.45);
 

@@ -23,10 +23,15 @@ import {
 import { SpotifyLoginButton } from '@/components/auth/SpotifyLoginButton';
 import { KeyboardShortcutOverlay } from '@/components/overlays/KeyboardShortcutOverlay';
 import { InteractiveThemeCapsule } from '@/components/navigation/InteractiveThemeCapsule';
+import { useCoverColors } from '@/hooks/useCoverColors';
+import amber from '../AmberLight.module.css';
+import capsuleStyles from './InteractiveThemeCapsule.module.css';
 
 export function ControlBar() {
   const visualizerMode = usePlayerStore((s) => s.visualizerMode);
   const setVisualizerMode = usePlayerStore((s) => s.setVisualizerMode);
+  const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const colors = useCoverColors(currentTrack?.albumArt);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
   const toggleHud = usePlayerStore((s) => s.toggleHud);
   const nextTrack = usePlayerStore((s) => s.nextTrack);
@@ -247,20 +252,31 @@ export function ControlBar() {
               <InteractiveThemeCapsule />
             </div>
 
-            {/* Search Online Catalog Button: positioned beside theme selector on right side with professional spacing */}
+            {/* Search Online Catalog Button: positioned beside theme selector on right side with professional spacing & matching theme selector light */}
             {mode !== 'spotify' && !isAuthenticated && (
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic('light');
-                  toggleSearchDrawer();
-                }}
-                className="w-8 h-8 rounded-full bg-black/40 hover:bg-white/10 border border-white/10 text-neutral-300 hover:text-white transition-all flex items-center justify-center cursor-pointer backdrop-blur-2xl shadow-[0_4px_24px_rgba(0,0,0,0.6)] hover:scale-105 active:scale-95"
-                title="Search Online Catalog (/)"
-                aria-label="Search Online Catalog"
+              <div
+                className="relative group p-0.5 rounded-full ring-1 ring-white/10 bg-black/40 backdrop-blur-2xl shadow-[0_4px_24px_rgba(0,0,0,0.6)]"
+                style={{
+                  '--art-base': colors.base,
+                  '--art-accent': colors.accent,
+                  '--art-light': colors.light,
+                } as React.CSSProperties}
               >
-                <Search size={13} />
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('light');
+                    toggleSearchDrawer();
+                  }}
+                  className={`${capsuleStyles.capsule} w-7 h-7 sm:w-8 sm:h-8 rounded-full text-neutral-300 hover:text-white transition-all flex items-center justify-center cursor-pointer hover:scale-105 active:scale-95`}
+                  title="Search Online Catalog (/)"
+                  aria-label="Search Online Catalog"
+                >
+                  <span aria-hidden="true" className={`${capsuleStyles.halo} ${amber.light}`} />
+                  <span aria-hidden="true" className={`${capsuleStyles.rim} ${amber.light}`} />
+                  <Search size={13} className="relative z-10" />
+                </button>
+              </div>
             )}
           </div>
         </div>

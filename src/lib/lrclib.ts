@@ -54,6 +54,24 @@ export function cleanLyricText(text: string): string {
 }
 
 /**
+ * Strips leading/trailing punctuation (brackets, parentheses, commas, quotes, dashes)
+ * from a word token, and discards tokens that consist solely of punctuation.
+ * Prevents visualizers from treating commas, parentheses, or brackets as sung words.
+ */
+export function cleanWordPunctuation(token: string): string {
+  if (!token) return '';
+  const cleaned = cleanLyricText(token);
+  const stripped = cleaned
+    .replace(/^[\s()[\]{}<>«»"“”'‘’.,;:!?~–—/\\]+/, '')
+    .replace(/[\s()[\]{}<>«»"“”'‘’.,;:!?~–—/\\]+$/, '')
+    .trim();
+  if (!stripped || /^[\p{P}\p{S}\s]+$/u.test(stripped)) {
+    return '';
+  }
+  return stripped;
+}
+
+/**
  * Detects and filters out non-lyric metadata, creator/publisher credits,
  * and promotional distributor lines (e.g. "Lyrics by:", "Composed by:", "Produced by:", "作词 :", etc.).
  */

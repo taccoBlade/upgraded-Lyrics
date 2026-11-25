@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
-import { cleanLyricText } from '@/lib/lrclib';
+import { cleanLyricText, cleanWordPunctuation } from '@/lib/lrclib';
 import { MultilingualText } from '@/lib/typographyEngine';
 import { LyricWord, findActiveWordIndex } from './wordTimingEngine';
 import { ConstellationPalette } from './paletteExtractor';
@@ -57,7 +57,7 @@ export const ConstellationLyrics: React.FC<ConstellationLyricsProps> = ({
   const cleanWords = words
     .map((w) => ({
       ...w,
-      text: cleanLyricText(w.text),
+      text: cleanWordPunctuation(w.text),
     }))
     .filter((w) => Boolean(w.text));
 

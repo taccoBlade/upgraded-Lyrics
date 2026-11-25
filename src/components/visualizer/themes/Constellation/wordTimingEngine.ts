@@ -4,7 +4,7 @@
  * verse/section constellation accumulation, and authoritative clock derivation.
  */
 
-import { LyricLine, cleanLyricText, parseEnhancedWordTimings } from '@/lib/lrclib';
+import { LyricLine, cleanLyricText, cleanWordPunctuation, parseEnhancedWordTimings } from '@/lib/lrclib';
 
 export interface LyricWord {
   id: string;
@@ -46,15 +46,15 @@ export function segmentWords(text: string): string[] {
       const segmenter = new (Intl as any).Segmenter(['ja', 'zh'], { granularity: 'word' });
       const segments = Array.from(segmenter.segment(clean));
       return segments
-        .map((s: any) => s.segment.trim())
+        .map((s: any) => cleanWordPunctuation(s.segment.trim()))
         .filter(Boolean);
     } catch {
       // Fallback below
     }
   }
 
-  // Standard whitespace tokenization for space-separated languages
-  return clean.trim().split(/\s+/).filter(Boolean);
+  // Standard whitespace tokenization for space-separated languages with punctuation stripping
+  return clean.trim().split(/\s+/).map(cleanWordPunctuation).filter(Boolean);
 }
 
 /**
@@ -69,11 +69,11 @@ export function estimateWordTimings(
 ): LyricWord[] {
   if (!line || !line.text) return [];
 
-  // If genuine word timestamps exist, preserve them with cleaned text
+  // If genuine word timestamps exist, preserve them with cleaned punctuation-stripped text
   const lineAny = line as any;
   if (lineAny.words && Array.isArray(lineAny.words) && lineAny.words.length > 0) {
     return lineAny.words.map((w: any, idx: number) => {
-      const cleanWord = cleanLyricText(w.text);
+      const cleanWord = cleanWordPunctuation(w.text);
       return {
         id: w.id || `${line.timeMs}-${idx}-${cleanWord}`,
         text: cleanWord,
@@ -90,15 +90,18 @@ export function estimateWordTimings(
   if (/<\s*\d{1,3}:\d{2}/.test(line.text)) {
     const parsed = parseEnhancedWordTimings(line.text, line.timeMs);
     if (parsed.length > 0) {
-      return parsed.map((w, idx) => ({
-        id: `${line.timeMs}-${idx}-${w.text}`,
-        text: w.text,
-        startMs: w.startMs,
-        endMs: w.endMs ?? (w.startMs + 400),
-        charCount: w.charCount ?? w.text.length,
-        isEstimated: false,
-        lineIndex,
-      }));
+      return parsed.map((w, idx) => {
+        const cleanWord = cleanWordPunctuation(w.text);
+        return {
+          id: `${line.timeMs}-${idx}-${cleanWord}`,
+          text: cleanWord,
+          startMs: w.startMs,
+          endMs: w.endMs ?? (w.startMs + 400),
+          charCount: w.charCount ?? cleanWord.length,
+          isEstimated: false,
+          lineIndex,
+        };
+      }).filter((w) => Boolean(w.text));
     }
   }
 
