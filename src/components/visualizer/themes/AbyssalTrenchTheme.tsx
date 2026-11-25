@@ -431,7 +431,7 @@ export function AbyssalTrenchTheme({
       canvas.getContext('webgl2', { alpha: true, depth: false, antialias: false }) ||
       canvas.getContext('webgl', { alpha: true, depth: false, antialias: false });
 
-    if (!gl) {
+    if (!gl || gl.isContextLost()) {
       setWebglAvailable(false);
       return;
     }
@@ -440,11 +440,14 @@ export function AbyssalTrenchTheme({
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
     const compileShader = (type: number, src: string) => {
+      if (!gl || gl.isContextLost()) return null;
       const s = gl.createShader(type);
       if (!s) return null;
       gl.shaderSource(s, src);
       gl.compileShader(s);
       if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+        const info = gl.getShaderInfoLog(s);
+        if (info) console.error('Thalassion shader compile error:', info);
         gl.deleteShader(s);
         return null;
       }
@@ -468,6 +471,8 @@ export function AbyssalTrenchTheme({
     gl.linkProgram(program);
 
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      const info = gl.getProgramInfoLog(program);
+      if (info) console.error('Thalassion program link error:', info);
       gl.deleteProgram(program);
       setWebglAvailable(false);
       return;
@@ -493,6 +498,7 @@ export function AbyssalTrenchTheme({
     const uPulseLoc = gl.getUniformLocation(program, 'u_pulse');
 
     let animId: number;
+    let firstFrameDrawn = false;
     const startTime = performance.now();
     const reducedMotion =
       typeof window !== 'undefined' &&
@@ -512,9 +518,16 @@ export function AbyssalTrenchTheme({
     window.addEventListener('resize', resize);
 
     const renderGL = (now: number) => {
-      if (gl.isContextLost()) return;
+      if (!gl || gl.isContextLost()) {
+        setWebglAvailable(false);
+        return;
+      }
       const speedMultiplier = reducedMotion ? 0.1 : 1.0;
       const elapsed = (now - startTime) * 0.001 * speedMultiplier;
+
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.clearColor(0.0078, 0.0314, 0.0549, 0.0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
 
       gl.useProgram(program);
       gl.uniform2f(uResLoc, canvas.width, canvas.height);
@@ -527,6 +540,12 @@ export function AbyssalTrenchTheme({
       gl.uniform1f(uPulseLoc, lyricPulseRef.current);
 
       gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+      if (!firstFrameDrawn) {
+        firstFrameDrawn = true;
+        setWebglAvailable(true);
+      }
+
       animId = requestAnimationFrame(renderGL);
     };
 
@@ -550,14 +569,12 @@ export function AbyssalTrenchTheme({
       window.removeEventListener('resize', resize);
       canvas.removeEventListener('webglcontextlost', handleContextLost);
       canvas.removeEventListener('webglcontextrestored', handleContextRestored);
-      if (gl) {
+      if (gl && !gl.isContextLost()) {
         gl.bindBuffer(gl.ARRAY_BUFFER, null);
         gl.deleteBuffer(positionBuffer);
         gl.deleteProgram(program);
         gl.deleteShader(vs);
         gl.deleteShader(fs);
-        // Milestone 11: Clean WebGL context disposal to guarantee zero memory leaks
-        gl.getExtension('WEBGL_lose_context')?.loseContext();
       }
     };
   }, []);
@@ -1563,6 +1580,9 @@ export function AbyssalTrenchTheme({
       onPointerMove={handlePointerMove}
       onPointerDown={handlePointerDown}
       className={`fixed inset-0 w-screen h-screen overflow-hidden text-white flex flex-col items-center justify-center select-none pt-20 sm:pt-24 pb-24 sm:pb-28 px-6 bg-[#02080E] ${className}`}
+      style={{
+        background: 'radial-gradient(ellipse at 50% 30%, #071D25 0%, #04141B 45%, #02080E 80%, #010408 100%)',
+      }}
     >
       {/* Framer Liquid Glass Chromatic Dispersion & Refraction Filter (LiquidGlass-Prod) */}
       <svg className="absolute pointer-events-none opacity-0 -top-full -left-full" width="0" height="0" aria-hidden="true">
@@ -1738,7 +1758,9 @@ export function AbyssalTrenchTheme({
       {/* WebGL Volumetric Ocean Background Shader Canvas */}
       <canvas
         ref={glCanvasRef}
-        className="absolute inset-0 w-full h-full pointer-events-none z-[1] mix-blend-screen opacity-70"
+        className={`absolute inset-0 w-full h-full pointer-events-none z-[1] mix-blend-screen transition-opacity duration-500 ${
+          webglAvailable ? 'opacity-70' : 'opacity-0'
+        }`}
       />
 
       {/* Interactive Deep-Sea Pelagic Simulation Canvas */}
