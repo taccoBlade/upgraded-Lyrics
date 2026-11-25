@@ -248,16 +248,16 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
           throw new Error('Invalid Spotify playlist URL or URI. Please paste a valid playlist link.');
         }
 
-        // Try authenticated token if connected in Spotify store
+        // Try authenticated token if connected in Spotify store, otherwise use public embed parser
         const spotifyToken = useSpotifyStore.getState().accessToken;
         if (spotifyToken) {
-          rawPlaylist = await SpotifyParser.fetchPlaylistWithToken(playlistId, spotifyToken, controller.signal);
+          try {
+            rawPlaylist = await SpotifyParser.fetchPlaylistWithToken(playlistId, spotifyToken, controller.signal);
+          } catch {
+            rawPlaylist = await SpotifyParser.fetchPublicPlaylistViaEmbed(playlistId, controller.signal);
+          }
         } else {
-          // If unauthenticated, query oEmbed for title and guide user
-          const oembed = await SpotifyParser.fetchPublicOembed(playlistId);
-          throw new Error(
-            `Spotify API requires account connection to read "${oembed?.name || 'this playlist'}". Connect Spotify in the top right, or export your playlist as CSV with Exportify (free, 1-click) and drop it here!`
-          );
+          rawPlaylist = await SpotifyParser.fetchPublicPlaylistViaEmbed(playlistId, controller.signal);
         }
       } else if (type === 'exportify_csv') {
         const text = typeof input === 'string' ? input : await (input as File).text();

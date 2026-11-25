@@ -31,6 +31,7 @@ import { triggerHaptic } from '@/lib/haptics';
 import { MigrateView } from '@/components/library/MigrateView';
 import { LibraryView } from '@/components/library/LibraryView';
 import { useLibraryStore } from '@/stores/useLibraryStore';
+import { SpotifyParser } from '@/engine/library/importer/SpotifyParser';
 
 interface SearchDiscoveryDrawerProps {
   readonly isOpen: boolean;
@@ -408,8 +409,17 @@ export function SearchDiscoveryDrawer({ isOpen, onClose }: SearchDiscoveryDrawer
                 type="text"
                 value={query}
                 onChange={(e) => {
-                  setQuery(e.target.value);
-                  if (activeTab === 'discover' && e.target.value.trim()) {
+                  const val = e.target.value;
+                  const spotifyId = SpotifyParser.extractPlaylistId(val);
+                  if (spotifyId) {
+                    triggerHaptic('medium');
+                    setActiveTab('migrate');
+                    setQuery('');
+                    useLibraryStore.getState().startImport('spotify_url', val.trim());
+                    return;
+                  }
+                  setQuery(val);
+                  if (activeTab === 'discover' && val.trim()) {
                     setActiveTab('search');
                   }
                 }}
@@ -535,7 +545,7 @@ export function SearchDiscoveryDrawer({ isOpen, onClose }: SearchDiscoveryDrawer
                   }`}
                 >
                   <ArrowRightLeft className="w-3.5 h-3.5" />
-                  <span className="font-bold">MIGRATE</span>
+                  <span className="font-bold">MIGRATE (Spotify)</span>
                 </button>
 
                 <button
@@ -589,6 +599,36 @@ export function SearchDiscoveryDrawer({ isOpen, onClose }: SearchDiscoveryDrawer
               {/* ----------------- TAB: DISCOVER ----------------- */}
               {activeTab === 'discover' && (
                 <div className="space-y-6">
+                  {/* Spotify Playlist Import Banner */}
+                  <div
+                    onClick={() => {
+                      triggerHaptic('light');
+                      setActiveTab('migrate');
+                    }}
+                    className="p-3 sm:p-3.5 rounded-2xl bg-gradient-to-r from-emerald-950/30 via-neutral-900/40 to-black/60 border border-emerald-500/20 hover:border-emerald-500/40 transition-all cursor-pointer flex items-center justify-between group shadow-[0_4px_20px_rgba(0,0,0,0.4)]"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
+                        <ArrowRightLeft className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-emerald-100 flex items-center gap-2 truncate">
+                          <span>IMPORT SPOTIFY PLAYLIST</span>
+                          <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold">
+                            MIGRATE
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-neutral-400 truncate mt-0.5">
+                          Paste any Spotify playlist link to match recordings & play them in lossless FLAC
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 text-xs font-mono text-emerald-400 group-hover:text-emerald-300 transition-colors shrink-0 ml-3">
+                      <span className="hidden sm:inline">Paste Link</span>
+                      <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
+                    </div>
+                  </div>
+
                   {/* Curated Shelf Pills */}
                   <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
                     {CURATED_PRESETS.map((preset) => {

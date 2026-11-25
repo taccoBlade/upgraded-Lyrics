@@ -116,6 +116,58 @@ export class SpotifyParser {
   }
 
   /**
+   * Fetches public playlist tracks via Spotify's public embed page
+   * (does NOT require user authentication or developer API quota).
+   */
+  public static async fetchPublicPlaylistViaEmbed(
+    playlistId: string,
+    signal?: AbortSignal
+  ): Promise<RawImportPlaylist> {
+    const embedUrl = `https://open.spotify.com/embed/playlist/${playlistId}`;
+    const res = await fetch(embedUrl, { signal });
+    if (!res.ok) {
+      throw new Error(`Failed to access Spotify playlist embed: HTTP ${res.status}`);
+    }
+    const html = await res.text();
+    const match = html.match(/<script id="__NEXT_DATA__" type="application\/json">([^<]+)<\/script>/);
+    if (!match) {
+      throw new Error('Could not parse public Spotify playlist metadata. Please connect Spotify or export as CSV.');
+    }
+
+    const nextData = JSON.parse(match[1]);
+    const entity = nextData?.props?.pageProps?.entity;
+    if (!entity) {
+      throw new Error('Playlist data not found in Spotify embed response.');
+    }
+
+    const playlistName = entity.name || entity.title || 'Spotify Playlist';
+    const coverArt = Array.isArray(entity.visualIdentity?.image) && entity.visualIdentity.image.length > 0
+      ? entity.visualIdentity.image[0].url
+      : '';
+
+    const trackList = Array.isArray(entity.trackList) ? entity.trackList : [];
+    const tracks: RawImportTrack[] = trackList.map((item: any, idx: number) => {
+      const spotifyId = item.uri ? item.uri.replace('spotify:track:', '') : undefined;
+      return {
+        originalPosition: idx,
+        title: item.title || 'Untitled Track',
+        artist: item.subtitle || 'Unknown Artist',
+        album: item.album || '',
+        durationMs: typeof item.duration === 'number' ? item.duration : 180000,
+        spotifyId,
+        isExplicit: Boolean(item.isExplicit),
+      };
+    });
+
+    return {
+      name: playlistName,
+      sourceUrl: `https://open.spotify.com/playlist/${playlistId}`,
+      coverArt,
+      tracks,
+    };
+  }
+
+  /**
    * Fetches public playlist metadata via Spotify's oEmbed endpoint
    * (does not require OAuth token, but only provides playlist title & thumbnail).
    */
