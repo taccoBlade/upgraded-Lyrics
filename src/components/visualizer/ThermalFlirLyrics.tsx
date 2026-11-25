@@ -75,34 +75,37 @@ void main() {
   baseHeat += thermalRipples;
 
   // Modulate with album artwork heat contour if available
+  // Invert luma so white album backgrounds (e.g. Beauty Behind The Madness) remain cold (deep navy), never hot white
   if (u_has_album > 0.5) {
     vec4 tex = texture2D(u_album_texture, uv);
     float luma = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
-    baseHeat = mix(baseHeat, luma * 0.45 + 0.05, 0.25);
+    float subjectHeat = (1.0 - luma) * 0.18;
+    baseHeat = clamp(baseHeat + subjectHeat, 0.0, 0.55);
   }
 
   // Dissipation shockwave pulse
   if (u_shockwave.z > 0.0 && u_shockwave.z < 1.0) {
     float dist = length(uv - u_shockwave.xy);
     float ring = exp(-abs(dist - u_shockwave.z * 0.7) * 24.0) * (1.0 - u_shockwave.z);
-    baseHeat += ring * 0.25;
+    baseHeat += ring * 0.20;
   }
 
   // Isothermal stepping / thermal contour lines
   float contours = sin(baseHeat * 28.0);
   if (abs(contours) < 0.07) {
-    baseHeat += 0.03;
+    baseHeat += 0.02;
   }
 
   // Microbolometer sensor fixed-pattern noise
-  float noise = (sensorNoise(uv + u_time * 0.008) - 0.5) * 0.025;
+  float noise = (sensorNoise(uv + u_time * 0.008) - 0.5) * 0.02;
   baseHeat += noise;
 
   // Horizontal scanline sweep
-  float scanline = sin(uv.y * u_resolution.y * 0.75 + u_time * 5.0) * 0.015;
+  float scanline = sin(uv.y * u_resolution.y * 0.75 + u_time * 5.0) * 0.012;
   baseHeat += scanline;
 
-  baseHeat = clamp(baseHeat * u_heat_intensity, 0.0, 1.0);
+  // Strict ambient clamp: ambient background can never exceed crimson/electric orange (0.58 max), guaranteed zero white/yellow washout
+  baseHeat = clamp(baseHeat * u_heat_intensity, 0.0, 0.58);
   vec3 color = ironbow(baseHeat);
   gl_FragColor = vec4(color, 1.0);
 }
