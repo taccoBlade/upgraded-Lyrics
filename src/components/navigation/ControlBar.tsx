@@ -138,9 +138,8 @@ export function ControlBar() {
         toggleSearchDrawer();
       } else if ((e.key === 'e' || e.key === 'E') && !e.ctrlKey && !e.metaKey && !e.altKey) {
         if (!usePlayerStore.getState().isHudVisible) return;
+        // Shortcut disabled per user request: remove EQ and its shortcut
         e.preventDefault();
-        triggerHaptic('light');
-        toggleSoundLab();
       } else if (e.key === 't' || e.key === 'T') {
         triggerHaptic('light');
         playModeWhoosh();
@@ -275,17 +274,13 @@ export function ControlBar() {
                   <Search size={12} />
                 </button>
 
-                {/* Sound Lab & EQ Button */}
+                {/* Sound Lab & EQ Button (Hidden per user request) */}
                 <button
                   onClick={() => {
                     triggerHaptic('light');
                     toggleSoundLab();
                   }}
-                  className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#0A0C10]/70 hover:bg-white/10 border transition flex items-center justify-center cursor-pointer backdrop-blur-xl ${
-                    isSoundLabOpen || isDspModified
-                      ? 'border-emerald-500/50 text-emerald-400'
-                      : 'border-white/10 text-neutral-300 hover:text-white'
-                  }`}
+                  className="hidden"
                   title="Sound Lab & EQ (E)"
                   aria-label="Toggle Sound Lab"
                 >

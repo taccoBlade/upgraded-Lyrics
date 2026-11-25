@@ -152,7 +152,11 @@ export class SoundCore implements ISoundCore {
     } else if (typeof window !== 'undefined') {
       const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
       if (AudioCtx) {
+        try {
+        this.audioCtx = new AudioCtx({ latencyHint: 'playback' });
+      } catch {
         this.audioCtx = new AudioCtx();
+      }
       }
     } else if (typeof AudioContext !== 'undefined') {
       this.audioCtx = new AudioContext();
@@ -257,6 +261,23 @@ export class SoundCore implements ISoundCore {
     // trigger non-blocking resume so live analysis recovers without stalling pre-gesture init.
     if (reusedCachedCtx && ctx.state === 'suspended' && typeof ctx.resume === 'function') {
       void ctx.resume().catch(() => {});
+    }
+
+    // Auto-resume AudioContext on suspension or browser interruption (e.g. alt-tab)
+    if (this.audioCtx) {
+      this.audioCtx.onstatechange = () => {
+        if (this.audioCtx && (this.audioCtx.state === 'suspended' || this.audioCtx.state === 'interrupted')) {
+          void this.audioCtx.resume().catch(() => {});
+        }
+      };
+    }
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && this.audioCtx && this.audioCtx.state === 'suspended') {
+          void this.audioCtx.resume().catch(() => {});
+        }
+      });
     }
 
     this.isInitialized = true;

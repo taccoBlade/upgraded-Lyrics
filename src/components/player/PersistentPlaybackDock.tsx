@@ -695,23 +695,6 @@ export function PersistentPlaybackDock() {
                         <Search size={13} />
                       </button>
 
-                      {/* Sound Lab & EQ Button */}
-                      <button
-                        onClick={() => {
-                          triggerHaptic('light');
-                          setIsSoundLabOpen(!isSoundLabOpen);
-                        }}
-                        className={`w-7 h-7 flex items-center justify-center transition cursor-pointer hover:scale-110 active:scale-95 ${
-                          isSoundLabOpen || isDspActive
-                            ? 'text-[#1DB954]'
-                            : 'text-neutral-400 hover:text-white'
-                        }`}
-                        title="Sound Lab & EQ (E)"
-                        aria-label="Sound Lab & Equalizer"
-                      >
-                        <SlidersHorizontal size={13} />
-                      </button>
-
                       <button
                         onClick={toggleFullscreen}
                         className="w-7 h-7 text-neutral-400 hover:text-white flex items-center justify-center transition cursor-pointer hover:scale-110 active:scale-95"

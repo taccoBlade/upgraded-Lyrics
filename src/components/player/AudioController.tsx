@@ -491,6 +491,40 @@ export function AudioController() {
     []
   );
 
+  const handleTimeUpdate = useCallback(
+    (e: React.SyntheticEvent<HTMLAudioElement, Event>) => {
+      const audio = e.currentTarget;
+      const soundCore = getSharedSoundCore();
+      const activeAudio = soundCore.getActiveElement() ?? dspAudioRef.current;
+      if (audio !== activeAudio || audio.seeking || audio.paused) return;
+
+      const timeMs = Math.round(audio.currentTime * 1000);
+      if (Math.abs(timeMs - lastSyncTimeMsRef.current) >= 200) {
+        lastSyncTimeMsRef.current = timeMs;
+        usePlayerStore.getState().setCurrentTimeMs(timeMs);
+      }
+    },
+    []
+  );
+
+  const handleWaiting = useCallback(
+    (e: React.SyntheticEvent<HTMLAudioElement, Event>) => {
+      const audio = e.currentTarget;
+      const soundCore = getSharedSoundCore();
+      const activeAudio = soundCore.getActiveElement() ?? dspAudioRef.current;
+      if (audio !== activeAudio) return;
+
+      // Resilient buffer recovery: if stream underruns, resume when buffer recovers
+      setTimeout(() => {
+        const state = usePlayerStore.getState();
+        if (state.mode === 'demo' && state.isPlaying && audio.paused && audio.readyState >= 2) {
+          audio.play().catch(() => {});
+        }
+      }, 1000);
+    },
+    []
+  );
+
   const handleSeeked = useCallback(
     (e: React.SyntheticEvent<HTMLAudioElement, Event>) => {
       const audio = e.currentTarget;
