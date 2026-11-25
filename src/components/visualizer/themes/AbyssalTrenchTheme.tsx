@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useMemo, useState, useCallback, memo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
+import { useThemeLifecycle } from '@/hooks/useThemeLifecycle';
 import { VisualizerThemeProps } from './ThemeRegistry';
 import { useThemeTransition } from '../ThemeTransitionOrchestrator';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
@@ -298,6 +299,7 @@ export function AbyssalTrenchTheme({
 
   // Strictly ±1 window size: 1 previous line, 1 active line, 1 upcoming line (3 lines max)
   const { visibleLyrics, localActiveIndex } = useVirtualizedLyrics(rawLyrics, 1);
+  useThemeLifecycle();
 
   const glCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -554,6 +556,8 @@ export function AbyssalTrenchTheme({
         gl.deleteProgram(program);
         gl.deleteShader(vs);
         gl.deleteShader(fs);
+        // Milestone 11: Clean WebGL context disposal to guarantee zero memory leaks
+        gl.getExtension('WEBGL_lose_context')?.loseContext();
       }
     };
   }, []);

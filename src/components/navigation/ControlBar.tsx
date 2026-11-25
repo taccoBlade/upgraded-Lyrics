@@ -251,6 +251,32 @@ export function ControlBar() {
             : 'top-3 sm:top-3.5 scale-95 opacity-0 pointer-events-none'
         }`}>
           <div className="flex items-center gap-2 sm:gap-2.5">
+            {/* Unreleased Vault Button: Permanent red palette light glow on left side */}
+            <div
+              className="relative group p-0.5 rounded-full ring-1 ring-white/10 bg-black/40 backdrop-blur-2xl shadow-[0_4px_24px_rgba(0,0,0,0.6)]"
+              style={{
+                '--art-base': '#450A0A',
+                '--art-accent': '#EF4444',
+                '--art-light': '#FCA5A5',
+              } as React.CSSProperties}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('light');
+                  playMechanicalClick();
+                  setIsVaultOpen(true);
+                }}
+                className={`${capsuleStyles.capsule} w-7 h-7 sm:w-8 sm:h-8 rounded-full text-red-200 hover:text-white transition-all flex items-center justify-center cursor-pointer hover:scale-105 active:scale-95`}
+                title="Unreleased Vault"
+                aria-label="Unreleased Vault"
+              >
+                <span aria-hidden="true" className={`${capsuleStyles.halo} ${amber.light}`} />
+                <span aria-hidden="true" className={`${capsuleStyles.rim} ${amber.light}`} />
+                <Lock size={13} className="relative z-10 text-red-200 group-hover:text-white transition-colors" />
+              </button>
+            </div>
+
             <div className="relative group p-0.5 rounded-full ring-1 ring-white/10 bg-black/40 backdrop-blur-2xl shadow-[0_4px_24px_rgba(0,0,0,0.6)]">
               <InteractiveThemeCapsule />
             </div>
@@ -301,36 +327,18 @@ export function ControlBar() {
 
                 {/* Toggle Sound Lab (Sound Lab & EQ removed per user request) */}
 
-                {/* Shortcuts Icon & Secret Unreleased Vault Button below it */}
-                <div className="relative flex flex-col items-center">
-                  <button
-                    onClick={() => {
-                      triggerHaptic('light');
-                      setIsShortcutsOpen(true);
-                    }}
-                    className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#0A0C10]/70 hover:bg-white/10 border border-white/10 text-neutral-300 hover:text-white transition flex items-center justify-center cursor-pointer backdrop-blur-xl"
-                    title="Keyboard Shortcuts (?)"
-                    aria-label="Keyboard Shortcuts"
-                  >
-                    <Command size={12} />
-                  </button>
-
-                  {/* Secret Unreleased Vault Button (subtle crimson glow) */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic('light');
-                      playMechanicalClick();
-                      setIsVaultOpen(true);
-                    }}
-                    className="absolute top-full mt-2 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#0D0709]/85 hover:bg-red-950/50 border border-red-500/25 hover:border-red-400/50 text-red-300/75 hover:text-red-200 transition-all flex items-center justify-center cursor-pointer backdrop-blur-xl shadow-[0_0_14px_rgba(220,38,38,0.22)] hover:shadow-[0_0_18px_rgba(239,68,68,0.38)] hover:scale-105 active:scale-95"
-                    title="Unreleased Vault"
-                    aria-label="Unreleased Vault"
-                  >
-                    <span className="absolute inset-0 rounded-full bg-red-500/10 animate-pulse pointer-events-none" />
-                    <LockKeyhole size={12} className="relative z-10" />
-                  </button>
-                </div>
+                {/* Shortcuts Icon */}
+                <button
+                  onClick={() => {
+                    triggerHaptic('light');
+                    setIsShortcutsOpen(true);
+                  }}
+                  className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#0A0C10]/70 hover:bg-white/10 border border-white/10 text-neutral-300 hover:text-white transition flex items-center justify-center cursor-pointer backdrop-blur-xl"
+                  title="Keyboard Shortcuts (?)"
+                  aria-label="Keyboard Shortcuts"
+                >
+                  <Command size={12} />
+                </button>
               </motion.div>
             ) : (
               <motion.div

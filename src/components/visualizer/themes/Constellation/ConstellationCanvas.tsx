@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef } from 'react';
 import { usePlayerStore } from '@/stores/usePlayerStore';
+import { useThemeLifecycle } from '@/hooks/useThemeLifecycle';
 import { cleanLyricText, cleanWordPunctuation } from '@/lib/lrclib';
 import { getCanvasFontForWord } from '@/lib/typographyEngine';
 import { LyricWord, findActiveWordIndex } from './wordTimingEngine';
@@ -60,6 +61,7 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
   onWordClick,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const latestSnapshotRef = useThemeLifecycle();
 
   const nodesRef = useRef<StarNode[]>(nodes);
   const wordsRef = useRef<LyricWord[]>(words);
@@ -158,9 +160,10 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
       const dt = Math.min(0.08, (now - lastTime) * 0.001);
       lastTime = now;
 
-      // Authoritative playback clock directly from player store
+      // Authoritative playback clock directly from 60 FPS FrameBus snapshot
+      const snap = latestSnapshotRef.current;
       const { currentTimeMs, syncOffsetMs } = usePlayerStore.getState();
-      const effectiveTimeMs = currentTimeMs + syncOffsetMs;
+      const effectiveTimeMs = (snap ? snap.timeMs : currentTimeMs) + syncOffsetMs;
 
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const width = canvas.width / dpr;

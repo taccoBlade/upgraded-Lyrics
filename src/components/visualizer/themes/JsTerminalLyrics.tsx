@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
+import { useThemeLifecycle } from '@/hooks/useThemeLifecycle';
 import { VisualizerThemeProps } from './ThemeRegistry';
 import { useThemeTransition } from '../ThemeTransitionOrchestrator';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
@@ -71,10 +72,14 @@ export function JsTerminalLyrics({
     return lineWords.length > 0 && lineWords.some((w) => !w.isEstimated);
   }, [lineWords]);
 
-  // Selective word sync: only re-renders when active word advances
-  const activeWordIndex = usePlayerStore((s) =>
-    resolveWordSyncState(lineWords, s.currentTimeMs + s.syncOffsetMs).activeWordIndex
-  );
+  // Milestone 10: 60 FPS FrameBus subscription for selective word sync
+  const [activeWordIndex, setActiveWordIndex] = useState(-1);
+  useThemeLifecycle({
+    onFrame: (snap) => {
+      const nextIdx = resolveWordSyncState(lineWords, snap.timeMs + syncOffsetMs).activeWordIndex;
+      setActiveWordIndex((prev) => (prev !== nextIdx ? nextIdx : prev));
+    },
+  });
 
   // Terminal cursor blink
   const [cursorBlink, setCursorBlink] = useState(true);

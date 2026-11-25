@@ -3,6 +3,7 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
+import { useThemeLifecycle } from '@/hooks/useThemeLifecycle';
 import { VisualizerThemeProps } from './ThemeRegistry';
 import { useThemeTransition } from '../ThemeTransitionOrchestrator';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
@@ -34,10 +35,14 @@ export function SwissEditorial({
     return computeLineWordTimings(currentLine, nextLine ? nextLine.timeMs : undefined, currentTrack.durationMs);
   }, [currentLine, nextLine, currentTrack.durationMs]);
 
-  // Selective word sync: only re-renders when the active word index advances
-  const activeWordIndex = usePlayerStore((s) =>
-    resolveWordSyncState(lineWords, s.currentTimeMs + s.syncOffsetMs).activeWordIndex
-  );
+  // Milestone 10: 60 FPS FrameBus subscription for selective word sync
+  const [activeWordIndex, setActiveWordIndex] = useState(-1);
+  useThemeLifecycle({
+    onFrame: (snap) => {
+      const nextIdx = resolveWordSyncState(lineWords, snap.timeMs + usePlayerStore.getState().syncOffsetMs).activeWordIndex;
+      setActiveWordIndex((prev) => (prev !== nextIdx ? nextIdx : prev));
+    },
+  });
 
   const sectionNumber = String(Math.max(1, activeLineIndex + 1)).padStart(2, '0');
 

@@ -3,6 +3,7 @@
 import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
+import { useThemeLifecycle } from '@/hooks/useThemeLifecycle';
 import { VisualizerThemeProps } from './ThemeRegistry';
 import { useThemeTransition } from '../ThemeTransitionOrchestrator';
 import { analyzeLyricLine, TokenizedWord } from '@/components/visualizer/keywordPuncher';
@@ -33,10 +34,14 @@ export function RiotZone({
     return computeLineWordTimings(currentRawLine, nextRawLine ? nextRawLine.timeMs : undefined, currentTrack.durationMs);
   }, [currentRawLine, nextRawLine, currentTrack.durationMs]);
 
-  // Selective word sync: only re-renders when active word advances
-  const activeWordIndex = usePlayerStore((s) =>
-    resolveWordSyncState(lineWords, s.currentTimeMs + s.syncOffsetMs).activeWordIndex
-  );
+  // Milestone 10: 60 FPS FrameBus subscription for selective word sync
+  const [activeWordIndex, setActiveWordIndex] = useState(-1);
+  useThemeLifecycle({
+    onFrame: (snap) => {
+      const nextIdx = resolveWordSyncState(lineWords, snap.timeMs + usePlayerStore.getState().syncOffsetMs).activeWordIndex;
+      setActiveWordIndex((prev) => (prev !== nextIdx ? nextIdx : prev));
+    },
+  });
 
   const currentLine = useMemo(() => {
     if (localActiveIndex < 0 || localActiveIndex >= visibleLyrics.length) return null;

@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { usePlayerStore } from '@/stores/usePlayerStore';
+import { useThemeLifecycle } from '@/hooks/useThemeLifecycle';
 import { VisualizerThemeProps } from '../ThemeRegistry';
 import { BIOMES } from './overworldBiomes';
 import { OverworldLandscape } from './OverworldLandscape';
@@ -14,6 +15,7 @@ export const OverworldTheme: React.FC<VisualizerThemeProps> = ({
   className = '',
 }) => {
   const currentTrack = usePlayerStore((s) => s.currentTrack);
+  useThemeLifecycle();
 
   const currentBiome = BIOMES.plains;
 

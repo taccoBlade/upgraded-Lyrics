@@ -8,6 +8,9 @@ import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
 import { registerSoundCore } from '@/lib/audioAnalysis';
 import { getSharedSoundCore } from '@/engine/sound';
+import { getSharedFrameBus, ThrottledReactBridge, RUNTIME_CONSTANTS, clampDeltaTime } from '@/engine/runtime';
+import { SyncCore } from '@/engine/sync';
+import type { FrameSnapshot } from '@/engine/types/runtime';
 
 export function AudioController() {
   const dspAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -20,6 +23,11 @@ export function AudioController() {
   const lastTrackChangeTimeRef = useRef<number>(Date.now());
   const lastSyncTimeMsRef = useRef<number>(0);
   const fallbackIdxRef = useRef<number>(0);
+  const throttledBridgeRef = useRef<ThrottledReactBridge>(new ThrottledReactBridge(RUNTIME_CONSTANTS.REACT_BRIDGE_INTERVAL_MS));
+  const syncCoreRef = useRef<SyncCore>(new SyncCore());
+  const frameIndexRef = useRef<number>(0);
+  const clockTimeMsRef = useRef<number>(0);
+  const lastRafTimeRef = useRef<number>(0);
 
   const mode = usePlayerStore((s) => s.mode);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
@@ -372,20 +380,25 @@ export function AudioController() {
     setAudioAnalysisStatus,
   ]);
 
-  // High-frequency 60fps requestAnimationFrame synchronization loop
+  // High-frequency 60fps requestAnimationFrame synchronization loop (Milestone 10, 11, 12)
   const syncLoop = useCallback(() => {
     const playerState = usePlayerStore.getState();
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const rawDelta = lastRafTimeRef.current > 0 ? now - lastRafTimeRef.current : RUNTIME_CONSTANTS.FRAME_BUDGET_MS;
+    lastRafTimeRef.current = now;
+    const deltaTimeMs = clampDeltaTime(rawDelta);
+
+    frameIndexRef.current++;
+    // Rule 2 temporal smoothness: advance monotonic clock strictly by 16.667ms
+    clockTimeMsRef.current += RUNTIME_CONSTANTS.FRAME_BUDGET_MS;
+
+    let timeMs = playerState.currentTimeMs;
 
     if (playerState.mode === 'demo') {
       const soundCore = getSharedSoundCore();
       const audio = soundCore.getActiveElement() ?? dspAudioRef.current;
       if (audio && !audio.paused && !audio.seeking) {
-        const timeMs = Math.round(audio.currentTime * 1000);
-        // Throttle React Zustand state mutation to ~12.5 Hz (every 80ms) to prevent main-thread lag
-        if (Math.abs(timeMs - lastSyncTimeMsRef.current) >= 32) {
-          lastSyncTimeMsRef.current = timeMs;
-          playerState.setCurrentTimeMs(timeMs);
-        }
+        timeMs = Math.round(audio.currentTime * 1000);
       }
       if (
         soundCore.state.isInitialized &&
@@ -405,18 +418,41 @@ export function AudioController() {
 
       // Only extrapolate if Spotify is actively playing, has an active device, and poll is fresh (< 3000ms)
       if (playerState.isPlaying && spotifyState.hasActiveDevice && lastPoll > 0) {
-        const elapsed = performance.now() - lastPoll;
+        const elapsed = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - lastPoll;
         if (elapsed < 3000) {
-          const interpolated = Math.min(
+          timeMs = Math.min(
             playerState.durationMs,
             Math.max(0, Math.round(baseProgress + elapsed))
           );
-          playerState.setCurrentTimeMs(interpolated);
         }
-      } else if (!playerState.isPlaying && baseProgress >= 0 && playerState.currentTimeMs !== baseProgress) {
-        playerState.setCurrentTimeMs(baseProgress);
+      } else if (!playerState.isPlaying && baseProgress >= 0) {
+        timeMs = baseProgress;
       }
     }
+
+    // 1. Broadcast direct 60 FPS snapshot to all visualizer subscribers
+    const soundCore = getSharedSoundCore();
+    const pulse = soundCore.getAudioEnergy();
+    syncCoreRef.current.setSyncOffsetMs(playerState.syncOffsetMs);
+    const sync = syncCoreRef.current.resolveWordSyncState(timeMs, playerState.activeLineIndex);
+
+    const snapshot: FrameSnapshot = {
+      timeMs,
+      pulse,
+      sync,
+      deltaTimeMs,
+      frameIndex: frameIndexRef.current,
+      clockTimeMs: clockTimeMsRef.current,
+      isPlaying: playerState.isPlaying,
+    };
+    getSharedFrameBus().broadcast(snapshot);
+
+    // 2. Milestone 12: Decoupled low-frequency 10 Hz React bridge for HUD & dock scrubbers
+    throttledBridgeRef.current.tick(timeMs, (throttledTime) => {
+      if (playerState.currentTimeMs !== throttledTime) {
+        playerState.setCurrentTimeMs(throttledTime);
+      }
+    });
 
     rafIdRef.current = requestAnimationFrame(syncLoop);
   }, []);

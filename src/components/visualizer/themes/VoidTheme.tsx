@@ -3,6 +3,7 @@
 import React, { useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
+import { useThemeLifecycle } from '@/hooks/useThemeLifecycle';
 import { VisualizerThemeProps } from './ThemeRegistry';
 import { useThemeTransition } from '../ThemeTransitionOrchestrator';
 import { analyzeLyricLine, TokenizedWord } from '@/components/visualizer/keywordPuncher';
@@ -21,6 +22,7 @@ export function VoidTheme({
   const activeTrack = transition.displayedTrack || currentTrack;
   const phase = transition.phase;
   const rawLyrics = propLyrics || storeLyrics;
+  useThemeLifecycle();
   const { visibleLyrics, localActiveIndex } = useVirtualizedLyrics(rawLyrics, 5);
 
   const currentLine = useMemo(() => {

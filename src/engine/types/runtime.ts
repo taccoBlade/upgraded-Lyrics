@@ -84,3 +84,27 @@ export interface IFrameBus {
   /** Tear down the loop and unregister all subscribers */
   dispose(): void;
 }
+
+/**
+ * Universal Teardown Lifecycle Contract (IThemeLifecycle).
+ * Guaranteed zero-leak WebGL and Canvas teardown protocol for all 10 authentic visualizers.
+ */
+export interface IThemeLifecycle {
+  /** Initialize WebGL programs, allocate canvas framebuffers, register FrameBus */
+  mount(container: HTMLElement, frameBus: IFrameBus): void;
+
+  /** Pause animation loops when theme is occluded or in background tab */
+  pause(): void;
+
+  /** Resume animation loops */
+  resume(): void;
+
+  /**
+   * Mandatory cleanup:
+   * 1. Unsubscribe from FrameBus
+   * 2. Delete WebGL textures, shaders, and programs
+   * 3. Invoke gl.getExtension('WEBGL_lose_context')?.loseContext()
+   * 4. Clear Canvas 2D ImageData buffers
+   */
+  dispose(): void;
+}

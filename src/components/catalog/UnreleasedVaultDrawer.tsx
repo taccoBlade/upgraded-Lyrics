@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import type { GatekeepTrack } from '@/engine/types';
 import {
-  LockKeyhole,
+  Lock,
   Search,
   X,
   ArrowLeft,
@@ -231,7 +231,7 @@ export function UnreleasedVaultDrawer({ isOpen, onClose }: UnreleasedVaultDrawer
                   </button>
                 ) : (
                   <div className="w-7 h-7 rounded-lg bg-red-500/15 border border-red-500/30 flex items-center justify-center text-red-400 shrink-0">
-                    <LockKeyhole size={13} />
+                    <Lock size={13} />
                   </div>
                 )}
                 <div className="min-w-0">

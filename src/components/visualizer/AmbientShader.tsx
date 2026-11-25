@@ -373,6 +373,8 @@ export function AmbientShader() {
       if (glRef.current) {
         if (programRef.current) glRef.current.deleteProgram(programRef.current);
         if (bufferRef.current) glRef.current.deleteBuffer(bufferRef.current);
+        // Milestone 11: Clean WebGL context disposal
+        glRef.current.getExtension('WEBGL_lose_context')?.loseContext();
       }
     };
   }, [initWebGL]);

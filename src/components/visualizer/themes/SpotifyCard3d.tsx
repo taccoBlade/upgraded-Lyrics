@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
+import { useThemeLifecycle } from '@/hooks/useThemeLifecycle';
 import { MultilingualText } from '@/lib/typographyEngine';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
 import amber from '../../AmberLight.module.css';
@@ -25,9 +26,14 @@ export function SpotifyCard3d({ lyrics: supplied, className = '' }: VisualizerTh
   const previous = lyrics[index - 1];
   const next = lyrics[index + 1];
   const words = useMemo(() => line ? computeLineWordTimings(line, next?.timeMs, track.durationMs) : [], [line, next, track.durationMs]);
-  const activeWord = usePlayerStore((s) =>
-    resolveWordSyncState(words, s.currentTimeMs + s.syncOffsetMs).activeWordIndex
-  );
+  // Milestone 10: 60 FPS FrameBus subscription for selective word sync
+  const [activeWord, setActiveWord] = useState(-1);
+  useThemeLifecycle({
+    onFrame: (snap) => {
+      const nextIdx = resolveWordSyncState(words, snap.timeMs + usePlayerStore.getState().syncOffsetMs).activeWordIndex;
+      setActiveWord((prev) => (prev !== nextIdx ? nextIdx : prev));
+    },
+  });
 
   return <div className={`${styles.room} fixed inset-0 overflow-hidden text-white ${className}`} data-playing={playing} style={{
     '--foil': accent,

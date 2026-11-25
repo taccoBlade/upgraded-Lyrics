@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
+import { useThemeLifecycle } from '@/hooks/useThemeLifecycle';
 import { LyricLine } from '@/lib/lrclib';
 import { useThemeTransition } from './ThemeTransitionOrchestrator';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
@@ -117,10 +118,14 @@ export function ThermalFlirLyrics({
     return computeLineWordTimings(currentLine, nextLine ? nextLine.timeMs : undefined, currentTrack.durationMs);
   }, [currentLine, nextLine, currentTrack.durationMs]);
 
-  // Selective word sync: only re-renders when active word advances
-  const activeWordIndex = usePlayerStore((s) =>
-    resolveWordSyncState(lineWords, s.currentTimeMs + s.syncOffsetMs).activeWordIndex
-  );
+  // Milestone 10: 60 FPS FrameBus subscription for selective word sync
+  const [activeWordIndex, setActiveWordIndex] = useState(-1);
+  const latestSnapshotRef = useThemeLifecycle({
+    onFrame: (snap) => {
+      const nextIdx = resolveWordSyncState(lineWords, snap.timeMs + usePlayerStore.getState().syncOffsetMs).activeWordIndex;
+      setActiveWordIndex((prev) => (prev !== nextIdx ? nextIdx : prev));
+    },
+  });
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const glRef = useRef<WebGLRenderingContext | null>(null);
@@ -331,6 +336,8 @@ export function ThermalFlirLyrics({
           gl.deleteTexture(albumTextureRef.current);
           albumTextureRef.current = null;
         }
+        // Milestone 11: Clean WebGL context disposal to guarantee zero memory leaks
+        gl.getExtension('WEBGL_lose_context')?.loseContext();
       }
       glRef.current = null;
       programRef.current = null;

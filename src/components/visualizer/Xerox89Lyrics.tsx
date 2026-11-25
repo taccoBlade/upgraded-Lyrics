@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { usePlayerStore } from '@/stores/usePlayerStore';
+import { useThemeLifecycle } from '@/hooks/useThemeLifecycle';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
 import type { LyricLine } from '@/lib/lrclib';
 import styles from './Xerox89Lyrics.module.css';
@@ -23,6 +24,7 @@ export function Xerox89Lyrics({ className = '', customLyrics }: Xerox89LyricsPro
   const previous = lyrics[index - 1];
   const nextTime = lyrics[index + 1]?.timeMs;
   const words = useMemo(() => computeLineWordTimings(line, nextTime, duration), [line, nextTime, duration]);
+  useThemeLifecycle();
   const characterCount = usePlayerStore((state) => {
     if (!line || !words.length) return line?.text.length ?? 0;
     const sync = resolveWordSyncState(words, state.currentTimeMs + state.syncOffsetMs);
