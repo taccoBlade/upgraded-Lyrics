@@ -76,6 +76,12 @@ export function TelemetryTracker() {
 
     const sendTelemetry = async (eventType: 'online' | 'spotify_login' | 'spotify_logout' | 'offline') => {
       let userName = 'Guest Listener';
+      try {
+        const savedName = localStorage.getItem('gatekeep_visitor_name');
+        if (savedName && savedName.trim()) {
+          userName = savedName.trim();
+        }
+      } catch {}
       const isSpotify = Boolean(useSpotifyStore.getState().isAuthenticated);
 
       if (isSpotify && accessToken) {

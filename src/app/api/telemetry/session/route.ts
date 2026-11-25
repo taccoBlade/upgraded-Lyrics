@@ -137,6 +137,25 @@ export async function POST(req: NextRequest) {
     const userTag = cleanUserId ? `User #${cleanUserId}` : `#${shortFallback}`;
     const networkLine = formatNetworkLine(geo.org, geo.isp);
 
+    if (event === 'visitor_named') {
+      const displayName = (userName && userName !== 'Guest Listener') ? userName.trim() : 'Guest Listener';
+      const chosenMode = body?.chosenMode ? ` (${String(body.chosenMode)})` : '';
+      const lines = [
+        `📝 <b>VISITOR IDENTIFIED${escapeHtml(chosenMode)}</b>  •  <code>${userTag}</code>`,
+        '━━━━━━━━━━━━━━━━━━━━',
+        `👤 <b>Name:</b> ${escapeHtml(displayName)}${isReturning ? ` (Visit #${visitCount || 2})` : ''}`,
+        `📍 <b>Location:</b> ${escapeHtml(locationLine || 'Unknown Location')}`,
+      ];
+      if (networkLine) lines.push(networkLine);
+      lines.push(
+        `📱 <b>Device:</b> ${escapeHtml(device.device)} (${escapeHtml(device.os)} • ${escapeHtml(device.browser)})`,
+        `🔗 <b>Site:</b> gatekeep.saumya.space`,
+        `🕒 <b>Time:</b> ${timeStr} IST`
+      );
+      await sendTelegramNotification(lines.join('\n'));
+      return NextResponse.json({ ok: true });
+    }
+
     if (event === 'online' || event === 'login' || event === 'spotify_login') {
       const isSpotifyLogin = event === 'spotify_login' || (event === 'login' && isSpotify);
 
@@ -155,10 +174,13 @@ export async function POST(req: NextRequest) {
       }
 
       const headerTitle = isSpotifyLogin ? '🟢 <b>REAL VISITOR SPOTIFY CONNECTED</b>' : '⚡ <b>REAL VISITOR ONLINE</b>';
+      const hasCustomName = Boolean(userName && userName !== 'Guest Listener');
 
       let identityLine = '';
       if (isSpotifyLogin) {
         identityLine = `👤 <b>Account:</b> ${escapeHtml(userName)} 🟢 (Spotify)`;
+      } else if (hasCustomName) {
+        identityLine = `👤 <b>Name:</b> ${escapeHtml(userName)} (${isReturning ? `Visit #${visitCount || 2}` : '1st Visit'}) 🔵`;
       } else if (isReturning) {
         identityLine = `👤 <b>Visitor:</b> Returning Friend (Visit #${visitCount || 2}) 🔵`;
       } else {
@@ -222,8 +244,11 @@ export async function POST(req: NextRequest) {
       recentLogins.delete(`${sessionId}_spotify`);
 
       let offlineVisitorLine = '';
+      const hasCustomName = Boolean(userName && userName !== 'Guest Listener');
       if (isSpotify) {
         offlineVisitorLine = `👤 <b>User:</b> ${escapeHtml(userName)} 🟢`;
+      } else if (hasCustomName) {
+        offlineVisitorLine = `👤 <b>Name:</b> ${escapeHtml(userName)} (${isReturning ? `Visit #${visitCount || 2}` : '1st Visit'}) 🔵`;
       } else if (isReturning) {
         offlineVisitorLine = `👤 <b>Visitor:</b> Returning (Visit #${visitCount || 2}) 🔵`;
       } else {

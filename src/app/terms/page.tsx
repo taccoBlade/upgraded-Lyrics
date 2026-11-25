@@ -16,7 +16,7 @@ export default function TermsPage() {
           <h1 className="text-4xl font-bold tracking-tight text-white font-mono">
             User Agreement &amp; Terms
           </h1>
-          <p className="text-xs font-mono text-neutral-400">Effective Date: November 2026</p>
+          <p className="text-xs font-mono text-neutral-400">Effective Date: November 25, 2026</p>
         </header>
 
         <section className="space-y-3">
@@ -42,12 +42,14 @@ export default function TermsPage() {
 
         <section className="space-y-3">
           <h2 className="text-base font-bold text-white uppercase tracking-wider font-mono">
-            3. Third-Party Integrations (Spotify &amp; LRCLIB)
+            3. Third-Party Integrations (Spotify, Monochrome &amp; Lyrics)
           </h2>
           <p className="text-sm text-neutral-300 leading-relaxed">
-            GATEKEEP. connects to third-party APIs including Spotify and LRCLIB. Access to Spotify is
-            governed by Spotify&apos;s Terms of Use. You are responsible for maintaining your own active Spotify
-            account. GATEKEEP. is not affiliated with, endorsed by, or sponsored by Spotify AB or any record label.
+            GATEKEEP. connects to third-party APIs including Spotify, Monochrome Hi-Fi catalog
+            streams, and public lyric providers (LRCLIB, Kugou, Netease). Access to Spotify is
+            governed by Spotify&apos;s Terms of Use and requires your own active Spotify account and
+            Client ID. GATEKEEP. is not affiliated with, endorsed by, or sponsored by Spotify AB,
+            Monochrome, or any record label.
           </p>
         </section>
 
