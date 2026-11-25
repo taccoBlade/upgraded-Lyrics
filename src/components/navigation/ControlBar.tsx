@@ -252,8 +252,8 @@ export function ControlBar() {
               <InteractiveThemeCapsule />
             </div>
 
-            {/* Search Online Catalog Button: positioned beside theme selector on right side with professional spacing & matching theme selector light */}
-            {mode !== 'spotify' && !isAuthenticated && (
+            {/* Search Online Catalog Button: visible whenever logged out of Spotify, removed only when logged in */}
+            {!isAuthenticated && (
               <div
                 className="relative group p-0.5 rounded-full ring-1 ring-white/10 bg-black/40 backdrop-blur-2xl shadow-[0_4px_24px_rgba(0,0,0,0.6)]"
                 style={{

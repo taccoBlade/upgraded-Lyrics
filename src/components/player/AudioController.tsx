@@ -377,7 +377,7 @@ export function AudioController() {
       if (audio && !audio.paused && !audio.seeking) {
         const timeMs = Math.round(audio.currentTime * 1000);
         // Throttle React Zustand state mutation to ~12.5 Hz (every 80ms) to prevent main-thread lag
-        if (Math.abs(timeMs - lastSyncTimeMsRef.current) >= 80) {
+        if (Math.abs(timeMs - lastSyncTimeMsRef.current) >= 32) {
           lastSyncTimeMsRef.current = timeMs;
           playerState.setCurrentTimeMs(timeMs);
         }

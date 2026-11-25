@@ -379,15 +379,19 @@ export function PersistentPlaybackDock() {
             '--art-light': colors.light !== '#dedede' ? colors.light : '#6EE7B7',
           } as React.CSSProperties}
         >
-          {/* Dynamic Ambient Underglow Light (Matching Theme Selector, strictly along bottom rim) */}
+          {/* Dynamic Ambient Underglow Light (Strictly throws downward from bottom edge using cover palette) */}
           <div
-            className="absolute -bottom-2 inset-x-6 sm:inset-x-10 h-3 rounded-full blur-[10px] opacity-90 pointer-events-none -z-10 overflow-hidden"
+            className="absolute top-[calc(100%-1px)] inset-x-6 sm:inset-x-10 h-6 pointer-events-none -z-10 overflow-hidden"
+            style={{
+              maskImage: 'linear-gradient(to bottom, rgba(0,0,0,0.95) 0%, transparent 100%)',
+              WebkitMaskImage: 'linear-gradient(to bottom, rgba(0,0,0,0.95) 0%, transparent 100%)',
+            }}
             aria-hidden="true"
           >
-            <div className={`w-full h-full ${amber.light}`} />
+            <div className={`w-full h-3 -mt-1.5 rounded-full blur-[10px] opacity-85 ${amber.light}`} />
           </div>
           <div
-            className="absolute -bottom-[1px] inset-x-8 sm:inset-x-12 h-[2px] rounded-full opacity-95 pointer-events-none z-10 overflow-hidden shadow-[0_0_12px_var(--art-accent)]"
+            className="absolute -bottom-[1px] inset-x-10 sm:inset-x-14 h-[1.5px] rounded-full opacity-75 pointer-events-none z-10 overflow-hidden"
             aria-hidden="true"
           >
             <div className={`w-full h-full ${amber.light}`} />

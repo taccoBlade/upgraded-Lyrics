@@ -32,12 +32,14 @@ function sampleCover(url: string): Promise<CoverColors> {
           const rgb = [r,g,b].map(channel => Math.round(channel / count));
           const brightness = Math.max(...rgb);
           const chroma = brightness - Math.min(...rgb);
-          return { count, brightness, weight: count * (1 + chroma / 100), color: 'rgb(' + rgb.join(' ') + ')' };
+          return { count, brightness, chroma, weight: count * (0.2 + (chroma / 255) * 4.0), color: 'rgb(' + rgb.join(' ') + ')' };
         }).sort((a,b) => b.count - a.count);
         if (!tones.length) return resolve(neutral);
-        const lit = tones.filter(t => t.brightness > 48 && t.count >= 2).sort((a,b) => b.weight - a.weight);
+        const chromatic = tones.filter(t => t.chroma > 22 && t.brightness > 40 && t.brightness < 245 && t.count >= 2).sort((a,b) => b.weight - a.weight);
+        const lit = chromatic.length > 0 ? chromatic : tones.filter(t => t.brightness > 48 && t.count >= 2).sort((a,b) => b.weight - a.weight);
         const accent = (lit[0] ?? tones[0]).color;
-        resolve({ base: tones[0].color, accent, light: 'color-mix(in srgb,' + accent + ' 65%,white)' });
+        const base = (chromatic[1] ?? chromatic[0] ?? tones[0]).color;
+        resolve({ base, accent, light: 'color-mix(in srgb,' + accent + ' 82%,white)' });
       } catch { resolve(neutral); }
     };
     image.src = url;

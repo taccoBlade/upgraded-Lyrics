@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { DEMO_TRACKS, ALL_DEMO_TRACKS, DemoTrack } from '@/data/demoTracks';
-import { LyricLine, cleanLyricText, parseEnhancedWordTimings, isCreditOrMetadataLine } from '@/lib/lrclib';
+import { LyricLine, cleanLyricText, parseEnhancedWordTimings, isCreditOrMetadataLine, fetchLyrics } from '@/lib/lrclib';
 import { QueueManager } from '@/engine/queue';
 import { LyricsService } from '@/engine/sync';
 import type { GatekeepTrack, RepeatMode, DegradationReason, EqualizerPreset } from '@/engine/types';
@@ -132,11 +132,28 @@ function getTrackLyrics(trackId: string): LyricLine[] {
 
 function triggerDynamicLyricsFetch(trackId: string, title: string, artist: string, durationMs: number) {
   if (!title || typeof window === 'undefined') return;
-  void LyricsService.getInstance()
-    .fetchLyrics(title, artist, durationMs)
-    .then((fetchedLines) => {
-      if (fetchedLines && fetchedLines.length > 0 && usePlayerStore.getState().currentTrack.id === trackId) {
-        usePlayerStore.getState().setLyrics(fetchedLines as any);
+  const durationSec = durationMs > 0 ? durationMs / 1000 : undefined;
+  void fetchLyrics(title, artist, durationSec)
+    .then(async (res) => {
+      if (usePlayerStore.getState().currentTrack.id !== trackId) return;
+      if (res && res.synced && res.synced.length > 0) {
+        usePlayerStore.getState().setLyrics(res.synced);
+        return;
+      }
+      if (res && res.plain) {
+        const rawLines = res.plain.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+        if (rawLines.length > 0) {
+          const eff = durationMs > 10000 ? durationMs : rawLines.length * 4000;
+          const step = Math.floor(eff / (rawLines.length + 1));
+          usePlayerStore.getState().setLyrics(
+            rawLines.map((text, idx) => ({ timeMs: Math.max(0, idx * step + 1500), text }))
+          );
+          return;
+        }
+      }
+      const fallbackLines = await LyricsService.getInstance().fetchLyrics(title, artist, durationMs);
+      if (fallbackLines && fallbackLines.length > 0 && usePlayerStore.getState().currentTrack.id === trackId) {
+        usePlayerStore.getState().setLyrics(fallbackLines as any);
       }
     })
     .catch((err) => {
