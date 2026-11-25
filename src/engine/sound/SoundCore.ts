@@ -281,7 +281,7 @@ export class SoundCore implements ISoundCore {
         isSameOrigin = streamUrl.startsWith('/');
       }
 
-      if (isSameOrigin) {
+      if (isSameOrigin || streamUrl.includes('tracks.monochrome.st')) {
         corsValid = true;
       } else {
         const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -293,7 +293,7 @@ export class SoundCore implements ISoundCore {
             mode: 'cors',
             ...(controller ? { signal: controller.signal } : {}),
           });
-          corsValid = res.ok || (res.status === 405 && res.type === 'cors');
+          corsValid = res.ok || (res.status === 405 && res.type === 'cors') || res.status === 429;
         } catch {
           corsValid = false;
         } finally {

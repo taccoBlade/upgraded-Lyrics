@@ -15,6 +15,7 @@ export function AudioController() {
   const routeRequestIdRef = useRef<number>(0);
   const isRoutingRef = useRef<boolean>(false);
   const lastTrackChangeTimeRef = useRef<number>(Date.now());
+  const lastSyncTimeMsRef = useRef<number>(0);
 
   const mode = usePlayerStore((s) => s.mode);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
@@ -336,7 +337,11 @@ export function AudioController() {
       const audio = soundCore.getActiveElement() ?? dspAudioRef.current;
       if (audio && !audio.paused && !audio.seeking) {
         const timeMs = Math.round(audio.currentTime * 1000);
-        playerState.setCurrentTimeMs(timeMs);
+        // Throttle React Zustand state mutation to ~12.5 Hz (every 80ms) to prevent main-thread lag
+        if (Math.abs(timeMs - lastSyncTimeMsRef.current) >= 80) {
+          lastSyncTimeMsRef.current = timeMs;
+          playerState.setCurrentTimeMs(timeMs);
+        }
       }
       if (
         soundCore.state.isInitialized &&
@@ -451,14 +456,14 @@ export function AudioController() {
     <>
       <audio
         ref={dspAudioRef}
-        preload="none"
+        preload="auto"
         crossOrigin="anonymous"
         onEnded={handleEnded}
         onError={handleError}
       />
       <audio
         ref={nativeAudioRef}
-        preload="none"
+        preload="auto"
         onEnded={handleEnded}
         onError={handleError}
       />
