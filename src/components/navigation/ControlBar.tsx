@@ -235,14 +235,32 @@ export function ControlBar() {
           </div>
         </div>
 
-        {/* CENTER TOP: Futuristic Dynamic Interactive Theme Engine */}
+        {/* CENTER TOP: Futuristic Dynamic Interactive Theme Engine & Search */}
         <div className={`pointer-events-auto absolute left-1/2 -translate-x-1/2 transition-all duration-500 ease-out z-50 ${
           isHudVisible 
             ? 'top-2 sm:top-2.5 scale-100 opacity-100 pointer-events-auto' 
             : 'top-3 sm:top-3.5 scale-95 opacity-0 pointer-events-none'
         }`}>
-          <div className="relative group p-0.5 rounded-full ring-1 ring-white/10 bg-black/40 backdrop-blur-2xl shadow-[0_4px_24px_rgba(0,0,0,0.6)]">
-            <InteractiveThemeCapsule />
+          <div className="flex items-center gap-2 sm:gap-2.5">
+            <div className="relative group p-0.5 rounded-full ring-1 ring-white/10 bg-black/40 backdrop-blur-2xl shadow-[0_4px_24px_rgba(0,0,0,0.6)]">
+              <InteractiveThemeCapsule />
+            </div>
+
+            {/* Search Online Catalog Button: positioned beside theme selector on right side with professional spacing */}
+            {mode !== 'spotify' && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('light');
+                  toggleSearchDrawer();
+                }}
+                className="w-8 h-8 rounded-full bg-black/40 hover:bg-white/10 border border-white/10 text-neutral-300 hover:text-white transition-all flex items-center justify-center cursor-pointer backdrop-blur-2xl shadow-[0_4px_24px_rgba(0,0,0,0.6)] hover:scale-105 active:scale-95"
+                title="Search Online Catalog (/)"
+                aria-label="Search Online Catalog"
+              >
+                <Search size={13} />
+              </button>
+            )}
           </div>
         </div>
 
@@ -261,18 +279,7 @@ export function ControlBar() {
                 {/* Spotify Connection Button */}
                 <SpotifyLoginButton variant="compact" />
 
-                {/* Search Online Catalog Button */}
-                <button
-                  onClick={() => {
-                    triggerHaptic('light');
-                    toggleSearchDrawer();
-                  }}
-                  className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#0A0C10]/70 hover:bg-white/10 border border-white/10 text-neutral-300 hover:text-white transition flex items-center justify-center cursor-pointer backdrop-blur-xl"
-                  title="Search Online Catalog (/)"
-                  aria-label="Search Online Catalog"
-                >
-                  <Search size={12} />
-                </button>
+
 
                 {/* Sound Lab & EQ Button (Hidden per user request) */}
                 <button

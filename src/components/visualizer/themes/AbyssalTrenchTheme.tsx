@@ -1705,21 +1705,21 @@ export function AbyssalTrenchTheme({
         </filter>
       </svg>
 
-      {/* Cinematic Real Deep Ocean Video Background (Loaded only on desktop/tablet to eliminate mobile 12MB decode lag) */}
-      <div className="hidden md:block absolute inset-0 pointer-events-none -z-30 overflow-hidden select-none">
+      {/* Cinematic Real Deep Ocean Video Background (Hardware accelerated, zero mix-blend lag) */}
+      <div className="hidden md:block absolute inset-0 pointer-events-none -z-30 overflow-hidden select-none will-change-transform translate-z-0">
         <video
           autoPlay
           loop
           muted
           playsInline
-          preload="metadata"
+          preload="auto"
           disablePictureInPicture
           disableRemotePlayback
           src="/themes/google-ocean-video.mp4"
-          className="w-full h-full object-cover scale-[1.22] origin-[20%_20%] pointer-events-none"
+          className="w-full h-full object-cover scale-[1.12] origin-[20%_20%] pointer-events-none opacity-80"
         />
-        {/* Deep Mariana oceanic darkness gradient overlays */}
-        <div className="absolute inset-0 bg-[#02080E]/30 mix-blend-multiply" />
+        {/* Deep Mariana oceanic darkness gradient overlays (Standard hardware alpha composition, no mix-blend CPU stall) */}
+        <div className="absolute inset-0 bg-[#02080E]/40" />
         <div className="absolute inset-0 bg-gradient-to-t from-[#02080E] via-transparent to-[#02080E]/60" />
         {/* Watermark exclusion mask: eliminates bottom-right video logo on all screen sizes */}
         <div className="absolute -bottom-6 -right-6 w-80 h-52 bg-gradient-to-tl from-[#02080E] via-[#02080E]/95 to-transparent pointer-events-none" />

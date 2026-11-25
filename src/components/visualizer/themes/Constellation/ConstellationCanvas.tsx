@@ -445,48 +445,51 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
 
         ctx.save();
 
-        if (isActive) {
-          // STAR POP FLARE: When reached, star pops energetically and settles smoothly
-          const popProgress = (ageSinceOnset >= 0 && ageSinceOnset < 420)
-            ? ageSinceOnset / 420
-            : 1.0;
-          const popScale = popProgress < 1.0
-            ? 1.0 + 0.85 * Math.sin(popProgress * Math.PI) * Math.exp(-popProgress * 2.2)
-            : 1.0;
+        const wordEnd = word ? word.endMs : wordStart + 350;
 
-          // Expanding Luminous Shockwave Ripple Ring on POP
+        if (isActive) {
+          // FLUID STAR POP & BLOOM: Smooth sinusoidal ease-in-out expansion
+          const popDuration = 450;
+          const popProgress = (ageSinceOnset >= 0 && ageSinceOnset < popDuration)
+            ? ageSinceOnset / popDuration
+            : 1.0;
+          // Smooth bell curve expansion: 1.0 -> 1.42 -> 1.12 smoothly without sharp peaks
+          const popExpansion = 0.42 * Math.sin(popProgress * Math.PI) * Math.exp(-popProgress * 1.6);
+          const popScale = 1.0 + popExpansion;
+
+          // Expanding Luminous Shockwave Ripple Ring on POP (smooth cubic decay)
           if (popProgress < 1.0) {
-            const shockRadius = 6 + 32 * Math.sin(popProgress * Math.PI * 0.5);
-            const shockAlpha = (1 - popProgress) * 0.9 * enterAlpha * dissolveAlpha;
+            const shockRadius = 6 + 28 * Math.sin(popProgress * Math.PI * 0.5);
+            const shockAlpha = (1 - popProgress * popProgress) * 0.85 * enterAlpha * dissolveAlpha;
             ctx.save();
             ctx.strokeStyle = '#FFFFFF';
-            ctx.lineWidth = 1.6 * (1 - popProgress);
+            ctx.lineWidth = 1.5 * (1 - popProgress);
             ctx.shadowColor = currentPalette.starActive;
-            ctx.shadowBlur = 12;
+            ctx.shadowBlur = 10;
             ctx.globalAlpha = shockAlpha;
             ctx.beginPath();
             ctx.arc(node.x, node.y, shockRadius, 0, Math.PI * 2);
             ctx.stroke();
             ctx.restore();
 
-            // Stardust sparkles bursting on pop
+            // Celestial stardust sparks drifting outward smoothly
             ctx.save();
             for (let s = 0; s < 6; s++) {
               const sAngle = (s / 6) * Math.PI * 2 + (node.x % 10);
-              const sDist = 12 + 20 * popProgress;
+              const sDist = 10 + 22 * popProgress;
               const sx = node.x + Math.cos(sAngle) * sDist;
               const sy = node.y + Math.sin(sAngle) * sDist;
               ctx.fillStyle = '#FFFFFF';
-              ctx.globalAlpha = (1 - popProgress) * 0.85 * enterAlpha * dissolveAlpha;
+              ctx.globalAlpha = (1 - popProgress) * 0.8 * enterAlpha * dissolveAlpha;
               ctx.beginPath();
-              ctx.arc(sx, sy, 1.2 * (1 - popProgress * 0.5), 0, Math.PI * 2);
+              ctx.arc(sx, sy, 1.2 * (1 - popProgress * 0.4), 0, Math.PI * 2);
               ctx.fill();
             }
             ctx.restore();
           }
 
-          // Active Star Radiant 8-Pointed Starburst
-          const rayLen = (isMobile ? 26 : 38) * popScale;
+          // Active Star Radiant 8-Pointed Starburst (Smoothly breathing)
+          const rayLen = (isMobile ? 24 : 34) * popScale;
           drawCelestialStar(
             ctx,
             node.x,
@@ -494,7 +497,7 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
             rayLen,
             '#FFFFFF',
             true,
-            1.4 * enterAlpha * dissolveAlpha,
+            1.35 * enterAlpha * dissolveAlpha,
             now * 0.0008
           );
 
@@ -502,25 +505,39 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
           ctx.fillStyle = '#FFFFFF';
           ctx.globalAlpha = 1.0 * enterAlpha * dissolveAlpha;
           ctx.beginPath();
-          ctx.arc(node.x, node.y, 4.2 * popScale, 0, Math.PI * 2);
+          ctx.arc(node.x, node.y, 3.8 * popScale, 0, Math.PI * 2);
           ctx.fill();
         } else if (isVisited) {
-          // Visited Star: Permanent brilliant crystalline node in completed constellation
+          // SMOOTH ORGANIC SETTLE: Star smoothly scales down and glides into its permanent crystal state over 380ms
+          const settleDuration = 380;
+          const timeSinceActive = Math.max(0, effectiveTimeMs - wordEnd);
+          const settleProgress = Math.min(1.0, timeSinceActive / settleDuration);
+          // Smooth cubic ease-out curve (zero frame jumping)
+          const settleT = settleProgress * settleProgress * (3 - 2 * settleProgress);
+
+          const activeRay = isMobile ? 24 : 34;
+          const crystalRay = node.size * 2.2;
+          const currentRayLen = activeRay + (crystalRay - activeRay) * settleT;
+
+          const currentRotation = (now * 0.0008) * (1 - settleT) + (Math.PI * 0.25) * settleT;
+          const currentBrightness = (1.35 - 0.3 * settleT) * enterAlpha * dissolveAlpha;
+          const coreRadius = 3.8 - 1.0 * settleT;
+
           drawCelestialStar(
             ctx,
             node.x,
             node.y,
-            node.size * 2.2,
+            currentRayLen,
             '#FFFFFF',
             true,
-            1.05 * enterAlpha * dissolveAlpha,
-            Math.PI * 0.25
+            currentBrightness,
+            currentRotation
           );
 
           ctx.fillStyle = '#FFFFFF';
           ctx.globalAlpha = 1.0 * enterAlpha * dissolveAlpha;
           ctx.beginPath();
-          ctx.arc(node.x, node.y, 2.8, 0, Math.PI * 2);
+          ctx.arc(node.x, node.y, coreRadius, 0, Math.PI * 2);
           ctx.fill();
         } else if (isFuture) {
           // Dormant Unvisited Star: Delicate faint node in the background (no jumping surprise)

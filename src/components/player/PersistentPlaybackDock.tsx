@@ -445,20 +445,20 @@ export function PersistentPlaybackDock() {
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.25 }}
               >
-                {/* Interactive Top Micro Progress Scrubber */}
+                {/* Curved Integrated Progress Bar hugging the dock's rounded top contour */}
                 <div
                   ref={scrubberRef}
                   onPointerDown={handlePointerDown}
                   onPointerMove={handlePointerMove}
                   onPointerUp={handlePointerUp}
                   onPointerLeave={handlePointerLeave}
-                  className="group/scrubber absolute -top-2 inset-x-0 h-4 cursor-pointer z-30 flex items-start"
+                  className="group/scrubber absolute top-0 inset-x-0 h-3 cursor-pointer z-30 flex items-start -translate-y-1/2 px-1 sm:px-1.5"
                   title="Click or drag to seek"
                   data-testid="interactive-seek-scrubber"
                 >
-                  <div className="w-full h-[2.5px] group-hover/scrubber:h-[5px] bg-white/[0.08] group-hover/scrubber:bg-white/[0.18] rounded-t-2xl overflow-hidden transition-all duration-150">
+                  <div className="w-full h-[3px] group-hover/scrubber:h-[5px] bg-white/[0.12] group-hover/scrubber:bg-white/[0.22] rounded-full overflow-hidden transition-all duration-150 shadow-[0_1px_4px_rgba(0,0,0,0.6)]">
                     <div
-                      className="h-full bg-[#1DB954] shadow-[0_0_10px_#1DB954]"
+                      className="h-full bg-gradient-to-r from-emerald-500 to-[#1DB954] shadow-[0_0_12px_#1DB954] rounded-full"
                       style={{
                         width: `${progressPct}%`,
                         transition: isDraggingScrubber ? 'none' : 'width 80ms linear',
@@ -469,7 +469,7 @@ export function PersistentPlaybackDock() {
                   {/* Time Preview Tooltip */}
                   {(hoverTimeMs !== null || isDraggingScrubber) && (
                     <div
-                      className="absolute -top-7 -translate-x-1/2 px-2 py-0.5 rounded bg-black/90 border border-white/20 text-[10px] font-mono text-white pointer-events-none shadow-lg z-40 select-none"
+                      className="absolute -top-7 -translate-x-1/2 px-2 py-0.5 rounded-full bg-black/90 border border-white/20 text-[10px] font-mono text-white pointer-events-none shadow-lg z-40 select-none backdrop-blur-md"
                       style={{
                         left: `${hoverPositionPct}%`,
                       }}
@@ -485,7 +485,7 @@ export function PersistentPlaybackDock() {
                   visualizerMode === 'constellation' ||
                   visualizerMode === 'spotify-card-3d') && (
                   <motion.div
-                    className="absolute -top-3.5 -translate-x-1/2 pointer-events-none z-20 flex items-center justify-center select-none"
+                    className="absolute -top-2.5 -translate-x-1/2 pointer-events-none z-20 flex items-center justify-center select-none"
                     style={{
                       left: `${Math.max(2, Math.min(98, progressPct))}%`,
                       transition: 'left 80ms linear',

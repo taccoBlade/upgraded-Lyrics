@@ -1,5 +1,8 @@
 'use client';
 
+// In-Memory Progressive Blob Cache for Instant Zero-Buffer Playback
+const globalAudioBlobCache = new Map<string, string>();
+
 import { useEffect, useRef, useCallback } from 'react';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
@@ -163,7 +166,39 @@ export function AudioController() {
         if (!soundCore || routeRequestIdRef.current !== requestId) return;
         if (usePlayerStore.getState().mode !== 'demo') return;
 
-        await soundCore.routeStream(rawSrc, expectedCORS);
+        const effectiveSrc = globalAudioBlobCache.get(rawSrc) ?? rawSrc;
+        await soundCore.routeStream(effectiveSrc, expectedCORS);
+
+        // Background progressive pre-buffering into memory blob
+        if (!rawSrc.startsWith('blob:') && !globalAudioBlobCache.has(rawSrc) && typeof fetch !== 'undefined') {
+          void (async () => {
+            try {
+              const res = await fetch(rawSrc);
+              if (res.ok) {
+                const blob = await res.blob();
+                const blobUrl = URL.createObjectURL(blob);
+                globalAudioBlobCache.set(rawSrc, blobUrl);
+              }
+            } catch {}
+          })();
+        }
+
+        // Background pre-fetch next song in queue for instant transitions
+        const { queue, queueIndex } = usePlayerStore.getState();
+        const nextInQueue = queue[queueIndex + 1];
+        const nextSrc = nextInQueue?.audioSrc;
+        if (typeof nextSrc === 'string' && !nextSrc.startsWith('blob:') && !globalAudioBlobCache.has(nextSrc)) {
+          void (async () => {
+            try {
+              const res = await fetch(nextSrc);
+              if (res.ok) {
+                const blob = await res.blob();
+                const blobUrl = URL.createObjectURL(blob);
+                globalAudioBlobCache.set(nextSrc, blobUrl);
+              }
+            } catch {}
+          })();
+        }
         if (routeRequestIdRef.current !== requestId) return;
         if (usePlayerStore.getState().mode !== 'demo') return;
 
@@ -441,52 +476,6 @@ export function AudioController() {
         })();
         return;
       }
-      // CRITICAL: NEVER call nextTrack() on error to prevent cascading skip storms.
-      // If an external audio preview fails (CORS / network / expired CDN URL), fall back safely to a reliable local audio track:
-      if (audio && audio.src && audio.src.includes('audio-ssl.itunes.apple.com')) {
-        const fallbackSrc = '/demo/bathroom-vibes/somebody-else.mp3';
-        routedSrcRef.current = fallbackSrc;
-        const requestId = ++routeRequestIdRef.current;
-        isRoutingRef.current = true;
-        void (async () => {
-          try {
-            await soundCore.routeStream(fallbackSrc, true);
-            if (routeRequestIdRef.current !== requestId || usePlayerStore.getState().mode !== 'demo') {
-              return;
-            }
-            const nextActive = soundCore.getActiveElement() ?? audio;
-            nextActive.load();
-            isRoutingRef.current = false;
-            const latest = usePlayerStore.getState();
-            if (latest.mode === 'demo' && latest.isPlaying) {
-              await nextActive.play().catch(() => {});
-            }
-          } finally {
-            if (routeRequestIdRef.current === requestId) {
-              isRoutingRef.current = false;
-            }
-          }
-        })();
-      }
-    },
-    []
-  );
-
-  const handleCanPlay = useCallback(
-    (e: React.SyntheticEvent<HTMLAudioElement, Event>) => {
-      const audio = e.currentTarget;
-      const soundCore = getSharedSoundCore();
-      const activeAudio = soundCore.getActiveElement() ?? dspAudioRef.current;
-      if (audio !== activeAudio) return;
-
-      const state = usePlayerStore.getState();
-      if (state.mode === 'demo' && state.isPlaying && audio.paused) {
-        audio.play().catch((err) => {
-          if (err?.name !== 'AbortError') {
-            console.warn('[AudioController] play() resume after canplay failed:', err);
-          }
-        });
-      }
     },
     []
   );
@@ -521,6 +510,25 @@ export function AudioController() {
           audio.play().catch(() => {});
         }
       }, 1000);
+    },
+    []
+  );
+
+  const handleCanPlay = useCallback(
+    (e: React.SyntheticEvent<HTMLAudioElement, Event>) => {
+      const audio = e.currentTarget;
+      const soundCore = getSharedSoundCore();
+      const activeAudio = soundCore.getActiveElement() ?? dspAudioRef.current;
+      if (audio !== activeAudio) return;
+
+      const state = usePlayerStore.getState();
+      if (state.mode === 'demo' && state.isPlaying && audio.paused) {
+        audio.play().catch((err) => {
+          if (err?.name !== 'AbortError') {
+            console.warn('[AudioController] play() resume after canplay failed:', err);
+          }
+        });
+      }
     },
     []
   );

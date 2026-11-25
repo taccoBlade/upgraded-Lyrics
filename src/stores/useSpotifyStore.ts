@@ -50,7 +50,8 @@ interface SpotifyState {
   openNoDeviceModal: () => void;
   closeNoDeviceModal: () => void;
   setWebPlaybackDeviceId: (id: string | null) => void;
-  executePlaybackCommand: (action: 'play' | 'pause' | 'next' | 'previous' | 'seek', param?: any) => Promise<boolean>;
+  executePlaybackCommand: (action: 'play' | 'pause' | 'next' | 'previous' | 'seek' | 'volume', param?: any) => Promise<boolean>;
+  fetchUserPlaylists: () => Promise<Array<{ id: string; name: string; uri: string; imageUrl: string; totalTracks: number }>>;
   playTrackUri: (spotifyUri: string) => Promise<boolean>;
   fetchAndPlayItem: (type: SpotifyItemType, id: string) => Promise<boolean>;
   fetchRecentlyPlayedTrack: () => Promise<boolean>;
@@ -410,6 +411,27 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
     }
   },
 
+  fetchUserPlaylists: async () => {
+    const { accessToken } = get();
+    if (!accessToken) return [];
+    try {
+      const res = await fetch('https://api.spotify.com/v1/me/playlists?limit=25', {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      if (!res.ok) return [];
+      const data = await res.json();
+      return (data.items || []).map((p: any) => ({
+        id: p.id,
+        name: p.name,
+        uri: p.uri,
+        imageUrl: p.images?.[0]?.url || '',
+        totalTracks: p.tracks?.total || 0,
+      }));
+    } catch {
+      return [];
+    }
+  },
+
   fetchRecentlyPlayedTrack: async (): Promise<boolean> => {
     const { accessToken } = get();
     if (!accessToken) return false;
@@ -520,6 +542,9 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
       method = 'POST';
     } else if (action === 'seek') {
       url = `${url}/seek?position_ms=${Math.round(param || 0)}`;
+    } else if (action === 'volume') {
+      const vol = Math.max(0, Math.min(100, Math.round(param ?? 100)));
+      url = `${url}/volume?volume_percent=${vol}`;
     }
 
     try {
