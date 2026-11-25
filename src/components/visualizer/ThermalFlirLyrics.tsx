@@ -62,50 +62,43 @@ float sensorNoise(vec2 co) {
 void main() {
   vec2 uv = v_uv;
   
-  // Convective atmospheric currents & thermal ripples (smooth, gentle)
-  float wave1 = sin(uv.x * 5.0 + u_time * 0.8) * cos(uv.y * 4.0 - u_time * 0.6);
-  float wave2 = sin(uv.y * 7.0 + u_time * 1.0 + wave1) * 0.5 + 0.5;
+  // Smooth convective atmospheric currents & thermal ripples
+  float wave1 = sin(uv.x * 4.5 + u_time * 0.9) * cos(uv.y * 3.8 - u_time * 0.7);
+  float wave2 = sin(uv.y * 7.0 + u_time * 1.2 + wave1) * 0.5 + 0.5;
   
-  // Base cold ambient temperature (0.05 to 0.18: deep navy to dark violet)
-  float baseHeat = 0.05 + uv.y * 0.05 + wave2 * 0.10;
+  // Authentic Ironbow Thermal Heat Field (matches authentic PYRAXIS Image 1: Crimson Red Top -> Radiant Orange/Yellow Center -> Deep Purple Bottom)
+  float baseHeat = 0.28 + 0.40 * sin(uv.y * 3.14159) + wave2 * 0.08;
   baseHeat += sin(length(uv - 0.5) * 8.0 - u_time * 1.2) * 0.02;
 
   // Atmospheric convective thermal circulation
-  float thermalRipples = sin(uv.y * 12.0 + u_time * 1.4) * cos(uv.x * 10.0 - u_time * 1.1) * 0.025;
+  float thermalRipples = sin(uv.y * 12.0 + u_time * 1.4) * cos(uv.x * 10.0 - u_time * 1.1) * 0.02;
   baseHeat += thermalRipples;
 
-  // Modulate with album artwork heat contour if available
-  // Invert luma so white album backgrounds (e.g. Beauty Behind The Madness) remain cold (deep navy), never hot white
+  // Modulate with subtle subject thermal contour if album art is present
   if (u_has_album > 0.5) {
     vec4 tex = texture2D(u_album_texture, uv);
     float luma = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
-    float subjectHeat = (1.0 - luma) * 0.18;
-    baseHeat = clamp(baseHeat + subjectHeat, 0.0, 0.55);
+    float subjectHeat = (1.0 - luma) * 0.10;
+    baseHeat = clamp(baseHeat + subjectHeat, 0.20, 0.76);
   }
 
   // Dissipation shockwave pulse
   if (u_shockwave.z > 0.0 && u_shockwave.z < 1.0) {
     float dist = length(uv - u_shockwave.xy);
     float ring = exp(-abs(dist - u_shockwave.z * 0.7) * 24.0) * (1.0 - u_shockwave.z);
-    baseHeat += ring * 0.20;
-  }
-
-  // Isothermal stepping / thermal contour lines
-  float contours = sin(baseHeat * 28.0);
-  if (abs(contours) < 0.07) {
-    baseHeat += 0.02;
+    baseHeat += ring * 0.12;
   }
 
   // Microbolometer sensor fixed-pattern noise
-  float noise = (sensorNoise(uv + u_time * 0.008) - 0.5) * 0.02;
+  float noise = (sensorNoise(uv + u_time * 0.008) - 0.5) * 0.015;
   baseHeat += noise;
 
   // Horizontal scanline sweep
-  float scanline = sin(uv.y * u_resolution.y * 0.75 + u_time * 5.0) * 0.012;
+  float scanline = sin(uv.y * u_resolution.y * 0.75 + u_time * 5.0) * 0.01;
   baseHeat += scanline;
 
-  // Strict ambient clamp: ambient background can never exceed crimson/electric orange (0.58 max), guaranteed zero white/yellow washout
-  baseHeat = clamp(baseHeat * u_heat_intensity, 0.0, 0.58);
+  // Strict clamp: [0.20, 0.76] guarantees rich fiery crimson, vibrant orange and golden yellow (never reaches >= 0.85 white washout)
+  baseHeat = clamp(baseHeat * u_heat_intensity, 0.20, 0.76);
   vec3 color = ironbow(baseHeat);
   gl_FragColor = vec4(color, 1.0);
 }
@@ -493,7 +486,7 @@ export function ThermalFlirLyrics({
                         ? 'text-4xl sm:text-6xl md:text-7xl font-black uppercase tracking-tight text-white scale-110 drop-shadow-[0_0_35px_#FFFFFF]'
                         : isPast
                         ? 'text-3xl sm:text-5xl md:text-6xl font-extrabold uppercase tracking-tight text-[#FFDE38] opacity-85 drop-shadow-[0_0_15px_#FF7800]'
-                        : 'text-3xl sm:text-5xl md:text-6xl font-medium uppercase tracking-tight text-[#C026D3] opacity-40'
+                        : 'text-3xl sm:text-5xl md:text-6xl font-extrabold uppercase tracking-tight text-[#FFDE38] opacity-70 drop-shadow-[0_0_10px_#FF7800]'
                     }`}
                     style={{
                       textShadow: isCurrent
