@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { usePlayerStore } from '@/stores/usePlayerStore';
+import { useSpotifyStore } from '@/stores/useSpotifyStore';
 import { MediaSessionManager } from '@/engine/playback/MediaSessionManager';
 
 export function MediaSessionSync() {
@@ -20,8 +21,22 @@ export function MediaSessionSync() {
     if (!manager.isSupported()) return;
 
     manager.setActionHandlers({
-      play: () => usePlayerStore.getState().setIsPlaying(true),
-      pause: () => usePlayerStore.getState().setIsPlaying(false),
+      play: () => {
+        const state = usePlayerStore.getState();
+        if (state.mode === 'spotify') {
+          useSpotifyStore.getState().executePlaybackCommand('play');
+        } else {
+          state.setIsPlaying(true);
+        }
+      },
+      pause: () => {
+        const state = usePlayerStore.getState();
+        if (state.mode === 'spotify') {
+          useSpotifyStore.getState().executePlaybackCommand('pause');
+        } else {
+          state.setIsPlaying(false);
+        }
+      },
       seekto: (details) => {
         if (details.seekTime !== undefined) {
           usePlayerStore.getState().seekTo(details.seekTime * 1000);

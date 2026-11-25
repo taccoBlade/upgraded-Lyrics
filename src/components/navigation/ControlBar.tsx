@@ -25,6 +25,7 @@ import { SpotifyLoginButton } from '@/components/auth/SpotifyLoginButton';
 import { KeyboardShortcutOverlay } from '@/components/overlays/KeyboardShortcutOverlay';
 import { InteractiveThemeCapsule } from '@/components/navigation/InteractiveThemeCapsule';
 import { UnreleasedVaultDrawer } from '@/components/catalog/UnreleasedVaultDrawer';
+import { InstallPromptButton } from '@/components/pwa/InstallPromptButton';
 import { useCoverColors } from '@/hooks/useCoverColors';
 import amber from '../AmberLight.module.css';
 import capsuleStyles from './InteractiveThemeCapsule.module.css';
@@ -322,6 +323,9 @@ export function ControlBar() {
                 transition={{ duration: 0.2 }}
                 className="flex items-center gap-1.5 sm:gap-2"
               >
+                {/* Install App Button for Desktop & Mobile */}
+                <InstallPromptButton variant="pill" />
+
                 {/* Spotify Connection Button */}
                 <SpotifyLoginButton variant="compact" />
 

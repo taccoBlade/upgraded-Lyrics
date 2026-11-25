@@ -89,8 +89,8 @@ export function SwissEditorial({
       {/* 3. True 12-Column Modernist Asymmetric Layout Stage */}
       <main className="my-auto w-full max-w-7xl mx-auto grid grid-cols-12 gap-6 sm:gap-8 items-center relative z-10 py-2 sm:py-6 flex-1">
         
-        {/* Dynamic Kinetic Typography Column (Spans 12 cols on mobile, 8-9 cols on desktop) */}
-        <div className="col-span-12 lg:col-span-9 flex flex-col items-start text-left max-w-full font-archivo">
+        {/* Dynamic Kinetic Typography Column (Centered responsive layout) */}
+        <div className="col-span-12 lg:col-span-9 flex flex-col items-center text-center justify-center max-w-full font-archivo">
           
           {/* Secondary Preceding Lyric Column */}
           {prevLine && (
@@ -102,7 +102,7 @@ export function SwissEditorial({
                   onLineClick(visibleLyrics[localActiveIndex - 1].timeMs);
                 }
               }}
-              className="mb-4 pl-3 border-l-4 border-[#FF3B30] text-xs sm:text-sm font-ibm-plex-mono uppercase tracking-widest text-neutral-400 max-w-full truncate cursor-pointer hover:opacity-100 transition-opacity"
+              className="mb-4 px-3 py-1 bg-white/[0.04] border-l-2 sm:border-l-4 border-[#FF3B30] text-xs sm:text-sm font-ibm-plex-mono uppercase tracking-widest text-neutral-400 max-w-full truncate cursor-pointer hover:opacity-100 transition-opacity text-center"
             >
               <span className="text-[#FF3B30] font-black mr-2.5">[VERSETZUNG]</span>
               <span className="text-neutral-300 font-semibold">
@@ -116,11 +116,11 @@ export function SwissEditorial({
             {lineWords.length > 0 ? (
               <motion.div
                 key={`swiss-${activeLineIndex}`}
-                initial={{ opacity: 0, x: -24, scale: 0.99 }}
-                animate={{ opacity: 1, x: 0, scale: 1 }}
-                exit={{ opacity: 0, x: 20, scale: 1.01 }}
+                initial={{ opacity: 0, y: 12, scale: 0.99 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -12, scale: 1.01 }}
                 transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                className={`flex flex-wrap items-baseline gap-x-3 sm:gap-x-5 gap-y-2 sm:gap-y-3 max-w-full break-words ${
+                className={`flex flex-wrap items-baseline justify-center gap-x-3 sm:gap-x-5 gap-y-2 sm:gap-y-3 max-w-full break-words ${
                   isSingleWord ? 'py-4' : ''
                 }`}
               >

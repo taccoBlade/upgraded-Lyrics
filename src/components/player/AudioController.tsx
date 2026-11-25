@@ -380,6 +380,29 @@ export function AudioController() {
     setAudioAnalysisStatus,
   ]);
 
+  // Mobile lock screen and background audio persistence (keeps playing when screen is locked)
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      const soundCore = getSharedSoundCore();
+      const state = usePlayerStore.getState();
+      if (state.mode !== 'demo' || !state.isPlaying) return;
+
+      const activeAudio = soundCore.getActiveElement() ?? dspAudioRef.current;
+      if (document.hidden) {
+        // Device locked or tab backgrounded: prevent suspension and ensure continuous playback
+        if (activeAudio && activeAudio.paused && !activeAudio.ended && activeAudio.src) {
+          activeAudio.play().catch(() => {});
+        }
+      } else {
+        // Device unlocked or foregrounded: resume AudioContext for 60fps visualizer spectrum
+        void soundCore.resumeContext().catch(() => {});
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, []);
+
   // High-frequency 60fps requestAnimationFrame synchronization loop (Milestone 10, 11, 12)
   const syncLoop = useCallback(() => {
     const playerState = usePlayerStore.getState();
@@ -624,6 +647,7 @@ export function AudioController() {
         onError={handleError}
         onSeeked={handleSeeked}
         onWaiting={handleWaiting}
+        onTimeUpdate={handleTimeUpdate}
         onPlaying={() => usePlayerStore.getState().setIsBuffering(false)}
         onPause={() => usePlayerStore.getState().setIsBuffering(false)}
         onCanPlay={handleCanPlay}
@@ -636,6 +660,7 @@ export function AudioController() {
         onError={handleError}
         onSeeked={handleSeeked}
         onWaiting={handleWaiting}
+        onTimeUpdate={handleTimeUpdate}
         onPlaying={() => usePlayerStore.getState().setIsBuffering(false)}
         onPause={() => usePlayerStore.getState().setIsBuffering(false)}
         onCanPlay={handleCanPlay}

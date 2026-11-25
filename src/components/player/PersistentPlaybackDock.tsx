@@ -222,9 +222,7 @@ export function PersistentPlaybackDock() {
   return (
     <>
       <div
-        className={`fixed inset-x-0 z-30 pointer-events-none flex justify-center transition-all duration-500 ease-out ${
-          isPlayingSong ? 'bottom-4 sm:bottom-6' : 'top-1/2 -translate-y-1/2'
-        }`}
+        className="fixed inset-x-0 z-30 pointer-events-none flex justify-center transition-all duration-500 ease-out bottom-4 sm:bottom-6"
       >
       <motion.aside
         layout
@@ -236,9 +234,7 @@ export function PersistentPlaybackDock() {
             mass: 0.85,
           },
         }}
-        className={`relative pointer-events-auto select-none ${
-          isPlayingSong ? 'w-[calc(100%-1.5rem)] max-w-sm sm:max-w-lg' : 'w-auto max-w-sm'
-        }`}
+        className="relative pointer-events-auto select-none w-[calc(100%-1.5rem)] max-w-sm sm:max-w-lg"
         aria-label="Playback dock"
       >
         {/* SYNC CALIBRATION MICRO-POPOVER */}

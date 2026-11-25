@@ -13,6 +13,7 @@ import { SpotifySetupModal } from '@/components/player/SpotifySetupModal';
 import { NoDeviceModal } from '@/components/modals/NoDeviceModal';
 import { LoginGateModal } from '@/components/modals/LoginGateModal';
 import { PersistentPlaybackDock } from '@/components/player/PersistentPlaybackDock';
+import { InstallPromptButton } from '@/components/pwa/InstallPromptButton';
 import { ThemeTransitionOrchestrator } from '@/components/visualizer/ThemeTransitionOrchestrator';
 import { ThemeBackgroundCover } from '@/components/visualizer/ThemeBackgroundCover';
 
@@ -54,29 +55,15 @@ export default function HomePage() {
         {/* Global Clean Top Navigation */}
         <ControlBar />
 
-        {/* Main Adaptive Workspace Viewport (Smoothly blurs in any theme when player is centered) */}
+        {/* Main Adaptive Workspace Viewport */}
         <section
           id="lyrics-viewport"
           className="fixed inset-0 z-10 flex items-center justify-center p-3 sm:p-6 md:p-10 pt-16 sm:pt-20 pb-20 sm:pb-24 pointer-events-none transition-all duration-700 ease-out"
-          style={{
-            filter: !isPlayingSong ? 'blur(16px)' : 'none',
-            transform: !isPlayingSong ? 'scale(0.98)' : 'none',
-          }}
         >
           <div className="w-full h-full flex items-center justify-center pointer-events-auto">
             <KineticLyrics showModeSwitcher={false} />
           </div>
         </section>
-
-        {/* Full-Screen Ambient Backdrop Blur & Soft Dimming Overlay when Player is Centered (Applies across ANY theme) */}
-        <div
-          className={`fixed inset-0 z-20 pointer-events-none transition-all duration-700 ease-out ${
-            !isPlayingSong
-              ? 'backdrop-blur-xl bg-black/45 opacity-100'
-              : 'backdrop-blur-none bg-transparent opacity-0 pointer-events-none'
-          }`}
-          aria-hidden="true"
-        />
 
         {/* Redesigned Compact Persistent Playback Dock */}
         <PersistentPlaybackDock />
@@ -98,6 +85,8 @@ export default function HomePage() {
           >
             Privacy
           </Link>
+          <span className="text-neutral-600 drop-shadow-[0_0_4px_rgba(255,255,255,0.1)]">•</span>
+          <InstallPromptButton />
         </footer>
 
         {/* Background Audio Engine & Modals */}

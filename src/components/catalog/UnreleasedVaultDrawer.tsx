@@ -206,11 +206,11 @@ export function UnreleasedVaultDrawer({ isOpen, onClose }: UnreleasedVaultDrawer
           />
 
           <motion.div
-            initial={{ opacity: 0, y: -16, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -16, scale: 0.97 }}
+            initial={{ opacity: 0, scale: 0.96 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.96 }}
             transition={{ type: 'spring', damping: 28, stiffness: 340 }}
-            className="fixed top-12 md:top-16 inset-x-4 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 md:w-[680px] max-h-[82vh] flex flex-col bg-[#090608]/95 backdrop-blur-2xl border border-red-500/20 rounded-2xl shadow-[0_20px_70px_rgba(127,29,29,0.28)] z-50 pointer-events-auto overflow-hidden text-white"
+            className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100%-2rem)] sm:w-[640px] md:w-[680px] max-h-[84vh] flex flex-col bg-[#090608]/95 backdrop-blur-2xl border border-red-500/20 rounded-2xl shadow-[0_20px_70px_rgba(127,29,29,0.28)] z-50 pointer-events-auto overflow-hidden text-white"
           >
             {/* Header */}
             <div className="flex items-center justify-between px-4 py-3 border-b border-red-500/15 bg-red-950/15">
