@@ -253,11 +253,11 @@ export function ControlBar() {
           <div className="flex items-center gap-2 sm:gap-2.5">
             {/* Unreleased Vault Button: Permanent red palette light glow on left side */}
             <div
-              className="relative group p-0.5 rounded-full ring-1 ring-white/10 bg-black/40 backdrop-blur-2xl shadow-[0_4px_24px_rgba(0,0,0,0.6)]"
+              className="relative group p-0.5 rounded-full ring-1 ring-white/10 bg-black/40 backdrop-blur-2xl shadow-[0_2px_8px_rgba(0,0,0,0.3)]"
               style={{
-                '--art-base': '#450A0A',
-                '--art-accent': '#EF4444',
-                '--art-light': '#FCA5A5',
+                '--art-base': '#1A0404',
+                '--art-accent': '#881337',
+                '--art-light': '#BE123C',
               } as React.CSSProperties}
             >
               <button
@@ -267,24 +267,24 @@ export function ControlBar() {
                   playMechanicalClick();
                   setIsVaultOpen(true);
                 }}
-                className={`${capsuleStyles.capsule} w-7 h-7 sm:w-8 sm:h-8 rounded-full text-red-200 hover:text-white transition-all flex items-center justify-center cursor-pointer hover:scale-105 active:scale-95`}
+                className={`${capsuleStyles.capsule} w-7 h-7 sm:w-8 sm:h-8 rounded-full text-rose-300 hover:text-white transition-all flex items-center justify-center cursor-pointer hover:scale-105 active:scale-95`}
                 title="Unreleased Vault"
                 aria-label="Unreleased Vault"
               >
                 <span aria-hidden="true" className={`${capsuleStyles.halo} ${amber.light}`} />
                 <span aria-hidden="true" className={`${capsuleStyles.rim} ${amber.light}`} />
-                <Lock size={13} className="relative z-10 text-red-200 group-hover:text-white transition-colors" />
+                <Lock size={12} className="relative z-10 text-rose-300 group-hover:text-white transition-colors" />
               </button>
             </div>
 
-            <div className="relative group p-0.5 rounded-full ring-1 ring-white/10 bg-black/40 backdrop-blur-2xl shadow-[0_4px_24px_rgba(0,0,0,0.6)]">
+            <div className="relative group p-0.5 rounded-full ring-1 ring-white/10 bg-black/40 backdrop-blur-2xl shadow-[0_2px_8px_rgba(0,0,0,0.3)]">
               <InteractiveThemeCapsule />
             </div>
 
             {/* Search Online Catalog Button: visible whenever logged out of Spotify, removed only when logged in */}
             {!isAuthenticated && (
               <div
-                className="relative group p-0.5 rounded-full ring-1 ring-white/10 bg-black/40 backdrop-blur-2xl shadow-[0_4px_24px_rgba(0,0,0,0.6)]"
+                className="relative group p-0.5 rounded-full ring-1 ring-white/10 bg-black/40 backdrop-blur-2xl shadow-[0_2px_8px_rgba(0,0,0,0.3)]"
                 style={{
                   '--art-base': colors.base,
                   '--art-accent': colors.accent,
@@ -310,7 +310,7 @@ export function ControlBar() {
           </div>
         </div>
 
-        {/* TOP RIGHT: Spotify Connection & Shortcuts OR Live Clock when HUD is hidden */}
+        {/* TOP RIGHT: Spotify Connection OR Live Clock when HUD is hidden */}
         <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
           <AnimatePresence mode="wait">
             {isHudVisible ? (
@@ -326,19 +326,6 @@ export function ControlBar() {
                 <SpotifyLoginButton variant="compact" />
 
                 {/* Toggle Sound Lab (Sound Lab & EQ removed per user request) */}
-
-                {/* Shortcuts Icon */}
-                <button
-                  onClick={() => {
-                    triggerHaptic('light');
-                    setIsShortcutsOpen(true);
-                  }}
-                  className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#0A0C10]/70 hover:bg-white/10 border border-white/10 text-neutral-300 hover:text-white transition flex items-center justify-center cursor-pointer backdrop-blur-xl"
-                  title="Keyboard Shortcuts (?)"
-                  aria-label="Keyboard Shortcuts"
-                >
-                  <Command size={12} />
-                </button>
               </motion.div>
             ) : (
               <motion.div
@@ -391,6 +378,25 @@ export function ControlBar() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* Floating Bottom-Right Keyboard Shortcut Trigger */}
+      <div className={`fixed bottom-3 right-4 sm:right-8 z-30 pointer-events-auto transition-all duration-300 ${
+        isHudVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-95 pointer-events-none'
+      }`}>
+        <button
+          onClick={() => {
+            triggerHaptic('light');
+            setIsShortcutsOpen(true);
+          }}
+          className="group flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/40 hover:bg-white/10 border border-white/10 hover:border-white/20 text-neutral-400 hover:text-white transition-all backdrop-blur-xl shadow-[0_2px_10px_rgba(0,0,0,0.4)] cursor-pointer text-[10px] font-mono tracking-wider"
+          title="Keyboard Shortcuts (?)"
+          aria-label="Keyboard Shortcuts"
+        >
+          <Command size={11} className="text-neutral-400 group-hover:text-white transition-colors" />
+          <span className="hidden sm:inline">KEYS</span>
+          <span className="text-[9px] text-neutral-500 group-hover:text-neutral-300 transition-colors px-1 py-0.2 bg-white/5 rounded border border-white/10">?</span>
+        </button>
+      </div>
 
       {/* Keyboard Shortcuts Overlay Modal */}
       <KeyboardShortcutOverlay

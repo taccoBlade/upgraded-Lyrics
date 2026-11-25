@@ -11,18 +11,30 @@
   pointer-events: none;
 }
 .halo {
-  inset: -1px;
-  z-index: -2;
-
+  inset: -0.5px;
+  z-index: -3;
+  filter: blur(2px);
+  opacity: .18;
+  transition: opacity 0.3s ease, filter 0.3s ease;
 }
-.halo { inset: -3px; z-index: -3; filter: blur(7px); opacity: .82; }
+.capsule:hover .halo {
+  opacity: .28;
+  filter: blur(3px);
+}
 .capsule::after {
   inset: 0;
   z-index: -1;
-  background: linear-gradient(120deg, color-mix(in srgb, var(--art-base) 45%, #090a10), #0a0b10 62%, color-mix(in srgb, var(--art-accent) 12%, #090a10));
+  background: linear-gradient(120deg, color-mix(in srgb, var(--art-base) 25%, #090a10), #0a0b10 70%, color-mix(in srgb, var(--art-accent) 8%, #090a10));
 }
 .beacon {
   background: var(--art-accent);
-  box-shadow: 0 0 8px var(--art-accent);
+  box-shadow: 0 0 3px var(--art-accent);
 }
-.rim { position: absolute; inset: -1px; border-radius: inherit; z-index: -2; pointer-events: none; }
+.rim {
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  z-index: -2;
+  pointer-events: none;
+  opacity: .22;
+}
