@@ -34,6 +34,7 @@ export function AudioController() {
   const isMono = usePlayerStore((s) => s.isMono);
 
   const setIsAutoplayBlocked = usePlayerStore((s) => s.setIsAutoplayBlocked);
+  const setIsBuffering = usePlayerStore((s) => s.setIsBuffering);
   const clearSeekTarget = usePlayerStore((s) => s.clearSeekTarget);
   const nextTrack = usePlayerStore((s) => s.nextTrack);
   const setAudioAnalysisStatus = usePlayerStore((s) => s.setAudioAnalysisStatus);
@@ -158,6 +159,7 @@ export function AudioController() {
     lastTrackChangeTimeRef.current = Date.now();
     const requestId = ++routeRequestIdRef.current;
     isRoutingRef.current = true;
+    setIsBuffering(true);
 
     const matchingQueueTrack = usePlayerStore.getState().queue.find((t) => t.id === currentTrack.id);
     const expectedCORS = matchingQueueTrack?.stream?.requiresCORS ?? true;
@@ -275,6 +277,7 @@ export function AudioController() {
     setIsAutoplayBlocked,
     setAudioAnalysisStatus,
     clearSeekTarget,
+    setIsBuffering,
   ]);
 
   // Handle Seek requests (deferred while async routeStream + load() is pending)
@@ -524,6 +527,7 @@ export function AudioController() {
       const activeAudio = soundCore.getActiveElement() ?? dspAudioRef.current;
       if (audio !== activeAudio) return;
 
+      usePlayerStore.getState().setIsBuffering(true);
       // Resilient buffer recovery: if stream underruns, resume when buffer recovers
       setTimeout(() => {
         const state = usePlayerStore.getState();
@@ -543,6 +547,7 @@ export function AudioController() {
       if (audio !== activeAudio) return;
 
       const state = usePlayerStore.getState();
+      if (state.isBuffering) state.setIsBuffering(false);
       if (state.mode === 'demo' && state.isPlaying && audio.paused) {
         audio.play().catch((err) => {
           if (err?.name !== 'AbortError') {
@@ -582,6 +587,9 @@ export function AudioController() {
         onEnded={handleEnded}
         onError={handleError}
         onSeeked={handleSeeked}
+        onWaiting={handleWaiting}
+        onPlaying={() => usePlayerStore.getState().setIsBuffering(false)}
+        onPause={() => usePlayerStore.getState().setIsBuffering(false)}
         onCanPlay={handleCanPlay}
         onCanPlayThrough={handleCanPlay}
       />
@@ -591,6 +599,9 @@ export function AudioController() {
         onEnded={handleEnded}
         onError={handleError}
         onSeeked={handleSeeked}
+        onWaiting={handleWaiting}
+        onPlaying={() => usePlayerStore.getState().setIsBuffering(false)}
+        onPause={() => usePlayerStore.getState().setIsBuffering(false)}
         onCanPlay={handleCanPlay}
         onCanPlayThrough={handleCanPlay}
       />

@@ -26,6 +26,7 @@ import {
   Search,
   ListMusic,
   SlidersHorizontal,
+  Loader2,
 } from 'lucide-react';
 import { VolumeControl } from './VolumeControl';
 import { QueueDrawer } from './QueueDrawer';
@@ -42,6 +43,7 @@ export function PersistentPlaybackDock() {
   const isHudVisible = usePlayerStore((s) => s.isHudVisible);
   const mode = usePlayerStore((s) => s.mode);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
+  const isBuffering = usePlayerStore((s) => s.isBuffering);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
   const nextTrack = usePlayerStore((s) => s.nextTrack);
   const prevTrack = usePlayerStore((s) => s.prevTrack);
@@ -446,13 +448,17 @@ export function PersistentPlaybackDock() {
                   data-testid="interactive-seek-scrubber"
                 >
                   <div className="w-full h-[3px] group-hover/scrubber:h-[5px] bg-white/[0.14] group-hover/scrubber:bg-white/[0.24] rounded-full overflow-hidden transition-all duration-150 shadow-[0_1px_4px_rgba(0,0,0,0.7)]">
-                    <div
-                      className="h-full bg-gradient-to-r from-emerald-500 to-[#1DB954] shadow-[0_0_12px_#1DB954] rounded-full"
-                      style={{
-                        width: `${progressPct}%`,
-                        transition: isDraggingScrubber ? 'none' : 'width 80ms linear',
-                      }}
-                    />
+                    {isBuffering && mode === 'demo' ? (
+                      <div className="h-full w-full bg-gradient-to-r from-emerald-500/20 via-emerald-400 to-emerald-500/20 animate-pulse rounded-full" />
+                    ) : (
+                      <div
+                        className="h-full bg-gradient-to-r from-emerald-500 to-[#1DB954] shadow-[0_0_12px_#1DB954] rounded-full"
+                        style={{
+                          width: `${progressPct}%`,
+                          transition: isDraggingScrubber ? 'none' : 'width 80ms linear',
+                        }}
+                      />
+                    )}
                   </div>
 
                   {/* Time Preview Tooltip */}
@@ -569,7 +575,11 @@ export function PersistentPlaybackDock() {
                           {currentTrack.title}
                         </span>
                         <span className="text-[10px] sm:text-[11px] text-neutral-400 truncate leading-tight mt-0.5">
-                          {currentTrack.artist || 'Spotify Stream'}
+                          {isBuffering && mode === 'demo' ? (
+                            <span className="text-emerald-400 font-mono animate-pulse">Loading audio...</span>
+                          ) : (
+                            currentTrack.artist || 'Spotify Stream'
+                          )}
                         </span>
                       </div>
                     </div>
@@ -618,10 +628,12 @@ export function PersistentPlaybackDock() {
                       <button
                         onClick={handleTogglePlay}
                         className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#1DB954] hover:bg-[#1ed760] text-black flex items-center justify-center transition cursor-pointer shadow-lg shadow-[#1DB954]/25 hover:scale-105 active:scale-95"
-                        title={isPlaying ? 'Pause' : 'Play'}
-                        aria-label={isPlaying ? 'Pause' : 'Play'}
+                        title={isBuffering && mode === 'demo' ? 'Loading audio...' : isPlaying ? 'Pause' : 'Play'}
+                        aria-label={isBuffering && mode === 'demo' ? 'Loading audio' : isPlaying ? 'Pause' : 'Play'}
                       >
-                        {isPlaying ? (
+                        {isBuffering && mode === 'demo' ? (
+                          <Loader2 size={15} className="animate-spin text-black" />
+                        ) : isPlaying ? (
                           <Pause size={14} className="fill-black" />
                         ) : (
                           <Play size={14} className="fill-black ml-0.5" />

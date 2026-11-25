@@ -246,14 +246,53 @@ async function fetchTrackerTracks(sheetId: string, artistHint?: string) {
   return payload;
 }
 
+async function searchUnreleasedTracks(q: string): Promise<UnreleasedTrack[]> {
+  const needle = q.trim().toLowerCase();
+  if (!needle) return [];
+
+  const artists = await fetchArtistDirectory();
+  // Warm top 15 popular trackers (plus any already cached) to enable instant cross-artist song search
+  const targetIds = new Set<string>(trackerCache.keys());
+  for (const a of artists.slice(0, 15)) {
+    targetIds.add(a.id);
+  }
+
+  const artistNameById = new Map(artists.map((a) => [a.id, a.name]));
+  await Promise.allSettled(
+    Array.from(targetIds).map((id) => fetchTrackerTracks(id, artistNameById.get(id)))
+  );
+
+  const matches: UnreleasedTrack[] = [];
+  for (const entry of trackerCache.values()) {
+    const list: UnreleasedTrack[] = entry.data?.tracks || [];
+    for (const t of list) {
+      if (
+        t.title.toLowerCase().includes(needle) ||
+        t.artist.toLowerCase().includes(needle) ||
+        t.era.toLowerCase().includes(needle)
+      ) {
+        matches.push(t);
+        if (matches.length >= 40) return matches;
+      }
+    }
+  }
+  return matches;
+}
+
 export async function GET(req: NextRequest) {
   try {
     const sheetId = req.nextUrl.searchParams.get('id')?.trim();
     const artistHint = req.nextUrl.searchParams.get('artist')?.trim();
+    const searchQuery = req.nextUrl.searchParams.get('q')?.trim();
 
     if (sheetId) {
       const data = await fetchTrackerTracks(sheetId, artistHint);
       return NextResponse.json(data);
+    }
+
+    if (searchQuery) {
+      const tracks = await searchUnreleasedTracks(searchQuery);
+      return NextResponse.json({ tracks });
     }
 
     const artists = await fetchArtistDirectory();

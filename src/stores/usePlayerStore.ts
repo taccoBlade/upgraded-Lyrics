@@ -161,6 +161,7 @@ export const queueManager = new QueueManager(ALL_DEMO_TRACKS.map(demoTrackToGate
 export interface PlayerState {
   mode: PlaybackMode;
   isPlaying: boolean;
+  isBuffering: boolean;
   currentTimeMs: number;
   durationMs: number;
   volume: number; // 0 to 1
@@ -224,6 +225,7 @@ export interface PlayerState {
   // Actions
   setMode: (mode: PlaybackMode) => void;
   setIsPlaying: (isPlaying: boolean) => void;
+  setIsBuffering: (isBuffering: boolean) => void;
   togglePlay: () => void;
   setCurrentTimeMs: (ms: number) => void;
   setDurationMs: (ms: number) => void;
@@ -335,6 +337,7 @@ function persistSoundLabFromState(state: PlayerState) {
 export const usePlayerStore = create<PlayerState>((set, get) => ({
   mode: 'spotify',
   isPlaying: false,
+  isBuffering: false,
   currentTimeMs: 0,
   durationMs: 0,
   volume: 0.8,
@@ -536,6 +539,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
 
   setIsPlaying: (isPlaying) => set({ isPlaying }),
 
+  setIsBuffering: (isBuffering) => set({ isBuffering }),
+
   togglePlay: () => set((state) => ({ isPlaying: !state.isPlaying })),
 
   setCurrentTimeMs: (currentTimeMs) => {
@@ -606,6 +611,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       currentTimeMs: 0,
       activeLineIndex: -1,
       isPlaying: true,
+      isBuffering: true,
       seekTarget: 0,
       queue: [...queueManager.state.queue],
       queueIndex: queueManager.state.currentIndex,

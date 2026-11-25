@@ -69,6 +69,8 @@ export function UnreleasedVaultDrawer({ isOpen, onClose }: UnreleasedVaultDrawer
   const [artists, setArtists] = useState<UnreleasedArtist[]>([]);
   const [selectedArtist, setSelectedArtist] = useState<UnreleasedArtist | null>(null);
   const [tracks, setTracks] = useState<UnreleasedTrack[]>([]);
+  const [globalTracks, setGlobalTracks] = useState<UnreleasedTrack[]>([]);
+  const [isSearchingSongs, setIsSearchingSongs] = useState(false);
   const [query, setQuery] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -114,6 +116,36 @@ export function UnreleasedVaultDrawer({ isOpen, onClose }: UnreleasedVaultDrawer
       active = false;
     };
   }, [isOpen, artists.length]);
+
+  // Cross-artist unreleased song search when typing in main directory view
+  useEffect(() => {
+    if (!isOpen || selectedArtist) return;
+    const trimmed = query.trim();
+    if (trimmed.length < 2) {
+      setGlobalTracks([]);
+      setIsSearchingSongs(false);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      setIsSearchingSongs(true);
+      fetch(`/api/unreleased?q=${encodeURIComponent(trimmed)}`, { signal: controller.signal })
+        .then((r) => r.json())
+        .then((data) => {
+          if (!controller.signal.aborted) {
+            setGlobalTracks(Array.isArray(data.tracks) ? data.tracks : []);
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!controller.signal.aborted) setIsSearchingSongs(false);
+        });
+    }, 300);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [isOpen, selectedArtist, query]);
 
   const handleSelectArtist = async (artist: UnreleasedArtist) => {
     triggerHaptic('light');
@@ -234,7 +266,7 @@ export function UnreleasedVaultDrawer({ isOpen, onClose }: UnreleasedVaultDrawer
                 placeholder={
                   selectedArtist
                     ? `Search ${selectedArtist.name} leaks or eras...`
-                    : 'Search unreleased artist (e.g. Playboi Carti, Kanye West, Frank Ocean)...'
+                    : 'Search unreleased artist or song (e.g. Playboi Carti, Molly, Can U Be)...'
                 }
                 autoFocus
                 className="w-full bg-transparent text-xs sm:text-sm text-white placeholder-neutral-500 focus:outline-none"
@@ -262,30 +294,106 @@ export function UnreleasedVaultDrawer({ isOpen, onClose }: UnreleasedVaultDrawer
               ) : error ? (
                 <div className="text-center py-14 text-xs font-mono text-red-300/80">{error}</div>
               ) : !selectedArtist ? (
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {filteredArtists.map((artist) => (
-                    <button
-                      key={artist.id}
-                      type="button"
-                      onClick={() => handleSelectArtist(artist)}
-                      className="flex items-center gap-2.5 p-2.5 rounded-xl bg-white/[0.03] hover:bg-red-500/10 border border-white/5 hover:border-red-500/30 text-left transition cursor-pointer group"
-                    >
-                      <img
-                        src={artist.artwork}
-                        alt=""
-                        className="w-9 h-9 rounded-lg object-cover bg-white/5 shrink-0"
-                        onError={(e) => {
-                          (e.currentTarget as HTMLImageElement).style.display = 'none';
-                        }}
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="text-xs font-semibold text-neutral-100 group-hover:text-red-200 truncate">
-                          {artist.name}
-                        </div>
-                        <div className="text-[10px] font-mono text-neutral-500">Tracker</div>
+                <div className="space-y-4">
+                  {filteredArtists.length > 0 && (
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      {filteredArtists.map((artist) => (
+                        <button
+                          key={artist.id}
+                          type="button"
+                          onClick={() => handleSelectArtist(artist)}
+                          className="flex items-center gap-2.5 p-2.5 rounded-xl bg-white/[0.03] hover:bg-red-500/10 border border-white/5 hover:border-red-500/30 text-left transition cursor-pointer group"
+                        >
+                          <img
+                            src={artist.artwork}
+                            alt=""
+                            className="w-9 h-9 rounded-lg object-cover bg-white/5 shrink-0"
+                            onError={(e) => {
+                              (e.currentTarget as HTMLImageElement).style.display = 'none';
+                            }}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="text-xs font-semibold text-neutral-100 group-hover:text-red-200 truncate">
+                              {artist.name}
+                            </div>
+                            <div className="text-[10px] font-mono text-neutral-500">Tracker</div>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Global Unreleased Songs matching query */}
+                  {query.trim().length >= 2 && (
+                    <div className="space-y-1.5 pt-2 border-t border-white/10">
+                      <div className="flex items-center justify-between px-1 pb-1">
+                        <span className="text-[10px] font-mono uppercase tracking-wider text-red-300/80">
+                          Matching Unreleased Songs
+                        </span>
+                        {isSearchingSongs && <Loader2 size={12} className="animate-spin text-red-400" />}
                       </div>
-                    </button>
-                  ))}
+                      {globalTracks.length === 0 && !isSearchingSongs ? (
+                        <div className="text-center py-4 text-[11px] font-mono text-neutral-500">
+                          No matching unreleased songs found in top trackers. Try selecting an artist above.
+                        </div>
+                      ) : (
+                        globalTracks.map((track) => {
+                          const isActive = currentTrack.id === track.id;
+                          const isAdded = addedIds.has(track.id);
+                          return (
+                            <div
+                              key={track.id}
+                              onClick={() => {
+                                triggerHaptic('medium');
+                                playGatekeepTrack(toGatekeepTrack(track));
+                              }}
+                              className={`flex items-center justify-between gap-3 p-2.5 rounded-xl border transition cursor-pointer group ${
+                                isActive
+                                  ? 'bg-red-500/15 border-red-500/40'
+                                  : 'bg-white/[0.02] hover:bg-white/[0.06] border-white/5'
+                              }`}
+                            >
+                              <div className="flex items-center gap-3 min-w-0 flex-1">
+                                <div className="w-8 h-8 rounded-lg bg-red-500/15 border border-red-500/20 flex items-center justify-center text-red-300 shrink-0">
+                                  {isActive ? <Disc3 size={14} className="animate-spin" /> : <Play size={13} />}
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <div className="text-xs sm:text-sm font-semibold text-white truncate">
+                                    {track.title}
+                                  </div>
+                                  <div className="flex items-center gap-2 text-[10px] font-mono text-neutral-400 truncate">
+                                    <span className="text-red-200">{track.artist}</span>
+                                    <span>• {track.era}</span>
+                                    <span>• {formatDuration(track.durationMs)}</span>
+                                  </div>
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  triggerHaptic('light');
+                                  addToQueue(toGatekeepTrack(track));
+                                  setAddedIds((prev) => new Set(prev).add(track.id));
+                                  setTimeout(() => {
+                                    setAddedIds((prev) => {
+                                      const next = new Set(prev);
+                                      next.delete(track.id);
+                                      return next;
+                                    });
+                                  }, 1200);
+                                }}
+                                className="p-2 rounded-lg text-neutral-400 hover:text-white hover:bg-white/10 transition shrink-0 cursor-pointer"
+                                title="Add to Queue"
+                              >
+                                {isAdded ? <Check size={14} className="text-emerald-400" /> : <ListPlus size={14} />}
+                              </button>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  )}
                 </div>
               ) : filteredTracks.length === 0 ? (
                 <div className="text-center py-14 text-xs font-mono text-neutral-500">
