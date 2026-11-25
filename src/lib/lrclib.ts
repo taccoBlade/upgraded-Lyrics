@@ -311,10 +311,11 @@ export function findActiveLyricIndex(
 export function cleanTrackTitle(title: string): string {
   if (!title) return '';
   return title
-    .replace(/\s*(\(|\[)\s*(feat\.?|ft\.?)\s+[^)\]]+(\)|\])/gi, '')
+    .replace(/\s*(\(|\[)\s*(feat\.?|ft\.?|prod\.?)\s+[^)\]]+(\)|\])/gi, '')
     .replace(/\s+(feat\.?|ft\.?)\s+.+$/gi, '')
     .replace(/\s*-\s*(remaster(ed)?(\s*\d+)?|bonus\s*track|radio\s*edit|acoustic|deluxe(\s*edition)?|live(\s*at\s*[^)]+)?|single\s*version|album\s*version|mono|stereo).*/gi, '')
-    .replace(/\s*(\(|\[)\s*(remaster(ed)?(\s*\d+)?|bonus\s*track|radio\s*edit|acoustic|deluxe(\s*edition)?|live(\s*at\s*[^)]+)?|from\s+[^)\]]+|soundtrack\s*version)(\)|\])/gi, '')
+    .replace(/\s*(\(|\[)\s*(remaster(ed)?(\s*\d+)?|bonus\s*track|radio\s*edit|acoustic|deluxe(\s*edition)?|live(\s*at\s*[^)]+)?|from\s+[^)\]]+|soundtrack\s*version|v\d+|og|leak|snippet|unreleased|demo)(\)|\])/gi, '')
+    .replace(/[*]+/g, '')
     .trim();
 }
 

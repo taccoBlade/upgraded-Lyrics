@@ -19,10 +19,12 @@ import {
   Command,
   Search,
   SlidersHorizontal,
+  LockKeyhole,
 } from 'lucide-react';
 import { SpotifyLoginButton } from '@/components/auth/SpotifyLoginButton';
 import { KeyboardShortcutOverlay } from '@/components/overlays/KeyboardShortcutOverlay';
 import { InteractiveThemeCapsule } from '@/components/navigation/InteractiveThemeCapsule';
+import { UnreleasedVaultDrawer } from '@/components/catalog/UnreleasedVaultDrawer';
 import { useCoverColors } from '@/hooks/useCoverColors';
 import amber from '../AmberLight.module.css';
 import capsuleStyles from './InteractiveThemeCapsule.module.css';
@@ -61,6 +63,7 @@ export function ControlBar() {
   // Modals & Popovers
   const [activePopover, setActivePopover] = useState<'theme' | null>(null);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
+  const [isVaultOpen, setIsVaultOpen] = useState(false);
   const [syncToast, setSyncToast] = useState<{ offset: number } | null>(null);
   const syncToastTimerRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -298,18 +301,36 @@ export function ControlBar() {
 
                 {/* Toggle Sound Lab (Sound Lab & EQ removed per user request) */}
 
-                {/* Shortcuts Icon */}
-                <button
-                  onClick={() => {
-                    triggerHaptic('light');
-                    setIsShortcutsOpen(true);
-                  }}
-                  className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#0A0C10]/70 hover:bg-white/10 border border-white/10 text-neutral-300 hover:text-white transition flex items-center justify-center cursor-pointer backdrop-blur-xl"
-                  title="Keyboard Shortcuts (?)"
-                  aria-label="Keyboard Shortcuts"
-                >
-                  <Command size={12} />
-                </button>
+                {/* Shortcuts Icon & Secret Unreleased Vault Button below it */}
+                <div className="relative flex flex-col items-center">
+                  <button
+                    onClick={() => {
+                      triggerHaptic('light');
+                      setIsShortcutsOpen(true);
+                    }}
+                    className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#0A0C10]/70 hover:bg-white/10 border border-white/10 text-neutral-300 hover:text-white transition flex items-center justify-center cursor-pointer backdrop-blur-xl"
+                    title="Keyboard Shortcuts (?)"
+                    aria-label="Keyboard Shortcuts"
+                  >
+                    <Command size={12} />
+                  </button>
+
+                  {/* Secret Unreleased Vault Button (subtle crimson glow) */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('light');
+                      playMechanicalClick();
+                      setIsVaultOpen(true);
+                    }}
+                    className="absolute top-full mt-2 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#0D0709]/85 hover:bg-red-950/50 border border-red-500/25 hover:border-red-400/50 text-red-300/75 hover:text-red-200 transition-all flex items-center justify-center cursor-pointer backdrop-blur-xl shadow-[0_0_14px_rgba(220,38,38,0.22)] hover:shadow-[0_0_18px_rgba(239,68,68,0.38)] hover:scale-105 active:scale-95"
+                    title="Unreleased Vault"
+                    aria-label="Unreleased Vault"
+                  >
+                    <span className="absolute inset-0 rounded-full bg-red-500/10 animate-pulse pointer-events-none" />
+                    <LockKeyhole size={12} className="relative z-10" />
+                  </button>
+                </div>
               </motion.div>
             ) : (
               <motion.div
@@ -367,6 +388,12 @@ export function ControlBar() {
       <KeyboardShortcutOverlay
         isOpen={isShortcutsOpen}
         onClose={() => setIsShortcutsOpen(false)}
+      />
+
+      {/* Secret Unreleased Vault Drawer */}
+      <UnreleasedVaultDrawer
+        isOpen={isVaultOpen}
+        onClose={() => setIsVaultOpen(false)}
       />
     </>
   );
