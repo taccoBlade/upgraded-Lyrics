@@ -121,6 +121,7 @@ export function SearchDiscoveryDrawer({ isOpen, onClose }: SearchDiscoveryDrawer
   const isHudVisible = usePlayerStore((s) => s.isHudVisible);
   const playGatekeepTrack = usePlayerStore((s) => s.playGatekeepTrack);
   const addToQueue = usePlayerStore((s) => s.addToQueue);
+  const clearQueue = usePlayerStore((s) => s.clearQueue);
   const playNext = usePlayerStore((s) => s.playNext);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
@@ -290,9 +291,9 @@ export function SearchDiscoveryDrawer({ isOpen, onClose }: SearchDiscoveryDrawer
   const handlePlayTrack = (track: GatekeepTrack) => {
     triggerHaptic('medium');
     playGatekeepTrack(track);
+    clearQueue(); // wipe demo / stale queue before filling with related tracks
     onClose();
     // Auto-queue similar tracks from the same artist/album in background
-    // shortcut: simple artist + album match; no genre graph needed for Monochrome catalog
     const provider = getSharedMonochrome();
     Promise.all([
       provider.search({ query: track.artist, limit: 12, offset: 0 }),
@@ -301,14 +302,12 @@ export function SearchDiscoveryDrawer({ isOpen, onClose }: SearchDiscoveryDrawer
       .then(([artistRes, albumRes]) => {
         const seen = new Set<string>([track.id]);
         const similar: GatekeepTrack[] = [];
-        // Interleave artist results first, album results second
         for (const t of [...(artistRes.tracks as GatekeepTrack[]), ...((albumRes?.tracks ?? []) as GatekeepTrack[])]) {
           if (!seen.has(t.id)) {
             seen.add(t.id);
             similar.push(t);
           }
         }
-        // Add up to 8 similar tracks to queue
         for (const t of similar.slice(0, 8)) {
           addToQueue(t);
         }
