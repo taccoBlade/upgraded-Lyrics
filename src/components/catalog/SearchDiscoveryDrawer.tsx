@@ -23,15 +23,21 @@ import {
   ListMusic,
   Clock,
   ArrowRight,
+  Heart,
+  ArrowRightLeft,
+  BookmarkCheck,
 } from 'lucide-react';
 import { triggerHaptic } from '@/lib/haptics';
+import { MigrateView } from '@/components/library/MigrateView';
+import { LibraryView } from '@/components/library/LibraryView';
+import { useLibraryStore } from '@/stores/useLibraryStore';
 
 interface SearchDiscoveryDrawerProps {
   readonly isOpen: boolean;
   readonly onClose: () => void;
 }
 
-type LibraryTab = 'discover' | 'search' | 'songs' | 'albums' | 'artists' | 'queue';
+type LibraryTab = 'discover' | 'search' | 'songs' | 'albums' | 'artists' | 'migrate' | 'library' | 'queue';
 type CuratedPresetId = 'trending' | 'all_time_best' | 'all_time_hindi' | 'trending_hindi' | 'after_dark';
 
 interface CuratedPreset {
@@ -515,6 +521,38 @@ export function SearchDiscoveryDrawer({ isOpen, onClose }: SearchDiscoveryDrawer
                   <span>Artists</span>
                 </button>
 
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('light');
+                    setActiveTab('migrate');
+                  }}
+                  className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full transition-all cursor-pointer font-medium ${
+                    activeTab === 'migrate'
+                      ? 'bg-white text-black font-semibold shadow-[0_2px_12px_rgba(255,255,255,0.18)]'
+                      : 'text-neutral-400 hover:text-white hover:bg-white/[0.05]'
+                  }`}
+                >
+                  <ArrowRightLeft className="w-3.5 h-3.5" />
+                  <span className="font-bold">MIGRATE</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('light');
+                    setActiveTab('library');
+                  }}
+                  className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full transition-all cursor-pointer font-medium ${
+                    activeTab === 'library'
+                      ? 'bg-white text-black font-semibold shadow-[0_2px_12px_rgba(255,255,255,0.18)]'
+                      : 'text-neutral-400 hover:text-white hover:bg-white/[0.05]'
+                  }`}
+                >
+                  <BookmarkCheck className="w-3.5 h-3.5" />
+                  <span>Library</span>
+                </button>
+
                 {queue.length > 0 && (
                   <button
                     type="button"
@@ -949,6 +987,20 @@ export function SearchDiscoveryDrawer({ isOpen, onClose }: SearchDiscoveryDrawer
                   </div>
                 </div>
               )}
+
+              {/* MIGRATE Tab View */}
+              {activeTab === 'migrate' && (
+                <div className="py-2">
+                  <MigrateView />
+                </div>
+              )}
+
+              {/* Library Tab View */}
+              {activeTab === 'library' && (
+                <div className="py-2">
+                  <LibraryView />
+                </div>
+              )}
             </div>
 
             {/* Editorial Footer Status */}
@@ -1062,6 +1114,20 @@ function TrackRowItem({
 
       {/* Quick Action Buttons */}
       <div className="flex items-center gap-1 shrink-0">
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            triggerHaptic('light');
+            useLibraryStore.getState().toggleFavourite(track);
+          }}
+          className="p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
+          title="Save to Liked Songs"
+          aria-label={`Save ${track.title} to Liked Songs`}
+        >
+          <Heart className="w-3.5 h-3.5 transition-colors" />
+        </button>
+
         <button
           type="button"
           onClick={onPlayNext}

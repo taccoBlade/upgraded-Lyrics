@@ -1,0 +1,580 @@
+'use client';
+
+import React, { useState, useEffect, useRef } from 'react';
+import { useLibraryStore } from '@/stores/useLibraryStore';
+import { usePlayerStore } from '@/stores/usePlayerStore';
+import { triggerHaptic } from '@/lib/haptics';
+import {
+  Heart,
+  Clock,
+  ListMusic,
+  Plus,
+  Play,
+  Shuffle,
+  Trash2,
+  Edit2,
+  Download,
+  Upload,
+  Music,
+  Disc3,
+  Check,
+  ListPlus,
+  ArrowLeft,
+  X,
+} from 'lucide-react';
+import type { GatekeepTrack } from '@/engine/types/track';
+import type { DbPlaylist } from '@/engine/library/types';
+
+export function LibraryView() {
+  const [subTab, setSubTab] = useState<'playlists' | 'favourites' | 'history'>('playlists');
+  const [newPlaylistTitle, setNewPlaylistTitle] = useState('');
+  const [isCreating, setIsCreating] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  const fileRestoreRef = useRef<HTMLInputElement | null>(null);
+
+  const playlists = useLibraryStore((s) => s.playlists);
+  const activePlaylist = useLibraryStore((s) => s.activePlaylist);
+  const favourites = useLibraryStore((s) => s.favourites);
+  const history = useLibraryStore((s) => s.history);
+  const isInitialized = useLibraryStore((s) => s.isInitialized);
+  const initLibrary = useLibraryStore((s) => s.initLibrary);
+  const createPlaylist = useLibraryStore((s) => s.createPlaylist);
+  const deletePlaylist = useLibraryStore((s) => s.deletePlaylist);
+  const renamePlaylist = useLibraryStore((s) => s.renamePlaylist);
+  const loadPlaylistDetails = useLibraryStore((s) => s.loadPlaylistDetails);
+  const removeTrackFromPlaylist = useLibraryStore((s) => s.removeTrackFromPlaylist);
+  const toggleFavourite = useLibraryStore((s) => s.toggleFavourite);
+  const exportBackup = useLibraryStore((s) => s.exportBackup);
+  const importBackup = useLibraryStore((s) => s.importBackup);
+  const clearAllData = useLibraryStore((s) => s.clearAllData);
+
+  const playGatekeepTrack = usePlayerStore((s) => s.playGatekeepTrack);
+  const addToQueue = usePlayerStore((s) => s.addToQueue);
+  const playNext = usePlayerStore((s) => s.playNext);
+  const currentTrack = usePlayerStore((s) => s.currentTrack);
+
+  useEffect(() => {
+    if (!isInitialized) {
+      initLibrary();
+    }
+  }, [isInitialized, initLibrary]);
+
+  const handleCreatePlaylist = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newPlaylistTitle.trim()) return;
+    triggerHaptic('light');
+    await createPlaylist(newPlaylistTitle.trim());
+    setNewPlaylistTitle('');
+    setIsCreating(false);
+  };
+
+  const handlePlayAll = (tracks: (GatekeepTrack | null)[], shuffle = false) => {
+    const valid = tracks.filter((t): t is GatekeepTrack => Boolean(t));
+    if (valid.length === 0) return;
+    triggerHaptic('medium');
+
+    const toPlay = shuffle ? [...valid].sort(() => Math.random() - 0.5) : valid;
+    playGatekeepTrack(toPlay[0]);
+    for (let i = 1; i < toPlay.length; i++) {
+      addToQueue(toPlay[i]);
+    }
+  };
+
+  const handleExportBackup = async () => {
+    triggerHaptic('light');
+    try {
+      const backup = await exportBackup();
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `gatekeep_library_backup_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setFeedback('Library backup exported successfully!');
+      setTimeout(() => setFeedback(null), 2500);
+    } catch (err: any) {
+      alert(`Export failed: ${err?.message}`);
+    }
+  };
+
+  const handleRestoreBackup = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    triggerHaptic('light');
+    try {
+      const text = await file.text();
+      const res = await importBackup(text);
+      setFeedback(`Restored ${res.importedPlaylists} playlists & ${res.importedFavourites} liked songs!`);
+      setTimeout(() => setFeedback(null), 3000);
+    } catch (err: any) {
+      alert(`Restore failed: ${err?.message || 'Invalid backup file'}`);
+    }
+  };
+
+  const formatDuration = (ms: number) => {
+    const sec = Math.floor(ms / 1000);
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${m}:${s.toString().padStart(2, '0')}`;
+  };
+
+  // If a playlist is actively selected, view its entries
+  if (activePlaylist) {
+    return (
+      <div className="space-y-4">
+        {/* Playlist Header */}
+        <div className="flex items-center justify-between pb-3 border-b border-white/[0.06]">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => useLibraryStore.setState({ activePlaylist: null })}
+              className="p-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] text-neutral-300 hover:text-white transition cursor-pointer"
+              aria-label="Back to playlists"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+            <div className="min-w-0">
+              <h2 className="text-sm sm:text-base font-bold text-white truncate font-sans">
+                {activePlaylist.title}
+              </h2>
+              <p className="text-[10px] font-mono text-neutral-400">
+                {activePlaylist.entries.length} Tracks {activePlaylist.isImported ? '• Imported' : ''}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handlePlayAll(activePlaylist.entries.map((e) => e.track), false)}
+              disabled={activePlaylist.entries.length === 0}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-neutral-200 disabled:opacity-40 text-black text-xs font-semibold tracking-wide transition cursor-pointer"
+            >
+              <Play className="w-3 h-3 fill-black" />
+              <span>Play All</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handlePlayAll(activePlaylist.entries.map((e) => e.track), true)}
+              disabled={activePlaylist.entries.length === 0}
+              className="p-1.5 rounded-full bg-white/[0.05] hover:bg-white/[0.1] text-neutral-300 hover:text-white transition cursor-pointer"
+              title="Shuffle Play"
+            >
+              <Shuffle className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={async () => {
+                if (confirm(`Delete playlist "${activePlaylist.title}"?`)) {
+                  await deletePlaylist(activePlaylist.id);
+                }
+              }}
+              className="p-1.5 rounded-full bg-white/[0.05] hover:bg-rose-500/20 text-neutral-400 hover:text-rose-300 transition cursor-pointer"
+              title="Delete Playlist"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Playlist Tracks List */}
+        <div className="space-y-1 max-h-[380px] overflow-y-auto pr-1">
+          {activePlaylist.entries.length === 0 ? (
+            <div className="py-12 text-center text-xs text-neutral-500 font-mono">
+              Playlist is empty. Add tracks from Discover or Search.
+            </div>
+          ) : (
+            activePlaylist.entries.map((entry, idx) => {
+              const track = entry.track;
+              if (!track) return null;
+              const isCurrent = currentTrack.id === track.id;
+
+              return (
+                <div
+                  key={entry.id}
+                  className={`group flex items-center gap-3 px-3 py-2 rounded-xl transition-all ${
+                    isCurrent ? 'bg-white/[0.08] border border-white/15' : 'hover:bg-white/[0.04] border border-transparent'
+                  }`}
+                >
+                  <span className="text-[10px] font-mono text-neutral-500 w-5 text-center shrink-0">
+                    {(idx + 1).toString().padStart(2, '0')}
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={() => playGatekeepTrack(track)}
+                    className="relative w-9 h-9 rounded-lg overflow-hidden bg-neutral-900 border border-white/10 shrink-0 flex items-center justify-center cursor-pointer"
+                  >
+                    {track.albumArt ? (
+                      <img src={track.albumArt} alt={track.title} className="w-full h-full object-cover" />
+                    ) : (
+                      <Music className="w-4 h-4 text-neutral-600" />
+                    )}
+                    <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                      <Play className="w-3.5 h-3.5 text-white fill-white" />
+                    </div>
+                  </button>
+
+                  <div className="flex-1 min-w-0 cursor-pointer" onClick={() => playGatekeepTrack(track)}>
+                    <p className={`text-xs sm:text-sm font-semibold truncate ${isCurrent ? 'text-white' : 'text-neutral-200 group-hover:text-white'}`}>
+                      {track.title}
+                    </p>
+                    <p className="text-[11px] text-neutral-400 truncate mt-0.5">
+                      {track.artist} {track.album ? `• ${track.album}` : ''}
+                    </p>
+                  </div>
+
+                  <span className="text-xs font-mono text-neutral-400 tabular-nums shrink-0">
+                    {formatDuration(track.durationMs)}
+                  </span>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => playNext(track)}
+                      className="p-1 rounded text-neutral-400 hover:text-white hover:bg-white/[0.08]"
+                      title="Play Next"
+                    >
+                      <ListPlus className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => addToQueue(track)}
+                      className="p-1 rounded text-neutral-400 hover:text-white hover:bg-white/[0.08]"
+                      title="Add to Queue"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removeTrackFromPlaylist(entry.id)}
+                      className="p-1 rounded text-neutral-400 hover:text-rose-400 hover:bg-rose-500/10"
+                      title="Remove from Playlist"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* Sub navigation rail */}
+      <div className="flex items-center justify-between border-b border-white/[0.06] pb-2.5">
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          <button
+            type="button"
+            onClick={() => setSubTab('playlists')}
+            className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full transition cursor-pointer font-mono ${
+              subTab === 'playlists'
+                ? 'bg-white text-black font-semibold'
+                : 'text-neutral-400 hover:text-white hover:bg-white/[0.04]'
+            }`}
+          >
+            <ListMusic className="w-3.5 h-3.5" />
+            <span>Playlists ({playlists.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSubTab('favourites')}
+            className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full transition cursor-pointer font-mono ${
+              subTab === 'favourites'
+                ? 'bg-white text-black font-semibold'
+                : 'text-neutral-400 hover:text-white hover:bg-white/[0.04]'
+            }`}
+          >
+            <Heart className="w-3.5 h-3.5" />
+            <span>Liked ({favourites.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSubTab('history')}
+            className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full transition cursor-pointer font-mono ${
+              subTab === 'history'
+                ? 'bg-white text-black font-semibold'
+                : 'text-neutral-400 hover:text-white hover:bg-white/[0.04]'
+            }`}
+          >
+            <Clock className="w-3.5 h-3.5" />
+            <span>History ({history.length})</span>
+          </button>
+        </div>
+
+        {subTab === 'playlists' && (
+          <button
+            type="button"
+            onClick={() => setIsCreating(true)}
+            className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-xs font-mono text-neutral-200 hover:text-white transition cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>New</span>
+          </button>
+        )}
+      </div>
+
+      {feedback && (
+        <div className="p-2.5 text-xs font-mono bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 rounded-xl text-center">
+          {feedback}
+        </div>
+      )}
+
+      {/* Create Playlist Modal / Input */}
+      {isCreating && (
+        <form onSubmit={handleCreatePlaylist} className="p-3 rounded-xl bg-white/[0.03] border border-white/10 flex items-center gap-2">
+          <input
+            type="text"
+            autoFocus
+            value={newPlaylistTitle}
+            onChange={(e) => setNewPlaylistTitle(e.target.value)}
+            placeholder="Playlist title..."
+            className="flex-1 bg-transparent text-sm text-white focus:outline-none"
+          />
+          <button type="submit" className="px-3 py-1 rounded-lg bg-white text-black text-xs font-semibold cursor-pointer">
+            Create
+          </button>
+          <button type="button" onClick={() => setIsCreating(false)} className="p-1 text-neutral-400 hover:text-white">
+            <X className="w-4 h-4" />
+          </button>
+        </form>
+      )}
+
+      {/* 1. PLAYLISTS VIEW */}
+      {subTab === 'playlists' && (
+        <div>
+          {playlists.length === 0 ? (
+            <div className="py-14 text-center space-y-2">
+              <Disc3 className="w-8 h-8 text-neutral-600 mx-auto" />
+              <p className="text-xs text-neutral-400">No playlists saved yet.</p>
+              <p className="text-[10px] text-neutral-500">Create one above or import from Spotify via MIGRATE.</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[380px] overflow-y-auto pr-1">
+              {playlists.map((pl) => (
+                <div
+                  key={pl.id}
+                  onClick={() => loadPlaylistDetails(pl.id)}
+                  className="group p-3 rounded-xl bg-white/[0.02] hover:bg-white/[0.06] border border-white/[0.06] hover:border-white/[0.12] transition flex items-center justify-between cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-11 h-11 rounded-lg bg-neutral-900 border border-white/10 overflow-hidden shrink-0 flex items-center justify-center">
+                      {pl.coverArt ? (
+                        <img src={pl.coverArt} alt={pl.title} className="w-full h-full object-cover" />
+                      ) : (
+                        <Disc3 className="w-5 h-5 text-neutral-600" />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs sm:text-sm font-semibold text-white truncate group-hover:text-neutral-200">
+                        {pl.title}
+                      </p>
+                      <div className="flex items-center gap-1.5 mt-0.5">
+                        <span className="text-[10px] font-mono text-neutral-400">
+                          {pl.trackCount} tracks
+                        </span>
+                        {pl.isImported && (
+                          <span className="text-[9px] font-mono px-1 rounded bg-white/[0.05] text-neutral-400">
+                            MIGRATE
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      loadPlaylistDetails(pl.id);
+                    }}
+                    className="p-2 rounded-full text-neutral-400 group-hover:text-white"
+                  >
+                    <Play className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 2. LIKED SONGS VIEW */}
+      {subTab === 'favourites' && (
+        <div className="space-y-1 max-h-[380px] overflow-y-auto pr-1">
+          {favourites.length === 0 ? (
+            <div className="py-14 text-center space-y-2">
+              <Heart className="w-8 h-8 text-neutral-600 mx-auto" />
+              <p className="text-xs text-neutral-400">No liked songs yet.</p>
+              <p className="text-[10px] text-neutral-500">Tap the heart on any track to add it here.</p>
+            </div>
+          ) : (
+            favourites.map((track, idx) => (
+              <div
+                key={`fav-${track.id}-${idx}`}
+                className="group flex items-center gap-3 px-3 py-2 rounded-xl bg-white/[0.015] hover:bg-white/[0.05] border border-transparent hover:border-white/[0.06] transition"
+              >
+                <span className="text-[10px] font-mono text-neutral-500 w-5 text-center shrink-0">
+                  {(idx + 1).toString().padStart(2, '0')}
+                </span>
+
+                <button
+                  type="button"
+                  onClick={() => playGatekeepTrack(track)}
+                  className="relative w-9 h-9 rounded-lg overflow-hidden bg-neutral-900 border border-white/10 shrink-0 flex items-center justify-center cursor-pointer"
+                >
+                  {track.albumArt ? (
+                    <img src={track.albumArt} alt={track.title} className="w-full h-full object-cover" />
+                  ) : (
+                    <Music className="w-4 h-4 text-neutral-600" />
+                  )}
+                  <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                    <Play className="w-3.5 h-3.5 text-white fill-white" />
+                  </div>
+                </button>
+
+                <div className="flex-1 min-w-0 cursor-pointer" onClick={() => playGatekeepTrack(track)}>
+                  <p className="text-xs sm:text-sm font-semibold text-white truncate">
+                    {track.title}
+                  </p>
+                  <p className="text-[11px] text-neutral-400 truncate mt-0.5">
+                    {track.artist} {track.album ? `• ${track.album}` : ''}
+                  </p>
+                </div>
+
+                <span className="text-xs font-mono text-neutral-400 tabular-nums shrink-0">
+                  {formatDuration(track.durationMs)}
+                </span>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => toggleFavourite(track)}
+                    className="p-1 rounded text-rose-400 hover:text-white transition"
+                    title="Unlike"
+                  >
+                    <Heart className="w-3.5 h-3.5 fill-rose-500 text-rose-500" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => addToQueue(track)}
+                    className="p-1 rounded text-neutral-400 hover:text-white"
+                    title="Add to Queue"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {/* 3. LISTENING HISTORY VIEW */}
+      {subTab === 'history' && (
+        <div className="space-y-1 max-h-[380px] overflow-y-auto pr-1">
+          {history.length === 0 ? (
+            <div className="py-14 text-center space-y-2">
+              <Clock className="w-8 h-8 text-neutral-600 mx-auto" />
+              <p className="text-xs text-neutral-400">Listening history is empty.</p>
+              <p className="text-[10px] text-neutral-500">Tracks played on GATEKEEP appear here automatically.</p>
+            </div>
+          ) : (
+            history.map((item, idx) => (
+              <div
+                key={item.id || idx}
+                className="group flex items-center gap-3 px-3 py-2 rounded-xl bg-white/[0.015] hover:bg-white/[0.05] border border-transparent hover:border-white/[0.06] transition"
+              >
+                <button
+                  type="button"
+                  onClick={() => playGatekeepTrack(item.track)}
+                  className="relative w-9 h-9 rounded-lg overflow-hidden bg-neutral-900 border border-white/10 shrink-0 flex items-center justify-center cursor-pointer"
+                >
+                  {item.track.albumArt ? (
+                    <img src={item.track.albumArt} alt={item.track.title} className="w-full h-full object-cover" />
+                  ) : (
+                    <Music className="w-4 h-4 text-neutral-600" />
+                  )}
+                  <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                    <Play className="w-3.5 h-3.5 text-white fill-white" />
+                  </div>
+                </button>
+
+                <div className="flex-1 min-w-0 cursor-pointer" onClick={() => playGatekeepTrack(item.track)}>
+                  <p className="text-xs sm:text-sm font-semibold text-white truncate">
+                    {item.track.title}
+                  </p>
+                  <p className="text-[11px] text-neutral-400 truncate mt-0.5">
+                    {item.track.artist}
+                  </p>
+                </div>
+
+                <span className="text-[10px] font-mono text-neutral-500 shrink-0">
+                  {new Date(item.playedAt).toLocaleDateString([], { month: 'short', day: 'numeric' })}
+                </span>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {/* Backup & Storage Actions Footer */}
+      <div className="pt-3 border-t border-white/[0.06] flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-neutral-400">
+        <input
+          ref={fileRestoreRef}
+          type="file"
+          accept=".json"
+          onChange={handleRestoreBackup}
+          className="hidden"
+        />
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleExportBackup}
+            className="flex items-center gap-1 px-2.5 py-1 rounded bg-white/[0.03] hover:bg-white/[0.08] text-neutral-300 hover:text-white transition cursor-pointer"
+            title="Export full library backup as JSON"
+          >
+            <Download className="w-3 h-3" />
+            <span>EXPORT BACKUP</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => fileRestoreRef.current?.click()}
+            className="flex items-center gap-1 px-2.5 py-1 rounded bg-white/[0.03] hover:bg-white/[0.08] text-neutral-300 hover:text-white transition cursor-pointer"
+            title="Restore library from JSON backup"
+          >
+            <Upload className="w-3 h-3" />
+            <span>RESTORE</span>
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={async () => {
+            if (confirm('Clear all locally saved playlists, favourites, and history?')) {
+              await clearAllData();
+              setFeedback('Local library reset.');
+              setTimeout(() => setFeedback(null), 2000);
+            }
+          }}
+          className="text-neutral-500 hover:text-rose-400 transition cursor-pointer"
+        >
+          CLEAR LOCAL DATA
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export default LibraryView;

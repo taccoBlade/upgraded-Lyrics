@@ -132,7 +132,7 @@ export function InteractiveThemeCapsule({ className = '' }: InteractiveThemeCaps
       style={{
         '--art-base': colors.base,
         '--art-accent': colors.accent,
-        '--art-light': colors.light,
+        '--art-light': colors.accent,
       } as React.CSSProperties}
     >
       {/* Framer Gooey SVG Filter */}

@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import type { GatekeepTrack } from '@/engine/types';
 import {
-  Lock,
+  LockKeyhole,
   Search,
   X,
   ArrowLeft,
@@ -22,6 +22,21 @@ interface UnreleasedArtist {
   name: string;
   artwork: string;
 }
+
+const FEATURED_ARTISTS: UnreleasedArtist[] = [
+  { id: '12nGHPPh5dVTfLuBLVQYzC3QgPxKfvp-jgCoNccvEasM', name: 'Kanye West', artwork: 'https://assets.artistgrid.cx/webp/kanyewest.webp' },
+  { id: '1ivoRJskby8zykhH_szifY4a1HIQCTnVh6c2WfIfMbkM', name: 'Playboi Carti', artwork: 'https://assets.artistgrid.cx/webp/playboicarti.webp' },
+  { id: '1zqqdIds1iwnx4lh29iF1IlraeuqfGhxH9qLNlWOnryo', name: 'Lil Uzi Vert', artwork: 'https://assets.artistgrid.cx/webp/liluzivert.webp' },
+  { id: 'franktracker.net', name: 'Frank Ocean', artwork: 'https://assets.artistgrid.cx/webp/frankocean.webp' },
+  { id: '1v55XAPLzw1iuWxH1OQKajCIYPhW2BXcLoV4mXDZ55DI', name: 'Drake', artwork: 'https://assets.artistgrid.cx/webp/drake.webp' },
+  { id: '1i4OQglDHiiqMDthqfUFPutGmpZzK7n63LaoWApqhQXI', name: 'Kendrick Lamar', artwork: 'https://assets.artistgrid.cx/webp/kendricklamar.webp' },
+  { id: '1gJqbQrb3dIWF-PLMsKkNUrftpQb8zxsZFDAIpSvT5Fo', name: 'Travis Scott', artwork: 'https://assets.artistgrid.cx/webp/travisscott.webp' },
+  { id: '1tD3ytt5wPx4zfcefXi5ATeYhIiDaugWjMS46nZrP568', name: 'Juice WRLD', artwork: 'https://assets.artistgrid.cx/webp/juicewrld.webp' },
+  { id: '1OARID98xCqRaBr8gyQCvI3aD4jKQDGgtedyRaiP_pyo', name: 'Ken Carson', artwork: 'https://assets.artistgrid.cx/webp/kencarson.webp' },
+  { id: '1J16EyxHqZD4m0VZ6g6SoY_1GC21TU7P2kk9FeteSKvE', name: 'Destroy Lonely', artwork: 'https://assets.artistgrid.cx/webp/destroylonely.webp' },
+  { id: '1FUzAZyTCgFTVxQ--qbCAS2bUk4dsAw6ASxwjURPHbyI', name: 'Yeat', artwork: 'https://assets.artistgrid.cx/webp/yeat.webp' },
+  { id: 'asaprockytracker.net', name: 'A$AP Rocky', artwork: 'https://assets.artistgrid.cx/webp/aaprocky.webp' },
+];
 
 interface UnreleasedTrack {
   id: string;
@@ -66,7 +81,7 @@ function toGatekeepTrack(t: UnreleasedTrack): GatekeepTrack {
 }
 
 export function UnreleasedVaultDrawer({ isOpen, onClose }: UnreleasedVaultDrawerProps) {
-  const [artists, setArtists] = useState<UnreleasedArtist[]>([]);
+  const [artists, setArtists] = useState<UnreleasedArtist[]>(FEATURED_ARTISTS);
   const [selectedArtist, setSelectedArtist] = useState<UnreleasedArtist | null>(null);
   const [tracks, setTracks] = useState<UnreleasedTrack[]>([]);
   const [globalTracks, setGlobalTracks] = useState<UnreleasedTrack[]>([]);
@@ -90,28 +105,19 @@ export function UnreleasedVaultDrawer({ isOpen, onClose }: UnreleasedVaultDrawer
     return () => window.removeEventListener('keydown', onKey);
   }, [isOpen, onClose]);
 
-  // Fetch artist directory once when opened
+  // Fetch full artist directory once when opened
   useEffect(() => {
-    if (!isOpen || artists.length > 0) return;
+    if (!isOpen || artists.length > FEATURED_ARTISTS.length) return;
     let active = true;
-    setIsLoading(true);
-    setError(null);
     fetch('/api/unreleased')
       .then((r) => r.json())
       .then((data) => {
         if (!active) return;
-        if (Array.isArray(data.artists)) {
+        if (Array.isArray(data.artists) && data.artists.length > 0) {
           setArtists(data.artists);
-        } else {
-          setError(data.error || 'Could not load vault directory');
         }
       })
-      .catch(() => {
-        if (active) setError('Failed to connect to Unreleased Vault');
-      })
-      .finally(() => {
-        if (active) setIsLoading(false);
-      });
+      .catch(() => {});
     return () => {
       active = false;
     };
@@ -210,7 +216,7 @@ export function UnreleasedVaultDrawer({ isOpen, onClose }: UnreleasedVaultDrawer
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.96 }}
             transition={{ type: 'spring', damping: 28, stiffness: 340 }}
-            className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100%-2rem)] sm:w-[640px] md:w-[680px] max-h-[84vh] flex flex-col bg-[#090608]/95 backdrop-blur-2xl border border-red-500/20 rounded-2xl shadow-[0_20px_70px_rgba(127,29,29,0.28)] z-50 pointer-events-auto overflow-hidden text-white"
+            className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100%-2rem)] sm:w-[640px] md:w-[680px] h-[560px] max-h-[86vh] min-h-[420px] flex flex-col bg-[#090608]/95 backdrop-blur-2xl border border-red-500/20 rounded-2xl shadow-[0_20px_70px_rgba(127,29,29,0.28)] z-50 pointer-events-auto overflow-hidden text-white"
           >
             {/* Header */}
             <div className="flex items-center justify-between px-4 py-3 border-b border-red-500/15 bg-red-950/15">
@@ -231,7 +237,7 @@ export function UnreleasedVaultDrawer({ isOpen, onClose }: UnreleasedVaultDrawer
                   </button>
                 ) : (
                   <div className="w-7 h-7 rounded-lg bg-red-500/15 border border-red-500/30 flex items-center justify-center text-red-400 shrink-0">
-                    <Lock size={13} />
+                    <LockKeyhole size={13} strokeWidth={2.2} />
                   </div>
                 )}
                 <div className="min-w-0">

@@ -16,6 +16,7 @@ import { PersistentPlaybackDock } from '@/components/player/PersistentPlaybackDo
 import { InstallPromptButton } from '@/components/pwa/InstallPromptButton';
 import { ThemeTransitionOrchestrator } from '@/components/visualizer/ThemeTransitionOrchestrator';
 import { ThemeBackgroundCover } from '@/components/visualizer/ThemeBackgroundCover';
+import { useLibraryStore } from '@/stores/useLibraryStore';
 
 export default function HomePage() {
   const isSetupModalOpen = useSpotifyStore((s) => s.isSetupModalOpen);
@@ -28,6 +29,7 @@ export default function HomePage() {
 
   useEffect(() => {
     initAuth();
+    useLibraryStore.getState().initLibrary();
   }, [initAuth]);
 
   const isBespokeTheme = [

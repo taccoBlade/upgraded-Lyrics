@@ -256,9 +256,9 @@ export function ControlBar() {
             <div
               className="relative group p-0.5 rounded-full ring-1 ring-white/10 bg-black/40 backdrop-blur-2xl shadow-[0_2px_8px_rgba(0,0,0,0.3)]"
               style={{
-                '--art-base': '#1A0404',
-                '--art-accent': '#881337',
-                '--art-light': '#BE123C',
+                '--art-base': '#160408',
+                '--art-accent': '#6b1124',
+                '--art-light': '#881337',
               } as React.CSSProperties}
             >
               <button
@@ -274,7 +274,7 @@ export function ControlBar() {
               >
                 <span aria-hidden="true" className={`${capsuleStyles.halo} ${amber.light}`} />
                 <span aria-hidden="true" className={`${capsuleStyles.rim} ${amber.light}`} />
-                <Lock size={12} className="relative z-10 text-rose-300 group-hover:text-white transition-colors" />
+                <LockKeyhole size={13} strokeWidth={2.2} className="relative z-10 text-rose-300 group-hover:text-white transition-colors" />
               </button>
             </div>
 
@@ -289,7 +289,7 @@ export function ControlBar() {
                 style={{
                   '--art-base': colors.base,
                   '--art-accent': colors.accent,
-                  '--art-light': colors.light,
+                  '--art-light': colors.accent,
                 } as React.CSSProperties}
               >
                 <button
