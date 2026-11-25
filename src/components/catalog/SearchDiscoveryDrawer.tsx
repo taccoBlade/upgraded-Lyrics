@@ -361,14 +361,15 @@ export function SearchDiscoveryDrawer({ isOpen, onClose }: SearchDiscoveryDrawer
           />
 
           {/* GATEKEEP // FREQUENCIES Main Exploration Panel */}
-          <motion.div
-            initial={{ opacity: 0, scale: 0.96 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.96 }}
-            transition={{ type: 'spring', damping: 30, stiffness: 380 }}
-            className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100%-1.5rem)] sm:w-[720px] md:w-[760px] lg:w-[840px] max-h-[86vh] flex flex-col bg-[#080809] border border-white/[0.08] rounded-2xl md:rounded-3xl shadow-[0_32px_96px_rgba(0,0,0,0.85)] z-50 pointer-events-auto overflow-hidden select-none"
-            data-testid="search-discovery-drawer"
-          >
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 pointer-events-none">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.96 }}
+              transition={{ type: 'spring', damping: 30, stiffness: 380 }}
+              className="relative w-full max-w-[840px] max-h-[86vh] flex flex-col bg-[#080809] border border-white/[0.08] rounded-2xl md:rounded-3xl shadow-[0_32px_96px_rgba(0,0,0,0.85)] pointer-events-auto overflow-hidden select-none"
+              data-testid="search-discovery-drawer"
+            >
             {/* Editorial Header */}
             <div className="relative px-5 py-4 border-b border-white/[0.06] bg-[#0A0A0C] flex items-center justify-between">
               <div className="flex items-center gap-3">
@@ -1014,8 +1015,9 @@ export function SearchDiscoveryDrawer({ isOpen, onClose }: SearchDiscoveryDrawer
               </div>
             </div>
           </motion.div>
-        </>
-      )}
+        </div>
+      </>
+    )}
     </AnimatePresence>
   );
 }

@@ -211,13 +211,14 @@ export function UnreleasedVaultDrawer({ isOpen, onClose }: UnreleasedVaultDrawer
             className="fixed inset-0 bg-black/75 backdrop-blur-md z-50 pointer-events-auto"
           />
 
-          <motion.div
-            initial={{ opacity: 0, scale: 0.96 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.96 }}
-            transition={{ type: 'spring', damping: 28, stiffness: 340 }}
-            className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100%-2rem)] sm:w-[640px] md:w-[680px] h-[560px] max-h-[86vh] min-h-[420px] flex flex-col bg-[#090608]/95 backdrop-blur-2xl border border-red-500/20 rounded-2xl shadow-[0_20px_70px_rgba(127,29,29,0.28)] z-50 pointer-events-auto overflow-hidden text-white"
-          >
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 pointer-events-none">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.96 }}
+              transition={{ type: 'spring', damping: 28, stiffness: 340 }}
+              className="relative w-full sm:w-[640px] md:w-[680px] h-[560px] max-h-[86vh] min-h-[420px] flex flex-col bg-[#090608]/95 backdrop-blur-2xl border border-red-500/20 rounded-2xl shadow-[0_20px_70px_rgba(127,29,29,0.28)] pointer-events-auto overflow-hidden text-white"
+            >
             {/* Header */}
             <div className="flex items-center justify-between px-4 py-3 border-b border-red-500/15 bg-red-950/15">
               <div className="flex items-center gap-2.5 min-w-0">
@@ -464,8 +465,9 @@ export function UnreleasedVaultDrawer({ isOpen, onClose }: UnreleasedVaultDrawer
               )}
             </div>
           </motion.div>
-        </>
-      )}
+        </div>
+      </>
+    )}
     </AnimatePresence>
   );
 }

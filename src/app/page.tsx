@@ -13,7 +13,6 @@ import { SpotifySetupModal } from '@/components/player/SpotifySetupModal';
 import { NoDeviceModal } from '@/components/modals/NoDeviceModal';
 import { LoginGateModal } from '@/components/modals/LoginGateModal';
 import { PersistentPlaybackDock } from '@/components/player/PersistentPlaybackDock';
-import { InstallPromptButton } from '@/components/pwa/InstallPromptButton';
 import { ThemeTransitionOrchestrator } from '@/components/visualizer/ThemeTransitionOrchestrator';
 import { ThemeBackgroundCover } from '@/components/visualizer/ThemeBackgroundCover';
 import { useLibraryStore } from '@/stores/useLibraryStore';
@@ -87,8 +86,6 @@ export default function HomePage() {
           >
             Privacy
           </Link>
-          <span className="text-neutral-600 drop-shadow-[0_0_4px_rgba(255,255,255,0.1)]">•</span>
-          <InstallPromptButton />
         </footer>
 
         {/* Background Audio Engine & Modals */}
