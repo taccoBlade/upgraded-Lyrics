@@ -1085,7 +1085,7 @@ function TrackRowItem({
 }: TrackRowItemProps) {
   return (
     <div
-      className={`group flex items-center gap-3 px-3 py-2 rounded-xl transition-all ${
+      className={`group flex items-center gap-3 px-3 py-2 rounded-xl transition-all active:scale-[0.98] duration-75 ${
         isPlayingCurrent
           ? 'bg-white/[0.08] border border-white/15'
           : 'hover:bg-white/[0.04] border border-transparent'
@@ -1117,6 +1117,8 @@ function TrackRowItem({
           <img
             src={track.albumArt}
             alt={track.title}
+            loading="lazy"
+            decoding="async"
             className="w-full h-full object-cover"
           />
         ) : (

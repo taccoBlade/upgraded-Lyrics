@@ -1738,13 +1738,13 @@ export function AbyssalTrenchTheme({
       {/* WebGL Volumetric Ocean Background Shader Canvas */}
       <canvas
         ref={glCanvasRef}
-        className="absolute inset-0 w-full h-full pointer-events-none z-1 mix-blend-screen opacity-70"
+        className="absolute inset-0 w-full h-full pointer-events-none z-[1] mix-blend-screen opacity-70"
       />
 
       {/* Interactive Deep-Sea Pelagic Simulation Canvas */}
       <canvas
         ref={canvasRef}
-        className="absolute inset-0 w-full h-full pointer-events-none z-2"
+        className="absolute inset-0 w-full h-full pointer-events-none z-[2]"
       />
 
       {/* Bespoke Cover Transition Ambient Viscous Water Dispersion */}

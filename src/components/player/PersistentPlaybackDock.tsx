@@ -33,11 +33,27 @@ import { QueueDrawer } from './QueueDrawer';
 import { SearchDiscoveryDrawer } from '@/components/catalog/SearchDiscoveryDrawer';
 import { SoundLabDrawer } from '@/components/sound/SoundLabDrawer';
 
+// Isolated Elapsed Time Display: only this micro-component re-renders on 10 Hz time ticks
+const DockElapsedTime = React.memo(function DockElapsedTime({ totalTime }: { totalTime: string }) {
+  const currentTimeMs = usePlayerStore((s) => s.currentTimeMs);
+  const currentSec = Math.floor(currentTimeMs / 1000);
+  const m = Math.floor(currentSec / 60);
+  const s = currentSec % 60;
+  const elapsed = `${m}:${s.toString().padStart(2, '0')}`;
+
+  return (
+    <>
+      <span className="text-white font-medium">{elapsed}</span>
+      <span className="text-neutral-600">/</span>
+      <span className="text-neutral-400">{totalTime}</span>
+    </>
+  );
+});
+
 export function PersistentPlaybackDock() {
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const currentTimeMs = usePlayerStore((s) => s.currentTimeMs);
   const durationMs = usePlayerStore((s) => s.durationMs || s.currentTrack.durationMs || 1000);
-  const currentSec = Math.floor(currentTimeMs / 1000);
   const durationSec = Math.floor(durationMs / 1000);
   const visualizerMode = usePlayerStore((s) => s.visualizerMode);
   const isHudVisible = usePlayerStore((s) => s.isHudVisible);
@@ -217,7 +233,6 @@ export function PersistentPlaybackDock() {
   };
 
   const totalTime = formatTime(durationSec);
-  const elapsedTime = formatTime(currentSec);
 
   return (
     <>
@@ -582,9 +597,7 @@ export function PersistentPlaybackDock() {
 
                     {/* Elapsed / Total Time (Row 1 right on Mobile) */}
                     <div className="sm:hidden flex items-center gap-1 font-mono text-[10px] text-neutral-300 bg-[#14151B]/90 px-2 py-0.5 rounded-full border border-white/5 shrink-0">
-                      <span className="text-white font-medium">{elapsedTime}</span>
-                      <span className="text-neutral-600">/</span>
-                      <span className="text-neutral-400">{totalTime}</span>
+                      <DockElapsedTime totalTime={totalTime} />
                     </div>
                   </div>
 
@@ -649,9 +662,7 @@ export function PersistentPlaybackDock() {
                     <div className="flex items-center justify-end gap-1 sm:gap-1.5 sm:order-3">
                       {/* Desktop Elapsed / Total Time */}
                       <div className="hidden sm:flex items-center gap-1 font-mono text-[10px] sm:text-[11px] text-neutral-300 bg-[#14151B]/90 px-1 sm:px-2 py-1 rounded-full">
-                        <span className="text-white font-medium">{elapsedTime}</span>
-                        <span className="text-neutral-600">/</span>
-                        <span className="text-neutral-400">{totalTime}</span>
+                        <DockElapsedTime totalTime={totalTime} />
                       </div>
 
                       {/* Volume Slider & Mute Toggle */}

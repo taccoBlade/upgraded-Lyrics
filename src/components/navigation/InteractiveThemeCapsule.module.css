@@ -13,13 +13,13 @@
 .halo {
   inset: -0.5px;
   z-index: -3;
-  filter: blur(2px);
-  opacity: .18;
+  filter: blur(1.5px);
+  opacity: .10;
   transition: opacity 0.3s ease, filter 0.3s ease;
 }
 .capsule:hover .halo {
-  opacity: .28;
-  filter: blur(3px);
+  opacity: .18;
+  filter: blur(2px);
 }
 .capsule::after {
   inset: 0;
@@ -36,5 +36,5 @@
   border-radius: inherit;
   z-index: -2;
   pointer-events: none;
-  opacity: .22;
+  opacity: .14;
 }

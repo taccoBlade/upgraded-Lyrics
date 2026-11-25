@@ -130,11 +130,20 @@ function getTrackLyrics(trackId: string): LyricLine[] {
   return match?.lyrics || [];
 }
 
+let activeLyricsAbortController: AbortController | null = null;
+
 function triggerDynamicLyricsFetch(trackId: string, title: string, artist: string, durationMs: number) {
   if (!title || typeof window === 'undefined') return;
+  if (activeLyricsAbortController) {
+    activeLyricsAbortController.abort();
+    activeLyricsAbortController = null;
+  }
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  activeLyricsAbortController = controller;
   const durationSec = durationMs > 0 ? durationMs / 1000 : undefined;
-  void fetchLyrics(title, artist, durationSec)
+  void fetchLyrics(title, artist, durationSec, controller?.signal)
     .then(async (res) => {
+      if (controller?.signal.aborted) return;
       if (usePlayerStore.getState().currentTrack.id !== trackId) return;
       if (res && res.synced && res.synced.length > 0) {
         usePlayerStore.getState().setLyrics(res.synced);
@@ -152,6 +161,7 @@ function triggerDynamicLyricsFetch(trackId: string, title: string, artist: strin
       }
     })
     .catch((err) => {
+      if (err?.name === 'AbortError') return;
       console.warn('[usePlayerStore] Lyrics fetch error:', err);
     });
 }

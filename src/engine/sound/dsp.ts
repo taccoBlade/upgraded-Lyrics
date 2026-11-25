@@ -95,6 +95,24 @@ function evaluateFilterDb(
 }
 
 /**
+ * Static pre-allocated evaluation frequencies (31 log steps 20 Hz-20 kHz + 10 ISO center frequencies)
+ * Pre-allocated once to eliminate per-evaluation GC pressure and allocation latency.
+ */
+const STATIC_TEST_FREQUENCIES: readonly number[] = (() => {
+  const freqs: number[] = [];
+  const minF = 20;
+  const maxF = 20000;
+  const steps = 30;
+  for (let i = 0; i <= steps; i++) {
+    freqs.push(minF * Math.pow(maxF / minF, i / steps));
+  }
+  for (const f0 of ISO_EQ_FREQUENCIES) {
+    freqs.push(f0);
+  }
+  return Object.freeze(freqs);
+})();
+
+/**
  * Computes the maximum combined transfer function gain (in dB) across
  * the preamp stage + 10-band ISO equalizer cascade from 20 Hz to 20 kHz.
  */
@@ -105,19 +123,9 @@ export function computePeakCombinedGain(
   const safePreamp = clampFinite(preampGainDb, MIN_PREAMP_GAIN_DB, MAX_PREAMP_GAIN_DB, 0);
   if (!bandGainsDb || bandGainsDb.length === 0) return Math.round(safePreamp * 100) / 100;
 
-  const testFrequencies: number[] = [];
-  const minF = 20;
-  const maxF = 20000;
-  const steps = 30;
-  for (let i = 0; i <= steps; i++) {
-    testFrequencies.push(minF * Math.pow(maxF / minF, i / steps));
-  }
-  for (const f0 of ISO_EQ_FREQUENCIES) {
-    testFrequencies.push(f0);
-  }
-
   let peakGain = -Infinity;
-  for (const f of testFrequencies) {
+  for (let i = 0; i < STATIC_TEST_FREQUENCIES.length; i++) {
+    const f = STATIC_TEST_FREQUENCIES[i];
     let combinedAtF = safePreamp;
     for (let k = 0; k < ISO_EQ_FREQUENCIES.length; k++) {
       const rawG = bandGainsDb[k] ?? 0;

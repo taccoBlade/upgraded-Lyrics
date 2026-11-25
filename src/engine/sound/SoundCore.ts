@@ -292,7 +292,7 @@ export class SoundCore implements ISoundCore {
 
     let corsValid = expectedCORS && !this.sourceAttachFailed;
 
-    // Preflight verification if expected to have CORS and running in browser
+    // Fast-path for same-origin & trusted origins; preflight abortable check for untrusted CDN streams
     if (corsValid && typeof fetch !== 'undefined' && typeof window !== 'undefined') {
       let isSameOrigin = false;
       try {

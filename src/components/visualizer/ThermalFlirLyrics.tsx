@@ -63,22 +63,22 @@ void main() {
   vec2 uv = v_uv;
   
   // Convective atmospheric currents & thermal ripples (smooth, gentle)
-  float wave1 = sin(uv.x * 6.0 + u_time * 1.1) * cos(uv.y * 5.0 - u_time * 0.9);
-  float wave2 = sin(uv.y * 9.0 + u_time * 1.4 + wave1) * 0.5 + 0.5;
+  float wave1 = sin(uv.x * 5.0 + u_time * 0.8) * cos(uv.y * 4.0 - u_time * 0.6);
+  float wave2 = sin(uv.y * 7.0 + u_time * 1.0 + wave1) * 0.5 + 0.5;
   
-  // Base procedural heat field
-  float baseHeat = 0.22 + uv.y * 0.12 + wave2 * 0.32;
-  baseHeat += sin(length(uv - 0.5) * 10.0 - u_time * 1.8) * 0.03;
+  // Base cold ambient temperature (0.05 to 0.18: deep navy to dark violet)
+  float baseHeat = 0.05 + uv.y * 0.05 + wave2 * 0.10;
+  baseHeat += sin(length(uv - 0.5) * 8.0 - u_time * 1.2) * 0.02;
 
   // Atmospheric convective thermal circulation
-  float thermalRipples = sin(uv.y * 14.0 + u_time * 1.6) * cos(uv.x * 12.0 - u_time * 1.2) * 0.04;
+  float thermalRipples = sin(uv.y * 12.0 + u_time * 1.4) * cos(uv.x * 10.0 - u_time * 1.1) * 0.025;
   baseHeat += thermalRipples;
 
   // Modulate with album artwork heat contour if available
   if (u_has_album > 0.5) {
     vec4 tex = texture2D(u_album_texture, uv);
     float luma = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
-    baseHeat = mix(baseHeat, luma * 0.85 + 0.15, 0.35);
+    baseHeat = mix(baseHeat, luma * 0.45 + 0.05, 0.25);
   }
 
   // Dissipation shockwave pulse
@@ -506,8 +506,11 @@ export function ThermalFlirLyrics({
               })}
             </motion.div>
           ) : (
-            <div className="font-roboto-mono text-xs uppercase tracking-[0.3em] text-[#FF7800]/60">
-              —
+            <div className="flex flex-col items-center gap-2 font-mono text-[10px] sm:text-xs uppercase tracking-[0.35em] text-[#FF7800]/70 select-none">
+              <div className="flex items-center gap-2 px-3 py-1 rounded border border-[#FF7800]/30 bg-black/40 backdrop-blur-md">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#FF7800] animate-ping" />
+                <span>PYRAXIS SENSOR ONLINE // AWAITING VOCAL</span>
+              </div>
             </div>
           )}
         </AnimatePresence>

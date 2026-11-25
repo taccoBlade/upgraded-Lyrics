@@ -309,11 +309,13 @@ export function UnreleasedVaultDrawer({ isOpen, onClose }: UnreleasedVaultDrawer
                           key={artist.id}
                           type="button"
                           onClick={() => handleSelectArtist(artist)}
-                          className="flex items-center gap-2.5 p-2.5 rounded-xl bg-white/[0.03] hover:bg-red-500/10 border border-white/5 hover:border-red-500/30 text-left transition cursor-pointer group"
+                          className="flex items-center gap-2.5 p-2.5 rounded-xl bg-white/[0.03] hover:bg-red-500/10 border border-white/5 hover:border-red-500/30 text-left transition active:scale-[0.98] duration-75 cursor-pointer group"
                         >
                           <img
                             src={artist.artwork}
                             alt=""
+                            loading="lazy"
+                            decoding="async"
                             className="w-9 h-9 rounded-lg object-cover bg-white/5 shrink-0"
                             onError={(e) => {
                               (e.currentTarget as HTMLImageElement).style.display = 'none';

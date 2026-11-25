@@ -382,7 +382,8 @@ async function fetchFromLrclib(
   trackName: string,
   artistName: string,
   durationSeconds?: number,
-  onPlainLyrics?: (plain: string) => void
+  onPlainLyrics?: (plain: string) => void,
+  callerSignal?: AbortSignal
 ): Promise<{ synced: LyricLine[]; plain?: string } | null> {
   const cleanTitle = cleanTrackTitle(trackName);
   const primaryArtist = cleanArtistName(artistName);
@@ -391,7 +392,11 @@ async function fetchFromLrclib(
     headers: {
       'User-Agent': 'VibeSync/1.0 (https://github.com/vibesync)',
     },
-    signal: AbortSignal.timeout(3500),
+    signal: callerSignal
+      ? (typeof AbortSignal.any === 'function'
+          ? AbortSignal.any([AbortSignal.timeout(3500), callerSignal])
+          : callerSignal)
+      : AbortSignal.timeout(3500),
   });
 
   // 1. Try exact match with duration
@@ -645,8 +650,10 @@ export async function fetchFromKugou(
 export async function fetchLyrics(
   trackName: string,
   artistName: string,
-  durationSeconds?: number
+  durationSeconds?: number,
+  signal?: AbortSignal
 ): Promise<FetchLyricsResult | null> {
+  if (signal?.aborted) return null;
   if (!trackName?.trim() && !artistName?.trim()) return null;
 
   const cacheKey = `${(artistName || '').toLowerCase().trim()}::${(trackName || '').toLowerCase().trim()}::${Math.round(durationSeconds || 0)}`;
@@ -659,9 +666,15 @@ export async function fetchLyrics(
 
   // 1. LRCLIB Synced (Primary: Calibrated directly to Spotify catalog durations and studio recordings)
   try {
-    const lrclibRes = await fetchFromLrclib(trackName, artistName, durationSeconds, (plain) => {
-      lrclibPlainLyrics = plain;
-    });
+    const lrclibRes = await fetchFromLrclib(
+      trackName,
+      artistName,
+      durationSeconds,
+      (plain) => {
+        lrclibPlainLyrics = plain;
+      },
+      signal
+    );
     if (lrclibRes && hasUsableLyrics(lrclibRes.synced)) {
       const result: FetchLyricsResult = {
         synced: lrclibRes.synced,
