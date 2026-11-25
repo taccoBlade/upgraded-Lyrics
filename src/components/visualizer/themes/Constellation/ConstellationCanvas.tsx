@@ -41,18 +41,6 @@ interface ExitingConstellation {
   exitStartTime: number;
 }
 
-/**
- * Organic Framer Spring Snap (elastic stretch and micro-settle for celestial lines)
- */
-function framerSpringSnap(p: number): number {
-  const t = Math.max(0, Math.min(1, p));
-  if (t === 0) return 0;
-  if (t === 1) return 1;
-  const decay = Math.exp(-6 * t);
-  const osc = Math.cos(7.5 * t);
-  return 1 - decay * osc;
-}
-
 interface ConstellationCanvasProps {
   nodes?: StarNode[];
   words: LyricWord[];
@@ -92,7 +80,7 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
   const prevWordsRef = useRef<LyricWord[]>(words);
   const enterStartTimeRef = useRef<number>(performance.now());
 
-  // Detect line changes: fast hand-off between constellations
+  // Detect line changes: hand-off between constellations
   useEffect(() => {
     if (activeLineIndex !== prevLineIndexRef.current) {
       if (prevNodesRef.current.length > 0) {
@@ -186,6 +174,7 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
       const currentNodes = nodesRef.current;
       const isReduced = reducedMotionRef.current;
       const isMobile = width < 640;
+      const nodeCount = currentNodes.length;
 
       // 1. Ambient Deep Space Twinkling Starfield
       for (let i = 0; i < stars.length; i++) {
@@ -265,59 +254,31 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
       // Authoritative Active Word Index directly from audio clock
       const activeIdx = findActiveWordIndex(currentWords, effectiveTimeMs);
 
-      // Real-Life Constellation Accumulation & Dissolution Engine:
-      // Authentic constellation lines illuminate progressively as the verse unfolds.
-      // After the verse completes, the completed constellation smoothly dissolves out into the cosmos.
+      // Real-Life Constellation Accumulation & Dissolution Engine
       let dissolveAlpha = 1.0;
       const lastWord = currentWords && currentWords.length > 0 ? currentWords[currentWords.length - 1] : null;
       if (lastWord && effectiveTimeMs > lastWord.endMs) {
         const elapsedAfterEnd = effectiveTimeMs - lastWord.endMs;
-        if (elapsedAfterEnd > 200) {
-          dissolveAlpha = Math.max(0.0, 1.0 - (elapsedAfterEnd - 200) / 220);
+        if (elapsedAfterEnd > 250) {
+          dissolveAlpha = Math.max(0.0, 1.0 - (elapsedAfterEnd - 250) / 250);
         }
       }
-
       const maxCompletedIdx = activeIdx >= 0 ? activeIdx : 0;
 
-      // Constellation Entrance Timing & Node Metrics (Framer Spring Easing)
+      // Entrance Progress (smooth 280ms fade)
       const enterElapsed = now - enterStartTimeRef.current;
-      const enterProgress = Math.min(1.0, enterElapsed / 320);
-      const enterAlpha = framerSpringSnap(enterProgress);
-      const nodeCount = currentNodes.length;
+      const enterAlpha = Math.min(1.0, enterElapsed / 280);
 
-      const meshEdges = edgesRef.current;
-      ctx.save();
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
-      ctx.lineWidth = 1.0;
-      ctx.globalAlpha = 0.65 * enterAlpha * dissolveAlpha;
-
-      for (const edge of meshEdges) {
-        // Never reveal future wireframe edges before reaching their nodes
-        if (activeIdx >= 0 && edge.fromIndex <= activeIdx && edge.toIndex <= activeIdx) {
-          const n1 = currentNodes[edge.fromIndex];
-          const n2 = currentNodes[edge.toIndex];
-          if (n1 && n2) {
-            ctx.beginPath();
-            ctx.moveTo(n1.x, n1.y);
-            ctx.lineTo(n2.x, n2.y);
-            ctx.stroke();
-          }
-        }
-      }
-      ctx.restore();
-
-      // 3. Render Exiting Constellation (Smooth 320ms Spring Dissolve)
+      // 2. Render Exiting Constellation (Smooth 300ms Dissolve)
       const exiting = exitingConstellationRef.current;
       if (exiting) {
         const elapsedExit = now - exiting.exitStartTime;
-        const exitProgress = Math.min(1.0, elapsedExit / 320);
+        const exitProgress = Math.min(1.0, elapsedExit / 300);
         const exitAlpha = Math.max(0.0, 1.0 - exitProgress);
 
         if (exitAlpha > 0.01) {
           ctx.save();
-          const driftExpand = exitProgress * 6;
-
-          // Connect existing constellation lines (STRAIGHT)
+          // Connect existing constellation lines
           for (const edge of exiting.edges) {
             const n1 = exiting.nodes[edge.fromIndex];
             const n2 = exiting.nodes[edge.toIndex];
@@ -336,9 +297,7 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
           for (let i = 0; i < exiting.nodes.length; i++) {
             const en = exiting.nodes[i];
             const ew = exiting.words[i];
-            const driftY = (i % 2 === 0 ? -1 : 1) * driftExpand * 0.3;
-
-            drawCelestialStar(ctx, en.x, en.y + driftY, en.size * 1.3, currentPalette.starActive, false, 0.55 * exitAlpha, 0);
+            drawCelestialStar(ctx, en.x, en.y, en.size * 1.3, currentPalette.starActive, false, 0.55 * exitAlpha, 0);
 
             if (ew && ew.text) {
               const ewText = cleanLyricText(ew.text);
@@ -346,7 +305,7 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
               ctx.fillStyle = '#FFFFFF';
               ctx.globalAlpha = 0.30 * exitAlpha;
               ctx.textAlign = 'center';
-              ctx.fillText(ewText, en.x, en.y + driftY + 22);
+              ctx.fillText(ewText, en.x, en.y + 22);
             }
           }
           ctx.restore();
@@ -355,19 +314,76 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
         }
       }
 
-      // 4. Draw STRAIGHT Illuminated Constellation Trails (Razor-Sharp Straight Laser Lines)
+      // 3. Faint Celestial Constellation Blueprint Wireframe (Sacred Geometry)
+      if (nodeCount > 1) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+        ctx.lineWidth = 0.9;
+        ctx.globalAlpha = 0.5 * enterAlpha * dissolveAlpha;
+        ctx.setLineDash([3, 5]);
+        ctx.beginPath();
+        for (let i = 0; i < nodeCount - 1; i++) {
+          const n1 = currentNodes[i];
+          const n2 = currentNodes[i + 1];
+          if (n1 && n2) {
+            ctx.moveTo(n1.x, n1.y);
+            ctx.lineTo(n2.x, n2.y);
+          }
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+
+      // 4. Calculate Continuous Focal Travelling Star Position
+      let focalStarX = currentNodes[0]?.x ?? 0;
+      let focalStarY = currentNodes[0]?.y ?? 0;
+      let travelProgress = 0;
+      let isTravelling = false;
+
+      if (nodeCount > 0) {
+        if (activeIdx < 0) {
+          // Resting at start node before vocal begins
+          focalStarX = currentNodes[0].x;
+          focalStarY = currentNodes[0].y;
+        } else if (activeIdx >= nodeCount - 1) {
+          // Resting at destination node after line ends
+          focalStarX = currentNodes[nodeCount - 1].x;
+          focalStarY = currentNodes[nodeCount - 1].y;
+        } else {
+          // Seamless Continuous Transit between activeIdx and activeIdx + 1
+          const currWord = currentWords[activeIdx];
+          const nextWord = currentWords[activeIdx + 1];
+          const tStart = currWord.startMs;
+          const tNext = nextWord ? nextWord.startMs : currWord.endMs;
+          const span = Math.max(80, tNext - tStart);
+
+          const rawT = Math.max(0, Math.min(1, (effectiveTimeMs - tStart) / span));
+          // Cubic smoothstep easing: continuous derivative, no velocity discontinuities or jarring jumps
+          const smoothT = rawT * rawT * (3 - 2 * rawT);
+          travelProgress = smoothT;
+
+          const n1 = currentNodes[activeIdx];
+          const n2 = currentNodes[activeIdx + 1];
+          focalStarX = n1.x + (n2.x - n1.x) * smoothT;
+          focalStarY = n1.y + (n2.y - n1.y) * smoothT;
+          isTravelling = rawT > 0.02 && rawT < 0.98;
+        }
+      }
+
+      // 5. Draw Illuminated Continuous Constellation Laser Lines
       if (nodeCount > 0 && activeIdx >= 0) {
         ctx.save();
 
-        // 5a. Fully traversed segments (0 to activeIdx - 1) — STRAIGHT LINES
+        // 5a. Fully Traversed Completed Segments (0 to activeIdx - 1)
         for (let i = 0; i < Math.min(activeIdx, nodeCount - 1); i++) {
           const n1 = currentNodes[i];
           const n2 = currentNodes[i + 1];
           if (!n1 || !n2) continue;
 
-          // Outer Starlight Halo Glow
+          // Outer Glow
           ctx.strokeStyle = currentPalette.starActive;
-          ctx.lineWidth = isMobile ? 3.4 : 4.5;
+          ctx.lineWidth = isMobile ? 3.0 : 4.0;
           ctx.lineCap = 'round';
           ctx.globalAlpha = 0.85 * enterAlpha * dissolveAlpha;
           ctx.beginPath();
@@ -375,9 +391,9 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
           ctx.lineTo(n2.x, n2.y);
           ctx.stroke();
 
-          // Intense Pure White Starlight Core
+          // Intense Core
           ctx.strokeStyle = '#FFFFFF';
-          ctx.lineWidth = 1.8;
+          ctx.lineWidth = 1.6;
           ctx.globalAlpha = 1.0 * enterAlpha * dissolveAlpha;
           ctx.beginPath();
           ctx.moveTo(n1.x, n1.y);
@@ -385,46 +401,188 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
           ctx.stroke();
         }
 
-        // 5b. Straight laser shooting forward towards next star in real time as vocal articulates
+        // 5b. Active Continuous Segment: from currentNodes[activeIdx] to focalStar (focalStarX, focalStarY)
         if (activeIdx < nodeCount - 1) {
-          const currWord = currentWords[activeIdx];
-          const nextWord = currentWords[activeIdx + 1];
-          const tStart = currWord.startMs;
-          const tNext = nextWord ? nextWord.startMs : currWord.endMs;
-          const wordSpan = Math.max(60, tNext - tStart);
+          const n1 = currentNodes[activeIdx];
+          if (n1) {
+            // Outer Starlight Halo
+            ctx.strokeStyle = currentPalette.starActive;
+            ctx.lineWidth = isMobile ? 3.2 : 4.2;
+            ctx.lineCap = 'round';
+            ctx.globalAlpha = 0.9 * enterAlpha * dissolveAlpha;
+            ctx.beginPath();
+            ctx.moveTo(n1.x, n1.y);
+            ctx.lineTo(focalStarX, focalStarY);
+            ctx.stroke();
 
-          if (effectiveTimeMs >= tStart) {
-            const rawP = Math.max(0, Math.min(1, (effectiveTimeMs - tStart) / wordSpan));
-            // Organic Framer spring snap interpolation: elastic stretch with micro-snap into destination star
-            const smoothP = framerSpringSnap(rawP);
-            const n1 = currentNodes[activeIdx];
-            const n2 = currentNodes[activeIdx + 1];
-            if (n1 && n2) {
-              const px = n1.x + (n2.x - n1.x) * smoothP;
-              const py = n1.y + (n2.y - n1.y) * smoothP;
+            // Pure White Laser Core
+            ctx.strokeStyle = '#FFFFFF';
+            ctx.lineWidth = 1.8;
+            ctx.globalAlpha = 1.0 * enterAlpha * dissolveAlpha;
+            ctx.beginPath();
+            ctx.moveTo(n1.x, n1.y);
+            ctx.lineTo(focalStarX, focalStarY);
+            ctx.stroke();
+          }
+        }
 
-              ctx.strokeStyle = currentPalette.starActive;
-              ctx.lineWidth = isMobile ? 3.4 : 4.5;
-              ctx.lineCap = 'round';
-              ctx.globalAlpha = 0.88 * enterAlpha * dissolveAlpha;
-              ctx.beginPath();
-              ctx.moveTo(n1.x, n1.y);
-              ctx.lineTo(px, py);
-              ctx.stroke();
+        ctx.restore();
+      }
 
-              ctx.strokeStyle = '#FFFFFF';
-              ctx.lineWidth = 1.8;
-              ctx.globalAlpha = 1.0 * enterAlpha * dissolveAlpha;
-              ctx.beginPath();
-              ctx.moveTo(n1.x, n1.y);
-              ctx.lineTo(px, py);
-              ctx.stroke();
+      // 6. Draw Stars & Words at Every Node with Birth "POP" on Word Articulation
+      for (let i = 0; i < nodeCount; i++) {
+        const node = currentNodes[i];
+        const word = currentWords[i];
+        if (!node) continue;
 
-              // Leading bright needle spark head
+        const isVisited = activeIdx >= 0 && i < activeIdx;
+        const isActive = i === activeIdx;
+        const isFuture = activeIdx < 0 || i > activeIdx;
+
+        const wordStart = word ? word.startMs : 0;
+        const ageSinceOnset = effectiveTimeMs - wordStart;
+
+        ctx.save();
+
+        if (isActive) {
+          // STAR POP FLARE: When reached, star pops energetically and settles smoothly
+          const popProgress = (ageSinceOnset >= 0 && ageSinceOnset < 420)
+            ? ageSinceOnset / 420
+            : 1.0;
+          const popScale = popProgress < 1.0
+            ? 1.0 + 0.85 * Math.sin(popProgress * Math.PI) * Math.exp(-popProgress * 2.2)
+            : 1.0;
+
+          // Expanding Luminous Shockwave Ripple Ring on POP
+          if (popProgress < 1.0) {
+            const shockRadius = 6 + 32 * Math.sin(popProgress * Math.PI * 0.5);
+            const shockAlpha = (1 - popProgress) * 0.9 * enterAlpha * dissolveAlpha;
+            ctx.save();
+            ctx.strokeStyle = '#FFFFFF';
+            ctx.lineWidth = 1.6 * (1 - popProgress);
+            ctx.shadowColor = currentPalette.starActive;
+            ctx.shadowBlur = 12;
+            ctx.globalAlpha = shockAlpha;
+            ctx.beginPath();
+            ctx.arc(node.x, node.y, shockRadius, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+
+            // Stardust sparkles bursting on pop
+            ctx.save();
+            for (let s = 0; s < 6; s++) {
+              const sAngle = (s / 6) * Math.PI * 2 + (node.x % 10);
+              const sDist = 12 + 20 * popProgress;
+              const sx = node.x + Math.cos(sAngle) * sDist;
+              const sy = node.y + Math.sin(sAngle) * sDist;
               ctx.fillStyle = '#FFFFFF';
+              ctx.globalAlpha = (1 - popProgress) * 0.85 * enterAlpha * dissolveAlpha;
               ctx.beginPath();
-              ctx.arc(px, py, isMobile ? 3.0 : 4.0, 0, Math.PI * 2);
+              ctx.arc(sx, sy, 1.2 * (1 - popProgress * 0.5), 0, Math.PI * 2);
               ctx.fill();
+            }
+            ctx.restore();
+          }
+
+          // Active Star Radiant 8-Pointed Starburst
+          const rayLen = (isMobile ? 26 : 38) * popScale;
+          drawCelestialStar(
+            ctx,
+            node.x,
+            node.y,
+            rayLen,
+            '#FFFFFF',
+            true,
+            1.4 * enterAlpha * dissolveAlpha,
+            now * 0.0008
+          );
+
+          // Central white core disc
+          ctx.fillStyle = '#FFFFFF';
+          ctx.globalAlpha = 1.0 * enterAlpha * dissolveAlpha;
+          ctx.beginPath();
+          ctx.arc(node.x, node.y, 4.2 * popScale, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (isVisited) {
+          // Visited Star: Permanent brilliant crystalline node in completed constellation
+          drawCelestialStar(
+            ctx,
+            node.x,
+            node.y,
+            node.size * 2.2,
+            '#FFFFFF',
+            true,
+            1.05 * enterAlpha * dissolveAlpha,
+            Math.PI * 0.25
+          );
+
+          ctx.fillStyle = '#FFFFFF';
+          ctx.globalAlpha = 1.0 * enterAlpha * dissolveAlpha;
+          ctx.beginPath();
+          ctx.arc(node.x, node.y, 2.8, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (isFuture) {
+          // Dormant Unvisited Star: Delicate faint node in the background (no jumping surprise)
+          drawCelestialStar(
+            ctx,
+            node.x,
+            node.y,
+            10,
+            currentPalette.starInactive,
+            false,
+            0.28 * enterAlpha * dissolveAlpha,
+            0
+          );
+
+          ctx.fillStyle = '#FFFFFF';
+          ctx.globalAlpha = 0.35 * enterAlpha * dissolveAlpha;
+          ctx.beginPath();
+          ctx.arc(node.x, node.y, 1.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Lyrical Word Typography
+        if (word && word.text) {
+          const cleanText = cleanLyricText(word.text);
+          if (cleanText) {
+            const isElevated = node.isElevated ?? (node.y < height * 0.45);
+
+            if (isActive) {
+              const baseFontSize = isMobile ? 32 : 44;
+              ctx.font = getCanvasFontForWord(cleanText, 'constellation', baseFontSize, 700);
+              ctx.textAlign = 'center';
+              ctx.textBaseline = isElevated ? 'bottom' : 'top';
+              const textOffsetY = isElevated ? -(isMobile ? 24 : 30) : (isMobile ? 24 : 30);
+
+              ctx.shadowColor = 'rgba(255, 255, 255, 0.95)';
+              ctx.shadowBlur = 22;
+              ctx.fillStyle = '#FFFFFF';
+              ctx.globalAlpha = 1.0 * enterAlpha * dissolveAlpha;
+              const labelWidth = Math.min(ctx.measureText(cleanText).width, width * 0.88);
+              const labelX = Math.max(labelWidth / 2 + 8, Math.min(width - labelWidth / 2 - 8, node.x));
+              ctx.fillText(cleanText, labelX, node.y + textOffsetY, width * 0.88);
+            } else if (isVisited) {
+              const fontSize = isMobile ? 13 : 15;
+              ctx.font = getCanvasFontForWord(cleanText, 'constellation', fontSize, 500);
+              ctx.textAlign = 'center';
+              ctx.textBaseline = isElevated ? 'bottom' : 'top';
+              const textOffsetY = isElevated ? -(isMobile ? 12 : 16) : (isMobile ? 12 : 16);
+
+              ctx.shadowColor = 'rgba(255, 255, 255, 0.4)';
+              ctx.shadowBlur = 6;
+              ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
+              ctx.globalAlpha = 0.82 * enterAlpha * dissolveAlpha;
+              ctx.fillText(cleanText, node.x, node.y + textOffsetY);
+            } else if (isFuture) {
+              const fontSize = isMobile ? 12 : 13;
+              ctx.font = getCanvasFontForWord(cleanText, 'constellation', fontSize, 400);
+              ctx.textAlign = 'center';
+              ctx.textBaseline = isElevated ? 'bottom' : 'top';
+              const textOffsetY = isElevated ? -(isMobile ? 10 : 14) : (isMobile ? 10 : 14);
+
+              ctx.fillStyle = '#FFFFFF';
+              ctx.globalAlpha = 0.22 * enterAlpha * dissolveAlpha;
+              ctx.fillText(cleanText, node.x, node.y + textOffsetY);
             }
           }
         }
@@ -432,106 +590,42 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
         ctx.restore();
       }
 
-      // 6. Draw Stars & Lyrical Words at each Constellation Node (Progressive WOW-Factor Reveal)
-      // Future stars and words are STRICTLY kept unrevealed until the vocal reaches them!
-      const effectiveActiveIdx = activeIdx >= 0 ? activeIdx : (currentWords.length > 0 && effectiveTimeMs >= currentWords[0].startMs - 200) ? 0 : -1;
-      const maxRenderIdx = effectiveActiveIdx >= 0 ? Math.min(effectiveActiveIdx, nodeCount - 1) : -1;
-
-      for (let i = 0; i <= maxRenderIdx; i++) {
-        const node = currentNodes[i];
-        const word = currentWords[i];
-        if (!node) continue;
-
-        const isStarActive = i === effectiveActiveIdx;
-        const isStarVisited = i < effectiveActiveIdx;
-
+      // 7. Focal Guiding Starlight Head (The Continuous Moving Star)
+      if (nodeCount > 1 && isTravelling) {
         ctx.save();
+        // Needle ray rotating as it travels smoothly along the path
+        drawCelestialStar(
+          ctx,
+          focalStarX,
+          focalStarY,
+          isMobile ? 16 : 22,
+          '#FFFFFF',
+          false,
+          1.5 * enterAlpha * dissolveAlpha,
+          now * 0.003
+        );
 
-        if (isStarActive) {
-          // A. Concentric Circular Ring Reticle centered on active star (matching video)
-          const ringRadius = isMobile ? 16 : 21;
-          ctx.save();
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
-          ctx.lineWidth = 1.3;
-          ctx.shadowColor = 'rgba(255, 255, 255, 0.7)';
-          ctx.shadowBlur = 10;
-          ctx.beginPath();
-          ctx.arc(node.x, node.y, ringRadius, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.restore();
+        // Brilliant core spark
+        ctx.fillStyle = '#FFFFFF';
+        ctx.globalAlpha = 1.0 * enterAlpha * dissolveAlpha;
+        ctx.beginPath();
+        ctx.arc(focalStarX, focalStarY, 3.6, 0, Math.PI * 2);
+        ctx.fill();
 
-          // B. Radiant 4-Pointed Needle Starburst (Prominent scale matching reference)
-          const rayLen = isMobile ? 28 : 38;
-          drawCelestialStar(
-            ctx,
-            node.x,
-            node.y,
-            rayLen,
-            '#FFFFFF',
-            false,
-            1.4 * enterAlpha * dissolveAlpha,
-            0
-          );
-
-          // C. Pure white central core disc
-          ctx.fillStyle = '#FFFFFF';
-          ctx.globalAlpha = 1.0;
-          ctx.beginPath();
-          ctx.arc(node.x, node.y, 4.0, 0, Math.PI * 2);
-          ctx.fill();
-        } else if (isStarVisited) {
-          // Pure White 4-Pointed Starburst (Visited Word)
-          const r = node.size * 2.4;
-          drawCelestialStar(
-            ctx,
-            node.x,
-            node.y,
-            r,
-            '#FFFFFF',
-            false,
-            1.1 * enterAlpha * dissolveAlpha,
-            Math.PI * 0.25
-          );
-
-          ctx.fillStyle = '#FFFFFF';
-          ctx.globalAlpha = 1.0;
-          ctx.beginPath();
-          ctx.arc(node.x, node.y, 2.8, 0, Math.PI * 2);
-          ctx.fill();
-        }
-
-        // 7. Celestial Lyrical Word Typography (Clean, high-impact typography matching video)
-        if (word && word.text) {
-          const cleanText = cleanLyricText(word.text);
-          if (cleanText) {
-            const isElevated = node.isElevated ?? (node.y < height * 0.45);
-
-            if (isStarActive) {
-              const fontSize = isMobile ? 34 : 48;
-              ctx.font = getCanvasFontForWord(cleanText, 'constellation', fontSize, 700);
-              ctx.textAlign = 'center';
-              ctx.textBaseline = isElevated ? 'bottom' : 'top';
-              const textOffsetY = isElevated ? -(isMobile ? 26 : 32) : (isMobile ? 26 : 32);
-
-              ctx.shadowColor = 'rgba(255, 255, 255, 0.9)';
-              ctx.shadowBlur = 24;
+        // Stardust cometary trail following the moving star
+        if (activeIdx < nodeCount - 1) {
+          const n1 = currentNodes[activeIdx];
+          const n2 = currentNodes[activeIdx + 1];
+          if (n1 && n2) {
+            for (let t = 1; t <= 3; t++) {
+              const trailP = Math.max(0, travelProgress - t * 0.04);
+              const tx = n1.x + (n2.x - n1.x) * trailP;
+              const ty = n1.y + (n2.y - n1.y) * trailP;
               ctx.fillStyle = '#FFFFFF';
-              ctx.globalAlpha = 1.0 * enterAlpha * dissolveAlpha;
-              const labelWidth = Math.min(ctx.measureText(cleanText).width, width * .87);
-              const labelX = Math.max(labelWidth / 2 + 6, Math.min(width - labelWidth / 2 - 6, node.x));
-              ctx.fillText(cleanText, labelX, node.y + textOffsetY, width * .87);
-            } else if (isStarVisited) {
-              const fontSize = isMobile ? 13 : 15;
-              ctx.font = getCanvasFontForWord(cleanText, 'constellation', fontSize, 600);
-              ctx.textAlign = 'center';
-              ctx.textBaseline = isElevated ? 'bottom' : 'top';
-              const textOffsetY = isElevated ? -(isMobile ? 12 : 16) : (isMobile ? 12 : 16);
-
-              ctx.shadowColor = 'rgba(255, 255, 255, 0.4)';
-              ctx.shadowBlur = 8;
-              ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
-              ctx.globalAlpha = 0.88 * enterAlpha * dissolveAlpha;
-              ctx.fillText(cleanText, node.x, node.y + textOffsetY);
+              ctx.globalAlpha = (1 - t * 0.3) * 0.8 * enterAlpha * dissolveAlpha;
+              ctx.beginPath();
+              ctx.arc(tx, ty, 2.0 - t * 0.4, 0, Math.PI * 2);
+              ctx.fill();
             }
           }
         }
