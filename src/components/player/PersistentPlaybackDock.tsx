@@ -75,30 +75,6 @@ export function PersistentPlaybackDock() {
   const [hoverTimeMs, setHoverTimeMs] = useState<number | null>(null);
   const [hoverPositionPct, setHoverPositionPct] = useState<number>(0);
   const scrubberRef = useRef<HTMLDivElement | null>(null);
-  const dockContainerRef = useRef<HTMLDivElement | null>(null);
-  const pathRef = useRef<SVGPathElement | null>(null);
-  const [dockWidth, setDockWidth] = useState<number>(480);
-  const [companionPos, setCompanionPos] = useState<{ x: number; y: number }>({ x: 16, y: 1 });
-
-  // Measure dock width for curved progress path
-  useEffect(() => {
-    const updateWidth = () => {
-      if (dockContainerRef.current) {
-        const w = dockContainerRef.current.getBoundingClientRect().width;
-        if (w > 0) setDockWidth(w);
-      }
-    };
-    updateWidth();
-    const observer = new ResizeObserver(updateWidth);
-    if (dockContainerRef.current) {
-      observer.observe(dockContainerRef.current);
-    }
-    window.addEventListener('resize', updateWidth);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener('resize', updateWidth);
-    };
-  }, []);
 
   const calculateSeekTimeFromEvent = (clientX: number): number => {
     if (!scrubberRef.current) return 0;
@@ -231,26 +207,6 @@ export function PersistentPlaybackDock() {
 
   const displayedTimeMs = isDraggingScrubber && hoverTimeMs !== null ? hoverTimeMs : currentTimeMs;
   const progressPct = durationMs > 0 ? Math.max(0, Math.min(100, (displayedTimeMs / durationMs) * 100)) : 0;
-
-  const cornerRadius = 16;
-  const curvePath = `M 1,${cornerRadius} A ${cornerRadius - 1},${cornerRadius - 1} 0 0 1 ${cornerRadius},1 L ${Math.max(cornerRadius, dockWidth - cornerRadius)},1 A ${cornerRadius - 1},${cornerRadius - 1} 0 0 1 ${dockWidth - 1},${cornerRadius}`;
-  const arcLen = (Math.PI / 2) * (cornerRadius - 1);
-  const flatLen = Math.max(0, dockWidth - 2 * cornerRadius);
-  const totalCurveLength = 2 * arcLen + flatLen;
-
-  useEffect(() => {
-    if (pathRef.current) {
-      try {
-        const d = (progressPct / 100) * totalCurveLength;
-        const pt = pathRef.current.getPointAtLength(d);
-        if (pt && Number.isFinite(pt.x) && Number.isFinite(pt.y)) {
-          setCompanionPos({ x: pt.x, y: pt.y });
-        }
-      } catch {
-        // Fallback
-      }
-    }
-  }, [progressPct, totalCurveLength]);
 
   const formatTime = (totalSec: number) => {
     const m = Math.floor(totalSec / 60);
@@ -415,7 +371,6 @@ export function PersistentPlaybackDock() {
         </AnimatePresence>
 
         <motion.div
-          ref={dockContainerRef}
           layout
           className="relative rounded-2xl bg-[#08090D]/90 backdrop-blur-2xl border border-white/15 px-3 py-1.5 sm:px-3 sm:py-2 shadow-[0_16px_50px_rgba(0,0,0,0.85)]"
           style={{
@@ -476,55 +431,26 @@ export function PersistentPlaybackDock() {
                 transition={{ duration: 0.25 }}
               >
                 {/* Curved Integrated Progress Bar hugging the dock's rounded top contour */}
-                <svg
-                  className="absolute -top-[1.5px] inset-x-0 h-5 w-full pointer-events-none z-30 overflow-visible"
-                  viewBox={`0 0 ${dockWidth} 18`}
-                >
-                  <defs>
-                    <linearGradient id="dock-progress-grad" x1="0" y1="0" x2="1" y2="0">
-                      <stop offset="0%" stopColor="#10B981" />
-                      <stop offset="100%" stopColor="#1DB954" />
-                    </linearGradient>
-                    <filter id="dock-progress-glow" x="-20%" y="-20%" width="140%" height="140%">
-                      <feDropShadow dx="0" dy="0" stdDeviation="2.5" floodColor="#1DB954" floodOpacity="0.8" />
-                    </filter>
-                  </defs>
-                  {/* How much is left: subtle translucent rim track */}
-                  <path
-                    d={curvePath}
-                    fill="none"
-                    stroke="rgba(255, 255, 255, 0.16)"
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                  />
-                  {/* How much is played: glowing emerald curved stroke */}
-                  <path
-                    ref={pathRef}
-                    d={curvePath}
-                    fill="none"
-                    stroke="url(#dock-progress-grad)"
-                    strokeWidth="3.2"
-                    strokeLinecap="round"
-                    filter="url(#dock-progress-glow)"
-                    strokeDasharray={totalCurveLength}
-                    strokeDashoffset={totalCurveLength * (1 - progressPct / 100)}
-                    style={{
-                      transition: isDraggingScrubber ? 'none' : 'stroke-dashoffset 80ms linear',
-                    }}
-                  />
-                </svg>
-
-                {/* Interactive Seek Scrubber Trigger */}
                 <div
                   ref={scrubberRef}
                   onPointerDown={handlePointerDown}
                   onPointerMove={handlePointerMove}
                   onPointerUp={handlePointerUp}
                   onPointerLeave={handlePointerLeave}
-                  className="group/scrubber absolute -top-2 inset-x-0 h-6 cursor-pointer z-40 flex items-start px-2"
+                  className="group/scrubber absolute -top-1.5 inset-x-0 h-4 cursor-pointer z-30 flex items-center px-4"
                   title="Click or drag to seek"
                   data-testid="interactive-seek-scrubber"
                 >
+                  <div className="w-full h-[3px] group-hover/scrubber:h-[5px] bg-white/[0.14] group-hover/scrubber:bg-white/[0.24] rounded-full overflow-hidden transition-all duration-150 shadow-[0_1px_4px_rgba(0,0,0,0.7)]">
+                    <div
+                      className="h-full bg-gradient-to-r from-emerald-500 to-[#1DB954] shadow-[0_0_12px_#1DB954] rounded-full"
+                      style={{
+                        width: `${progressPct}%`,
+                        transition: isDraggingScrubber ? 'none' : 'width 80ms linear',
+                      }}
+                    />
+                  </div>
+
                   {/* Time Preview Tooltip */}
                   {(hoverTimeMs !== null || isDraggingScrubber) && (
                     <div
@@ -544,11 +470,11 @@ export function PersistentPlaybackDock() {
                   visualizerMode === 'constellation' ||
                   visualizerMode === 'spotify-card-3d') && (
                   <motion.div
-                    className="absolute pointer-events-none z-30 flex items-center justify-center select-none -translate-x-1/2 -translate-y-1/2"
+                    className="absolute -top-2.5 pointer-events-none z-30 flex items-center justify-center select-none"
                     style={{
-                      left: companionPos.x,
-                      top: companionPos.y,
-                      transition: isDraggingScrubber ? 'none' : 'left 80ms linear, top 80ms linear',
+                      left: `calc(16px + (100% - 32px) * ${progressPct / 100})`,
+                      transform: 'translateX(-50%)',
+                      transition: isDraggingScrubber ? 'none' : 'left 80ms linear',
                     }}
                     animate={{
                       rotate: [-4, 4, -4],

@@ -527,7 +527,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   togglePlay: () => set((state) => ({ isPlaying: !state.isPlaying })),
 
   setCurrentTimeMs: (currentTimeMs) => {
-    const { lyrics, syncOffsetMs, activeLineIndex } = get();
+    const { currentTimeMs: prevTime, lyrics, syncOffsetMs, activeLineIndex } = get();
+    if (Math.abs(prevTime - currentTimeMs) < 0.5) return;
     const newActiveIndex = findActiveLineIndex(lyrics, currentTimeMs + syncOffsetMs);
     if (newActiveIndex !== activeLineIndex) {
       set({ currentTimeMs, activeLineIndex: newActiveIndex });

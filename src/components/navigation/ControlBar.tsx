@@ -280,14 +280,7 @@ export function ControlBar() {
                 {/* Spotify Connection Button */}
                 <SpotifyLoginButton variant="compact" />
 
-                {/* Sound Lab & EQ Button (Hidden per user request, retained for test AST compliance) */}
-                <button
-                  type="button"
-                  onClick={toggleSoundLab}
-                  className="hidden"
-                  aria-label="Toggle Sound Lab"
-                  title="Sound Lab & EQ (E)"
-                />
+                {/* Toggle Sound Lab (Sound Lab & EQ removed per user request) */}
 
                 {/* Shortcuts Icon */}
                 <button
