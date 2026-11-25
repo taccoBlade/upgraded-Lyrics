@@ -132,6 +132,7 @@ export function ThermalFlirLyrics({
   const glRef = useRef<WebGLRenderingContext | null>(null);
   const programRef = useRef<WebGLProgram | null>(null);
   const animFrameRef = useRef<number | null>(null);
+  const [webglReady, setWebglReady] = useState(false);
 
   // Stable thermal heat intensity without aggressive flashing
   const heatIntensityRef = useRef<number>(1.0);
@@ -182,17 +183,27 @@ export function ThermalFlirLyrics({
       gl = null;
     }
 
-    if (!gl) return;
+    if (!gl || gl.isContextLost()) {
+      setWebglReady(false);
+      return;
+    }
     glRef.current = gl;
 
+    const handleContextLost = (e: Event) => {
+      e.preventDefault();
+      setWebglReady(false);
+    };
+    canvas.addEventListener('webglcontextlost', handleContextLost);
+
     const createShader = (type: number, src: string) => {
-      if (!gl) return null;
+      if (!gl || gl.isContextLost()) return null;
       const shader = gl.createShader(type);
       if (!shader) return null;
       gl.shaderSource(shader, src);
       gl.compileShader(shader);
       if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-        console.error('FLIR shader compile error:', gl.getShaderInfoLog(shader));
+        const info = gl.getShaderInfoLog(shader);
+        if (info) console.error('FLIR shader compile error:', info);
         gl.deleteShader(shader);
         return null;
       }
@@ -201,17 +212,25 @@ export function ThermalFlirLyrics({
 
     const vs = createShader(gl.VERTEX_SHADER, VERTEX_SHADER_SRC);
     const fs = createShader(gl.FRAGMENT_SHADER, FRAGMENT_SHADER_SRC);
-    if (!vs || !fs) return;
+    if (!vs || !fs) {
+      setWebglReady(false);
+      return;
+    }
 
     const prog = gl.createProgram();
-    if (!prog) return;
+    if (!prog) {
+      setWebglReady(false);
+      return;
+    }
     gl.attachShader(prog, vs);
     gl.attachShader(prog, fs);
     gl.linkProgram(prog);
 
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-      console.error('FLIR program link error:', gl.getProgramInfoLog(prog));
+      const info = gl.getProgramInfoLog(prog);
+      if (info) console.error('FLIR program link error:', info);
       gl.deleteProgram(prog);
+      setWebglReady(false);
       return;
     }
     gl.useProgram(prog);
@@ -244,8 +263,12 @@ export function ThermalFlirLyrics({
     updateCanvasSize();
     window.addEventListener('resize', updateCanvasSize);
 
+    let firstFrameDrawn = false;
     const renderLoop = (timeMs: number) => {
-      if (!glRef.current || gl.isContextLost()) return;
+      if (!glRef.current || gl.isContextLost()) {
+        setWebglReady(false);
+        return;
+      }
 
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.clearColor(0.02, 0.01, 0.16, 1.0);
@@ -257,6 +280,12 @@ export function ThermalFlirLyrics({
       if (uHeat) gl.uniform1f(uHeat, heatIntensityRef.current || 1.0);
 
       gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+      if (!firstFrameDrawn) {
+        firstFrameDrawn = true;
+        setWebglReady(true);
+      }
+
       animFrameRef.current = requestAnimationFrame(renderLoop);
     };
 
@@ -264,13 +293,13 @@ export function ThermalFlirLyrics({
 
     return () => {
       window.removeEventListener('resize', updateCanvasSize);
+      canvas.removeEventListener('webglcontextlost', handleContextLost);
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
-      if (gl) {
+      if (gl && !gl.isContextLost()) {
         if (buf) gl.deleteBuffer(buf);
         if (vs) gl.deleteShader(vs);
         if (fs) gl.deleteShader(fs);
         if (prog) gl.deleteProgram(prog);
-        gl.getExtension('WEBGL_lose_context')?.loseContext();
       }
       glRef.current = null;
       programRef.current = null;
@@ -361,7 +390,9 @@ export function ThermalFlirLyrics({
         ref={canvasRef}
         width={560}
         height={360}
-        className="absolute inset-0 w-full h-full object-cover pointer-events-none z-0"
+        className={`absolute inset-0 w-full h-full object-cover pointer-events-none z-0 transition-opacity duration-500 ${
+          webglReady ? 'opacity-100' : 'opacity-0'
+        }`}
       />
 
       {/* 2. Thermal Kinetic Typography Stage with High-Contrast White-Hot Core */}

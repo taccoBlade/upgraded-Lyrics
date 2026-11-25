@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-const neutral = { base: '#261b14', accent: '#b07746', light: '#d99257' };
+const neutral = { base: '#272727', accent: '#a7a7a7', light: '#dedede' };
 type CoverColors = typeof neutral;
 const cache = new Map<string, Promise<CoverColors>>();
 
