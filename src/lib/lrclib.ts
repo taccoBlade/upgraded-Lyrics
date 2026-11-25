@@ -718,6 +718,46 @@ export async function fetchLyrics(
     }
   } catch {}
 
+  // 4. lyrics.ovh Plain Fallback (covers unreleased/leaked tracks absent from LRCLIB/Kugou/Netease)
+  try {
+    const ovhArtist = cleanArtistName(artistName);
+    const ovhTitle = cleanTrackTitle(trackName);
+    if (ovhArtist && ovhTitle) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 4500);
+      const ovhRes = await fetch(
+        `https://api.lyrics.ovh/v1/${encodeURIComponent(ovhArtist)}/${encodeURIComponent(ovhTitle)}`,
+        { signal: ctrl.signal }
+      );
+      clearTimeout(timer);
+      if (ovhRes.ok) {
+        const ovhData = await ovhRes.json();
+        const rawText = typeof ovhData?.lyrics === 'string' ? ovhData.lyrics.trim() : '';
+        if (rawText) {
+          const lines = rawText
+            .split(/\r?\n/)
+            .map((l: string) => l.trim())
+            .filter((l: string) => Boolean(l) && !/^\[.*\]$/.test(l));
+          if (lines.length > 0) {
+            const totalMs = (durationSeconds && durationSeconds > 10 ? durationSeconds : lines.length * 3.5) * 1000;
+            const stepMs = totalMs / (lines.length + 1);
+            const result: FetchLyricsResult = {
+              synced: lines.map((text: string, idx: number) => ({
+                timeMs: Math.round(Math.max(0, idx * stepMs + 1200)),
+                text,
+              })),
+              plain: rawText,
+              source: 'lrclib-plain-estimated',
+            };
+            setCachedLyrics(cacheKey, result);
+            console.log(`[Lyrics] Found via lyrics.ovh for "${trackName}"`);
+            return result;
+          }
+        }
+      }
+    }
+  } catch {}
+
   setCachedLyrics(cacheKey, null);
   return null;
 }

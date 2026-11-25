@@ -22,6 +22,8 @@ export interface StreamDescriptor {
   readonly providerId: string;
   /** Timestamp when the stream URL expires (if tokenized), in epoch ms */
   readonly expiresAt?: number;
+  /** Optional ordered mirror URLs if primary stream host fails or rate-limits */
+  readonly fallbackUrls?: readonly string[];
 }
 
 export interface GatekeepTrack {

@@ -19,6 +19,7 @@ export function AudioController() {
   const isRoutingRef = useRef<boolean>(false);
   const lastTrackChangeTimeRef = useRef<number>(Date.now());
   const lastSyncTimeMsRef = useRef<number>(0);
+  const fallbackIdxRef = useRef<number>(0);
 
   const mode = usePlayerStore((s) => s.mode);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
@@ -153,6 +154,7 @@ export function AudioController() {
 
     currentTrackIdRef.current = currentTrack.id;
     routedSrcRef.current = rawSrc;
+    fallbackIdxRef.current = 0;
     lastTrackChangeTimeRef.current = Date.now();
     const requestId = ++routeRequestIdRef.current;
     isRoutingRef.current = true;
@@ -169,8 +171,8 @@ export function AudioController() {
         const effectiveSrc = globalAudioBlobCache.get(rawSrc) ?? rawSrc;
         await soundCore.routeStream(effectiveSrc, expectedCORS);
 
-        // Background progressive pre-buffering into memory blob
-        if (!rawSrc.startsWith('blob:') && !globalAudioBlobCache.has(rawSrc) && typeof fetch !== 'undefined') {
+        // Background progressive pre-buffering into memory blob (only for CORS-enabled streams)
+        if (expectedCORS && !rawSrc.startsWith('blob:') && !globalAudioBlobCache.has(rawSrc) && typeof fetch !== 'undefined') {
           void (async () => {
             try {
               const res = await fetch(rawSrc);
@@ -475,6 +477,25 @@ export function AudioController() {
           }
         })();
         return;
+      }
+
+      // If native audio also failed (e.g. rate-limited/dead mirror), try next fallbackUrl
+      const state = usePlayerStore.getState();
+      const qTrack = state.queue.find((t) => t.id === state.currentTrack.id);
+      const fallbacks = qTrack?.stream?.fallbackUrls;
+      if (fallbacks && fallbackIdxRef.current < fallbacks.length) {
+        const nextUrl = fallbacks[fallbackIdxRef.current++];
+        console.warn(`[AudioController] Mirror failed, failing over to mirror #${fallbackIdxRef.current}:`, nextUrl);
+        void (async () => {
+          await soundCore.routeStream(nextUrl, false);
+          const nextEl = soundCore.getActiveElement();
+          if (nextEl) {
+            nextEl.load();
+            if (usePlayerStore.getState().isPlaying) {
+              await nextEl.play().catch(() => {});
+            }
+          }
+        })();
       }
     },
     []

@@ -33,6 +33,7 @@ interface UnreleasedTrack {
   quality?: string;
   durationMs: number;
   audioSrc: string;
+  fallbackUrls?: string[];
   artwork: string;
 }
 
@@ -59,6 +60,7 @@ function toGatekeepTrack(t: UnreleasedTrack): GatekeepTrack {
       requiresCORS: true,
       isPermitted: true,
       providerId: 'artistgrid',
+      fallbackUrls: t.fallbackUrls,
     },
   };
 }

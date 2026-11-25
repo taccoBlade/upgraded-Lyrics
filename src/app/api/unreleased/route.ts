@@ -19,6 +19,7 @@ export interface UnreleasedTrack {
   quality?: string;
   durationMs: number;
   audioSrc: string;
+  fallbackUrls?: string[];
   artwork: string;
 }
 
@@ -194,13 +195,27 @@ async function fetchTrackerTracks(sheetId: string, artistHint?: string) {
       }
       if (typeof item.url === 'string') candidateUrls.push(item.url);
 
-      let resolvedAudio: string | null = null;
+      const resolvedList: string[] = [];
+      const seenUrls = new Set<string>();
       for (const candidate of candidateUrls) {
-        resolvedAudio = resolveDirectAudioUrl(candidate);
-        if (resolvedAudio) break;
+        const resolved = resolveDirectAudioUrl(candidate);
+        if (resolved && !seenUrls.has(resolved)) {
+          seenUrls.add(resolved);
+          resolvedList.push(resolved);
+        }
       }
 
-      if (!resolvedAudio) continue;
+      if (resolvedList.length === 0) continue;
+
+      // Prefer most reliable/CORS-friendly hosts first: pillows > soundcloud > juicewrldapi > pixeldrain > gdrive
+      const hostRank = (u: string) => {
+        if (u.includes('api.pillows.su')) return 0;
+        if (u.includes('sc.monochrome.tf')) return 1;
+        if (u.includes('juicewrldapi.com')) return 2;
+        if (u.includes('fuck-unvaulted.artistgrid.cx/gd/')) return 4;
+        return 3;
+      };
+      resolvedList.sort((a, b) => hostRank(a) - hostRank(b));
 
       const rawTitle =
         typeof item.name === 'object' ? item.name?.title || item.name?.raw : item.name;
@@ -215,7 +230,8 @@ async function fetchTrackerTracks(sheetId: string, artistHint?: string) {
         leakDate: item.leak_date || undefined,
         quality: item.quality || undefined,
         durationMs: parseDurationMs(item.track_length),
-        audioSrc: resolvedAudio,
+        audioSrc: resolvedList[0],
+        fallbackUrls: resolvedList.length > 1 ? resolvedList.slice(1) : undefined,
         artwork,
       });
     }
