@@ -745,6 +745,7 @@ export async function fetchLyrics(
               synced: lines.map((text: string, idx: number) => ({
                 timeMs: Math.round(Math.max(0, idx * stepMs + 1200)),
                 text,
+                isEstimated: true,
               })),
               plain: rawText,
               source: 'lrclib-plain-estimated',

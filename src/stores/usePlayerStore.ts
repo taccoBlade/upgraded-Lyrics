@@ -146,14 +146,9 @@ function triggerDynamicLyricsFetch(trackId: string, title: string, artist: strin
           const eff = durationMs > 10000 ? durationMs : rawLines.length * 4000;
           const step = Math.floor(eff / (rawLines.length + 1));
           usePlayerStore.getState().setLyrics(
-            rawLines.map((text, idx) => ({ timeMs: Math.max(0, idx * step + 1500), text }))
+            rawLines.map((text, idx) => ({ timeMs: Math.max(0, idx * step + 1500), text, isEstimated: true }))
           );
-          return;
         }
-      }
-      const fallbackLines = await LyricsService.getInstance().fetchLyrics(title, artist, durationMs);
-      if (fallbackLines && fallbackLines.length > 0 && usePlayerStore.getState().currentTrack.id === trackId) {
-        usePlayerStore.getState().setLyrics(fallbackLines as any);
       }
     })
     .catch((err) => {
