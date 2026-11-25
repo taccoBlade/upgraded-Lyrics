@@ -1565,7 +1565,7 @@ export function AbyssalTrenchTheme({
       className={`fixed inset-0 w-screen h-screen overflow-hidden text-white flex flex-col items-center justify-center select-none pt-20 sm:pt-24 pb-24 sm:pb-28 px-6 bg-[#02080E] ${className}`}
     >
       {/* Framer Liquid Glass Chromatic Dispersion & Refraction Filter (LiquidGlass-Prod) */}
-      <svg className="absolute w-0 h-0 pointer-events-none" aria-hidden="true">
+      <svg className="absolute pointer-events-none opacity-0 -top-full -left-full" width="0" height="0" aria-hidden="true">
         <filter
           id="framer-liquid-glass"
           colorInterpolationFilters="sRGB"
@@ -1710,8 +1710,14 @@ export function AbyssalTrenchTheme({
       </svg>
 
       {/* Cinematic Real Deep Ocean Video Background (Hardware accelerated, zero mix-blend lag) */}
-      <div className="hidden md:block absolute inset-0 pointer-events-none -z-30 overflow-hidden select-none will-change-transform translate-z-0">
+      <div className="absolute inset-0 pointer-events-none z-0 overflow-hidden select-none will-change-transform translate-z-0">
         <video
+          ref={(el) => {
+            if (el) {
+              el.muted = true;
+              el.play().catch(() => {});
+            }
+          }}
           autoPlay
           loop
           muted
@@ -1720,11 +1726,11 @@ export function AbyssalTrenchTheme({
           disablePictureInPicture
           disableRemotePlayback
           src="/themes/google-ocean-video.mp4"
-          className="w-full h-full object-cover scale-[1.12] origin-[20%_20%] pointer-events-none opacity-80"
+          className="w-full h-full object-cover scale-[1.12] origin-[20%_20%] pointer-events-none opacity-85"
         />
         {/* Deep Mariana oceanic darkness gradient overlays (Standard hardware alpha composition, no mix-blend CPU stall) */}
-        <div className="absolute inset-0 bg-[#02080E]/40" />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#02080E] via-transparent to-[#02080E]/60" />
+        <div className="absolute inset-0 bg-[#02080E]/30" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#02080E] via-transparent to-[#02080E]/50" />
         {/* Watermark exclusion mask: eliminates bottom-right video logo on all screen sizes */}
         <div className="absolute -bottom-6 -right-6 w-80 h-52 bg-gradient-to-tl from-[#02080E] via-[#02080E]/95 to-transparent pointer-events-none" />
       </div>
@@ -1732,13 +1738,13 @@ export function AbyssalTrenchTheme({
       {/* WebGL Volumetric Ocean Background Shader Canvas */}
       <canvas
         ref={glCanvasRef}
-        className="absolute inset-0 w-full h-full pointer-events-none -z-20 mix-blend-screen opacity-70"
+        className="absolute inset-0 w-full h-full pointer-events-none z-1 mix-blend-screen opacity-70"
       />
 
       {/* Interactive Deep-Sea Pelagic Simulation Canvas */}
       <canvas
         ref={canvasRef}
-        className="absolute inset-0 w-full h-full pointer-events-none -z-10"
+        className="absolute inset-0 w-full h-full pointer-events-none z-2"
       />
 
       {/* Bespoke Cover Transition Ambient Viscous Water Dispersion */}
@@ -1771,8 +1777,10 @@ export function AbyssalTrenchTheme({
               <img
                 src={activeTrack.albumArt}
                 alt=""
-                crossOrigin="anonymous"
                 className="w-full h-full object-cover"
+                onError={(e) => {
+                  (e.currentTarget as HTMLElement).style.display = 'none';
+                }}
               />
             </motion.div>
           </div>
@@ -1818,6 +1826,7 @@ export function AbyssalTrenchTheme({
                   className="relative font-pacifico text-3xl sm:text-5xl md:text-6xl tracking-wide text-[#F0F8F8] leading-relaxed select-none"
                   style={{
                     filter: 'url(#framer-liquid-glass)',
+                    textShadow: '0 0 25px rgba(0, 240, 255, 0.45), 0 2px 14px rgba(2, 8, 14, 0.95)',
                   }}
                 >
                   {wordTimings.length > 0 ? (

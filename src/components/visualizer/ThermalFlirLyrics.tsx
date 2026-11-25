@@ -74,6 +74,20 @@ void main() {
   float thermalRipples = sin(uv.y * 14.0 + u_time * 1.6) * cos(uv.x * 12.0 - u_time * 1.2) * 0.04;
   baseHeat += thermalRipples;
 
+  // Modulate with album artwork heat contour if available
+  if (u_has_album > 0.5) {
+    vec4 tex = texture2D(u_album_texture, uv);
+    float luma = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
+    baseHeat = mix(baseHeat, luma * 0.85 + 0.15, 0.35);
+  }
+
+  // Dissipation shockwave pulse
+  if (u_shockwave.z > 0.0 && u_shockwave.z < 1.0) {
+    float dist = length(uv - u_shockwave.xy);
+    float ring = exp(-abs(dist - u_shockwave.z * 0.7) * 24.0) * (1.0 - u_shockwave.z);
+    baseHeat += ring * 0.25;
+  }
+
   // Isothermal stepping / thermal contour lines
   float contours = sin(baseHeat * 28.0);
   if (abs(contours) < 0.07) {
@@ -177,7 +191,7 @@ export function ThermalFlirLyrics({
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    const gl = canvas.getContext('webgl', { alpha: false, depth: false, antialias: false });
+    const gl = canvas.getContext('webgl', { alpha: true, depth: false, antialias: false });
     if (!gl) return;
     glRef.current = gl;
 
@@ -187,12 +201,13 @@ export function ThermalFlirLyrics({
       if (!glRef.current) return;
       const curGl = glRef.current;
 
-      if (albumTextureRef.current) {
-        curGl.deleteTexture(albumTextureRef.current);
-        albumTextureRef.current = null;
+      if (!url) {
+        if (albumTextureRef.current) {
+          curGl.deleteTexture(albumTextureRef.current);
+          albumTextureRef.current = null;
+        }
+        return;
       }
-
-      if (!url) return;
 
       const img = new Image();
       img.crossOrigin = 'anonymous';
@@ -215,19 +230,20 @@ export function ThermalFlirLyrics({
         curGl.texParameteri(curGl.TEXTURE_2D, curGl.TEXTURE_MIN_FILTER, curGl.LINEAR);
         curGl.texParameteri(curGl.TEXTURE_2D, curGl.TEXTURE_MAG_FILTER, curGl.LINEAR);
         try {
+          curGl.pixelStorei(curGl.UNPACK_FLIP_Y_WEBGL, 1);
           curGl.texImage2D(curGl.TEXTURE_2D, 0, curGl.RGBA, curGl.RGBA, curGl.UNSIGNED_BYTE, imageSource);
           albumTextureRef.current = tex;
         } catch {
           curGl.deleteTexture(tex);
+          albumTextureRef.current = null;
         }
       };
 
       img.onload = () => applyTexture(img);
       img.onerror = () => {
-        if (img.crossOrigin) {
-          const fallback = new Image();
-          fallback.onload = () => applyTexture(fallback);
-          fallback.src = url;
+        if (albumTextureRef.current) {
+          curGl.deleteTexture(albumTextureRef.current);
+          albumTextureRef.current = null;
         }
       };
 
@@ -301,18 +317,20 @@ export function ThermalFlirLyrics({
     window.addEventListener('resize', updateCanvasSize);
 
     const renderLoop = (timeMs: number) => {
-      gl.viewport(0, 0, canvas.width, canvas.height);
-      gl.uniform1f(uTime, timeMs * 0.001);
-      gl.uniform2f(uRes, canvas.width, canvas.height);
-      gl.uniform3f(uShock, 0.5, 0.5, 0.0);
-      gl.uniform1f(uHeat, heatIntensityRef.current);
+      if (!glRef.current || gl.isContextLost()) return;
 
-      if (albumTextureRef.current) {
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      if (uTime) gl.uniform1f(uTime, timeMs * 0.001);
+      if (uRes) gl.uniform2f(uRes, canvas.width, canvas.height);
+      if (uShock) gl.uniform3f(uShock, 0.5, 0.5, 0.0);
+      if (uHeat) gl.uniform1f(uHeat, heatIntensityRef.current || 1.0);
+
+      if (albumTextureRef.current && uAlbum && uHasAlbum) {
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, albumTextureRef.current);
         gl.uniform1i(uAlbum, 0);
         gl.uniform1f(uHasAlbum, 1.0);
-      } else {
+      } else if (uHasAlbum) {
         gl.uniform1f(uHasAlbum, 0.0);
       }
 
@@ -390,8 +408,10 @@ export function ThermalFlirLyrics({
                 <img
                   src={activeTrack.albumArt}
                   alt={activeTrack.album || activeTrack.title}
-                  crossOrigin="anonymous"
                   className="w-full h-full object-cover filter invert hue-rotate-[185deg] contrast-[175%] saturate-[150%] brightness-[1.05] mix-blend-screen transition-all duration-700"
+                  onError={(e) => {
+                    (e.currentTarget as HTMLElement).style.display = 'none';
+                  }}
                 />
 
                 {/* Sub-Zero Cryogenic Core Glow */}
@@ -423,7 +443,7 @@ export function ThermalFlirLyrics({
         ref={canvasRef}
         width={560}
         height={360}
-        className="absolute inset-0 w-full h-full object-cover opacity-90 filter saturate-150 pointer-events-none"
+        className="absolute inset-0 w-full h-full object-cover opacity-90 filter saturate-150 pointer-events-none z-0"
       />
 
       {/* 2. Thermal Kinetic Typography Stage with High-Contrast White-Hot Core */}

@@ -50,8 +50,10 @@ export function ThemeBackgroundCover() {
             <img
               src={albumArt}
               alt=""
-              crossOrigin="anonymous"
               className="h-full w-full object-cover blur-[80px] saturate-125 scale-110 pointer-events-none"
+              onError={(e) => {
+                (e.currentTarget as HTMLElement).style.display = 'none';
+              }}
             />
           </motion.div>
         )}
@@ -89,8 +91,8 @@ export function ThemeBackgroundCover() {
           initial={{ opacity: 0 }}
           animate={
             phase === 'exit'
-              ? { opacity: [0, 0.9, 0.95], backgroundColor: ['#000', '#FF3028', '#FFFFFF'] }
-              : { opacity: [0.9, 0.3, 0], backgroundColor: ['#020418', '#38004C', '#000'] }
+              ? { opacity: [0, 0.6, 0], backgroundColor: ['#000', '#FF3028', '#000'] }
+              : { opacity: [0.6, 0.2, 0], backgroundColor: ['#020418', '#38004C', '#000'] }
           }
           transition={{ duration: phase === 'exit' ? 0.6 : 0.9, ease: 'easeInOut' }}
           className="absolute inset-0 pointer-events-none z-20 mix-blend-screen"
