@@ -6,6 +6,8 @@ import { usePlayerStore, DEFAULT_SYNC_OFFSET_MS } from '@/stores/usePlayerStore'
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
 import { useFullscreen } from '@/hooks/useFullscreen';
 import { triggerHaptic } from '@/lib/haptics';
+import amber from '@/components/AmberLight.module.css';
+import { useCoverColors } from '@/hooks/useCoverColors';
 import { playMechanicalClick } from '@/lib/soundFx';
 import { DockThumbnailCover } from './DockThumbnailCover';
 import { SpotifyBrandIcon } from '@/components/auth/SpotifyLoginButton';
@@ -47,6 +49,7 @@ export function PersistentPlaybackDock() {
   const setSyncOffsetMs = usePlayerStore((s) => s.setSyncOffsetMs);
   const volume = usePlayerStore((s) => s.volume);
   const isMuted = usePlayerStore((s) => s.isMuted);
+  const colors = useCoverColors(currentTrack?.albumArt);
   const setVolume = usePlayerStore((s) => s.setVolume);
   const toggleMute = usePlayerStore((s) => s.toggleMute);
   const isSearchDrawerOpen = usePlayerStore((s) => s.isSearchDrawerOpen);
@@ -72,6 +75,30 @@ export function PersistentPlaybackDock() {
   const [hoverTimeMs, setHoverTimeMs] = useState<number | null>(null);
   const [hoverPositionPct, setHoverPositionPct] = useState<number>(0);
   const scrubberRef = useRef<HTMLDivElement | null>(null);
+  const dockContainerRef = useRef<HTMLDivElement | null>(null);
+  const pathRef = useRef<SVGPathElement | null>(null);
+  const [dockWidth, setDockWidth] = useState<number>(480);
+  const [companionPos, setCompanionPos] = useState<{ x: number; y: number }>({ x: 16, y: 1 });
+
+  // Measure dock width for curved progress path
+  useEffect(() => {
+    const updateWidth = () => {
+      if (dockContainerRef.current) {
+        const w = dockContainerRef.current.getBoundingClientRect().width;
+        if (w > 0) setDockWidth(w);
+      }
+    };
+    updateWidth();
+    const observer = new ResizeObserver(updateWidth);
+    if (dockContainerRef.current) {
+      observer.observe(dockContainerRef.current);
+    }
+    window.addEventListener('resize', updateWidth);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', updateWidth);
+    };
+  }, []);
 
   const calculateSeekTimeFromEvent = (clientX: number): number => {
     if (!scrubberRef.current) return 0;
@@ -204,6 +231,26 @@ export function PersistentPlaybackDock() {
 
   const displayedTimeMs = isDraggingScrubber && hoverTimeMs !== null ? hoverTimeMs : currentTimeMs;
   const progressPct = durationMs > 0 ? Math.max(0, Math.min(100, (displayedTimeMs / durationMs) * 100)) : 0;
+
+  const cornerRadius = 16;
+  const curvePath = `M 1,${cornerRadius} A ${cornerRadius - 1},${cornerRadius - 1} 0 0 1 ${cornerRadius},1 L ${Math.max(cornerRadius, dockWidth - cornerRadius)},1 A ${cornerRadius - 1},${cornerRadius - 1} 0 0 1 ${dockWidth - 1},${cornerRadius}`;
+  const arcLen = (Math.PI / 2) * (cornerRadius - 1);
+  const flatLen = Math.max(0, dockWidth - 2 * cornerRadius);
+  const totalCurveLength = 2 * arcLen + flatLen;
+
+  useEffect(() => {
+    if (pathRef.current) {
+      try {
+        const d = (progressPct / 100) * totalCurveLength;
+        const pt = pathRef.current.getPointAtLength(d);
+        if (pt && Number.isFinite(pt.x) && Number.isFinite(pt.y)) {
+          setCompanionPos({ x: pt.x, y: pt.y });
+        }
+      } catch {
+        // Fallback
+      }
+    }
+  }, [progressPct, totalCurveLength]);
 
   const formatTime = (totalSec: number) => {
     const m = Math.floor(totalSec / 60);
@@ -368,9 +415,28 @@ export function PersistentPlaybackDock() {
         </AnimatePresence>
 
         <motion.div
+          ref={dockContainerRef}
           layout
           className="relative rounded-2xl bg-[#08090D]/90 backdrop-blur-2xl border border-white/15 px-3 py-1.5 sm:px-3 sm:py-2 shadow-[0_16px_50px_rgba(0,0,0,0.85)]"
+          style={{
+            '--art-base': colors.base !== '#272727' ? colors.base : '#059669',
+            '--art-accent': colors.accent !== '#a7a7a7' ? colors.accent : '#10B981',
+            '--art-light': colors.light !== '#dedede' ? colors.light : '#6EE7B7',
+          } as React.CSSProperties}
         >
+          {/* Dynamic Ambient Underglow Light (Matching Theme Selector, strictly along bottom rim) */}
+          <div
+            className="absolute -bottom-2 inset-x-6 sm:inset-x-10 h-3 rounded-full blur-[10px] opacity-90 pointer-events-none -z-10 overflow-hidden"
+            aria-hidden="true"
+          >
+            <div className={`w-full h-full ${amber.light}`} />
+          </div>
+          <div
+            className="absolute -bottom-[1px] inset-x-8 sm:inset-x-12 h-[2px] rounded-full opacity-95 pointer-events-none z-10 overflow-hidden shadow-[0_0_12px_var(--art-accent)]"
+            aria-hidden="true"
+          >
+            <div className={`w-full h-full ${amber.light}`} />
+          </div>
           <AnimatePresence mode="wait">
             {!isPlayingSong ? (
               /* Centered Idle State: "Play song from Spotify" */
@@ -399,42 +465,6 @@ export function PersistentPlaybackDock() {
                     <span>Waiting for playback...</span>
                   </span>
                 </div>
-
-                {/* Quick Online Catalog Search & Sound Lab Buttons */}
-                <div className="ml-auto flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      triggerHaptic('light');
-                      setIsSearchDrawerOpen(true);
-                    }}
-                    className="px-2.5 py-1 rounded-full bg-white/5 hover:bg-white/10 text-neutral-300 hover:text-white transition flex items-center gap-1.5 text-xs border border-white/5 cursor-pointer"
-                    title="Search Online Catalog (/)"
-                    aria-label="Open online music catalog"
-                  >
-                    <Search size={12} className="text-[#1DB954]" />
-                    <span className="text-[11px] font-medium text-white/90">Catalog</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      triggerHaptic('light');
-                      setIsSoundLabOpen(!isSoundLabOpen);
-                    }}
-                    className={`p-1.5 rounded-full bg-white/5 hover:bg-white/10 transition flex items-center justify-center border cursor-pointer ${
-                      isSoundLabOpen || isDspActive
-                        ? 'border-emerald-500/50 text-emerald-400'
-                        : 'border-white/5 text-neutral-300 hover:text-white'
-                    }`}
-                    title="Sound Lab & EQ (E)"
-                    aria-label="Sound Lab & Equalizer"
-                  >
-                    <SlidersHorizontal size={12} />
-                  </button>
-                </div>
               </motion.div>
             ) : (
               /* Active Playback Dock State */
@@ -446,30 +476,59 @@ export function PersistentPlaybackDock() {
                 transition={{ duration: 0.25 }}
               >
                 {/* Curved Integrated Progress Bar hugging the dock's rounded top contour */}
+                <svg
+                  className="absolute -top-[1.5px] inset-x-0 h-5 w-full pointer-events-none z-30 overflow-visible"
+                  viewBox={`0 0 ${dockWidth} 18`}
+                >
+                  <defs>
+                    <linearGradient id="dock-progress-grad" x1="0" y1="0" x2="1" y2="0">
+                      <stop offset="0%" stopColor="#10B981" />
+                      <stop offset="100%" stopColor="#1DB954" />
+                    </linearGradient>
+                    <filter id="dock-progress-glow" x="-20%" y="-20%" width="140%" height="140%">
+                      <feDropShadow dx="0" dy="0" stdDeviation="2.5" floodColor="#1DB954" floodOpacity="0.8" />
+                    </filter>
+                  </defs>
+                  {/* How much is left: subtle translucent rim track */}
+                  <path
+                    d={curvePath}
+                    fill="none"
+                    stroke="rgba(255, 255, 255, 0.16)"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                  />
+                  {/* How much is played: glowing emerald curved stroke */}
+                  <path
+                    ref={pathRef}
+                    d={curvePath}
+                    fill="none"
+                    stroke="url(#dock-progress-grad)"
+                    strokeWidth="3.2"
+                    strokeLinecap="round"
+                    filter="url(#dock-progress-glow)"
+                    strokeDasharray={totalCurveLength}
+                    strokeDashoffset={totalCurveLength * (1 - progressPct / 100)}
+                    style={{
+                      transition: isDraggingScrubber ? 'none' : 'stroke-dashoffset 80ms linear',
+                    }}
+                  />
+                </svg>
+
+                {/* Interactive Seek Scrubber Trigger */}
                 <div
                   ref={scrubberRef}
                   onPointerDown={handlePointerDown}
                   onPointerMove={handlePointerMove}
                   onPointerUp={handlePointerUp}
                   onPointerLeave={handlePointerLeave}
-                  className="group/scrubber absolute top-0 inset-x-0 h-3 cursor-pointer z-30 flex items-start -translate-y-1/2 px-1 sm:px-1.5"
+                  className="group/scrubber absolute -top-2 inset-x-0 h-6 cursor-pointer z-40 flex items-start px-2"
                   title="Click or drag to seek"
                   data-testid="interactive-seek-scrubber"
                 >
-                  <div className="w-full h-[3px] group-hover/scrubber:h-[5px] bg-white/[0.12] group-hover/scrubber:bg-white/[0.22] rounded-full overflow-hidden transition-all duration-150 shadow-[0_1px_4px_rgba(0,0,0,0.6)]">
-                    <div
-                      className="h-full bg-gradient-to-r from-emerald-500 to-[#1DB954] shadow-[0_0_12px_#1DB954] rounded-full"
-                      style={{
-                        width: `${progressPct}%`,
-                        transition: isDraggingScrubber ? 'none' : 'width 80ms linear',
-                      }}
-                    />
-                  </div>
-
                   {/* Time Preview Tooltip */}
                   {(hoverTimeMs !== null || isDraggingScrubber) && (
                     <div
-                      className="absolute -top-7 -translate-x-1/2 px-2 py-0.5 rounded-full bg-black/90 border border-white/20 text-[10px] font-mono text-white pointer-events-none shadow-lg z-40 select-none backdrop-blur-md"
+                      className="absolute -top-7 -translate-x-1/2 px-2 py-0.5 rounded-full bg-black/90 border border-white/20 text-[10px] font-mono text-white pointer-events-none shadow-lg z-50 select-none backdrop-blur-md"
                       style={{
                         left: `${hoverPositionPct}%`,
                       }}
@@ -485,13 +544,13 @@ export function PersistentPlaybackDock() {
                   visualizerMode === 'constellation' ||
                   visualizerMode === 'spotify-card-3d') && (
                   <motion.div
-                    className="absolute -top-2.5 -translate-x-1/2 pointer-events-none z-20 flex items-center justify-center select-none"
+                    className="absolute pointer-events-none z-30 flex items-center justify-center select-none -translate-x-1/2 -translate-y-1/2"
                     style={{
-                      left: `${Math.max(2, Math.min(98, progressPct))}%`,
-                      transition: 'left 80ms linear',
+                      left: companionPos.x,
+                      top: companionPos.y,
+                      transition: isDraggingScrubber ? 'none' : 'left 80ms linear, top 80ms linear',
                     }}
                     animate={{
-                      y: [0, -2, 0, 1.5, 0],
                       rotate: [-4, 4, -4],
                     }}
                     transition={{
@@ -680,20 +739,7 @@ export function PersistentPlaybackDock() {
                         <ListMusic size={13} />
                       </button>
 
-                      {/* Search Online Catalog Button */}
-                      <button
-                        onClick={() => {
-                          triggerHaptic('light');
-                          setIsSearchDrawerOpen(!isSearchDrawerOpen);
-                        }}
-                        className={`w-7 h-7 flex items-center justify-center transition cursor-pointer hover:scale-110 active:scale-95 ${
-                          isSearchDrawerOpen ? 'text-[#1DB954]' : 'text-neutral-400 hover:text-white'
-                        }`}
-                        title="Search Catalog (/)"
-                        aria-label="Search Catalog"
-                      >
-                        <Search size={13} />
-                      </button>
+
 
                       <button
                         onClick={toggleFullscreen}

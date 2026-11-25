@@ -315,26 +315,7 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
         }
       }
 
-      // 3. Faint Celestial Constellation Blueprint Wireframe (Sacred Geometry)
-      if (nodeCount > 1) {
-        ctx.save();
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
-        ctx.lineWidth = 0.9;
-        ctx.globalAlpha = 0.5 * enterAlpha * dissolveAlpha;
-        ctx.setLineDash([3, 5]);
-        ctx.beginPath();
-        for (let i = 0; i < nodeCount - 1; i++) {
-          const n1 = currentNodes[i];
-          const n2 = currentNodes[i + 1];
-          if (n1 && n2) {
-            ctx.moveTo(n1.x, n1.y);
-            ctx.lineTo(n2.x, n2.y);
-          }
-        }
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.restore();
-      }
+      // Constellation reveals progressively: future path is hidden until the starlight trail arrives
 
       // 4. Calculate Continuous Focal Travelling Star Position
       let focalStarX = currentNodes[0]?.x ?? 0;
@@ -540,23 +521,7 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
           ctx.arc(node.x, node.y, coreRadius, 0, Math.PI * 2);
           ctx.fill();
         } else if (isFuture) {
-          // Dormant Unvisited Star: Delicate faint node in the background (no jumping surprise)
-          drawCelestialStar(
-            ctx,
-            node.x,
-            node.y,
-            10,
-            currentPalette.starInactive,
-            false,
-            0.28 * enterAlpha * dissolveAlpha,
-            0
-          );
-
-          ctx.fillStyle = '#FFFFFF';
-          ctx.globalAlpha = 0.35 * enterAlpha * dissolveAlpha;
-          ctx.beginPath();
-          ctx.arc(node.x, node.y, 1.8, 0, Math.PI * 2);
-          ctx.fill();
+          // Future stars remain completely hidden in deep cosmic space until the starlight trail arrives
         }
 
         // Lyrical Word Typography
@@ -592,15 +557,7 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
               ctx.globalAlpha = 0.82 * enterAlpha * dissolveAlpha;
               ctx.fillText(cleanText, node.x, node.y + textOffsetY);
             } else if (isFuture) {
-              const fontSize = isMobile ? 12 : 13;
-              ctx.font = getCanvasFontForWord(cleanText, 'constellation', fontSize, 400);
-              ctx.textAlign = 'center';
-              ctx.textBaseline = isElevated ? 'bottom' : 'top';
-              const textOffsetY = isElevated ? -(isMobile ? 10 : 14) : (isMobile ? 10 : 14);
-
-              ctx.fillStyle = '#FFFFFF';
-              ctx.globalAlpha = 0.22 * enterAlpha * dissolveAlpha;
-              ctx.fillText(cleanText, node.x, node.y + textOffsetY);
+              // Future lyrics remain hidden until vocal onset arrival
             }
           }
         }
