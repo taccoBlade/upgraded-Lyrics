@@ -1,9 +1,8 @@
 'use client';
 
-import React, { useEffect, useRef, useState, useMemo } from 'react';
+import React, { useEffect, useRef, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
-import { useThemeLifecycle } from '@/hooks/useThemeLifecycle';
 import { LyricLine } from '@/lib/lrclib';
 import { useThemeTransition } from './ThemeTransitionOrchestrator';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
@@ -33,17 +32,19 @@ uniform float u_time;
 uniform vec2 u_resolution;
 uniform vec3 u_shockwave; // x, y, progress (0..1)
 uniform float u_heat_intensity;
+uniform sampler2D u_album_texture;
+uniform float u_has_album;
 
 // Genuine Ironbow thermal gradient mapping:
 // 0.0: deep midnight navy/purple -> 0.25: bruised crimson -> 0.50: vibrant orange -> 0.75: vivid yellow -> 1.0: white-hot
 vec3 ironbow(float t) {
   t = clamp(t, 0.0, 1.0);
-  vec3 c0 = vec3(0.02, 0.01, 0.16); // deep midnight navy
-  vec3 c1 = vec3(0.35, 0.02, 0.48); // bruised violet
-  vec3 c2 = vec3(0.88, 0.06, 0.10); // crimson red
-  vec3 c3 = vec3(1.0, 0.48, 0.0);   // electric fiery orange
-  vec3 c4 = vec3(1.0, 0.88, 0.15);  // radiant golden yellow
-  vec3 c5 = vec3(1.0, 1.0, 1.0);    // white-hot
+  vec3 c0 = vec3(0.01, 0.01, 0.14); // deep navy
+  vec3 c1 = vec3(0.26, 0.0, 0.42);  // bruised violet
+  vec3 c2 = vec3(0.85, 0.08, 0.12); // crimson
+  vec3 c3 = vec3(1.0, 0.55, 0.0);   // electric orange
+  vec3 c4 = vec3(1.0, 0.95, 0.35);  // vibrant yellow
+  vec3 c5 = vec3(1.0, 1.0, 1.0);    // hot white
 
   if (t < 0.20) return mix(c0, c1, t / 0.20);
   if (t < 0.40) return mix(c1, c2, (t - 0.20) / 0.20);
@@ -60,36 +61,33 @@ float sensorNoise(vec2 co) {
 void main() {
   vec2 uv = v_uv;
   
-  // Smooth convective atmospheric currents & thermal ripples
-  float wave1 = sin(uv.x * 4.5 + u_time * 0.9) * cos(uv.y * 3.8 - u_time * 0.7);
-  float wave2 = sin(uv.y * 7.0 + u_time * 1.2 + wave1) * 0.5 + 0.5;
+  // Convective atmospheric currents & thermal ripples (smooth, gentle)
+  float wave1 = sin(uv.x * 6.0 + u_time * 1.1) * cos(uv.y * 5.0 - u_time * 0.9);
+  float wave2 = sin(uv.y * 9.0 + u_time * 1.4 + wave1) * 0.5 + 0.5;
   
-  // Authentic Ironbow Thermal Heat Field (Crimson Red Top -> Radiant Golden Yellow Center -> Deep Purple Bottom)
-  float baseHeat = 0.28 + 0.40 * sin(uv.y * 3.14159) + wave2 * 0.08;
-  baseHeat += sin(length(uv - 0.5) * 8.0 - u_time * 1.2) * 0.02;
+  // Base procedural heat field
+  float baseHeat = 0.22 + uv.y * 0.12 + wave2 * 0.32;
+  baseHeat += sin(length(uv - 0.5) * 10.0 - u_time * 1.8) * 0.03;
 
   // Atmospheric convective thermal circulation
-  float thermalRipples = sin(uv.y * 12.0 + u_time * 1.4) * cos(uv.x * 10.0 - u_time * 1.1) * 0.02;
+  float thermalRipples = sin(uv.y * 14.0 + u_time * 1.6) * cos(uv.x * 12.0 - u_time * 1.2) * 0.04;
   baseHeat += thermalRipples;
 
-  // Dissipation shockwave pulse
-  if (u_shockwave.z > 0.0 && u_shockwave.z < 1.0) {
-    float dist = length(uv - u_shockwave.xy);
-    float ring = exp(-abs(dist - u_shockwave.z * 0.7) * 24.0) * (1.0 - u_shockwave.z);
-    baseHeat += ring * 0.12;
+  // Isothermal stepping / thermal contour lines
+  float contours = sin(baseHeat * 28.0);
+  if (abs(contours) < 0.07) {
+    baseHeat += 0.03;
   }
 
   // Microbolometer sensor fixed-pattern noise
-  float noise = (sensorNoise(uv + u_time * 0.008) - 0.5) * 0.015;
+  float noise = (sensorNoise(uv + u_time * 0.008) - 0.5) * 0.025;
   baseHeat += noise;
 
   // Horizontal scanline sweep
-  float scanline = sin(uv.y * u_resolution.y * 0.75 + u_time * 5.0) * 0.01;
+  float scanline = sin(uv.y * u_resolution.y * 0.75 + u_time * 5.0) * 0.015;
   baseHeat += scanline;
 
-  // Strict clamp: [0.22, 0.78] guarantees rich fiery crimson, vibrant orange and golden yellow (never reaches >= 0.85 white washout)
-  float intensity = clamp(u_heat_intensity, 0.8, 1.2);
-  baseHeat = clamp(baseHeat * intensity, 0.22, 0.78);
+  baseHeat = clamp(baseHeat * u_heat_intensity, 0.0, 1.0);
   vec3 color = ironbow(baseHeat);
   gl_FragColor = vec4(color, 1.0);
 }
@@ -119,40 +117,44 @@ export function ThermalFlirLyrics({
     return computeLineWordTimings(currentLine, nextLine ? nextLine.timeMs : undefined, currentTrack.durationMs);
   }, [currentLine, nextLine, currentTrack.durationMs]);
 
-  // Milestone 10: 60 FPS FrameBus subscription for selective word sync
-  const [activeWordIndex, setActiveWordIndex] = useState(-1);
-  const latestSnapshotRef = useThemeLifecycle({
-    onFrame: (snap) => {
-      const nextIdx = resolveWordSyncState(lineWords, snap.timeMs + usePlayerStore.getState().syncOffsetMs).activeWordIndex;
-      setActiveWordIndex((prev) => (prev !== nextIdx ? nextIdx : prev));
-    },
-  });
+  // Selective word sync: only re-renders when active word advances
+  const activeWordIndex = usePlayerStore((s) =>
+    resolveWordSyncState(lineWords, s.currentTimeMs + s.syncOffsetMs).activeWordIndex
+  );
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const glRef = useRef<WebGLRenderingContext | null>(null);
   const programRef = useRef<WebGLProgram | null>(null);
   const animFrameRef = useRef<number | null>(null);
-  const [webglReady, setWebglReady] = useState(false);
+  const albumTextureRef = useRef<WebGLTexture | null>(null);
+  const loadTextureRef = useRef<((url?: string | null) => void) | null>(null);
 
   // Stable thermal heat intensity without aggressive flashing
   const heatIntensityRef = useRef<number>(1.0);
 
+  // Synchronize album artwork texture and heat bloom when track changes
+  useEffect(() => {
+    if (loadTextureRef.current) {
+      loadTextureRef.current(activeTrack.albumArt);
+    }
+  }, [activeTrack.albumArt]);
+
   // Dynamic heat bloom modulation during track transition
   useEffect(() => {
     if (phase === 'exit') {
-      heatIntensityRef.current = 1.3;
+      heatIntensityRef.current = 2.4;
       const t = setTimeout(() => {
-        heatIntensityRef.current = 0.8;
+        heatIntensityRef.current = 0.2;
       }, 350);
       return () => clearTimeout(t);
     } else if (phase === 'enter') {
-      heatIntensityRef.current = 0.8;
+      heatIntensityRef.current = 0.3;
       const startTime = performance.now();
       let reqId: number;
       const ramp = (now: number) => {
-        const elapsed = (now - startTime) / 600;
+        const elapsed = (now - startTime) / 900;
         if (elapsed < 1) {
-          heatIntensityRef.current = 0.8 + elapsed * 0.2;
+          heatIntensityRef.current = 0.3 + elapsed * 0.7;
           reqId = requestAnimationFrame(ramp);
         } else {
           heatIntensityRef.current = 1.0;
@@ -170,40 +172,77 @@ export function ThermalFlirLyrics({
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    let gl: WebGLRenderingContext | null = null;
-    try {
-      gl = canvas.getContext('webgl', {
-        alpha: true,
-        depth: false,
-        stencil: false,
-        antialias: false,
-        powerPreference: 'high-performance',
-      });
-    } catch {
-      gl = null;
-    }
-
-    if (!gl || gl.isContextLost()) {
-      setWebglReady(false);
-      return;
-    }
+    const gl = canvas.getContext('webgl', { alpha: false, depth: false, antialias: false });
+    if (!gl) return;
     glRef.current = gl;
 
-    const handleContextLost = (e: Event) => {
-      e.preventDefault();
-      setWebglReady(false);
+    let destroyed = false;
+
+    const updateTexture = (url?: string | null) => {
+      if (!glRef.current) return;
+      const curGl = glRef.current;
+
+      if (albumTextureRef.current) {
+        curGl.deleteTexture(albumTextureRef.current);
+        albumTextureRef.current = null;
+      }
+
+      if (!url) return;
+
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+
+      let applied = false;
+      const applyTexture = (imageSource: HTMLImageElement) => {
+        if (applied || destroyed || !glRef.current || glRef.current !== curGl) return;
+        applied = true;
+
+        if (albumTextureRef.current) {
+          curGl.deleteTexture(albumTextureRef.current);
+          albumTextureRef.current = null;
+        }
+
+        const tex = curGl.createTexture();
+        if (!tex) return;
+        curGl.bindTexture(curGl.TEXTURE_2D, tex);
+        curGl.texParameteri(curGl.TEXTURE_2D, curGl.TEXTURE_WRAP_S, curGl.CLAMP_TO_EDGE);
+        curGl.texParameteri(curGl.TEXTURE_2D, curGl.TEXTURE_WRAP_T, curGl.CLAMP_TO_EDGE);
+        curGl.texParameteri(curGl.TEXTURE_2D, curGl.TEXTURE_MIN_FILTER, curGl.LINEAR);
+        curGl.texParameteri(curGl.TEXTURE_2D, curGl.TEXTURE_MAG_FILTER, curGl.LINEAR);
+        try {
+          curGl.texImage2D(curGl.TEXTURE_2D, 0, curGl.RGBA, curGl.RGBA, curGl.UNSIGNED_BYTE, imageSource);
+          albumTextureRef.current = tex;
+        } catch {
+          curGl.deleteTexture(tex);
+        }
+      };
+
+      img.onload = () => applyTexture(img);
+      img.onerror = () => {
+        if (img.crossOrigin) {
+          const fallback = new Image();
+          fallback.onload = () => applyTexture(fallback);
+          fallback.src = url;
+        }
+      };
+
+      img.src = url;
+      if (img.complete && img.naturalWidth > 0) {
+        applyTexture(img);
+      }
     };
-    canvas.addEventListener('webglcontextlost', handleContextLost);
+
+    loadTextureRef.current = updateTexture;
+    if (currentTrack.albumArt) {
+      updateTexture(currentTrack.albumArt);
+    }
 
     const createShader = (type: number, src: string) => {
-      if (!gl || gl.isContextLost()) return null;
       const shader = gl.createShader(type);
       if (!shader) return null;
       gl.shaderSource(shader, src);
       gl.compileShader(shader);
       if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-        const info = gl.getShaderInfoLog(shader);
-        if (info) console.error('FLIR shader compile error:', info);
         gl.deleteShader(shader);
         return null;
       }
@@ -212,25 +251,16 @@ export function ThermalFlirLyrics({
 
     const vs = createShader(gl.VERTEX_SHADER, VERTEX_SHADER_SRC);
     const fs = createShader(gl.FRAGMENT_SHADER, FRAGMENT_SHADER_SRC);
-    if (!vs || !fs) {
-      setWebglReady(false);
-      return;
-    }
+    if (!vs || !fs) return;
 
     const prog = gl.createProgram();
-    if (!prog) {
-      setWebglReady(false);
-      return;
-    }
+    if (!prog) return;
     gl.attachShader(prog, vs);
     gl.attachShader(prog, fs);
     gl.linkProgram(prog);
 
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-      const info = gl.getProgramInfoLog(prog);
-      if (info) console.error('FLIR program link error:', info);
       gl.deleteProgram(prog);
-      setWebglReady(false);
       return;
     }
     gl.useProgram(prog);
@@ -249,6 +279,8 @@ export function ThermalFlirLyrics({
     const uRes = gl.getUniformLocation(prog, 'u_resolution');
     const uShock = gl.getUniformLocation(prog, 'u_shockwave');
     const uHeat = gl.getUniformLocation(prog, 'u_heat_intensity');
+    const uAlbum = gl.getUniformLocation(prog, 'u_album_texture');
+    const uHasAlbum = gl.getUniformLocation(prog, 'u_has_album');
 
     const updateCanvasSize = () => {
       if (!canvas) return;
@@ -265,41 +297,47 @@ export function ThermalFlirLyrics({
 
     let firstFrameDrawn = false;
     const renderLoop = (timeMs: number) => {
-      if (!glRef.current || gl.isContextLost()) {
-        setWebglReady(false);
-        return;
-      }
-
+      if (!glRef.current) return;
       gl.viewport(0, 0, canvas.width, canvas.height);
-      gl.clearColor(0.02, 0.01, 0.16, 1.0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-
       if (uTime) gl.uniform1f(uTime, timeMs * 0.001);
       if (uRes) gl.uniform2f(uRes, canvas.width, canvas.height);
       if (uShock) gl.uniform3f(uShock, 0.5, 0.5, 0.0);
-      if (uHeat) gl.uniform1f(uHeat, heatIntensityRef.current || 1.0);
+      if (uHeat) gl.uniform1f(uHeat, heatIntensityRef.current);
+
+      if (albumTextureRef.current) {
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, albumTextureRef.current);
+        gl.uniform1i(uAlbum, 0);
+        gl.uniform1f(uHasAlbum, 1.0);
+      } else {
+        gl.uniform1f(uHasAlbum, 0.0);
+      }
 
       gl.drawArrays(gl.TRIANGLES, 0, 6);
 
       if (!firstFrameDrawn) {
         firstFrameDrawn = true;
-        setWebglReady(true);
+        // opacity gating could be handled via CSS class change if needed
       }
-
       animFrameRef.current = requestAnimationFrame(renderLoop);
     };
 
     animFrameRef.current = requestAnimationFrame(renderLoop);
 
     return () => {
+      destroyed = true;
+      loadTextureRef.current = null;
       window.removeEventListener('resize', updateCanvasSize);
-      canvas.removeEventListener('webglcontextlost', handleContextLost);
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
-      if (gl && !gl.isContextLost()) {
+      if (gl) {
         if (buf) gl.deleteBuffer(buf);
         if (vs) gl.deleteShader(vs);
         if (fs) gl.deleteShader(fs);
         if (prog) gl.deleteProgram(prog);
+        if (albumTextureRef.current) {
+          gl.deleteTexture(albumTextureRef.current);
+          albumTextureRef.current = null;
+        }
       }
       glRef.current = null;
       programRef.current = null;
@@ -308,10 +346,7 @@ export function ThermalFlirLyrics({
 
   return (
     <div
-      className={`fixed inset-0 w-screen h-screen overflow-hidden bg-[#0A0208] flex flex-col items-center justify-center select-none pt-24 sm:pt-28 pb-28 sm:pb-32 px-6 ${className}`}
-      style={{
-        background: 'radial-gradient(ellipse at 50% 50%, #FF5500 0%, #B80020 40%, #250030 75%, #080010 100%)',
-      }}
+      className={`fixed inset-0 w-screen h-screen overflow-hidden bg-[#02021A] flex flex-col items-center justify-center select-none pt-24 sm:pt-28 pb-28 sm:pb-32 px-6 ${className}`}
     >
       {/* 1. Seamless Anti-Thermal Radiometric Square Anomaly (Pure, Clean Blend without pill headers) */}
       <AnimatePresence mode="wait">
@@ -355,10 +390,8 @@ export function ThermalFlirLyrics({
                 <img
                   src={activeTrack.albumArt}
                   alt={activeTrack.album || activeTrack.title}
+                  crossOrigin="anonymous"
                   className="w-full h-full object-cover filter invert hue-rotate-[185deg] contrast-[175%] saturate-[150%] brightness-[1.05] mix-blend-screen transition-all duration-700"
-                  onError={(e) => {
-                    (e.currentTarget as HTMLElement).style.display = 'none';
-                  }}
                 />
 
                 {/* Sub-Zero Cryogenic Core Glow */}
@@ -390,9 +423,7 @@ export function ThermalFlirLyrics({
         ref={canvasRef}
         width={560}
         height={360}
-        className={`absolute inset-0 w-full h-full object-cover pointer-events-none z-0 transition-opacity duration-500 ${
-          webglReady ? 'opacity-100' : 'opacity-0'
-        }`}
+        className="absolute inset-0 w-full h-full object-cover opacity-90 filter saturate-150 pointer-events-none"
       />
 
       {/* 2. Thermal Kinetic Typography Stage with High-Contrast White-Hot Core */}
@@ -439,7 +470,7 @@ export function ThermalFlirLyrics({
                         ? 'text-4xl sm:text-6xl md:text-7xl font-black uppercase tracking-tight text-white scale-110 drop-shadow-[0_0_35px_#FFFFFF]'
                         : isPast
                         ? 'text-3xl sm:text-5xl md:text-6xl font-extrabold uppercase tracking-tight text-[#FFDE38] opacity-85 drop-shadow-[0_0_15px_#FF7800]'
-                        : 'text-3xl sm:text-5xl md:text-6xl font-extrabold uppercase tracking-tight text-[#FFDE38] opacity-70 drop-shadow-[0_0_10px_#FF7800]'
+                        : 'text-3xl sm:text-5xl md:text-6xl font-medium uppercase tracking-tight text-[#C026D3] opacity-40'
                     }`}
                     style={{
                       textShadow: isCurrent
@@ -455,12 +486,7 @@ export function ThermalFlirLyrics({
               })}
             </motion.div>
           ) : (
-            <div className="flex flex-col items-center gap-2 font-mono text-[10px] sm:text-xs uppercase tracking-[0.35em] text-[#FF7800]/70 select-none">
-              <div className="flex items-center gap-2 px-3 py-1 rounded border border-[#FF7800]/30 bg-black/40 backdrop-blur-md">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#FF7800] animate-ping" />
-                <span>PYRAXIS SENSOR ONLINE // AWAITING VOCAL</span>
-              </div>
-            </div>
+            <div className="font-roboto-mono text-xs uppercase tracking-[0.3em] text-[#FF7800]/60">—</div>
           )}
         </AnimatePresence>
       </div>

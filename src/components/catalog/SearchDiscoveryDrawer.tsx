@@ -290,6 +290,30 @@ export function SearchDiscoveryDrawer({ isOpen, onClose }: SearchDiscoveryDrawer
   const handlePlayTrack = (track: GatekeepTrack) => {
     triggerHaptic('medium');
     playGatekeepTrack(track);
+    onClose();
+    // Auto-queue similar tracks from the same artist/album in background
+    // shortcut: simple artist + album match; no genre graph needed for Monochrome catalog
+    const provider = getSharedMonochrome();
+    Promise.all([
+      provider.search({ query: track.artist, limit: 12, offset: 0 }),
+      track.album ? provider.search({ query: track.album, limit: 8, offset: 0 }) : Promise.resolve(null),
+    ])
+      .then(([artistRes, albumRes]) => {
+        const seen = new Set<string>([track.id]);
+        const similar: GatekeepTrack[] = [];
+        // Interleave artist results first, album results second
+        for (const t of [...(artistRes.tracks as GatekeepTrack[]), ...((albumRes?.tracks ?? []) as GatekeepTrack[])]) {
+          if (!seen.has(t.id)) {
+            seen.add(t.id);
+            similar.push(t);
+          }
+        }
+        // Add up to 8 similar tracks to queue
+        for (const t of similar.slice(0, 8)) {
+          addToQueue(t);
+        }
+      })
+      .catch(() => {}); // silent — queue is best-effort
   };
 
   const handleAddToQueue = (track: GatekeepTrack) => {
