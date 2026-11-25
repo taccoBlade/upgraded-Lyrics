@@ -252,7 +252,11 @@ export function AudioController() {
     const activeAudio = getActiveAudio();
     if (seekTarget !== null && activeAudio && mode === 'demo') {
       if (Number.isFinite(seekTarget)) {
-        activeAudio.currentTime = Math.max(0, seekTarget) / 1000;
+        const targetSec = Math.max(0, seekTarget) / 1000;
+        activeAudio.currentTime = targetSec;
+        if (usePlayerStore.getState().isPlaying && activeAudio.paused) {
+          activeAudio.play().catch(() => {});
+        }
       }
       clearSeekTarget();
     }
@@ -421,6 +425,22 @@ export function AudioController() {
       if (audio !== activeAudio) return;
 
       console.warn('Demo audio error encountered:', e);
+      if (audio === dspAudioRef.current && nativeAudioRef.current && audio.src) {
+        console.warn('[AudioController] DSP audio error, seamlessly falling back to native audio:', audio.error?.message);
+        const streamSrc = audio.src;
+        const currentPos = audio.currentTime;
+        void (async () => {
+          await soundCore.routeStream(streamSrc, false);
+          const native = nativeAudioRef.current;
+          if (native) {
+            native.currentTime = currentPos;
+            if (usePlayerStore.getState().isPlaying) {
+              await native.play().catch(() => {});
+            }
+          }
+        })();
+        return;
+      }
       // CRITICAL: NEVER call nextTrack() on error to prevent cascading skip storms.
       // If an external audio preview fails (CORS / network / expired CDN URL), fall back safely to a reliable local audio track:
       if (audio && audio.src && audio.src.includes('audio-ssl.itunes.apple.com')) {
@@ -452,6 +472,44 @@ export function AudioController() {
     []
   );
 
+  const handleCanPlay = useCallback(
+    (e: React.SyntheticEvent<HTMLAudioElement, Event>) => {
+      const audio = e.currentTarget;
+      const soundCore = getSharedSoundCore();
+      const activeAudio = soundCore.getActiveElement() ?? dspAudioRef.current;
+      if (audio !== activeAudio) return;
+
+      const state = usePlayerStore.getState();
+      if (state.mode === 'demo' && state.isPlaying && audio.paused) {
+        audio.play().catch((err) => {
+          if (err?.name !== 'AbortError') {
+            console.warn('[AudioController] play() resume after canplay failed:', err);
+          }
+        });
+      }
+    },
+    []
+  );
+
+  const handleSeeked = useCallback(
+    (e: React.SyntheticEvent<HTMLAudioElement, Event>) => {
+      const audio = e.currentTarget;
+      const soundCore = getSharedSoundCore();
+      const activeAudio = soundCore.getActiveElement() ?? dspAudioRef.current;
+      if (audio !== activeAudio) return;
+
+      const state = usePlayerStore.getState();
+      if (state.mode === 'demo' && state.isPlaying && audio.paused) {
+        audio.play().catch((err) => {
+          if (err?.name !== 'AbortError') {
+            console.warn('[AudioController] play() resume after seeked failed:', err);
+          }
+        });
+      }
+    },
+    []
+  );
+
   return (
     <>
       <audio
@@ -460,12 +518,18 @@ export function AudioController() {
         crossOrigin="anonymous"
         onEnded={handleEnded}
         onError={handleError}
+        onSeeked={handleSeeked}
+        onCanPlay={handleCanPlay}
+        onCanPlayThrough={handleCanPlay}
       />
       <audio
         ref={nativeAudioRef}
         preload="auto"
         onEnded={handleEnded}
         onError={handleError}
+        onSeeked={handleSeeked}
+        onCanPlay={handleCanPlay}
+        onCanPlayThrough={handleCanPlay}
       />
     </>
   );

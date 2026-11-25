@@ -1705,14 +1705,16 @@ export function AbyssalTrenchTheme({
         </filter>
       </svg>
 
-      {/* Cinematic Real Deep Ocean Video Background */}
-      <div className="absolute inset-0 pointer-events-none -z-30 overflow-hidden select-none">
+      {/* Cinematic Real Deep Ocean Video Background (Loaded only on desktop/tablet to eliminate mobile 12MB decode lag) */}
+      <div className="hidden md:block absolute inset-0 pointer-events-none -z-30 overflow-hidden select-none">
         <video
           autoPlay
           loop
           muted
           playsInline
-          preload="auto"
+          preload="metadata"
+          disablePictureInPicture
+          disableRemotePlayback
           src="/themes/google-ocean-video.mp4"
           className="w-full h-full object-cover scale-[1.22] origin-[20%_20%] pointer-events-none"
         />

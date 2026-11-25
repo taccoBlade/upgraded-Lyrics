@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Volume2, Volume1, VolumeX } from 'lucide-react';
 import { triggerHaptic } from '@/lib/haptics';
 
@@ -17,8 +17,31 @@ export function VolumeControl({
   onVolumeChange,
   onToggleMute,
 }: VolumeControlProps) {
-  const [isHovered, setIsHovered] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const closeTimerRef = useRef<NodeJS.Timeout | null>(null);
+
   const effectiveVolume = isMuted ? 0 : volume;
+
+  const handleMouseEnter = () => {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    setIsOpen(true);
+  };
+
+  const handleMouseLeave = () => {
+    closeTimerRef.current = setTimeout(() => {
+      setIsOpen(false);
+    }, 150);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    };
+  }, []);
 
   const getVolumeIcon = () => {
     if (isMuted || effectiveVolume === 0) {
@@ -32,30 +55,44 @@ export function VolumeControl({
 
   return (
     <div
-      className="relative flex items-center gap-1.5 px-1 py-1 rounded-full group/vol"
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
+      ref={containerRef}
+      className="relative flex items-center group/vol"
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
       data-testid="volume-control-container"
     >
+      {/* Dock Volume Button */}
       <button
         type="button"
         onClick={() => {
           triggerHaptic('light');
           onToggleMute();
         }}
-        className="p-1 rounded-full text-white/70 hover:text-white hover:bg-white/10 transition-colors focus:outline-none focus:ring-1 focus:ring-white/20"
+        className="p-1 rounded-full text-white/70 hover:text-white hover:bg-white/10 transition-colors focus:outline-none cursor-pointer"
         title={isMuted ? 'Unmute' : 'Mute'}
         aria-label={isMuted ? 'Unmute audio' : 'Mute audio'}
       >
         {getVolumeIcon()}
       </button>
 
-      {/* Expanded Slider on hover or desktop */}
+      {/* Floating Micro-Popover (Zero dock expansion: floats strictly above volume icon) */}
       <div
-        className={`flex items-center transition-all duration-200 overflow-hidden ${
-          isHovered ? 'w-20 opacity-100 mr-1' : 'w-0 opacity-0'
-        }`}
+        className={`absolute bottom-full mb-2.5 left-1/2 -translate-x-1/2 px-3 py-2 rounded-xl bg-[#0C0E14]/95 border border-white/15 backdrop-blur-2xl shadow-[0_12px_32px_rgba(0,0,0,0.85)] flex items-center gap-2.5 z-50 transition-all duration-150 ${
+          isOpen ? 'opacity-100 scale-100 pointer-events-auto' : 'opacity-0 scale-95 pointer-events-none'
+        } before:content-[''] before:absolute before:inset-x-0 before:top-full before:h-3 before:pointer-events-auto`}
       >
+        <button
+          type="button"
+          onClick={() => {
+            triggerHaptic('light');
+            onToggleMute();
+          }}
+          className="text-white/60 hover:text-white transition-colors cursor-pointer shrink-0"
+          title={isMuted ? 'Unmute' : 'Mute'}
+        >
+          {getVolumeIcon()}
+        </button>
+
         <input
           type="range"
           min="0"
@@ -66,10 +103,14 @@ export function VolumeControl({
             const next = parseFloat(e.target.value);
             onVolumeChange(next);
           }}
-          className="w-full h-1 bg-white/20 rounded-lg appearance-none cursor-pointer accent-[#1DB954] focus:outline-none"
+          className="w-20 h-1.5 bg-white/20 rounded-lg appearance-none cursor-pointer accent-[#1DB954] focus:outline-none"
           title={`Volume: ${Math.round(effectiveVolume * 100)}%`}
           aria-label="Volume slider"
         />
+
+        <span className="text-[10px] font-mono text-neutral-300 w-7 text-right select-none shrink-0">
+          {Math.round(effectiveVolume * 100)}%
+        </span>
       </div>
     </div>
   );

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { DEMO_TRACKS, ALL_DEMO_TRACKS, DemoTrack } from '@/data/demoTracks';
 import { LyricLine, cleanLyricText, parseEnhancedWordTimings, isCreditOrMetadataLine } from '@/lib/lrclib';
 import { QueueManager } from '@/engine/queue';
+import { LyricsService } from '@/engine/sync';
 import type { GatekeepTrack, RepeatMode, DegradationReason, EqualizerPreset } from '@/engine/types';
 import { mapGatekeepTrackToCurrentTrack, mapCurrentTrackToGatekeepTrack } from '@/engine/adapters';
 import {
@@ -127,6 +128,20 @@ export function demoTrackToGatekeepTrack(demo: DemoTrack): GatekeepTrack {
 function getTrackLyrics(trackId: string): LyricLine[] {
   const match = ALL_DEMO_TRACKS.find((d) => d.id === trackId);
   return match?.lyrics || [];
+}
+
+function triggerDynamicLyricsFetch(trackId: string, title: string, artist: string, durationMs: number) {
+  if (!title || typeof window === 'undefined') return;
+  void LyricsService.getInstance()
+    .fetchLyrics(title, artist, durationMs)
+    .then((fetchedLines) => {
+      if (fetchedLines && fetchedLines.length > 0 && usePlayerStore.getState().currentTrack.id === trackId) {
+        usePlayerStore.getState().setLyrics(fetchedLines as any);
+      }
+    })
+    .catch((err) => {
+      console.warn('[usePlayerStore] Lyrics fetch error:', err);
+    });
 }
 
 export const queueManager = new QueueManager(ALL_DEMO_TRACKS.map(demoTrackToGatekeepTrack), 0);
@@ -569,10 +584,11 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       queueManager.enqueue(track, true);
     }
     const current = mapGatekeepTrackToCurrentTrack(track);
+    const initialLyrics = getTrackLyrics(track.id);
     set({
       mode: 'demo',
       currentTrack: current,
-      lyrics: getTrackLyrics(track.id),
+      lyrics: initialLyrics,
       durationMs: track.durationMs,
       currentTimeMs: 0,
       activeLineIndex: -1,
@@ -581,6 +597,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       queue: [...queueManager.state.queue],
       queueIndex: queueManager.state.currentIndex,
     });
+    if (initialLyrics.length === 0 && track.title) {
+      triggerDynamicLyricsFetch(track.id, track.title, track.artist, track.durationMs);
+    }
   },
 
   addToQueue: (track) => {
@@ -646,10 +665,11 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     const track = queueManager.jumpTo(index);
     if (track) {
       const current = mapGatekeepTrackToCurrentTrack(track);
+      const initialLyrics = getTrackLyrics(track.id);
       set({
         mode: 'demo',
         currentTrack: current,
-        lyrics: getTrackLyrics(track.id),
+        lyrics: initialLyrics,
         durationMs: track.durationMs,
         currentTimeMs: 0,
         activeLineIndex: -1,
@@ -658,6 +678,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         queue: [...queueManager.state.queue],
         queueIndex: queueManager.state.currentIndex,
       });
+      if (initialLyrics.length === 0 && track.title) {
+        triggerDynamicLyricsFetch(track.id, track.title, track.artist, track.durationMs);
+      }
     }
   },
 
@@ -710,6 +733,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       queue: [...queueManager.state.queue],
       queueIndex: queueManager.state.currentIndex,
     });
+    if ((!demo.lyrics || demo.lyrics.length === 0) && demo.title) {
+      triggerDynamicLyricsFetch(track.id, track.title, track.artist, demo.durationMs);
+    }
   },
 
   loadCustomTrack: (track: DemoTrack) => {
@@ -732,16 +758,20 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       queue: [...queueManager.state.queue],
       queueIndex: queueManager.state.currentIndex,
     });
+    if ((!track.lyrics || track.lyrics.length === 0) && track.title) {
+      triggerDynamicLyricsFetch(track.id, track.title, track.artist, track.durationMs);
+    }
   },
 
   nextTrack: () => {
     const qTrack = queueManager.next();
     if (qTrack) {
       const current = mapGatekeepTrackToCurrentTrack(qTrack);
+      const initialLyrics = getTrackLyrics(qTrack.id);
       set({
         mode: 'demo',
         currentTrack: current,
-        lyrics: getTrackLyrics(qTrack.id),
+        lyrics: initialLyrics,
         durationMs: qTrack.durationMs,
         currentTimeMs: 0,
         activeLineIndex: 0,
@@ -750,6 +780,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         queue: [...queueManager.state.queue],
         queueIndex: queueManager.state.currentIndex,
       });
+      if (initialLyrics.length === 0 && qTrack.title) {
+        triggerDynamicLyricsFetch(qTrack.id, qTrack.title, qTrack.artist, qTrack.durationMs);
+      }
       return;
     }
     const { currentTrack, loadCustomTrack } = get();
@@ -770,10 +803,11 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     const qTrack = queueManager.prev();
     if (qTrack) {
       const current = mapGatekeepTrackToCurrentTrack(qTrack);
+      const initialLyrics = getTrackLyrics(qTrack.id);
       set({
         mode: 'demo',
         currentTrack: current,
-        lyrics: getTrackLyrics(qTrack.id),
+        lyrics: initialLyrics,
         durationMs: qTrack.durationMs,
         currentTimeMs: 0,
         activeLineIndex: 0,
@@ -782,6 +816,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         queue: [...queueManager.state.queue],
         queueIndex: queueManager.state.currentIndex,
       });
+      if (initialLyrics.length === 0 && qTrack.title) {
+        triggerDynamicLyricsFetch(qTrack.id, qTrack.title, qTrack.artist, qTrack.durationMs);
+      }
       return;
     }
     const { currentTrack, loadCustomTrack } = get();

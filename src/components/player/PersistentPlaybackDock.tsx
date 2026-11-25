@@ -72,8 +72,6 @@ export function PersistentPlaybackDock() {
   const [hoverTimeMs, setHoverTimeMs] = useState<number | null>(null);
   const [hoverPositionPct, setHoverPositionPct] = useState<number>(0);
   const scrubberRef = useRef<HTMLDivElement | null>(null);
-  const lastSeekTimeRef = useRef<number>(0);
-  const seekDebounceTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   const calculateSeekTimeFromEvent = (clientX: number): number => {
     if (!scrubberRef.current) return 0;
@@ -83,28 +81,23 @@ export function PersistentPlaybackDock() {
     return ratio * durationMs;
   };
 
-  const performDebouncedSeek = (targetMs: number, immediate = false) => {
+  const commitSeek = (targetMs: number) => {
     if (!Number.isFinite(targetMs)) return;
     const clampedMs = Math.max(0, Math.min(durationMs, targetMs));
-    const now = Date.now();
-    if (immediate || now - lastSeekTimeRef.current >= 30) {
-      lastSeekTimeRef.current = now;
-      if (seekDebounceTimerRef.current) clearTimeout(seekDebounceTimerRef.current);
-      usePlayerStore.getState().seekTo(clampedMs);
-    } else {
-      if (seekDebounceTimerRef.current) clearTimeout(seekDebounceTimerRef.current);
-      seekDebounceTimerRef.current = setTimeout(() => {
-        lastSeekTimeRef.current = Date.now();
-        usePlayerStore.getState().seekTo(clampedMs);
-      }, 30);
-    }
+    usePlayerStore.getState().seekTo(clampedMs);
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore
+    }
     setIsDraggingScrubber(true);
     const targetMs = calculateSeekTimeFromEvent(e.clientX);
-    performDebouncedSeek(targetMs, true);
+    const pct = Math.max(0, Math.min(100, (targetMs / (durationMs || 1)) * 100));
+    setHoverTimeMs(targetMs);
+    setHoverPositionPct(pct);
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -112,9 +105,6 @@ export function PersistentPlaybackDock() {
     const pct = Math.max(0, Math.min(100, (targetMs / (durationMs || 1)) * 100));
     setHoverTimeMs(targetMs);
     setHoverPositionPct(pct);
-    if (isDraggingScrubber) {
-      performDebouncedSeek(targetMs, false);
-    }
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -126,7 +116,7 @@ export function PersistentPlaybackDock() {
         // Ignore
       }
       const targetMs = calculateSeekTimeFromEvent(e.clientX);
-      performDebouncedSeek(targetMs, true);
+      commitSeek(targetMs);
     }
   };
 
@@ -212,7 +202,8 @@ export function PersistentPlaybackDock() {
     }
   };
 
-  const progressPct = durationMs > 0 ? Math.max(0, Math.min(100, (currentTimeMs / durationMs) * 100)) : 0;
+  const displayedTimeMs = isDraggingScrubber && hoverTimeMs !== null ? hoverTimeMs : currentTimeMs;
+  const progressPct = durationMs > 0 ? Math.max(0, Math.min(100, (displayedTimeMs / durationMs) * 100)) : 0;
 
   const formatTime = (totalSec: number) => {
     const m = Math.floor(totalSec / 60);

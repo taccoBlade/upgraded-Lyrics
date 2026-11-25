@@ -13,6 +13,15 @@ import type {
 import type { GatekeepTrack, StreamDescriptor, CatalogSearchResult } from '../types/track';
 import { ProviderQuotaExceededError } from './errors';
 
+export interface MonochromeRelease {
+  readonly id: string;
+  readonly title: string;
+  readonly artist: string;
+  readonly releaseType: string;
+  readonly releaseDate?: string;
+  readonly artwork: string;
+}
+
 export class MonochromeProvider implements ICatalogProvider {
   public readonly id = 'monochrome';
   public readonly name = 'Monochrome Hi-Fi';
@@ -26,11 +35,17 @@ export class MonochromeProvider implements ICatalogProvider {
 
   private readonly apiBase: string;
   private readonly cache = new Map<string, { result: CatalogSearchResult; expiresAt: number }>();
+  private readonly releaseCache = new Map<string, MonochromeRelease[]>();
   private readonly trackCache = new Map<string, GatekeepTrack>();
   private readonly CACHE_TTL_MS = 180_000; // 3 minutes TTL
 
   constructor(apiBase = 'https://tracks.monochrome.st') {
     this.apiBase = apiBase.replace(/\/+$/, '');
+  }
+
+  public getCachedReleases(query = ''): MonochromeRelease[] {
+    const key = (query || '').trim().toLowerCase() || 'top';
+    return this.releaseCache.get(key) || [];
   }
 
   public async search(query: CatalogSearchQuery): Promise<CatalogSearchResult> {
@@ -67,15 +82,33 @@ export class MonochromeProvider implements ICatalogProvider {
 
       const data = await res.json();
       const rawTracks: any[] = Array.isArray(data.tracks) ? data.tracks : [];
+      const rawReleases: any[] = Array.isArray(data.releases) ? data.releases : [];
+
+      const releaseMap = new Map<string, any>();
+      const parsedReleases: MonochromeRelease[] = [];
+      for (const rel of rawReleases) {
+        const rId = String(rel.id || rel.releaseId);
+        releaseMap.set(rId, rel);
+        parsedReleases.push({
+          id: rId,
+          title: rel.title || 'Untitled Release',
+          artist: Array.isArray(rel.artistNames) && rel.artistNames.length > 0 ? rel.artistNames.join(', ') : 'Unknown Artist',
+          releaseType: rel.releaseType || 'ALBUM',
+          releaseDate: rel.releaseDate,
+          artwork: rel.artwork || '',
+        });
+      }
+      this.releaseCache.set(searchTerm.toLowerCase(), parsedReleases);
 
       const tracks: GatekeepTrack[] = rawTracks.map((item) => {
         const trackId = String(item.trackId || item.id);
+        const rel = releaseMap.get(String(item.releaseId));
         const artist = Array.isArray(item.artistNames) && item.artistNames.length > 0
           ? item.artistNames.join(', ')
-          : 'Unknown Artist';
+          : (rel && Array.isArray(rel.artistNames) && rel.artistNames.length > 0 ? rel.artistNames.join(', ') : 'Unknown Artist');
         const title = item.title || 'Untitled Track';
-        const album = item.releaseTitle || (item.releaseId ? `Release ${item.releaseId}` : 'Single');
-        const albumArt = item.artwork || '';
+        const album = item.releaseTitle || rel?.title || 'Single';
+        const albumArt = item.artwork || rel?.artwork || '';
         const durationMs = typeof item.duration === 'number' && Number.isFinite(item.duration) && item.duration > 0
           ? item.duration
           : 180_000;
