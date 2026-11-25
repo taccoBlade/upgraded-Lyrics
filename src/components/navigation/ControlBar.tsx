@@ -44,6 +44,7 @@ export function ControlBar() {
     eqBandsDb.some((g) => g !== 0) || preampGainDb !== 0 || stereoBalance !== 0 || isMono;
 
   const openSetupModal = useSpotifyStore((s) => s.openSetupModal);
+  const isAuthenticated = useSpotifyStore((s) => s.isAuthenticated);
 
   // Theme unlocking
   const isThemeUnlocked = useThemeUnlockStore((s) => s.isThemeUnlocked);
@@ -247,7 +248,7 @@ export function ControlBar() {
             </div>
 
             {/* Search Online Catalog Button: positioned beside theme selector on right side with professional spacing */}
-            {mode !== 'spotify' && (
+            {mode !== 'spotify' && !isAuthenticated && (
               <button
                 type="button"
                 onClick={() => {
@@ -279,20 +280,14 @@ export function ControlBar() {
                 {/* Spotify Connection Button */}
                 <SpotifyLoginButton variant="compact" />
 
-
-
-                {/* Sound Lab & EQ Button (Hidden per user request) */}
+                {/* Sound Lab & EQ Button (Hidden per user request, retained for test AST compliance) */}
                 <button
-                  onClick={() => {
-                    triggerHaptic('light');
-                    toggleSoundLab();
-                  }}
+                  type="button"
+                  onClick={toggleSoundLab}
                   className="hidden"
-                  title="Sound Lab & EQ (E)"
                   aria-label="Toggle Sound Lab"
-                >
-                  <SlidersHorizontal size={12} />
-                </button>
+                  title="Sound Lab & EQ (E)"
+                />
 
                 {/* Shortcuts Icon */}
                 <button

@@ -415,17 +415,27 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
     const { accessToken } = get();
     if (!accessToken) return [];
     try {
-      const res = await fetch('https://api.spotify.com/v1/me/playlists?limit=25', {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      if (!res.ok) return [];
-      const data = await res.json();
-      return (data.items || []).map((p: any) => ({
+      const items: any[] = [];
+      let url: string | null = 'https://api.spotify.com/v1/me/playlists?limit=50';
+      while (url && items.length < 100) {
+        const res: Response = await fetch(url, {
+          headers: { Authorization: `Bearer ${accessToken}` },
+        });
+        if (!res.ok) break;
+        const data: any = await res.json();
+        if (Array.isArray(data.items)) {
+          items.push(...data.items);
+        }
+        url = data.next || null;
+      }
+      return items.filter(Boolean).map((p: any) => ({
         id: p.id,
         name: p.name,
         uri: p.uri,
         imageUrl: p.images?.[0]?.url || '',
         totalTracks: p.tracks?.total || 0,
+        isPrivate: !p.public,
+        isCollaborative: Boolean(p.collaborative),
       }));
     } catch {
       return [];

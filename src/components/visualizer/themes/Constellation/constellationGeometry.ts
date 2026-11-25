@@ -1,6 +1,6 @@
 /**
  * Safely converts any color format (hex, rgb, rgba) to rgba with a specified alpha,
- * avoiding invalid syntax like 'rgba(244, 63, 94, 0.60)33'.
+ * avoiding invalid syntax like 'rgba(244, 63, 94, 0.60)33' or 'rgba(...)cc'.
  */
 export function colorWithAlpha(color: string, alpha: number | string): string {
   const numAlpha = typeof alpha === 'number'
@@ -10,8 +10,11 @@ export function colorWithAlpha(color: string, alpha: number | string): string {
 
   if (!color) return `rgba(255, 255, 255, ${a})`;
 
-  if (color.startsWith('#')) {
-    const raw = color.slice(1);
+  // Strip any accidental trailing hex/garbage (e.g. 'rgba(...)33' or 'rgba(...)cc')
+  const clean = color.replace(/\)[0-9a-zA-Z]+$/, ')').trim();
+
+  if (clean.startsWith('#')) {
+    const raw = clean.slice(1);
     if (raw.length === 3) {
       const r = parseInt(raw[0] + raw[0], 16);
       const g = parseInt(raw[1] + raw[1], 16);
@@ -26,12 +29,12 @@ export function colorWithAlpha(color: string, alpha: number | string): string {
     }
   }
 
-  const match = color.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+  const match = clean.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
   if (match) {
     return `rgba(${match[1]}, ${match[2]}, ${match[3]}, ${a})`;
   }
 
-  return color;
+  return clean;
 }
 
 /**
@@ -106,7 +109,7 @@ export function drawCelestialStar(
   const haloRadius = Math.max(8, rayLength * 0.9);
   const glowGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, haloRadius);
   glowGrad.addColorStop(0, '#FFFFFF');
-  glowGrad.addColorStop(0.2, color);
+  glowGrad.addColorStop(0.2, colorWithAlpha(color, 1.0));
   glowGrad.addColorStop(0.55, colorWithAlpha(color, 0.2));
   glowGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
 
@@ -273,9 +276,9 @@ export function drawCurvedShootingStar(
     ctx.closePath();
 
     const outerGrad = ctx.createLinearGradient(head.x, head.y, points[points.length - 1].x, points[points.length - 1].y);
-    outerGrad.addColorStop(0, `${accentColor}cc`);
-    outerGrad.addColorStop(0.35, `${accentColor}55`);
-    outerGrad.addColorStop(0.8, `${accentColor}18`);
+    outerGrad.addColorStop(0, colorWithAlpha(accentColor, 0.8));
+    outerGrad.addColorStop(0.35, colorWithAlpha(accentColor, 0.33));
+    outerGrad.addColorStop(0.8, colorWithAlpha(accentColor, 0.1));
     outerGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = outerGrad;
     ctx.globalAlpha = 0.75 * fadeOpacity;
@@ -299,7 +302,7 @@ export function drawCurvedShootingStar(
     const innerGrad = ctx.createLinearGradient(head.x, head.y, points[points.length - 1].x, points[points.length - 1].y);
     innerGrad.addColorStop(0, '#FFFFFF');
     innerGrad.addColorStop(0.2, '#FFFFFFee');
-    innerGrad.addColorStop(0.6, `${accentColor}99`);
+    innerGrad.addColorStop(0.6, colorWithAlpha(accentColor, 0.6));
     innerGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
     ctx.fillStyle = innerGrad;
     ctx.globalAlpha = 0.95 * fadeOpacity;
@@ -351,9 +354,9 @@ export function drawShootingStar(
 
     // 1. Outer Soft Luminous Tail Glow
     const outerGrad = ctx.createLinearGradient(headX, headY, tailEndX, tailEndY);
-    outerGrad.addColorStop(0, `${accentColor}bb`);
-    outerGrad.addColorStop(0.3, `${accentColor}55`);
-    outerGrad.addColorStop(0.7, `${accentColor}18`);
+    outerGrad.addColorStop(0, colorWithAlpha(accentColor, 0.73));
+    outerGrad.addColorStop(0.3, colorWithAlpha(accentColor, 0.33));
+    outerGrad.addColorStop(0.7, colorWithAlpha(accentColor, 0.1));
     outerGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
 
     ctx.fillStyle = outerGrad;
@@ -368,7 +371,7 @@ export function drawShootingStar(
     const innerGrad = ctx.createLinearGradient(headX, headY, tailEndX, tailEndY);
     innerGrad.addColorStop(0, '#FFFFFF');
     innerGrad.addColorStop(0.2, '#FFFFFFee');
-    innerGrad.addColorStop(0.5, `${accentColor}aa`);
+    innerGrad.addColorStop(0.5, colorWithAlpha(accentColor, 0.66));
     innerGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
 
     ctx.fillStyle = innerGrad;
