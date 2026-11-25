@@ -6,7 +6,7 @@ import { useSession } from 'next-auth/react';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { SpotifyBrandIcon } from '@/components/auth/SpotifyLoginButton';
-import { ArrowRight, Key, X, Disc3, User } from 'lucide-react';
+import { ArrowRight, Key, Disc3, User } from 'lucide-react';
 import { triggerHaptic } from '@/lib/haptics';
 import { playMechanicalClick, playModeWhoosh } from '@/lib/soundFx';
 
@@ -103,14 +103,6 @@ export function LoginGateModal() {
     openSetupModal();
   };
 
-  const handleDismiss = () => {
-    triggerHaptic('light');
-    setIsDismissed(true);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('gatekeep_login_gate_dismissed', 'true');
-    }
-  };
-
   return (
     <AnimatePresence>
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-2xl select-none">
@@ -121,14 +113,6 @@ export function LoginGateModal() {
           transition={{ duration: 0.24, ease: 'easeOut' }}
           className="relative w-full max-w-md bg-[#0A0C10] border border-white/15 rounded-3xl p-6 sm:p-8 shadow-[0_20px_60px_rgba(0,0,0,0.9)] text-white overflow-hidden"
         >
-          {/* Close / Dismiss Button */}
-          <button
-            onClick={handleDismiss}
-            className="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-neutral-400 hover:text-white transition cursor-pointer z-10"
-            title="Dismiss"
-          >
-            <X size={16} />
-          </button>
 
           {/* Subtle Ambient Glow */}
           <div className="absolute -top-24 -right-24 w-52 h-52 rounded-full bg-emerald-500/20 blur-[70px] pointer-events-none" />
