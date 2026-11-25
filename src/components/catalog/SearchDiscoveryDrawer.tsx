@@ -25,6 +25,18 @@ interface SearchDiscoveryDrawerProps {
 }
 
 type SearchCategory = 'songs' | 'albums';
+type CuratedPresetId = 'trending' | 'all_time_best' | 'all_time_hindi' | 'trending_hindi';
+
+const CURATED_PRESETS: ReadonlyArray<{
+  id: CuratedPresetId;
+  label: string;
+  queries: readonly string[];
+}> = [
+  { id: 'trending', label: 'Trending Songs', queries: ['the weeknd', 'sabrina carpenter', 'kendrick lamar'] },
+  { id: 'all_time_best', label: 'All Time Best', queries: ['frank ocean', 'kanye west', 'daft punk'] },
+  { id: 'all_time_hindi', label: 'All Time Best Hindi', queries: ['arijit singh', 'kk', 'a.r. rahman'] },
+  { id: 'trending_hindi', label: 'Trending Hindi', queries: ['barbaad', 'anuv jain', 'karan aujla'] },
+];
 
 // Client-side singleton Monochrome provider
 let monochromeProviderInstance: MonochromeProvider | null = null;
@@ -39,6 +51,7 @@ export function SearchDiscoveryDrawer({ isOpen, onClose }: SearchDiscoveryDrawer
   const [query, setQuery] = useState('');
   const [providerFilter] = useState<'monochrome'>('monochrome');
   const [activeCategory, setActiveCategory] = useState<SearchCategory>('songs');
+  const [activePreset, setActivePreset] = useState<CuratedPresetId | null>('trending');
   const [tracks, setTracks] = useState<GatekeepTrack[]>([]);
   const [releases, setReleases] = useState<MonochromeRelease[]>([]);
   const [total, setTotal] = useState(0);
@@ -97,6 +110,36 @@ export function SearchDiscoveryDrawer({ isOpen, onClose }: SearchDiscoveryDrawer
       const trimmed = query.trim();
 
       try {
+        if (!trimmed && activePreset) {
+          const preset = CURATED_PRESETS.find((p) => p.id === activePreset) || CURATED_PRESETS[0];
+          const results = await Promise.all(
+            preset.queries.map((q) =>
+              provider.search({ query: q, limit: 8, offset: 0, signal: controller.signal })
+            )
+          );
+          if (!controller.signal.aborted) {
+            const seen = new Set<string>();
+            const merged: GatekeepTrack[] = [];
+            const maxLen = Math.max(...results.map((r) => r.tracks.length), 0);
+            for (let i = 0; i < maxLen; i++) {
+              for (const r of results) {
+                const t = r.tracks[i] as GatekeepTrack | undefined;
+                if (t && !seen.has(t.id)) {
+                  seen.add(t.id);
+                  merged.push(t);
+                }
+              }
+            }
+            const rels = preset.queries.flatMap((q) => provider.getCachedReleases(q).slice(0, 4));
+            setTracks(merged);
+            setReleases(rels);
+            setTotal(merged.length);
+            setOffset(merged.length);
+            setIsLoading(false);
+          }
+          return;
+        }
+
         const result = await provider.search({
           query: trimmed,
           limit: 20,
@@ -126,6 +169,46 @@ export function SearchDiscoveryDrawer({ isOpen, onClose }: SearchDiscoveryDrawer
       controller.abort();
     };
   }, [query, providerFilter, isOpen, isHudVisible]);
+
+  // Reload curated preset immediately when user switches curated pill
+  useEffect(() => {
+    if (!isOpen || !isHudVisible || query.trim() || !activePreset) return;
+    const controller = new AbortController();
+    const provider = getSharedMonochrome();
+    const preset = CURATED_PRESETS.find((p) => p.id === activePreset) || CURATED_PRESETS[0];
+    setIsLoading(true);
+    setError(null);
+    Promise.all(
+      preset.queries.map((q) =>
+        provider.search({ query: q, limit: 8, offset: 0, signal: controller.signal })
+      )
+    )
+      .then((results) => {
+        if (controller.signal.aborted) return;
+        const seen = new Set<string>();
+        const merged: GatekeepTrack[] = [];
+        const maxLen = Math.max(...results.map((r) => r.tracks.length), 0);
+        for (let i = 0; i < maxLen; i++) {
+          for (const r of results) {
+            const t = r.tracks[i] as GatekeepTrack | undefined;
+            if (t && !seen.has(t.id)) {
+              seen.add(t.id);
+              merged.push(t);
+            }
+          }
+        }
+        const rels = preset.queries.flatMap((q) => provider.getCachedReleases(q).slice(0, 4));
+        setTracks(merged);
+        setReleases(rels);
+        setTotal(merged.length);
+        setOffset(merged.length);
+        setIsLoading(false);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setIsLoading(false);
+      });
+    return () => controller.abort();
+  }, [activePreset, isOpen, isHudVisible, query]);
 
   // Infinite scroll / pagination
   const handleLoadMore = useCallback(async () => {
@@ -251,6 +334,31 @@ export function SearchDiscoveryDrawer({ isOpen, onClose }: SearchDiscoveryDrawer
               >
                 <X className="w-5 h-5" />
               </button>
+            </div>
+
+            {/* Curated Discovery Pills */}
+            <div className="flex items-center gap-1.5 px-4 py-2 border-b border-white/5 bg-white/[0.015] overflow-x-auto no-scrollbar">
+              {CURATED_PRESETS.map((preset) => {
+                const isSelected = !query.trim() && activePreset === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('light');
+                      setQuery('');
+                      setActivePreset(preset.id);
+                    }}
+                    className={`shrink-0 text-[11px] font-medium px-2.5 py-1 rounded-full transition-all cursor-pointer border ${
+                      isSelected
+                        ? 'bg-white text-black border-white font-semibold shadow-[0_0_12px_rgba(255,255,255,0.25)]'
+                        : 'bg-white/[0.04] text-white/70 border-white/10 hover:bg-white/10 hover:text-white'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
             </div>
 
             {/* Categorized Filter Tabs (Songs vs Albums) */}

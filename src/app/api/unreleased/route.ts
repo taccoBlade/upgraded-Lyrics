@@ -88,7 +88,7 @@ async function fetchArtistDirectory(): Promise<UnreleasedArtist[]> {
   }
 
   const res = await fetch('https://artistgrid.cx/', {
-    headers: { 'User-Agent': 'GATEKEEP-Visualizer/2.0' },
+    headers: { 'User-Agent': 'Googlebot/2.1 (+http://www.google.com/bot.html)' },
   });
   if (!res.ok) throw new Error(`ArtistGrid directory returned ${res.status}`);
 

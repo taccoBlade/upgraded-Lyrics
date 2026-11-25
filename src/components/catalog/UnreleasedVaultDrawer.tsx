@@ -141,8 +141,8 @@ export function UnreleasedVaultDrawer({ isOpen, onClose }: UnreleasedVaultDrawer
 
   const filteredArtists = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return artists.slice(0, 80);
-    return artists.filter((a) => a.name.toLowerCase().includes(q)).slice(0, 80);
+    if (!q) return artists.slice(0, 120);
+    return artists.filter((a) => a.name.toLowerCase().includes(q)).slice(0, 120);
   }, [artists, query]);
 
   const filteredTracks = useMemo(() => {
