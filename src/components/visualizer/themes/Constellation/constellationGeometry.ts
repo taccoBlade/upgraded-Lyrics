@@ -1,4 +1,40 @@
 /**
+ * Safely converts any color format (hex, rgb, rgba) to rgba with a specified alpha,
+ * avoiding invalid syntax like 'rgba(244, 63, 94, 0.60)33'.
+ */
+export function colorWithAlpha(color: string, alpha: number | string): string {
+  const numAlpha = typeof alpha === 'number'
+    ? Math.max(0, Math.min(1, alpha))
+    : parseInt(String(alpha), 16) / 255;
+  const a = Number.isFinite(numAlpha) ? numAlpha : 1.0;
+
+  if (!color) return `rgba(255, 255, 255, ${a})`;
+
+  if (color.startsWith('#')) {
+    const raw = color.slice(1);
+    if (raw.length === 3) {
+      const r = parseInt(raw[0] + raw[0], 16);
+      const g = parseInt(raw[1] + raw[1], 16);
+      const b = parseInt(raw[2] + raw[2], 16);
+      return `rgba(${r}, ${g}, ${b}, ${a})`;
+    }
+    if (raw.length >= 6) {
+      const r = parseInt(raw.slice(0, 2), 16);
+      const g = parseInt(raw.slice(2, 4), 16);
+      const b = parseInt(raw.slice(4, 6), 16);
+      return `rgba(${r}, ${g}, ${b}, ${a})`;
+    }
+  }
+
+  const match = color.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+  if (match) {
+    return `rgba(${match[1]}, ${match[2]}, ${match[3]}, ${a})`;
+  }
+
+  return color;
+}
+
+/**
  * Constellation Theme — Geometry & Celestial Mathematics V2
  * Pure Canvas 2D vector drawing routines for:
  * 1. Celestial 8-pointed / 4-pointed radiant starbursts (Reference 5)
@@ -71,7 +107,7 @@ export function drawCelestialStar(
   const glowGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, haloRadius);
   glowGrad.addColorStop(0, '#FFFFFF');
   glowGrad.addColorStop(0.2, color);
-  glowGrad.addColorStop(0.55, `${color}33`);
+  glowGrad.addColorStop(0.55, colorWithAlpha(color, 0.2));
   glowGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
 
   ctx.globalAlpha = 0.65 * clampedBrightness;

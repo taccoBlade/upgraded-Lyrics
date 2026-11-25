@@ -9,6 +9,7 @@ import {
   StarNode,
   drawCelestialStar,
   buildConstellationEdges,
+  colorWithAlpha,
 } from './constellationGeometry';
 import { ConstellationPalette } from './paletteExtractor';
 
@@ -229,7 +230,7 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
             const alpha = Math.sin(Math.PI * p) * activeMeteor.opacity;
             const meteorGrad = ctx.createLinearGradient(activeMeteor.x, activeMeteor.y, tailX, tailY);
             meteorGrad.addColorStop(0, '#FFFFFF');
-            meteorGrad.addColorStop(0.3, `${currentPalette.starActive}88`);
+            meteorGrad.addColorStop(0.3, colorWithAlpha(currentPalette.starActive, 0.53));
             meteorGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
 
             ctx.save();
