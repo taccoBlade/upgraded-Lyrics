@@ -8,6 +8,7 @@ import {
   DemoProvider,
   AudiusProvider,
   JamendoProvider,
+  MonochromeProvider,
 } from '@/engine/catalog';
 import type { GatekeepTrack } from '@/engine/types';
 import {
@@ -29,23 +30,24 @@ interface SearchDiscoveryDrawerProps {
   readonly onClose: () => void;
 }
 
-type ProviderFilter = 'all' | 'audius' | 'jamendo' | 'demo';
+type ProviderFilter = 'all' | 'monochrome' | 'audius' | 'jamendo' | 'demo';
 
 // Client-side singleton provider registry
 let globalRegistry: ProviderRegistry | null = null;
 function getSharedRegistry(): ProviderRegistry {
   if (!globalRegistry) {
     globalRegistry = new ProviderRegistry();
-    globalRegistry.registerProvider(new DemoProvider());
+    globalRegistry.registerProvider(new MonochromeProvider());
     globalRegistry.registerProvider(new AudiusProvider());
     globalRegistry.registerProvider(new JamendoProvider());
+    globalRegistry.registerProvider(new DemoProvider());
   }
   return globalRegistry;
 }
 
 export function SearchDiscoveryDrawer({ isOpen, onClose }: SearchDiscoveryDrawerProps) {
   const [query, setQuery] = useState('');
-  const [providerFilter, setProviderFilter] = useState<ProviderFilter>('all');
+  const [providerFilter, setProviderFilter] = useState<ProviderFilter>('monochrome');
   const [tracks, setTracks] = useState<GatekeepTrack[]>([]);
   const [total, setTotal] = useState(0);
   const [offset, setOffset] = useState(0);
@@ -212,6 +214,12 @@ export function SearchDiscoveryDrawer({ isOpen, onClose }: SearchDiscoveryDrawer
 
   const getProviderBadge = (provider: string) => {
     switch (provider) {
+      case 'monochrome':
+        return (
+          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/20">
+            Hi-Fi FLAC
+          </span>
+        );
       case 'audius':
         return (
           <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-300 border border-purple-500/20">
@@ -302,6 +310,7 @@ export function SearchDiscoveryDrawer({ isOpen, onClose }: SearchDiscoveryDrawer
               </span>
               {(
                 [
+                  { id: 'monochrome', label: 'Monochrome (Hi-Fi FLAC)' },
                   { id: 'all', label: 'All Providers' },
                   { id: 'audius', label: 'Audius (320k Direct)' },
                   { id: 'jamendo', label: 'Jamendo (CC Free)' },

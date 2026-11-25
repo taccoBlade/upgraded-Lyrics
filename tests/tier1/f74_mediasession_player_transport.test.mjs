@@ -13,6 +13,7 @@ import {
   DemoProvider,
   AudiusProvider,
   JamendoProvider,
+  MonochromeProvider,
   ProviderRegistry,
 } from '../../src/engine/catalog/index.ts';
 import { usePlayerStore } from '../../src/stores/usePlayerStore.ts';
@@ -366,6 +367,49 @@ test('JamendoProvider: search handles AbortSignal and respects limit and offset'
     if (err.name === 'AbortError') aborted = true;
   }
   expect(aborted).toBe(true);
+});
+
+test('MonochromeProvider: search handles AbortSignal, resolves FLAC direct stream, and respects Zero-Proxy Mandate', async () => {
+  const provider = new MonochromeProvider();
+  const controller = new AbortController();
+  controller.abort();
+
+  let aborted = false;
+  try {
+    await provider.search({ query: 'drake', signal: controller.signal });
+  } catch (err) {
+    if (err.name === 'AbortError') aborted = true;
+  }
+  expect(aborted).toBe(true);
+
+  // Test stream descriptor resolution
+  const stream = await provider.resolveStream({
+    id: 'monochrome:154728414585032704',
+    title: 'BAND4BAND',
+    artist: 'Central Cee',
+    album: 'Single',
+    albumArt: '',
+    durationMs: 140720,
+    palette: ['#000', '#111', '#222', '#333'],
+    provider: 'monochrome',
+  });
+
+  expect(stream.streamUrl).toBe('https://tracks.monochrome.st/track/154728414585032704');
+  expect(stream.format).toBe('audio/flac');
+  expect(stream.requiresCORS).toBe(true);
+  expect(stream.isPermitted).toBe(true);
+
+  // Verify Zero-Proxy Mandate
+  const forbiddenPatterns = ['/api/stream', '/api/proxy', 'localhost:3000/api', '/api/audio'];
+  for (const pattern of forbiddenPatterns) {
+    expect(stream.streamUrl.includes(pattern)).toBe(false);
+  }
+
+  // Test getTrack fallback
+  const track = await provider.getTrack('monochrome:154728414585032704');
+  expect(track !== null).toBe(true);
+  expect(track.id).toBe('monochrome:154728414585032704');
+  expect(track.audioSrc).toBe('https://tracks.monochrome.st/track/154728414585032704');
 });
 
 // -------------------------------------------------------------

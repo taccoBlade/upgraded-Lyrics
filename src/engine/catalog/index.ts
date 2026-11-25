@@ -166,4 +166,5 @@ export class ProviderRegistry implements IProviderRegistry {
 export { DemoProvider } from './DemoProvider';
 export { AudiusProvider } from './AudiusProvider';
 export { JamendoProvider } from './JamendoProvider';
+export { MonochromeProvider } from './MonochromeProvider';
 
