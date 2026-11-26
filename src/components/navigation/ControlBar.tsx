@@ -245,7 +245,7 @@ export function ControlBar() {
               triggerHaptic('light');
               playMechanicalClick();
               setIsVaultOpen(true);
-            }} className={`grid h-9 w-9 place-items-center rounded text-neutral-300 bg-black/70 hover:text-white transition-all duration-200 ${
+            }} className={`grid h-9 w-9 place-items-center rounded-full text-neutral-200 bg-black/45 backdrop-blur-2xl ring-1 ring-white/15 shadow-[0_0_16px_rgba(255,255,255,0.06)] hover:text-white hover:ring-white/30 hover:shadow-[0_0_20px_rgba(255,255,255,0.12)] transition-all duration-200 ${
               isHudVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-95 pointer-events-none'
             }`}
               aria-label="Unreleased Vault" title="Unreleased Vault" aria-haspopup="dialog" tabIndex={isHudVisible ? 0 : -1}>
@@ -257,7 +257,7 @@ export function ControlBar() {
             </div>
 
               <button type="button" onClick={() => { triggerHaptic('light'); toggleSearchDrawer(); }}
-                className={`grid h-9 w-9 place-items-center rounded text-neutral-300 bg-black/70 hover:text-white transition-all duration-200 ${
+                className={`grid h-9 w-9 place-items-center rounded-full text-neutral-200 bg-black/45 backdrop-blur-2xl ring-1 ring-white/15 shadow-[0_0_16px_rgba(255,255,255,0.06)] hover:text-white hover:ring-white/30 hover:shadow-[0_0_20px_rgba(255,255,255,0.12)] transition-all duration-200 ${
                   isHudVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-95 pointer-events-none'
                 }`}
                 title="Frequencies (/)" aria-label="Search Online Catalog" aria-haspopup="dialog" tabIndex={isHudVisible ? 0 : -1}>
