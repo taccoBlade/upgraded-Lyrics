@@ -50,7 +50,7 @@ export function EmailAccountForm({ ready }: { ready: boolean }) {
       <button type="button" disabled={busy} aria-pressed={creating} onClick={() => switchMode('signup')}>Create account</button>
     </div>
     <form onSubmit={submit}>
-      {creating && <p>Preview registration is invite-only. Use your invited email.</p>}
+      {creating && <p>We’ll email you a link to confirm your account.</p>}
       {resetting && <p>Enter your account email to reset your password.</p>}
       <label>Email<input name="email" type="email" autoComplete="email" required /></label>
       {!resetting && <label>Password<input key={mode} name="password" type="password" minLength={creating ? 8 : undefined}
