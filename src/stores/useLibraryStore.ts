@@ -44,6 +44,7 @@ export interface LibraryState {
     currentTrackName: string;
   } | null;
   matchedImport: {
+    importId: string;
     playlistName: string;
     sourceUrl?: string;
     coverArt?: string;
@@ -67,7 +68,7 @@ export interface LibraryState {
   // MIGRATE Actions
   startImport: (
     type: 'spotify_url' | 'exportify_csv' | 'spotify_json' | 'text_list' | 'gatekeep_backup',
-    input: string | File
+    input: string | File, matchRecordings?: boolean
   ) => Promise<void>;
   cancelImport: () => void;
   updateMatchedCandidate: (index: number, newCandidate: GatekeepTrack) => void;
@@ -107,6 +108,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
         repo.getFavourites(),
         repo.getListeningHistory(50),
       ]);
+      if (repo !== getLibraryRepository()) return;
       set({
         playlists,
         favourites,
@@ -123,7 +125,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
   loadPlaylists: async () => {
     const repo = getLibraryRepository();
     const playlists = await repo.getPlaylists();
-    set({ playlists });
+    if (repo === getLibraryRepository()) set({ playlists });
   },
 
   loadPlaylistDetails: async (playlistId: string) => {
@@ -133,6 +135,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
       repo.getPlaylist(playlistId),
       repo.getPlaylistEntries(playlistId),
     ]);
+    if (repo !== getLibraryRepository()) return;
     if (playlist) {
       set({
         activePlaylist: {
@@ -209,7 +212,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
     const repo = getLibraryRepository();
     const added = await repo.toggleFavourite(track);
     const favourites = await repo.getFavourites();
-    set({ favourites });
+    if (repo === getLibraryRepository()) set({ favourites });
     return added;
   },
 
@@ -221,10 +224,10 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
     const repo = getLibraryRepository();
     await repo.recordListeningHistory(track, durationPlayedMs, completed);
     const history = await repo.getListeningHistory(50);
-    set({ history });
+    if (repo === getLibraryRepository()) set({ history });
   },
 
-  startImport: async (type, input) => {
+  startImport: async (type, input, matchRecordings=true) => {
     if (activeAbortController) {
       activeAbortController.abort();
     }
@@ -248,17 +251,9 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
           throw new Error('Invalid Spotify playlist URL or URI. Please paste a valid playlist link.');
         }
 
-        // Try authenticated token if connected in Spotify store, otherwise use public embed parser
-        const spotifyToken = useSpotifyStore.getState().accessToken;
-        if (spotifyToken) {
-          try {
-            rawPlaylist = await SpotifyParser.fetchPlaylistWithToken(playlistId, spotifyToken, controller.signal);
-          } catch {
-            rawPlaylist = await SpotifyParser.fetchPublicPlaylistViaEmbed(playlistId, controller.signal);
-          }
-        } else {
-          rawPlaylist = await SpotifyParser.fetchPublicPlaylistViaEmbed(playlistId, controller.signal);
-        }
+        const token = useSpotifyStore.getState().accessToken;
+        if (!token) throw new Error('Connect Spotify to import a link, or upload Playlist1.json from your Spotify account-data export.');
+        rawPlaylist = await SpotifyParser.fetchPlaylistWithToken(playlistId, token, controller.signal);
       } else if (type === 'exportify_csv') {
         const text = typeof input === 'string' ? input : await (input as File).text();
         rawPlaylist = ExportifyCsvParser.parseCsv(text, (input as File)?.name?.replace(/\.[^/.]+$/, '') || 'Exportify Playlist');
@@ -279,19 +274,24 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
         throw new Error('No tracks found in the provided playlist.');
       }
 
+      if(rawPlaylist.tracks.length>10000)throw new Error('Choose a playlist with at most 10,000 recordings.');
+      const identity=JSON.stringify([rawPlaylist.sourceUrl||rawPlaylist.name,rawPlaylist.tracks.map(t=>[t.spotifyId,t.title,t.artist,t.album])]);
+      const importId='import-'+Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(identity))),b=>b.toString(16).padStart(2,'0')).join('');
       // Progressively match tracks using the weighted CatalogMatcher
       const matcher = new CatalogMatcher();
-      const matchedTracks = await matcher.matchAll(rawPlaylist.tracks, {
+      const matchedTracks = matchRecordings ? await matcher.matchAll(rawPlaylist.tracks, {
         concurrency: 3,
         signal: controller.signal,
         onProgress: (prog) => {
-          set({ importProgress: prog });
+          if (!controller.signal.aborted) set({ importProgress: prog });
         },
-      });
+      }) : rawPlaylist.tracks.map(original=>({original,status:'UNAVAILABLE' as const,confidence:0,candidateTrack:null}));
 
+      if (controller.signal.aborted) return;
       set({
         isImporting: false,
         matchedImport: {
+          importId,
           playlistName: rawPlaylist.name,
           sourceUrl: rawPlaylist.sourceUrl,
           coverArt: rawPlaylist.coverArt,
@@ -300,7 +300,6 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
       });
     } catch (err: any) {
       if (err?.name === 'AbortError' || controller.signal.aborted) {
-        set({ isImporting: false, importProgress: null });
         return;
       }
       set({
@@ -347,9 +346,13 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
 
     // Filter valid matched playable tracks
     const playableTracks = matchedImport.tracks
+      .filter(m => m.status === 'MATCHED')
       .map((m) => m.candidateTrack)
-      .filter((t): t is GatekeepTrack => Boolean(t));
+      .filter((t): t is GatekeepTrack => Boolean(t && t.stream?.isPermitted !== false && (t.audioSrc || t.stream?.streamUrl)));
 
+    const repo=getLibraryRepository();
+    await repo.saveImport(matchedImport.importId, matchedImport.playlistName, matchedImport.tracks, matchedImport.sourceUrl, matchedImport.coverArt);
+    if (repo!==getLibraryRepository()) return;
     const player = usePlayerStore.getState();
 
     if (action === 'play_now') {
@@ -377,28 +380,6 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
       }
     }
 
-    // Always persist to local playlists
-    const repo = getLibraryRepository();
-    const created = await repo.createPlaylist(
-      matchedImport.playlistName,
-      `Imported with ${playableTracks.length} of ${matchedImport.tracks.length} tracks matched.`,
-      matchedImport.coverArt || playableTracks[0]?.albumArt,
-      true,
-      matchedImport.sourceUrl
-    );
-
-    const items = matchedImport.tracks
-      .filter((m) => m.candidateTrack)
-      .map((m) => ({
-        track: m.candidateTrack!,
-        originalTitle: m.original.title,
-        originalArtist: m.original.artist,
-        originalAlbum: m.original.album,
-        matchStatus: m.status,
-        matchConfidence: m.confidence,
-      }));
-
-    await repo.addTracksToPlaylist(created.id, items);
     await get().loadPlaylists();
   },
 
@@ -422,7 +403,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
     const result = await repo.importBackup(backup);
     await get().loadPlaylists();
     const favourites = await repo.getFavourites();
-    set({ favourites });
+    if (repo===getLibraryRepository()) set({ favourites });
     return result;
   },
 

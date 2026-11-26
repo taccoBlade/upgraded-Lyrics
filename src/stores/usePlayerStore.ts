@@ -244,7 +244,8 @@ export interface PlayerState {
   setSyncOffsetMs: (offset: number) => void;
   setIsAutoplayBlocked: (blocked: boolean) => void;
   setTrack: (track: CurrentTrack) => void;
-  playGatekeepTrack: (track: GatekeepTrack) => void;
+  playingPlaylistId: string | null;
+  playGatekeepTrack: (track: GatekeepTrack, playlistId?: string) => void;
   addToQueue: (track: GatekeepTrack | CurrentTrack) => void;
   playNext: (track: GatekeepTrack | CurrentTrack) => void;
   removeFromQueue: (index: number) => void;
@@ -604,7 +605,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     });
   },
 
-  playGatekeepTrack: (track: GatekeepTrack) => {
+  playingPlaylistId: null,
+  playGatekeepTrack: (track: GatekeepTrack, playlistId?: string) => {
     const qIndex = queueManager.state.queue.findIndex((t) => t.id === track.id);
     if (qIndex >= 0) {
       queueManager.jumpTo(qIndex);
@@ -616,6 +618,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     set({
       mode: 'demo',
       currentTrack: current,
+      playingPlaylistId: playlistId ?? null,
       lyrics: initialLyrics,
       durationMs: track.durationMs,
       currentTimeMs: 0,

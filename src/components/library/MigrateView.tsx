@@ -2,6 +2,7 @@
 
 import React, { useState, useRef } from 'react';
 import { useLibraryStore } from '@/stores/useLibraryStore';
+import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
 import { triggerHaptic } from '@/lib/haptics';
 import {
@@ -27,11 +28,15 @@ import type { MatchedImportTrack } from '@/engine/library/types';
 import type { GatekeepTrack } from '@/engine/types/track';
 
 export function MigrateView() {
+  const [matchRecordings,setMatchRecordings]=useState(true);
   const [inputUrl, setInputUrl] = useState('');
   const [pasteText, setPasteText] = useState('');
   const [activeMode, setActiveMode] = useState<'url' | 'file' | 'text'>('url');
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
 
+  const [exportLists, setExportLists] = useState<{ name: string; items: unknown[] }[]>([]);
+  const [chosenList, setChosenList] = useState(0);
+  const [saving, setSaving] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const isImporting = useLibraryStore((s) => s.isImporting);
@@ -50,13 +55,13 @@ export function MigrateView() {
     e.preventDefault();
     if (!inputUrl.trim()) return;
     triggerHaptic('medium');
-    await startImport('spotify_url', inputUrl.trim());
+    await startImport('spotify_url', inputUrl.trim(), matchRecordings);
   };
 
   const handleStartTextImport = async () => {
     if (!pasteText.trim()) return;
     triggerHaptic('medium');
-    await startImport('text_list', pasteText.trim());
+    await startImport('text_list', pasteText.trim(), matchRecordings);
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -64,13 +69,25 @@ export function MigrateView() {
     if (!file) return;
     triggerHaptic('medium');
 
+    e.target.value = '';
+    setExportLists([]);
+    if (file.size > 16 * 1024 * 1024) { useLibraryStore.setState({error: 'Choose a playlist file under 16 MB.'}); return; }
     const name = file.name.toLowerCase();
     if (name.endsWith('.csv')) {
-      await startImport('exportify_csv', file);
+      await startImport('exportify_csv', file, matchRecordings);
     } else if (name.endsWith('.json')) {
-      await startImport('spotify_json', file);
+      try {
+        const text = await file.text();
+        const data = JSON.parse(text);
+        if (!data.version && Array.isArray(data.playlists) && data.playlists.length > 1) {
+          setExportLists(data.playlists.filter((p: { items?: unknown[] }) => Array.isArray(p?.items)));
+          setChosenList(0);
+          return;
+        }
+        await startImport('spotify_json', text, matchRecordings);
+      } catch { useLibraryStore.setState({error: 'Choose a valid Spotify playlist JSON file.'}); }
     } else {
-      await startImport('text_list', file);
+      await startImport('text_list', file, matchRecordings);
     }
   };
 
@@ -78,7 +95,10 @@ export function MigrateView() {
     action: 'play_now' | 'add_to_queue' | 'play_next' | 'replace_queue' | 'save_playlist'
   ) => {
     triggerHaptic('medium');
-    await applyImportResults(action);
+    if (saving) return;
+    setSaving(true);
+    try { await applyImportResults(action); }
+    catch { setFeedbackMessage('Could not save the playlist. Retry when storage is available.'); setSaving(false); return; }
     setFeedbackMessage(
       action === 'play_now'
         ? 'Playing playlist now!'
@@ -92,7 +112,8 @@ export function MigrateView() {
     );
     setTimeout(() => {
       setFeedbackMessage(null);
-      resetImport();
+      if (useLibraryStore.getState().matchedImport?.importId === matchedImport?.importId) resetImport();
+      setSaving(false);
     }, 1800);
   };
 
@@ -155,42 +176,47 @@ export function MigrateView() {
         <div className="flex flex-wrap items-center gap-2 pt-1">
           <button
             type="button"
+            disabled={saving || !matchedCount}
             onClick={() => handleApply('play_now')}
             className="flex items-center gap-2 px-4 py-2 rounded-sm bg-white hover:bg-neutral-200 text-black text-xs font-semibold tracking-wide transition  cursor-pointer"
           >
             <Play className="w-3.5 h-3.5 fill-black" />
-            <span>PLAY NOW</span>
+            <span>Play now</span>
           </button>
 
           <button
             type="button"
+            disabled={saving || !matchedCount}
             onClick={() => handleApply('add_to_queue')}
             className="flex items-center gap-1.5 px-3.5 py-2 rounded-sm bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-neutral-200 hover:text-white text-xs font-medium transition cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>ADD TO QUEUE</span>
+            <span>Add to queue</span>
           </button>
 
           <button
             type="button"
+            disabled={saving || !matchedCount}
             onClick={() => handleApply('play_next')}
             className="flex items-center gap-1.5 px-3.5 py-2 rounded-sm bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-neutral-200 hover:text-white text-xs font-medium transition cursor-pointer"
           >
             <ListPlus className="w-3.5 h-3.5" />
-            <span>PLAY NEXT</span>
+            <span>Play next</span>
           </button>
 
           <button
             type="button"
+            disabled={saving || !matchedCount}
             onClick={() => handleApply('replace_queue')}
             className="flex items-center gap-1.5 px-3.5 py-2 rounded-sm bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-neutral-200 hover:text-white text-xs font-medium transition cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>REPLACE QUEUE</span>
+            <span>Replace queue</span>
           </button>
 
           <button
             type="button"
+            disabled={saving}
             onClick={() => handleApply('save_playlist')}
             className="flex items-center gap-1.5 px-3.5 py-2 rounded-sm bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-neutral-200 hover:text-white text-xs font-medium transition cursor-pointer ml-auto"
           >
@@ -283,6 +309,8 @@ export function MigrateView() {
         </p>
       </div>
 
+      <label className="flex items-center gap-2 text-xs text-neutral-300"><input type="checkbox" checked={matchRecordings} onChange={e=>setMatchRecordings(e.target.checked)}/> Match recordings for playback during import</label>
+      {!matchRecordings && <p className="text-xs text-neutral-400">Save the tracklist immediately, including songs unavailable in the catalog.</p>}
       {/* Mode Selector Tabs */}
       <div className="flex flex-wrap items-center gap-2 border-b border-white/[0.06] pb-2">
         <button
@@ -361,16 +389,24 @@ export function MigrateView() {
               <span>Your connected Spotify account will be used to read your playlist metadata.</span>
             ) : (
               <span>
-                Connect Spotify to read your playlists, or upload an Exportify CSV.
+                <button type="button" className="underline" onClick={()=>{usePlayerStore.getState().setIsSearchDrawerOpen(false);useSpotifyStore.getState().openSetupModal();}}>Connect Spotify</button> as the owner or a collaborator, or <button type="button" className="underline" onClick={()=>setActiveMode('file')}>upload your playlist export</button>.
               </span>
             )}
           </div>
+          <details className="text-xs leading-relaxed text-neutral-400"><summary className="cursor-pointer">Importing a playlist you follow?</summary><p className="mt-2">In Spotify, open the playlist menu and choose Add to other playlist → New playlist. Paste the link to your copy here.</p></details>
         </form>
       )}
 
-      {/* 2. File Upload Mode (Exportify CSV / JSON) */}
+      {/* File import remains available without a Spotify developer account. */}
       {activeMode === 'file' && (
         <div className="space-y-4">
+          <p className="text-sm text-neutral-400">Unzip your Spotify Account Data download and select a Playlist JSON file. You can also import an Exportify CSV. <a className="underline" href="https://www.spotify.com/account/privacy/" target="_blank" rel="noreferrer">Request your Spotify data</a></p>
+          {exportLists.length > 0 && <div className="flex flex-wrap gap-2">
+            <select aria-label="Playlist in export" className="max-w-full bg-neutral-900 p-2" value={chosenList} onChange={e => setChosenList(Number(e.target.value))}>
+              {exportLists.map((list, i) => <option key={i} value={i}>{list.name} ({list.items.length})</option>)}
+            </select>
+            <button type="button" className="underline" onClick={() => startImport('spotify_json', JSON.stringify({playlists: [exportLists[chosenList]]}), matchRecordings)}>Import selected playlist</button>
+          </div>}
           <input
             ref={fileInputRef}
             type="file"

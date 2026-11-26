@@ -5,8 +5,6 @@ import { AuthProvider } from '@/components/auth/AuthProvider';
 import { ServiceWorkerRegister } from '@/components/pwa/ServiceWorkerRegister';
 import { ThemeTypographySync } from '@/components/visualizer/ThemeTypographySync';
 import { DynamicAlbumArtWatcher } from '@/components/visualizer/DynamicAlbumArtWatcher';
-import { Analytics } from '@vercel/analytics/next';
-import { TelemetryTracker } from '@/components/telemetry/TelemetryTracker';
 
 const inter = Inter({
   subsets: ['latin'],
@@ -74,9 +72,7 @@ export default function RootLayout({
         <DynamicAlbumArtWatcher />
         <AuthProvider>
           <ServiceWorkerRegister />
-          <TelemetryTracker />
           {children}
-          <Analytics />
         </AuthProvider>
       </body>
     </html>

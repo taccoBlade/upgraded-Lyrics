@@ -70,10 +70,11 @@ suite('Feature 57: Session Strategy & Provider Shell Integration', () => {
     expect(authOptions.session.strategy).toBe('jwt');
   });
 
-  test('T1.F57.2: Secret fallback provides high entropy string >= 32 characters', () => {
-    expect(authOptions.secret !== undefined).toBe(true);
-    expect(typeof authOptions.secret).toBe('string');
-    expect(authOptions.secret.length).toBeGreaterThanOrEqual(32);
+  test('T1.F57.2: production requires a configured secret', () => {
+    const configured=process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET;
+    if(configured) expect(authOptions.secret).toBe(configured);
+    else if(process.env.NODE_ENV==='development') expect(authOptions.secret.length).toBeGreaterThanOrEqual(32);
+    else expect(authOptions.secret).toBe(undefined);
   });
 
   test('T1.F57.3: Callbacks object defines both jwt and session functions', () => {

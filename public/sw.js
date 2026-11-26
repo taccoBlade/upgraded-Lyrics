@@ -1,82 +1,46 @@
-const CACHE_NAME = 'vibesync-cache-v1';
-
-const STATIC_ASSETS = [
-  '/',
-  '/manifest.json',
-  '/icon.svg',
-  '/demo/apatheia.mp3',
-  '/demo/solaris.mp3',
-  '/demo/supernova.mp3',
-  '/demo/covers/neo-tokyo.svg',
-  '/demo/covers/solaris.svg',
-  '/demo/covers/supernova.svg',
-];
-
+const CACHE_NAME = 'gatekeep-assets-v2';
+const shell = ['/manifest.json', '/icon.svg'];
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(STATIC_ASSETS);
-    })
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => cache.addAll(shell))
+      .then(() => self.skipWaiting()),
   );
-  self.skipWaiting();
 });
-
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys().then((keys) => {
-      return Promise.all(
-        keys.map((key) => {
-          if (key !== CACHE_NAME) {
-            return caches.delete(key);
-          }
-        })
-      );
-    })
-  );
-  self.clients.claim();
+  event.waitUntil(caches.delete('vibesync-cache-v1').then(() => self.clients.claim()));
 });
-
 self.addEventListener('fetch', (event) => {
-  const { request } = event;
-  const url = new URL(request.url);
-
-  // Skip non-GET requests and API calls (NextAuth, Spotify, Image Proxy)
-  if (request.method !== 'GET' || url.pathname.startsWith('/api/')) {
+  const req = event.request,
+    url = new URL(req.url);
+  if (
+    req.method !== 'GET' ||
+    url.origin !== self.location.origin ||
+    req.headers.has('Authorization') ||
+    req.headers.has('Range') ||
+    url.search
+  )
     return;
-  }
-
-  // Let the media element stream and seek using native HTTP byte-range caching.
-  if (request.destination === 'video') return;
-  if (url.origin !== self.location.origin && (request.destination === 'audio' || request.headers.has('range'))) return;
-
-  // Network-first with cache fallback for HTML pages
-  if (request.headers.get('accept')?.includes('text/html')) {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          const cloned = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, cloned));
-          return response;
-        })
-        .catch(() => caches.match(request).then((res) => res || caches.match('/')))
-    );
+  if (!(
+    url.pathname.startsWith('/_next/static/') ||
+    url.pathname.startsWith('/demo/covers/') ||
+    shell.includes(url.pathname)
+  ))
     return;
-  }
-
-  // Stale-while-revalidate for demo audio, covers, and static assets
   event.respondWith(
-    caches.match(request).then((cachedResponse) => {
-      const fetchPromise = fetch(request)
-        .then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
-            const cloned = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, cloned));
-          }
-          return networkResponse;
-        })
-        .catch(() => cachedResponse);
-
-      return cachedResponse || fetchPromise;
-    })
+    (async () => {
+      const cache = await caches.open(CACHE_NAME);
+      const hit = await cache.match(req);
+      if (hit) return hit;
+      const response = await fetch(req);
+      if (
+        response.ok &&
+        !response.redirected &&
+        !/private|no-store/i.test(response.headers.get('cache-control') || '')
+      )
+        await cache.put(req, response.clone());
+      return response;
+    })(),
   );
 });

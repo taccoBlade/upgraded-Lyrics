@@ -1,241 +1,360 @@
 'use client';
+import { useEffect, useRef, useState } from 'react';
+import { UserRound, X } from 'lucide-react';
+import { accountClient, accountsEnabled, googleLogin } from '@/lib/account/client';
+import {
+  listenForAccount,
+  useIdentity,
+  resolveSync,
+  retrySync,
+  resumeLibrarySession,
+} from '@/lib/account/session';
+import { mergeGuestLibrary, exportAccountData } from '@/lib/account/librarySync';
+import { useLibraryStore } from '@/stores/useLibraryStore';
+import { saveTheme } from '@/lib/account/themes';
+import { getThemeMeta } from '@/components/visualizer/themes/ThemeRegistry';
+import { usePlayerStore, THEME_MODES } from '@/stores/usePlayerStore';
+import styles from './Profile.module.css';
 
-import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { useSession } from 'next-auth/react';
-import { useSpotifyStore } from '@/stores/useSpotifyStore';
-import { usePlayerStore } from '@/stores/usePlayerStore';
-import { SpotifyBrandIcon } from '@/components/auth/SpotifyLoginButton';
-import { ArrowRight, Key, Disc3, User } from 'lucide-react';
-import { triggerHaptic } from '@/lib/haptics';
-import { playMechanicalClick, playModeWhoosh } from '@/lib/soundFx';
-
-export function LoginGateModal() {
-  const { data: session } = useSession();
-  const isAuthenticated = useSpotifyStore((s) => s.isAuthenticated);
-  const isAuthLoading = useSpotifyStore((s) => s.isAuthLoading);
-  const isSetupModalOpen = useSpotifyStore((s) => s.isSetupModalOpen);
-  const openSetupModal = useSpotifyStore((s) => s.openSetupModal);
-  const setMode = usePlayerStore((s) => s.setMode);
-  const setIsSearchDrawerOpen = usePlayerStore((s) => s.setIsSearchDrawerOpen);
-  const setVisualizerMode = usePlayerStore((s) => s.setVisualizerMode);
-
-  const [mounted, setMounted] = useState(false);
-  const [isDismissed, setIsDismissed] = useState(false);
-  const [visitorName, setVisitorName] = useState('');
-  const [step, setStep] = useState<'name' | 'choose'>('name');
-
-  useEffect(() => {
-    setMounted(true);
-    if (typeof window !== 'undefined') {
-      const previouslyDismissed = localStorage.getItem('gatekeep_login_gate_dismissed') === 'true';
-      const savedName = localStorage.getItem('gatekeep_visitor_name') || '';
-      if (savedName.trim()) {
-        setVisitorName(savedName.trim());
-        setStep('choose');
-      }
-      if (previouslyDismissed && savedName.trim()) {
-        setIsDismissed(true);
-      }
-    }
-  }, []);
-
-  const isAuthed = Boolean(session?.user || isAuthenticated);
-  if (!mounted || isAuthLoading || isAuthed || isSetupModalOpen || isDismissed) return null;
-
-  const notifyTelegram = (name: string, chosenMode?: string) => {
-    if (typeof window === 'undefined' || !name.trim()) return;
-    try {
-      const sessionId = sessionStorage.getItem('gatekeep_telemetry_sid') || 's_welcome';
-      const userId = localStorage.getItem('gatekeep_uid') || '';
-      const visitCount = parseInt(localStorage.getItem('gatekeep_visits') || '1', 10);
-      void fetch('/api/telemetry/session', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          event: 'visitor_named',
-          sessionId,
-          userId,
-          visitCount,
-          isReturning: visitCount > 1,
-          userName: name.trim(),
-          chosenMode,
-        }),
-        keepalive: true,
-      }).catch(() => {});
-    } catch {}
-  };
-
-  const handleNameSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = visitorName.trim();
-    if (!trimmed) return;
-    triggerHaptic('light');
-    playMechanicalClick();
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('gatekeep_visitor_name', trimmed);
-    }
-    notifyTelegram(trimmed);
-    setStep('choose');
-  };
-
-  const handleEasyLibrary = () => {
-    triggerHaptic('medium');
-    playModeWhoosh();
-    notifyTelegram(visitorName || 'Guest', 'Inbuilt Library (Easy)');
-    setMode('demo');
-    setVisualizerMode('constellation');
-    setIsDismissed(true);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('gatekeep_login_gate_dismissed', 'true');
-    }
-    setIsSearchDrawerOpen(true);
-  };
-
-  const handleHardSpotify = () => {
-    triggerHaptic('light');
-    playMechanicalClick();
-    notifyTelegram(visitorName || 'Guest', 'Spotify (Hard)');
-    setIsDismissed(true);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('gatekeep_login_gate_dismissed', 'true');
-    }
-    openSetupModal();
-  };
-
+export function ProfileButton() {
+  const user = useIdentity((s) => s.user);
+  const name =
+    typeof user?.user_metadata.full_name === 'string' ? user.user_metadata.full_name.trim() : '';
+  const source = user?.user_metadata.avatar_url;
+  const photo =
+    typeof source === 'string' &&
+    /^https:\/\/lh[0-9]+\.googleusercontent\.com\/[a-zA-Z0-9_=/.-]+$/.test(source)
+      ? source
+      : '';
+  const [failed, setFailed] = useState('');
   return (
-    <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-2xl select-none">
-        <motion.div
-          initial={{ opacity: 0, scale: 0.94, y: 16 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.94, y: 16 }}
-          transition={{ duration: 0.24, ease: 'easeOut' }}
-          className="relative w-full max-w-md bg-[#0A0C10] border border-white/15 rounded-3xl p-6 sm:p-8 shadow-[0_20px_60px_rgba(0,0,0,0.9)] text-white overflow-hidden"
-        >
-
-          {/* Subtle Ambient Glow */}
-          <div className="absolute -top-24 -right-24 w-52 h-52 rounded-full bg-emerald-500/20 blur-[70px] pointer-events-none" />
-
-          {step === 'name' ? (
-            <form onSubmit={handleNameSubmit} className="space-y-5">
-              <div className="flex flex-col items-center text-center">
-                <div className="w-14 h-14 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center mb-4 text-emerald-400 shadow-[0_0_25px_rgba(16,185,129,0.25)]">
-                  <User size={26} />
-                </div>
-                <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-emerald-400 font-bold mb-1">
-                  GATEKEEP // WELCOME
-                </span>
-                <h3 className="text-2xl font-bold tracking-tight text-white mb-1.5">
-                  What&apos;s your name?
-                </h3>
-                <p className="text-xs text-neutral-400 leading-relaxed max-w-xs">
-                  Enter your name to personalize your session before picking how you want to listen.
-                </p>
-              </div>
-
-              <div>
-                <input
-                  type="text"
-                  value={visitorName}
-                  onChange={(e) => setVisitorName(e.target.value)}
-                  placeholder="Enter your name..."
-                  maxLength={40}
-                  autoFocus
-                  required
-                  className="w-full px-4 py-3.5 rounded-2xl bg-white/[0.05] border border-white/15 focus:border-emerald-500/60 focus:outline-none text-sm text-white placeholder-neutral-500 font-medium transition"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={!visitorName.trim()}
-                className="w-full flex items-center justify-center gap-2 py-3.5 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 disabled:cursor-not-allowed text-black font-semibold text-xs tracking-wider uppercase font-mono shadow-[0_0_30px_rgba(16,185,129,0.35)] transition cursor-pointer"
-              >
-                <span>Continue</span>
-                <ArrowRight size={14} />
-              </button>
-            </form>
-          ) : (
-            <div>
-              <div className="flex flex-col items-center text-center mb-5">
-                <div className="w-14 h-14 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center mb-3 text-emerald-400 shadow-[0_0_25px_rgba(16,185,129,0.25)]">
-                  <SpotifyBrandIcon className="w-7 h-7" fill="#1DB954" />
-                </div>
-                <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-emerald-400 font-bold mb-1">
-                  Hey {visitorName || 'there'} // Choose Mode
-                </span>
-                <h3 className="text-xl font-bold tracking-tight text-white mb-1">
-                  How do you want to play?
-                </h3>
-                <p className="text-xs text-neutral-400 leading-relaxed max-w-sm">
-                  Start right away with the inbuilt Hi-Fi catalog or connect your own Spotify app.
-                </p>
-              </div>
-
-              <div className="space-y-3">
-                {/* EASY: Inbuilt Library */}
-                <button
-                  onClick={handleEasyLibrary}
-                  className="w-full flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/40 text-left transition cursor-pointer group"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-9 h-9 rounded-xl bg-emerald-500 text-black flex items-center justify-center shrink-0">
-                      <Disc3 size={18} />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-bold text-white">Play with Inbuilt Library</span>
-                        <span className="text-[9px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500 text-black">
-                          EASY
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-neutral-400 truncate mt-0.5">
-                        Instant Hi-Fi FLAC search &amp; playback • No login
-                      </p>
-                    </div>
-                  </div>
-                  <ArrowRight size={15} className="text-emerald-400 shrink-0 group-hover:translate-x-0.5 transition-transform" />
-                </button>
-
-                {/* HARD: Spotify Connect */}
-                <button
-                  onClick={handleHardSpotify}
-                  className="w-full flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 hover:border-amber-400/40 text-left transition cursor-pointer group"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-9 h-9 rounded-xl bg-white/10 text-amber-300 flex items-center justify-center shrink-0">
-                      <Key size={17} />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-bold text-white">Play with Spotify</span>
-                        <span className="text-[9px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                          HARD
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-neutral-400 truncate mt-0.5">
-                        Requires your Spotify Developer Client ID
-                      </p>
-                    </div>
-                  </div>
-                  <ArrowRight size={15} className="text-neutral-400 shrink-0 group-hover:translate-x-0.5 transition-transform" />
-                </button>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setStep('name')}
-                className="w-full text-center text-[10px] font-mono text-neutral-500 hover:text-neutral-300 mt-4 transition cursor-pointer"
-              >
-                Change name ({visitorName})
-              </button>
-            </div>
-          )}
-        </motion.div>
-      </div>
-    </AnimatePresence>
+    <button
+      className={styles.trigger}
+      aria-label="Your account"
+      title={name || 'Your account'}
+      aria-haspopup="dialog"
+      onClick={() => window.dispatchEvent(new Event('gatekeep:account'))}
+    >
+      {photo && photo !== failed ? (
+        <img
+          src={photo}
+          width={28}
+          height={28}
+          className="rounded-full object-cover"
+          alt=""
+          referrerPolicy="no-referrer"
+          onError={() => setFailed(photo)}
+        />
+      ) : name ? (
+        name.slice(0, 1).toUpperCase()
+      ) : (
+        <UserRound size={17} />
+      )}
+    </button>
   );
 }
 
-export default LoginGateModal;
+export function LoginGateModal() {
+  const { user, status, ready } = useIdentity();
+  const [open, setOpen] = useState(false),
+    [view, setView] = useState<'profile' | 'settings' | 'merge' | 'delete'>('profile');
+  const [message, setMessage] = useState(''),
+    [busy, setBusy] = useState(false),
+    [confirm, setConfirm] = useState('');
+  const [scope, setScope] = useState<'global' | 'song' | 'playlist'>('global');
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(listenForAccount, []);
+  useEffect(() => {
+    const show = () => {
+      setView('profile');
+      setOpen(true);
+      setMessage('');
+    };
+    window.addEventListener('gatekeep:account', show);
+    return () => window.removeEventListener('gatekeep:account', show);
+  }, []);
+  useEffect(() => {
+    if (!open) return;
+    const el = dialog.current!,
+      trigger = document.activeElement;
+    el.showModal();
+    return () => {
+      el.close();
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
+    };
+  }, [open]);
+  useEffect(() => {
+    setView('profile');
+    setMessage('');
+    setConfirm('');
+  }, [user?.id]);
+  async function run(action: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true);
+    setMessage('');
+    try {
+      await action();
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : 'Please retry.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  function library() {
+    setOpen(false);
+    useLibraryStore.setState({ activePlaylist: null });
+    usePlayerStore.getState().setIsSearchDrawerOpen(true);
+    window.dispatchEvent(new Event('gatekeep:open-library'));
+  }
+  async function signOut(everywhere: boolean) {
+    const { error } = await accountClient().auth.signOut({ scope: everywhere ? 'global' : 'local' });
+    if (error) throw new Error('Sign-out failed. Reconnect and try again.');
+  }
+  async function download() {
+    const payload = await exportAccountData();
+    const link = document.createElement('a'),
+      url = URL.createObjectURL(
+        new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }),
+      );
+    link.href = url;
+    link.download = 'gatekeep-personal-library.json';
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  async function remove() {
+    const { data } = await accountClient().auth.getSession();
+    const response = await fetch('/api/account/delete', {
+      method: 'POST',
+      cache: 'no-store',
+      headers: {
+        Authorization: 'Bearer ' + data.session?.access_token,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ confirmation: confirm }),
+    });
+    if (!response.ok)
+      throw new Error(
+        response.status === 401
+          ? 'Sign in with Google again, then confirm within five minutes.'
+          : 'Deletion unavailable. Your request can be retried.',
+      );
+    await accountClient().auth.signOut({ scope: 'local' });
+    setOpen(false);
+  }
+  const leaveWarning = status !== 'Synced' && user;
+  return (
+    open && (
+      <dialog
+        ref={dialog}
+        className={styles.dialog}
+        aria-labelledby="profile-title"
+        onCancel={() => setOpen(false)}
+        onKeyDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) {
+            const r = e.currentTarget.getBoundingClientRect();
+            if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
+              setOpen(false);
+          }
+        }}
+      >
+        <div className={styles.mast}>
+          <span>GATEKEEP.</span>
+          <button aria-label="Close account" onClick={() => setOpen(false)}>
+            <X size={18} />
+          </button>
+        </div>
+        <h1 id="profile-title">
+          {!user
+            ? 'Your library'
+            : view === 'settings'
+              ? 'Account settings'
+              : view === 'merge'
+                ? 'Merge guest library?'
+                : view === 'delete'
+                  ? 'Delete account?'
+                  : String(user.user_metadata.full_name || 'Your account')}
+        </h1>
+        {!user ? (
+          <>
+            <p>
+              {accountsEnabled
+                ? 'Sign in to keep your playlists, likes and listening history across devices.'
+                : 'Your playlists and likes are saved in this browser. Cloud sign-in is currently closed.'}
+            </p>
+            {accountsEnabled && (
+              <button
+                className={styles.primary}
+                disabled={!ready || busy}
+                onClick={() => run(googleLogin)}
+              >
+                Continue with Google
+              </button>
+            )}
+            <button className={accountsEnabled ? styles.row : styles.primary} onClick={library}>
+              Continue as guest
+            </button>
+          </>
+        ) : (
+          <>
+            <p role="status">{status}</p>
+            {view === 'profile' && (
+              <>
+                <button className={styles.primary} onClick={library}>
+                  Your Library
+                </button>
+                <button className={styles.row} onClick={library}>
+                  Playlists
+                </button>
+                <button className={styles.row} onClick={() => run(resumeLibrarySession)}>
+                  Resume saved playback
+                </button>
+                <button className={styles.row} onClick={() => setView('settings')}>
+                  Settings
+                </button>
+              </>
+            )}
+            {view === 'settings' && (
+              <>
+                <fieldset className="grid gap-2 pb-3">
+                  <legend className="text-sm mb-2">Visualizer preference</legend>
+                  <select
+                    aria-label="Preference scope"
+                    className="bg-neutral-900 p-2"
+                    value={scope}
+                    onChange={(e) => setScope(e.target.value as typeof scope)}
+                  >
+                    <option value="global">Library default</option>
+                    <option value="song">Current song</option>
+                    <option value="playlist">Playing playlist</option>
+                  </select>
+                  <select
+                    aria-label="Choose visualizer"
+                    className="bg-neutral-900 p-2"
+                    value=""
+                    onChange={(e) => {
+                      const choice = e.target.value;
+                      void run(async () => {
+                        await saveTheme(scope, choice === 'inherit' ? '' : choice);
+                        setMessage('Visualizer preference saved.');
+                      });
+                    }}
+                  >
+                    <option value="" disabled>
+                      Choose visualizer
+                    </option>
+                    {scope !== 'global' && <option value="inherit">Inherit default</option>}
+                    {THEME_MODES.map((m) => (
+                      <option key={m} value={m}>
+                        {getThemeMeta(m)?.name || m}
+                      </option>
+                    ))}
+                  </select>
+                </fieldset>
+                <button className={styles.row} onClick={() => setView('merge')}>
+                  Merge this browser’s guest library
+                </button>
+                <button className={styles.row} disabled={busy} onClick={() => run(download)}>
+                  Export data
+                </button>
+                <button className={styles.row} onClick={retrySync}>
+                  Sync now
+                </button>
+                <button className={styles.row} onClick={() => setView('delete')}>
+                  Delete account
+                </button>
+                {leaveWarning && (
+                  <p>
+                    Signing out clears this account’s device copy. Sync or export pending changes first.
+                  </p>
+                )}
+                <button
+                  className={styles.row}
+                  disabled={busy}
+                  onClick={() => run(() => signOut(false))}
+                >
+                  Sign out
+                </button>
+                <button className={styles.row} disabled={busy} onClick={() => run(() => signOut(true))}>
+                  Sign out everywhere
+                </button>
+              </>
+            )}
+            {view === 'merge' && (
+              <>
+                <p>
+                  Copy this device’s guest playlists, likes and history into your private account.
+                  Existing account entries take precedence.
+                </p>
+                <button
+                  className={styles.primary}
+                  disabled={busy || status !== 'Synced'}
+                  onClick={() =>
+                    run(async () => {
+                      const count = await mergeGuestLibrary();
+                      setView('settings');
+                      setMessage(count + ' library records added.');
+                      retrySync();
+                    })
+                  }
+                >
+                  Confirm merge
+                </button>
+              </>
+            )}
+            {view === 'delete' && (
+              <>
+                <p>
+                  This permanently removes your account and its private library. Verify with Google,
+                  then type DELETE to confirm.
+                </p>
+                <button className={styles.row} disabled={busy} onClick={() => run(googleLogin)}>
+                  Verify with Google
+                </button>
+                <input
+                  aria-label="Type DELETE to confirm"
+                  value={confirm}
+                  onChange={(e) => setConfirm(e.target.value)}
+                  autoComplete="off"
+                />
+                <button
+                  className={styles.primary}
+                  disabled={busy || confirm !== 'DELETE'}
+                  onClick={() => run(remove)}
+                >
+                  Permanently delete account
+                </button>
+              </>
+            )}
+            {status === 'Conflicting edits' && (
+              <>
+                <p>
+                  This device and another device changed the library. Export a copy before choosing the
+                  version to keep.
+                </p>
+                <button className={styles.row} onClick={() => run(download)}>
+                  Export device copy
+                </button>
+                <button className={styles.row} onClick={() => resolveSync('cloud')}>
+                  Use cloud version
+                </button>
+                <button className={styles.row} onClick={() => resolveSync('device')}>
+                  Keep device version
+                </button>
+              </>
+            )}
+            {view !== 'profile' && (
+              <button className={styles.row} onClick={() => setView('profile')}>
+                Back to account
+              </button>
+            )}
+          </>
+        )}
+        {message && <p role="status">{message}</p>}
+        <a className={styles.privacy} href="/privacy" target="_blank" rel="noreferrer">
+          Privacy
+        </a>
+      </dialog>
+    )
+  );
+}

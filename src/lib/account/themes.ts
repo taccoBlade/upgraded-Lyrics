@@ -1,0 +1,75 @@
+import { liveQuery } from 'dexie';
+import { getLibraryDb, type GatekeepDatabase } from '@/engine/library/db';
+import { usePlayerStore, ALL_THEME_MODES, type VisualizerMode } from '@/stores/usePlayerStore';
+
+export async function saveTheme(scope: 'song' | 'playlist' | 'global', theme: string) {
+  if (theme && !ALL_THEME_MODES.includes(theme as VisualizerMode))
+    throw new Error('Unknown visualizer.');
+  const db = getLibraryDb(),
+    s = usePlayerStore.getState();
+  const id = scope === 'song' ? s.currentTrack.id : s.playingPlaylistId;
+  if (scope !== 'global' && !id) throw new Error('Start a recording in that scope first.');
+  await db.transaction('rw', db.preferences, async () => {
+    if (scope === 'global') {
+      await db.preferences.put({ key: 'visualizer', value: theme });
+      return;
+    }
+    const value = { ...(await db.preferences.get('themeOverrides'))?.value };
+    const key = scope + '/' + id;
+    if (theme) value[key] = theme;
+    else delete value[key];
+    await db.preferences.put({ key: 'themeOverrides', value });
+  });
+}
+export function observePreferences(db: GatekeepDatabase) {
+  let global: VisualizerMode = 'constellation',
+    overrides: Record<string, VisualizerMode> = {},
+    applying = false,
+    ready = false;
+  function apply() {
+    const s = usePlayerStore.getState(),
+      mode =
+        overrides['song/' + s.currentTrack.id] ||
+        (s.playingPlaylistId && overrides['playlist/' + s.playingPlaylistId]) ||
+        global;
+    if (ALL_THEME_MODES.includes(mode) && s.visualizerMode !== mode) {
+      applying = true;
+      s.setVisualizerMode(mode);
+      applying = false;
+    }
+  }
+  const watcher = liveQuery(() =>
+    db.preferences.bulkGet(['visualizer', 'themeOverrides', 'volume']),
+  ).subscribe(([v, o, vol]) => {
+    if (db !== getLibraryDb()) return;
+    global = ALL_THEME_MODES.includes(v?.value) ? v!.value : 'constellation';
+    overrides = o?.value || {};
+    ready = true;
+    apply();
+    if (
+      typeof vol?.value === 'number' &&
+      Number.isFinite(vol.value) &&
+      usePlayerStore.getState().volume !== vol.value
+    )
+      usePlayerStore.getState().setVolume(vol.value);
+  });
+  const unsub = usePlayerStore.subscribe((s, prev) => {
+    if (!ready || applying) return;
+    if (s.currentTrack.id !== prev.currentTrack.id || s.playingPlaylistId !== prev.playingPlaylistId) {
+      apply();
+      return;
+    }
+    if (s.visualizerMode !== prev.visualizerMode) {
+      const scope = overrides['song/' + s.currentTrack.id]
+        ? 'song'
+        : s.playingPlaylistId && overrides['playlist/' + s.playingPlaylistId]
+          ? 'playlist'
+          : 'global';
+      void saveTheme(scope, s.visualizerMode).catch(() => {});
+    }
+  });
+  return () => {
+    watcher.unsubscribe();
+    unsub();
+  };
+}

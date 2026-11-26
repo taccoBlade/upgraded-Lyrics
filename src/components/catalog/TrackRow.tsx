@@ -2,7 +2,7 @@
 
 import { memo, useEffect, useRef, useState } from 'react';
 import { preconnect } from 'react-dom';
-import { Check, Heart, ListEnd, ListPlus, MoreHorizontal, Play, Volume2 } from 'lucide-react';
+import { BookmarkPlus, Check, Heart, ListEnd, ListPlus, MoreHorizontal, Play, Volume2 } from 'lucide-react';
 import type { GatekeepTrack } from '@/engine/types';
 import { useLibraryStore } from '@/stores/useLibraryStore';
 import { usePlayerStore } from '@/stores/usePlayerStore';
@@ -44,6 +44,24 @@ interface RowProps {
   detail?: string;
 }
 
+function SaveToPlaylist({track}:{track:GatekeepTrack}){
+  const [open,setOpen]=useState(false), [notice,setNotice]=useState('');
+  const lists=useLibraryStore(s=>s.playlists);
+  async function save(id:string){
+    try{
+      const store=useLibraryStore.getState();
+      const selected=id==='new'?await store.createPlaylist(track.album||track.title):lists.find(l=>l.id===id);
+      if(!selected)return;
+      await store.addTracksToPlaylist(selected.id,[track]);
+      setNotice('Saved to '+selected.title);setOpen(false);
+    }catch{setNotice('Could not save. Try again.');}
+  }
+  return <span className="relative"><button className={styles.icon} type="button" title="Save to playlist" aria-label={'Save '+track.title+' to playlist'} aria-expanded={open} onClick={()=>setOpen(!open)}><BookmarkPlus size={15}/></button>
+    {open&&<select autoFocus className="absolute right-0 bottom-0 z-10 max-w-48 bg-neutral-900 p-2 text-sm" aria-label="Save to playlist" value="" onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();setOpen(false);}}} onChange={e=>void save(e.target.value)}>
+      <option value="" disabled>Select playlist</option><option value="new">New playlist · {track.album||track.title}</option>{lists.map(l=><option key={l.id} value={l.id}>{l.title}</option>)}
+    </select>}<span role="status" className="sr-only">{notice}</span></span>;
+}
+
 export const TrackRow = memo(function TrackRow({ track, index, onPlay, archive, detail }: RowProps) {
   const [expanded, setExpanded] = useState(false);
   const active = usePlayerStore(s => s.isPlaying && s.currentTrack.id === track.id);
@@ -81,7 +99,7 @@ export const TrackRow = memo(function TrackRow({ track, index, onPlay, archive, 
           onClick={() => { triggerHaptic('light'); void useLibraryStore.getState().toggleFavourite(track); }}>
           <Heart size={15} fill={liked ? 'currentColor' : 'none'} />
         </button>}
-        <QueueActions track={track} archive={archive} />
+        {!archive && <SaveToPlaylist track={track} />}<QueueActions track={track} archive={archive} />
       </div>
     </>}
   </div>;

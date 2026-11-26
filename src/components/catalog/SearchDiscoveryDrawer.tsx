@@ -52,6 +52,12 @@ export const SearchDiscoveryDrawer = memo(function SearchDiscoveryDrawer({ isOpe
   }, [visible]);
   useEffect(() => { body.current?.scrollTo(0, 0); }, [tab, query]);
 
+  useEffect(() => {
+    function showLibrary() {setQuery('');setTab('Library');}
+    window.addEventListener('gatekeep:open-library', showLibrary);
+    return () => window.removeEventListener('gatekeep:open-library', showLibrary);
+  }, []);
+
   function navigate(next: Tab) {
     triggerHaptic('light');
     if (next === 'Discover') setQuery('');

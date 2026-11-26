@@ -1,0 +1,115 @@
+.trigger {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  background: #101010;
+  color: #f2f2f2;
+  border-radius: 3px;
+  font-weight: 600;
+}
+.dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  border: 1px solid #292929;
+  background: #101010;
+  color: #f2f2f2;
+  width: min(390px, calc(100vw - 28px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  padding: 28px 32px;
+  border-radius: 5px;
+}
+.dialog::backdrop {
+  background: rgba(0, 0, 0, 0.76);
+}
+.mast {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 650;
+}
+.mast button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+}
+.dialog h1 {
+  font-size: clamp(28px, 5vw, 40px);
+  letter-spacing: -0.045em;
+  line-height: 1.1;
+  font-weight: 540;
+  margin: 23px 0 14px;
+  overflow-wrap: anywhere;
+}
+.dialog p {
+  font-size: 14px;
+  line-height: 1.55;
+  color: #aaa;
+  margin: 0 0 18px;
+}
+.primary,
+.row {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font-size: 14px;
+  min-height: 42px;
+}
+.primary {
+  background: #eee;
+  color: #101010;
+  text-align: center;
+  padding: 10px;
+  margin: 14px 0 6px;
+  border-radius: 3px;
+  font-weight: 600;
+}
+.row {
+  border-bottom: 1px solid #272727;
+}
+.row:hover {
+  color: white;
+  background: #171717;
+}
+.privacy {
+  display: inline-block;
+  color: #aaa;
+  font-size: 12px;
+  margin-top: 22px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.dialog input {
+  width: 100%;
+  margin: 12px 0;
+  padding: 9px;
+  background: #080808;
+  border: 1px solid #666;
+}
+.dialog button:disabled {
+  opacity: 0.5;
+}
+.dialog :focus-visible,
+.trigger:focus-visible {
+  outline: 2px solid #eee;
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dialog[open] {
+    animation: arrive 0.16s ease-out;
+  }
+  @keyframes arrive {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}

@@ -42,17 +42,17 @@ test('ThemeRegistry: total theme count is 10 and getThemeMeta correctly looks up
   expect(VISUALIZER_THEMES).toHaveLength(10);
   const abyssal = getThemeMeta('abyssal-trench');
   expect(abyssal).not.toBe(undefined);
-  expect(abyssal.name).toBe('THALASSION');
+  expect(abyssal.name).toBe('ABYSS');
   expect(abyssal.accentColor).toBe('#00F5FF');
 
   const overworld = getThemeMeta('overworld');
   expect(overworld).not.toBe(undefined);
-  expect(overworld.name).toBe('ONEIRIS');
+  expect(overworld.name).toBe('DREAM');
   expect(overworld.accentColor).toBe('#55FF55');
 
   const swiss = getThemeMeta('swiss-editorial');
   expect(swiss).not.toBe(undefined);
-  expect(swiss.name).toBe('AXIOMA');
+  expect(swiss.name).toBe('AXIOM');
   expect(swiss.accentColor).toBe('#FF3B30');
 
   const decommissioned = [
@@ -148,21 +148,9 @@ test('KRC Parser: successfully decrypts and parses word-level millisecond timest
   expect(lines[1].words[0].startMs).toBe(32865);
 });
 
-test('Telemetry: parseUserAgent accurately detects device, OS and browser', async () => {
-  const { parseUserAgent } = await import('../../src/lib/telemetry.ts');
-
-  const iphone = parseUserAgent('Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1');
-  expect(iphone.device).toBe('Apple iPhone');
-  expect(iphone.os).toBe('iOS');
-  expect(iphone.browser).toBe('Safari');
-
-  const winChrome = parseUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36');
-  expect(winChrome.device).toBe('Windows PC');
-  expect(winChrome.os).toBe('Windows');
-  expect(winChrome.browser).toBe('Chrome');
-
-  const macBrave = parseUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36');
-  expect(macBrave.device).toBe('Apple Mac');
-  expect(macBrave.os).toBe('macOS');
+test('Guest sessions have no visitor reporting endpoint or mounted tracker', async () => {
+  const fs=await import('node:fs');
+  expect(fs.existsSync(new URL('../../src/app/api/telemetry/session/route.ts',import.meta.url))).toBe(false);
+  const layout=fs.readFileSync(new URL('../../src/app/layout.tsx',import.meta.url),'utf8');
+  expect(layout.includes('TelemetryTracker')).toBe(false);
 });
-

@@ -21,6 +21,7 @@ import {
   SlidersHorizontal,
   Archive,
 } from 'lucide-react';
+import { ProfileButton } from '@/components/modals/LoginGateModal';
 import { SpotifyLoginButton } from '@/components/auth/SpotifyLoginButton';
 import { KeyboardShortcutOverlay } from '@/components/overlays/KeyboardShortcutOverlay';
 import { InteractiveThemeCapsule } from '@/components/navigation/InteractiveThemeCapsule';
@@ -46,7 +47,6 @@ export function ControlBar() {
     eqBandsDb.some((g) => g !== 0) || preampGainDb !== 0 || stereoBalance !== 0 || isMono;
 
   const openSetupModal = useSpotifyStore((s) => s.openSetupModal);
-  const isAuthenticated = useSpotifyStore((s) => s.isAuthenticated);
 
   // Theme unlocking
   const isThemeUnlocked = useThemeUnlockStore((s) => s.isThemeUnlocked);
@@ -99,6 +99,7 @@ export function ControlBar() {
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (document.querySelector('dialog[open]')) return;
       if (
         e.target instanceof HTMLInputElement ||
         e.target instanceof HTMLTextAreaElement ||
@@ -253,14 +254,11 @@ export function ControlBar() {
               <InteractiveThemeCapsule />
             </div>
 
-            {/* Search Online Catalog Button: visible whenever logged out of Spotify, removed only when logged in */}
-            {!isAuthenticated && (
               <button type="button" onClick={() => { triggerHaptic('light'); toggleSearchDrawer(); }}
                 className="grid h-9 w-9 place-items-center rounded text-neutral-300 bg-black/70 hover:text-white transition-colors"
                 title="Frequencies (/)" aria-label="Search Online Catalog" aria-haspopup="dialog">
                 <Search size={16} strokeWidth={1.6} />
               </button>
-            )}
           </div>
         </div>
 
@@ -277,6 +275,7 @@ export function ControlBar() {
                 className="flex items-center gap-1.5 sm:gap-2"
               >
                 {/* Spotify Connection Button */}
+                <ProfileButton />
                 <SpotifyLoginButton variant="compact" />
 
                 {/* Toggle Sound Lab (Sound Lab & EQ removed per user request) */}

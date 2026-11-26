@@ -3,6 +3,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useLibraryStore } from '@/stores/useLibraryStore';
 import { usePlayerStore } from '@/stores/usePlayerStore';
+import { getLibraryRepository } from '@/engine/library/repository';
+import { getLibraryDb } from '@/engine/library/db';
 import { triggerHaptic } from '@/lib/haptics';
 import {
   Heart,
@@ -27,6 +29,9 @@ import type { DbPlaylist } from '@/engine/library/types';
 
 export function LibraryView() {
   const [subTab, setSubTab] = useState<'playlists' | 'favourites' | 'history'>('playlists');
+  const [ordering,setOrdering]=useState(false);
+  const [editing,setEditing]=useState(false);
+  const [rename,setRename]=useState('');
   const [newPlaylistTitle, setNewPlaylistTitle] = useState('');
   const [isCreating, setIsCreating] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -69,13 +74,19 @@ export function LibraryView() {
     setIsCreating(false);
   };
 
+  async function moveList(id: string, direction: -1 | 1) {
+    try {
+      await getLibraryRepository().movePlaylist(id,direction);
+      await useLibraryStore.getState().loadPlaylists();
+    } catch {setFeedback('Could not change playlist order. Reopen the library and retry.');}
+  }
   const handlePlayAll = (tracks: (GatekeepTrack | null)[], shuffle = false) => {
     const valid = tracks.filter((t): t is GatekeepTrack => Boolean(t));
     if (valid.length === 0) return;
     triggerHaptic('medium');
 
     const toPlay = shuffle ? [...valid].sort(() => Math.random() - 0.5) : valid;
-    playGatekeepTrack(toPlay[0]);
+    playGatekeepTrack(toPlay[0], activePlaylist?.id);
     for (let i = 1; i < toPlay.length; i++) {
       addToQueue(toPlay[i]);
     }
@@ -104,6 +115,7 @@ export function LibraryView() {
     if (!file) return;
     triggerHaptic('light');
     try {
+      if(file.size>16*1024*1024)throw new Error('Choose a file smaller than 16 MB.');
       const text = await file.text();
       const res = await importBackup(text);
       setFeedback(`Restored ${res.importedPlaylists} playlists & ${res.importedFavourites} liked songs!`);
@@ -149,7 +161,7 @@ export function LibraryView() {
             <button
               type="button"
               onClick={() => handlePlayAll(activePlaylist.entries.map((e) => e.track), false)}
-              disabled={activePlaylist.entries.length === 0}
+              disabled={!activePlaylist.entries.some(e=>e.track)}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-white hover:bg-neutral-200 disabled:opacity-40 text-black text-xs font-semibold tracking-wide transition cursor-pointer"
             >
               <Play className="w-3 h-3 fill-black" />
@@ -159,7 +171,7 @@ export function LibraryView() {
             <button
               type="button"
               onClick={() => handlePlayAll(activePlaylist.entries.map((e) => e.track), true)}
-              disabled={activePlaylist.entries.length === 0}
+              disabled={!activePlaylist.entries.some(e=>e.track)}
               className="p-1.5 rounded-sm bg-white/[0.05] hover:bg-white/[0.1] text-neutral-300 hover:text-white transition cursor-pointer"
               title="Shuffle Play"
             >
@@ -181,6 +193,15 @@ export function LibraryView() {
           </div>
         </div>
 
+        <div className="flex flex-wrap gap-4 text-xs text-neutral-300">
+          <button onClick={()=>{setRename(activePlaylist.title);setEditing(!editing);}}>{editing?'Done editing':'Edit playlist'}</button>
+          <button onClick={async()=>{try{const id=await getLibraryRepository().duplicatePlaylist(activePlaylist.id);await useLibraryStore.getState().loadPlaylists();await loadPlaylistDetails(id);setEditing(false);}catch{setFeedback('Could not duplicate playlist.');}}}>Duplicate</button>
+          <button disabled={!activePlaylist.entries.some(e=>e.track)} onClick={()=>{activePlaylist.entries.forEach(e=>{if(e.track)addToQueue(e.track);});setFeedback('Added playable tracks to queue.');}}>Queue playlist</button>
+        </div>
+        {feedback && <p role="status" className="text-xs text-neutral-400">{feedback}</p>}
+        {editing && <form className="flex gap-3" onSubmit={async e=>{e.preventDefault();if(rename.trim())await renamePlaylist(activePlaylist.id,rename.trim());}}>
+          <input className="min-w-0 flex-1 bg-neutral-900 p-2" aria-label="Playlist name" required maxLength={512} value={rename} onChange={e=>setRename(e.target.value)}/><button>Rename</button>
+        </form>}
         {/* Playlist Tracks List */}
         <div className="space-y-1">
           {activePlaylist.entries.length === 0 ? (
@@ -190,7 +211,18 @@ export function LibraryView() {
           ) : (
             activePlaylist.entries.map((entry, idx) => {
               const track = entry.track;
-              if (!track) return null;
+              const move=async (direction:number)=>{
+                const ids=activePlaylist.entries.map(e=>e.id);
+                [ids[idx],ids[idx+direction]]=[ids[idx+direction],ids[idx]];
+                try{await useLibraryStore.getState().reorderPlaylist(activePlaylist.id,ids);}catch{setFeedback('Playlist changed. Reopen it and retry.');}
+              };
+              const order=editing && <span className="flex gap-1"><button type="button" aria-label={'Move '+entry.originalTitle+' up'} disabled={idx===0} onClick={()=>move(-1)}>↑</button><button type="button" aria-label={'Move '+entry.originalTitle+' down'} disabled={idx===activePlaylist.entries.length-1} onClick={()=>move(1)}>↓</button></span>;
+              if (!track) return <div key={entry.id} className="flex items-center gap-3 border-b border-white/10 py-3 text-sm">
+                {order}<span className="text-neutral-400">{idx + 1}</span>
+                <div className="min-w-0 flex-1"><p>{entry.originalTitle}</p><p className="text-xs text-neutral-400">{entry.originalArtist}</p></div>
+                <small className="text-neutral-400">{entry.matchStatus === 'NEEDS_REVIEW' ? 'Needs review' : 'Unmatched'}</small>
+                <button type="button" aria-label={`Remove ${entry.originalTitle}`} onClick={() => removeTrackFromPlaylist(entry.id)}><X size={14} /></button>
+              </div>;
               const isCurrent = currentTrack.id === track.id;
 
               return (
@@ -200,13 +232,13 @@ export function LibraryView() {
                     isCurrent ? 'bg-white/[0.08] border border-white/15' : 'hover:bg-white/[0.04] border border-transparent'
                   }`}
                 >
-                  <span className="text-[10px] font-sans text-neutral-500 w-5 text-center shrink-0">
+                  {order}<span className="text-[10px] font-sans text-neutral-500 w-5 text-center shrink-0">
                     {(idx + 1).toString().padStart(2, '0')}
                   </span>
 
                   <button
                     type="button"
-                    onClick={() => playGatekeepTrack(track)}
+                    onClick={() => playGatekeepTrack(track, activePlaylist?.id)}
                     className="relative w-9 h-9 rounded-lg overflow-hidden bg-neutral-900 border border-white/10 shrink-0 flex items-center justify-center cursor-pointer"
                   >
                     {track.albumArt ? (
@@ -219,7 +251,7 @@ export function LibraryView() {
                     </div>
                   </button>
 
-                  <div className="flex-1 min-w-0 cursor-pointer" onClick={() => playGatekeepTrack(track)}>
+                  <div className="flex-1 min-w-0 cursor-pointer" onClick={() => playGatekeepTrack(track, activePlaylist?.id)}>
                     <p className={`text-xs sm:text-sm font-semibold truncate ${isCurrent ? 'text-white' : 'text-neutral-200 group-hover:text-white'}`}>
                       {track.title}
                     </p>
@@ -312,6 +344,7 @@ export function LibraryView() {
           </button>
         </div>
 
+        {subTab==='playlists' && playlists.length>1 && <button type="button" className="text-xs text-neutral-300" aria-pressed={ordering} onClick={()=>setOrdering(!ordering)}>{ordering?'Done':'Reorder playlists'}</button>}
         {subTab === 'playlists' && (
           <button
             type="button"
@@ -361,7 +394,7 @@ export function LibraryView() {
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {playlists.map((pl) => (
+              {playlists.map((pl, index) => (
                 <div
                   key={pl.id}
                   className="group p-3 rounded bg-white/[0.02] hover:bg-white/[0.06] border border-white/[0.06] hover:border-white/[0.12] transition flex items-center justify-between cursor-pointer"
@@ -390,6 +423,10 @@ export function LibraryView() {
                       </div>
                     </div>
                   </button>
+                  {ordering && <span className="flex gap-2">
+                    <button type="button" aria-label={'Move '+pl.title+' earlier'} disabled={index===0} onClick={()=>moveList(pl.id,-1)}>↑</button>
+                    <button type="button" aria-label={'Move '+pl.title+' later'} disabled={index===playlists.length-1} onClick={()=>moveList(pl.id,1)}>↓</button>
+                  </span>}
                 </div>
               ))}
             </div>
@@ -451,7 +488,7 @@ export function LibraryView() {
                     className="p-1 rounded text-neutral-300 hover:text-white transition"
                     title="Unlike"
                   >
-                    <Heart className="w-3.5 h-3.5 fill-rose-500 text-neutral-300" />
+                    <Heart className="w-3.5 h-3.5 fill-current text-neutral-300" />
                   </button>
                   <button
                     type="button"
@@ -550,15 +587,15 @@ export function LibraryView() {
         <button
           type="button"
           onClick={async () => {
-            if (confirm('Clear all locally saved playlists, favourites, and history?')) {
+            if (confirm(getLibraryDb().name==='gatekeep-library'?'Clear this guest library?':'Clear this account library across synced devices?')) {
               await clearAllData();
-              setFeedback('Local library reset.');
+              setFeedback('Library cleared.');
               setTimeout(() => setFeedback(null), 2000);
             }
           }}
           className="text-neutral-500 hover:text-neutral-300 transition cursor-pointer"
         >
-          CLEAR LOCAL DATA
+          Clear library
         </button>
       </div>
     </div>

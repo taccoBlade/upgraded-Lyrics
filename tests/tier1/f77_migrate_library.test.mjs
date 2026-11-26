@@ -132,3 +132,24 @@ Travis Scott - SICKO MODE
     expect(evaluatedExact.score > 0.85).toBe(true);
   });
 });
+
+test('Spotify Account Data preserves order, duplicates and local tracks', () => {
+  const track={trackName:'Second take',artistName:'Artist',albumName:'Live',trackUri:'spotify:track:37i9dQZF1DXcBWIGoYBM5M'};
+  const items=[{track},{episode:{episodeName:'Interview'}},{localTrack:{trackName:'Local mix',artistName:'DJ'}},{track}];
+  const result=JsonPlaylistParser.parseJson(JSON.stringify({playlists:[{name:'Sequence',items}]}));
+  expect(result.name).toBe('Sequence');expect(result.tracks.map(t=>t.originalPosition).join(',')).toBe('0,2,3');
+  expect(result.tracks[0].spotifyId).toBe('37i9dQZF1DXcBWIGoYBM5M');expect(result.tracks[1].title).toBe('Local mix');
+});
+test('Spotify pagination refuses to return a partial playlist on a later failure', async () => {
+  const fetchBefore=globalThis.fetch;let requests=0;
+  globalThis.fetch=async url=>{
+    requests++;
+    if(requests===1)return Response.json({name:'Test',snapshot_id:'v1'});
+    if(requests===2)return Response.json({items:[{item:{type:'track',name:'Song',artists:[{name:'Artist'}]}}],next:'next'});
+    expect(String(url).endsWith('/items?limit=50&offset=1')).toBe(true);
+    return new Response(null,{status:429,headers:{'Retry-After':'7'}});
+  };
+  try{let message='';try{await SpotifyParser.fetchPlaylistWithToken('37i9dQZF1DXcBWIGoYBM5M','test');}catch(e){message=e.message;}
+    expect(message.includes('7 seconds')).toBe(true);expect(requests).toBe(3);
+  }finally{globalThis.fetch=fetchBefore;}
+});

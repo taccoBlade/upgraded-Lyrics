@@ -22,6 +22,20 @@ export class JsonPlaylistParser {
     let position = 0;
     let extractedName = playlistName;
 
+    if (!parsed || typeof parsed !== 'object') throw new Error('Expected a playlist export.');
+    if (!parsed.version && Array.isArray(parsed.playlists)) {
+      if (parsed.playlists.length !== 1) throw new Error('Choose one playlist from the export.');
+      const list = parsed.playlists[0];
+      if (!Array.isArray(list?.items)) throw new Error('The playlist has no items.');
+      for (const [originalPosition, item] of list.items.entries()) {
+        const t = item?.track || item?.localTrack;
+        if (!t?.trackName) continue;
+        tracks.push({ originalPosition, title: String(t.trackName), artist: String(t.artistName || ''),
+          album: String(t.albumName || ''), spotifyId: t.trackUri?.match(/^spotify:track:([a-zA-Z0-9]{22})$/)?.[1] });
+      }
+      return { name: list.name || playlistName, tracks };
+    }
+
     // Format A: GATEKEEP Backup format
     if (parsed.version && Array.isArray(parsed.playlists)) {
       const backup = parsed as GatekeepLibraryBackup;

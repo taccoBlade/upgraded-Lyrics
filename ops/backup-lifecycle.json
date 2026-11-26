@@ -1,0 +1,43 @@
+{
+  "Rules": [
+    {
+      "ID": "gatekeep-daily",
+      "Status": "Enabled",
+      "Filter": {
+        "Prefix": "daily/"
+      },
+      "Expiration": {
+        "Days": 7
+      },
+      "NoncurrentVersionExpiration": {
+        "NoncurrentDays": 7
+      }
+    },
+    {
+      "ID": "gatekeep-weekly",
+      "Status": "Enabled",
+      "Filter": {
+        "Prefix": "weekly/"
+      },
+      "Expiration": {
+        "Days": 28
+      },
+      "NoncurrentVersionExpiration": {
+        "NoncurrentDays": 28
+      }
+    },
+    {
+      "ID": "gatekeep-monthly",
+      "Status": "Enabled",
+      "Filter": {
+        "Prefix": "monthly/"
+      },
+      "Expiration": {
+        "Days": 93
+      },
+      "NoncurrentVersionExpiration": {
+        "NoncurrentDays": 93
+      }
+    }
+  ]
+}

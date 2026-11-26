@@ -29,6 +29,7 @@ export interface DbPlaylist {
   coverArt?: string;
   sourceUrl?: string;
   isImported: boolean;
+  sortIndex?: number;
   trackCount: number;
   createdAt: number;
   updatedAt: number;
@@ -42,6 +43,9 @@ export interface DbPlaylistEntry {
   originalTitle: string;
   originalArtist: string;
   originalAlbum?: string;
+  originalSpotifyId?: string;
+  originalIsrc?: string;
+  originalDurationMs?: number;
   matchStatus: MatchStatus;
   matchConfidence: number; // 0.0 - 1.0
   addedAt: number;

@@ -1,7 +1,7 @@
 /**
  * GATEKEEPENGINE V2 - IndexedDB Persistence Subsystem via Dexie.js
  * Database: 'gatekeep-library'
- * Strictly browser-local; zero cloud backends, zero external tracking.
+ * Guests and signed-in accounts use separate local database namespaces.
  */
 
 import Dexie, { type Table } from 'dexie';
@@ -30,8 +30,8 @@ export class GatekeepDatabase extends Dexie {
   public playbackSession!: Table<DbPlaybackSession, string>;
   public preferences!: Table<DbPreference, string>;
 
-  constructor() {
-    super('gatekeep-library');
+  constructor(name = 'gatekeep-library') {
+    super(name);
 
     // Schema Version 1
     this.version(1).stores({
@@ -51,6 +51,13 @@ export class GatekeepDatabase extends Dexie {
 
 // Singleton database instance
 let dbInstance: GatekeepDatabase | null = null;
+
+export function selectLibraryOwner(owner: string | null) {
+  const name = owner ? 'gatekeep-account-' + owner : 'gatekeep-library';
+  if (dbInstance?.name === name) return;
+  dbInstance?.close();
+  dbInstance = new GatekeepDatabase(name);
+}
 
 export function getLibraryDb(): GatekeepDatabase {
   if (!dbInstance) {
