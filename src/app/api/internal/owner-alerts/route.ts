@@ -19,13 +19,19 @@ async function deliver(req: Request) {
         .replace(/[\u0000-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/g, ' ')
         .slice(0, event.kind === 'Daily summary' ? 230 : 80);
       const name = /@|https?:|(?:\d{1,3}\.){3}\d{1,3}/i.test(cleaned) ? 'Listener' : cleaned;
-      const label =
-        event.kind === 'New account'
-          ? 'New account'
-          : event.kind === 'Daily summary'
-            ? 'Daily account summary'
-            : 'Account sign-in';
-      const text = ['GATEKEEP', label, name, new Date(event.occurred_at).toISOString()].join('\n');
+      const providerRaw = String((event as { provider?: unknown }).provider || '').trim();
+      const provider = providerRaw ? providerRaw.charAt(0).toUpperCase() + providerRaw.slice(1) : 'Account';
+      const text =
+        event.kind === 'Daily summary'
+          ? ['◉ DAILY ACCOUNT SUMMARY', `Summary: ${name}`, `Time: ${new Date(event.occurred_at).toISOString()}`, 'GATEKEEP // Access log'].join('\n\n')
+          : [
+              event.kind === 'New account' ? '◉ NEW USER REGISTERED' : '◉ ACCOUNT SIGN-IN',
+              `Name: ${name}`,
+              `Provider: ${provider}`,
+              `Event: ${event.kind === 'New account' ? 'First sign-in' : 'Returning sign-in'}`,
+              'Status: Authenticated',
+              'GATEKEEP // Access log',
+            ].join('\n\n');
       const sent = await fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
         method: 'POST',
         redirect: 'error',
