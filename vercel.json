@@ -1,0 +1,8 @@
+{
+  "crons": [
+    {
+      "path": "/api/internal/owner-alerts",
+      "schedule": "*/5 * * * *"
+    }
+  ]
+}
