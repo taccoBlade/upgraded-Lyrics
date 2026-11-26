@@ -42,31 +42,19 @@ export async function googleLogin() {
   const origin = new URL(process.env.NEXT_PUBLIC_SITE_URL!).origin;
   if (origin !== window.location.origin)
     throw new Error('Use the configured GATEKEEP address to sign in.');
-  const popup = window.open('about:blank', 'gatekeep-identity', 'popup,width=510,height=680');
-  try {
-    const { data, error } = await accountClient().auth.signInWithOAuth({
-      provider: 'google',
-      options: {
-        redirectTo: origin + '/account/callback',
-        skipBrowserRedirect: true,
-        scopes: 'openid email profile',
-        queryParams: { prompt: 'select_account' },
-      },
-    });
-    if (error || !data.url) throw new Error('Google sign-in is unavailable. Try again.');
-    if (popup) {
-      popup.sessionStorage.setItem('gatekeep.oauth-popup', '1');
-      popup.opener = null;
-      popup.location.replace(data.url);
-    } else {
-      const { captureRedirectPlayback } = await import('./redirectPlayback');
-      captureRedirectPlayback();
-      window.location.assign(data.url);
-    }
-  } catch (error) {
-    popup?.close();
-    throw error;
-  }
+  const { data, error } = await accountClient().auth.signInWithOAuth({
+    provider: 'google',
+    options: {
+      redirectTo: origin + '/account/callback',
+      skipBrowserRedirect: true,
+      scopes: 'openid email profile',
+      queryParams: { prompt: 'select_account' },
+    },
+  });
+  if (error || !data.url) throw new Error('Google sign-in is unavailable. Try again.');
+  const { captureRedirectPlayback } = await import('./redirectPlayback');
+  captureRedirectPlayback();
+  window.location.assign(data.url);
 }
 
 export async function musicRequestHeaders(): Promise<HeadersInit> {

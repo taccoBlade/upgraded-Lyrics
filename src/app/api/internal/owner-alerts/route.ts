@@ -4,7 +4,7 @@ export const dynamic = 'force-dynamic';
 async function deliver(req: Request) {
   const secret = process.env.CRON_SECRET,
     token = process.env.TELEGRAM_BOT_TOKEN,
-    chat = process.env.TELEGRAM_ADMIN_CHAT_ID;
+    chat = process.env.TELEGRAM_ADMIN_CHAT_ID || process.env.TELEGRAM_CHAT_ID;
   if (!secret || secret.length < 32 || !token || !chat) return result(503);
   const received = Buffer.from(req.headers.get('authorization') || ''),
     expected = Buffer.from('Bearer ' + secret);
