@@ -163,7 +163,7 @@ export function LibraryView() {
               type="button"
               onClick={() => handlePlayAll(activePlaylist.entries.map((e) => e.track), false)}
               disabled={!activePlaylist.entries.some(e=>e.track)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-white hover:bg-neutral-200 disabled:opacity-40 text-black text-xs font-semibold tracking-wide transition cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-lime-300 hover:bg-lime-200 disabled:opacity-40 text-black text-xs font-semibold tracking-wide transition cursor-pointer"
             >
               <Play className="w-3 h-3 fill-black" />
               <span>Play All</span>
@@ -230,38 +230,38 @@ export function LibraryView() {
                 <div
                   key={entry.id}
                   className={`group flex items-center gap-3 px-3 py-2 rounded transition-all ${
-                    isCurrent ? 'bg-white/[0.08] border border-white/15' : 'hover:bg-white/[0.04] border border-transparent'
+                    isCurrent ? 'bg-white/[0.08] border border-lime-300/30' : 'hover:bg-white/[0.05] border border-transparent'
                   }`}
                 >
-                  {order}<span className="text-[10px] font-sans text-neutral-500 w-5 text-center shrink-0">
+                  {order}<span className="text-[10px] font-sans text-neutral-400 w-5 text-center shrink-0">
                     {(idx + 1).toString().padStart(2, '0')}
                   </span>
 
                   <button
                     type="button"
                     onClick={() => playGatekeepTrack(track, activePlaylist?.id)}
-                    className="relative w-9 h-9 rounded-lg overflow-hidden bg-neutral-900 border border-white/10 shrink-0 flex items-center justify-center cursor-pointer"
+                    className="relative w-9 h-9 rounded-lg overflow-hidden bg-neutral-900 border border-white/15 shrink-0 flex items-center justify-center cursor-pointer"
                   >
                     {track.albumArt ? (
                       <img loading="lazy" decoding="async" src={track.albumArt} alt={track.title} className="w-full h-full object-cover" />
                     ) : (
-                      <Music className="w-4 h-4 text-neutral-600" />
+                      <Music className="w-4 h-4 text-neutral-500" />
                     )}
                     <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                      <Play className="w-3.5 h-3.5 text-white fill-white" />
+                      <Play className="w-3.5 h-3.5 text-lime-300 fill-lime-300" />
                     </div>
                   </button>
 
                   <div className="flex-1 min-w-0 cursor-pointer" onClick={() => playGatekeepTrack(track, activePlaylist?.id)}>
-                    <p className={`text-xs sm:text-sm font-semibold truncate ${isCurrent ? 'text-white' : 'text-neutral-200 group-hover:text-white'}`}>
+                    <p className={`text-xs sm:text-sm font-semibold truncate ${isCurrent ? 'text-lime-300' : 'text-neutral-100 group-hover:text-white'}`}>
                       {track.title}
                     </p>
-                    <p className="text-[11px] text-neutral-400 truncate mt-0.5">
+                    <p className="text-[11px] text-neutral-300 truncate mt-0.5">
                       {track.artist} {track.album ? `• ${track.album}` : ''}
                     </p>
                   </div>
 
-                  <span className="text-xs font-sans text-neutral-400 tabular-nums shrink-0">
+                  <span className="text-xs font-sans text-neutral-300 tabular-nums shrink-0">
                     {formatDuration(track.durationMs)}
                   </span>
 
@@ -303,15 +303,15 @@ export function LibraryView() {
   return (
     <div className="space-y-5">
       {/* Sub navigation rail */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] pb-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.1] pb-2.5">
         <div className="flex items-center gap-1.5 sm:gap-2">
           <button
             type="button"
             onClick={() => setSubTab('playlists')}
-            className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-sm transition cursor-pointer font-sans ${
+            className={`flex items-center gap-1.5 text-xs px-3 py-1.5 transition cursor-pointer font-sans ${
               subTab === 'playlists'
-                ? 'bg-white text-black font-semibold'
-                : 'text-neutral-400 hover:text-white hover:bg-white/[0.04]'
+                ? 'text-lime-300 border-b-2 border-lime-300 font-semibold'
+                : 'text-neutral-300 hover:text-white hover:bg-white/[0.04]'
             }`}
           >
             <ListMusic className="w-3.5 h-3.5" />
@@ -321,10 +321,10 @@ export function LibraryView() {
           <button
             type="button"
             onClick={() => setSubTab('favourites')}
-            className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-sm transition cursor-pointer font-sans ${
+            className={`flex items-center gap-1.5 text-xs px-3 py-1.5 transition cursor-pointer font-sans ${
               subTab === 'favourites'
-                ? 'bg-white text-black font-semibold'
-                : 'text-neutral-400 hover:text-white hover:bg-white/[0.04]'
+                ? 'text-lime-300 border-b-2 border-lime-300 font-semibold'
+                : 'text-neutral-300 hover:text-white hover:bg-white/[0.04]'
             }`}
           >
             <Heart className="w-3.5 h-3.5" />
@@ -334,10 +334,10 @@ export function LibraryView() {
           <button
             type="button"
             onClick={() => setSubTab('history')}
-            className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-sm transition cursor-pointer font-sans ${
+            className={`flex items-center gap-1.5 text-xs px-3 py-1.5 transition cursor-pointer font-sans ${
               subTab === 'history'
-                ? 'bg-white text-black font-semibold'
-                : 'text-neutral-400 hover:text-white hover:bg-white/[0.04]'
+                ? 'text-lime-300 border-b-2 border-lime-300 font-semibold'
+                : 'text-neutral-300 hover:text-white hover:bg-white/[0.04]'
             }`}
           >
             <Clock className="w-3.5 h-3.5" />
@@ -399,26 +399,26 @@ export function LibraryView() {
               {playlists.map((pl, index) => (
                 <div
                   key={pl.id}
-                  className="group p-3 rounded bg-white/[0.02] hover:bg-white/[0.06] border border-white/[0.06] hover:border-white/[0.12] transition flex items-center justify-between cursor-pointer"
+                  className="group p-3 rounded bg-white/[0.03] hover:bg-white/[0.07] border border-white/[0.1] hover:border-lime-300/35 transition flex items-center justify-between cursor-pointer"
                 >
                   <button type="button" onClick={() => loadPlaylistDetails(pl.id)} className="flex flex-1 items-center gap-3 min-w-0 text-left">
-                    <div className="w-11 h-11 rounded-lg bg-neutral-900 border border-white/10 overflow-hidden shrink-0 flex items-center justify-center">
+                    <div className="w-11 h-11 rounded-lg bg-neutral-900 border border-white/15 overflow-hidden shrink-0 flex items-center justify-center">
                       {pl.coverArt ? (
                         <img loading="lazy" decoding="async" src={pl.coverArt} alt={pl.title} className="w-full h-full object-cover" />
                       ) : (
-                        <Disc3 className="w-5 h-5 text-neutral-600" />
+                        <Disc3 className="w-5 h-5 text-neutral-500" />
                       )}
                     </div>
                     <div className="min-w-0">
-                      <p className="text-xs sm:text-sm font-semibold text-white truncate group-hover:text-neutral-200">
+                      <p className="text-xs sm:text-sm font-semibold text-white truncate group-hover:text-lime-300 transition-colors">
                         {pl.title}
                       </p>
                       <div className="flex items-center gap-1.5 mt-0.5">
-                        <span className="text-[10px] font-sans text-neutral-400">
+                        <span className="text-[10px] font-sans text-neutral-300">
                           {pl.trackCount} tracks
                         </span>
                         {pl.isImported && (
-                          <span className="text-[9px] font-sans px-1 rounded bg-white/[0.05] text-neutral-400">
+                          <span className="text-[9px] font-sans px-1.5 py-0.5 rounded bg-lime-300/10 text-lime-300">
                             Imported
                           </span>
                         )}
@@ -451,7 +451,7 @@ export function LibraryView() {
                 key={`fav-${track.id}-${idx}`}
                 className="group flex items-center gap-3 px-3 py-2 rounded bg-white/[0.015] hover:bg-white/[0.05] border border-transparent hover:border-white/[0.06] transition"
               >
-                <span className="text-[10px] font-sans text-neutral-500 w-5 text-center shrink-0">
+                <span className="text-[10px] font-sans text-neutral-400 w-5 text-center shrink-0">
                   {(idx + 1).toString().padStart(2, '0')}
                 </span>
 
@@ -471,15 +471,15 @@ export function LibraryView() {
                 </button>
 
                 <div className="flex-1 min-w-0 cursor-pointer" onClick={() => playGatekeepTrack(track)}>
-                  <p className="text-xs sm:text-sm font-semibold text-white truncate">
+                  <p className="text-xs sm:text-sm font-semibold text-white group-hover:text-lime-300 transition-colors truncate">
                     {track.title}
                   </p>
-                  <p className="text-[11px] text-neutral-400 truncate mt-0.5">
+                  <p className="text-[11px] text-neutral-300 truncate mt-0.5">
                     {track.artist} {track.album ? `• ${track.album}` : ''}
                   </p>
                 </div>
 
-                <span className="text-xs font-sans text-neutral-400 tabular-nums shrink-0">
+                <span className="text-xs font-sans text-neutral-300 tabular-nums shrink-0">
                   {formatDuration(track.durationMs)}
                 </span>
 
@@ -487,10 +487,10 @@ export function LibraryView() {
                   <button
                     type="button"
                     onClick={() => toggleFavourite(track)}
-                    className="p-1 rounded text-neutral-300 hover:text-white transition"
+                    className="p-1 rounded text-lime-300 hover:text-lime-200 transition"
                     title="Unlike"
                   >
-                    <Heart className="w-3.5 h-3.5 fill-current text-neutral-300" />
+                    <Heart className="w-3.5 h-3.5 fill-current text-lime-300" />
                   </button>
                   <button
                     type="button"
@@ -538,15 +538,15 @@ export function LibraryView() {
                 </button>
 
                 <div className="flex-1 min-w-0 cursor-pointer" onClick={() => playGatekeepTrack(item.track)}>
-                  <p className="text-xs sm:text-sm font-semibold text-white truncate">
+                  <p className="text-xs sm:text-sm font-semibold text-white group-hover:text-lime-300 transition-colors truncate">
                     {item.track.title}
                   </p>
-                  <p className="text-[11px] text-neutral-400 truncate mt-0.5">
+                  <p className="text-[11px] text-neutral-300 truncate mt-0.5">
                     {item.track.artist}
                   </p>
                 </div>
 
-                <span className="text-[10px] font-sans text-neutral-500 shrink-0">
+                <span className="text-[10px] font-sans text-neutral-400 shrink-0">
                   {new Date(item.playedAt).toLocaleDateString([], { month: 'short', day: 'numeric' })}
                 </span>
               </div>

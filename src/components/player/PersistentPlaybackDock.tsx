@@ -83,6 +83,8 @@ export function PersistentPlaybackDock() {
   const mode = usePlayerStore((s) => s.mode);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const isBuffering = usePlayerStore((s) => s.isBuffering);
+  const playbackError = usePlayerStore((s) => s.playbackError);
+  const setPlaybackError = usePlayerStore((s) => s.setPlaybackError);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
   const nextTrack = usePlayerStore((s) => s.nextTrack);
   const prevTrack = usePlayerStore((s) => s.prevTrack);
@@ -218,8 +220,35 @@ export function PersistentPlaybackDock() {
       }
       setTimeout(pollCurrentlyPlaying, 250);
     } else {
+      setPlaybackError(null);
       togglePlay();
     }
+  };
+
+  const handlePlayOnSpotifyFallback = async () => {
+    const spotify = useSpotifyStore.getState();
+    if (!spotify.accessToken) {
+      openSetupModal();
+      return;
+    }
+    try {
+      const q = encodeURIComponent(`${currentTrack.title} ${currentTrack.artist}`.trim());
+      const res = await fetch(`https://api.spotify.com/v1/search?q=${q}&type=track&limit=1`, {
+        headers: { Authorization: `Bearer ${spotify.accessToken}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const hit = data?.tracks?.items?.[0];
+        if (hit?.id) {
+          setPlaybackError(null);
+          await spotify.fetchAndPlayItem('track', hit.id);
+          return;
+        }
+      }
+    } catch {
+      // Fallback search failed
+    }
+    spotify.openNoDeviceModal();
   };
 
   const handleNext = async () => {
@@ -615,8 +644,21 @@ export function PersistentPlaybackDock() {
                             {mode === 'demo' && <StreamFormat src={currentTrack.audioSrc} />}
                         </span>
                         <span className="text-[10px] sm:text-[11px] text-neutral-400 truncate leading-tight mt-0.5">
-                          {isBuffering && mode === 'demo' ? (
-                              <span className="text-neutral-300" role="status">Loading audio…</span>
+                          {playbackError && mode === 'demo' ? (
+                            <span className="text-neutral-300 flex items-center gap-2" role="status">
+                              <span className="truncate">{playbackError}</span>
+                              {isAuthenticated && (
+                                <button
+                                  type="button"
+                                  onClick={handlePlayOnSpotifyFallback}
+                                  className="shrink-0 underline underline-offset-2 text-white hover:text-neutral-200 cursor-pointer"
+                                >
+                                  Play on Spotify
+                                </button>
+                              )}
+                            </span>
+                          ) : isBuffering && mode === 'demo' ? (
+                            <span className="text-neutral-300" role="status">Loading audio…</span>
                           ) : (
                             currentTrack.artist || 'Spotify Stream'
                           )}

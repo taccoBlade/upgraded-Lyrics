@@ -26,11 +26,11 @@ export function QueueActions({ track, archive = false }: { track: GatekeepTrack;
   return <>
     {!archive && <button className={styles.icon} type="button" onClick={() => enqueue(true)}
       title="Play next" aria-label={`Play ${track.title} next`}>
-      {notice === 'Playing next' ? <Check size={16} /> : <ListEnd size={16} />}
+      {notice === 'Playing next' ? <Check size={16} className="text-lime-300" /> : <ListEnd size={16} />}
     </button>}
     <button className={styles.icon} type="button" onClick={() => enqueue(false)}
       title="Add to queue" aria-label={`Add ${track.title} to queue`}>
-      {notice === 'Added to queue' ? <Check size={16} /> : <ListPlus size={16} />}
+      {notice === 'Added to queue' ? <Check size={16} className="text-lime-300" /> : <ListPlus size={16} />}
     </button>
     <span className="sr-only" role="status">{notice}</span>
   </>;
@@ -79,11 +79,11 @@ export const TrackRow = memo(function TrackRow({ track, index, onPlay, archive, 
       onPointerEnter={warmConnection} onFocus={warmConnection}
       aria-label={`${playable ? 'Play' : 'Unavailable'} ${track.title} by ${track.artist}`}>
       <span className={styles.index}>
-        <span>{active ? <Volume2 size={15} aria-label="Playing" /> : String(index + 1).padStart(2, '0')}</span>
+        <span>{active ? <Volume2 size={15} className="text-lime-300" aria-label="Playing" /> : String(index + 1).padStart(2, '0')}</span>
         {playable && <Play size={12} fill="currentColor" />}
       </span>
       {!archive && <Cover src={track.albumArt} />}
-      <span className={styles.trackInfo}><strong>{track.title}</strong>
+      <span className={styles.trackInfo}><strong className={active ? '!text-lime-300' : undefined}>{track.title}</strong>
         <small>{detail || track.artist}{!archive && track.album && <span className={styles.mobileAlbum}> · {track.album}</span>}</small>
       </span>
       {!archive && <span className={styles.albumColumn}>{track.album}</span>}
@@ -97,7 +97,7 @@ export const TrackRow = memo(function TrackRow({ track, index, onPlay, archive, 
           aria-label={`${liked ? 'Remove' : 'Save'} ${track.title} ${liked ? 'from' : 'to'} Liked Songs`}
           title={liked ? 'Remove from Liked Songs' : 'Save to Liked Songs'}
           onClick={() => { triggerHaptic('light'); void useLibraryStore.getState().toggleFavourite(track); }}>
-          <Heart size={15} fill={liked ? 'currentColor' : 'none'} />
+          <Heart size={15} className={liked ? 'text-lime-300' : undefined} fill={liked ? 'currentColor' : 'none'} />
         </button>}
         {!archive && <SaveToPlaylist track={track} />}<QueueActions track={track} archive={archive} />
       </div>

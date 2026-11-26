@@ -55,7 +55,8 @@ async function loadSuites() {
       import('./tier1/f74_mediasession_player_transport.test.mjs'),
       import('./tier1/f75_sound_lab_dsp.test.mjs'),
       import('./tier1/f76_sync_core_lyric_engine.test.mjs'),
-      import('./tier1/f77_migrate_library.test.mjs')
+      import('./tier1/f77_migrate_library.test.mjs'),
+      import('./tier1/f78_stream_fallback.test.mjs')
     );
   }
 

@@ -8,13 +8,18 @@ import { getSharedSoundCore } from '@/engine/sound';
 import { getSharedFrameBus, ThrottledReactBridge, RUNTIME_CONSTANTS, clampDeltaTime } from '@/engine/runtime';
 import { SyncCore } from '@/engine/sync';
 import type { FrameSnapshot } from '@/engine/types/runtime';
+import { findExactAudiusFallback, resolveNextPreloadTrack } from '@/engine/catalog/streamFallback';
 
 export function AudioController() {
   const dspAudioRef = useRef<HTMLAudioElement | null>(null);
   const nativeAudioRef = useRef<HTMLAudioElement | null>(null);
+  const preloadAudioRef = useRef<HTMLAudioElement | null>(null);
   const rafIdRef = useRef<number | null>(null);
   const currentTrackIdRef = useRef<string>('');
   const routedSrcRef = useRef<string>('');
+  const preloadedSrcRef = useRef<string>('');
+  const preloadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const audiusFallbackTriedRef = useRef<boolean>(false);
   const routeRequestIdRef = useRef<number>(0);
   const isRoutingRef = useRef<boolean>(false);
   const lastTrackChangeTimeRef = useRef<number>(Date.now());
@@ -81,6 +86,10 @@ export function AudioController() {
       isRoutingRef.current = false;
       currentTrackIdRef.current = '';
       routedSrcRef.current = '';
+      if (preloadTimerRef.current) {
+        clearTimeout(preloadTimerRef.current);
+        preloadTimerRef.current = null;
+      }
       registerSoundCore(null);
       const core = getSharedSoundCore();
       if (core.state.isInitialized) {
@@ -161,6 +170,11 @@ export function AudioController() {
     currentTrackIdRef.current = currentTrack.id;
     routedSrcRef.current = rawSrc;
     fallbackIdxRef.current = 0;
+    audiusFallbackTriedRef.current = false;
+    if (preloadTimerRef.current) {
+      clearTimeout(preloadTimerRef.current);
+      preloadTimerRef.current = null;
+    }
     lastTrackChangeTimeRef.current = Date.now();
     const requestId = ++routeRequestIdRef.current;
     isRoutingRef.current = true;
@@ -311,6 +325,10 @@ export function AudioController() {
 
           const targetAudio = core?.getActiveElement() ?? activeAudio;
           if (!targetAudio.src) return;
+          if (targetAudio.error) {
+            setIsBuffering(true);
+            targetAudio.load();
+          }
           try {
             await targetAudio.play();
             const afterPlay = usePlayerStore.getState();
@@ -516,25 +534,71 @@ export function AudioController() {
 
       // If native audio also failed (e.g. rate-limited/dead mirror), try next fallbackUrl
       const state = usePlayerStore.getState();
-      const qTrack = state.queue.find((t) => t.id === state.currentTrack.id);
+      const trackIdAtError = state.currentTrack.id;
+      const qTrack = state.queue.find((t) => t.id === trackIdAtError);
       const fallbacks = qTrack?.stream?.fallbackUrls;
       if (fallbacks && fallbackIdxRef.current < fallbacks.length) {
         const nextUrl = fallbacks[fallbackIdxRef.current++];
         console.warn(`[AudioController] Mirror failed, failing over to mirror #${fallbackIdxRef.current}:`, nextUrl);
         void (async () => {
           await soundCore.routeStream(nextUrl, false);
+          if (usePlayerStore.getState().currentTrack.id !== trackIdAtError) return;
+          routedSrcRef.current = nextUrl;
           const nextEl = soundCore.getActiveElement();
-          if (nextEl) {
-            nextEl.load();
-            if (usePlayerStore.getState().isPlaying) {
-              await nextEl.play().catch(() => {});
-            }
+          if (nextEl && usePlayerStore.getState().isPlaying) {
+            await nextEl.play().catch(() => {});
           }
         })();
+        return;
       }
+
+      // Try exact 320kbps Audius match once when external lossless stream is rate-limited/unavailable
+      if (!audiusFallbackTriedRef.current && state.currentTrack.title && qTrack?.provider !== 'audius' && qTrack?.provider !== 'demo') {
+        audiusFallbackTriedRef.current = true;
+        void (async () => {
+          const altUrl = await findExactAudiusFallback(state.currentTrack);
+          const latest = usePlayerStore.getState();
+          if (latest.mode !== 'demo' || latest.currentTrack.id !== trackIdAtError) return;
+          if (altUrl) {
+            routedSrcRef.current = altUrl;
+            await soundCore.routeStream(altUrl, true);
+            const nextEl = soundCore.getActiveElement();
+            if (nextEl && usePlayerStore.getState().isPlaying) {
+              await nextEl.play().catch(() => {
+                usePlayerStore.getState().setIsBuffering(false);
+                usePlayerStore.getState().setIsPlaying(false);
+              });
+            }
+            return;
+          }
+          latest.setIsBuffering(false);
+          latest.setIsPlaying(false);
+          latest.setPlaybackError('Audio stream is rate-limited or unavailable right now.');
+        })();
+        return;
+      }
+
+      state.setIsBuffering(false);
+      state.setIsPlaying(false);
+      state.setPlaybackError('Audio stream is rate-limited or unavailable right now.');
     },
     []
   );
+
+  // Gently preload the single next track in the queue once the current track is actively playing
+  const scheduleNextTrackPreload = useCallback(() => {
+    if (preloadTimerRef.current) clearTimeout(preloadTimerRef.current);
+    preloadTimerRef.current = setTimeout(() => {
+      const state = usePlayerStore.getState();
+      if (state.mode !== 'demo' || !state.isPlaying) return;
+      const next = resolveNextPreloadTrack(state.queue, state.queueIndex, state.repeatMode);
+      const nextSrc = next?.audioSrc || next?.stream?.streamUrl;
+      const el = preloadAudioRef.current;
+      if (!el || !nextSrc || nextSrc === routedSrcRef.current || nextSrc === preloadedSrcRef.current) return;
+      preloadedSrcRef.current = nextSrc;
+      el.src = nextSrc;
+    }, 1500);
+  }, []);
 
   const handleMetadata = useCallback((event: React.SyntheticEvent<HTMLAudioElement>) => {
     const audio = event.currentTarget;
@@ -631,7 +695,12 @@ export function AudioController() {
         onSeeked={handleSeeked}
         onWaiting={handleWaiting}
         onTimeUpdate={handleTimeUpdate}
-        onPlaying={() => usePlayerStore.getState().setIsBuffering(false)}
+        onPlaying={() => {
+          const state = usePlayerStore.getState();
+          state.setIsBuffering(false);
+          state.setPlaybackError(null);
+          scheduleNextTrackPreload();
+        }}
         onPause={() => usePlayerStore.getState().setIsBuffering(false)}
         onCanPlay={handleCanPlay}
         onCanPlayThrough={handleCanPlay}
@@ -645,10 +714,26 @@ export function AudioController() {
         onSeeked={handleSeeked}
         onWaiting={handleWaiting}
         onTimeUpdate={handleTimeUpdate}
-        onPlaying={() => usePlayerStore.getState().setIsBuffering(false)}
+        onPlaying={() => {
+          const state = usePlayerStore.getState();
+          state.setIsBuffering(false);
+          state.setPlaybackError(null);
+          scheduleNextTrackPreload();
+        }}
         onPause={() => usePlayerStore.getState().setIsBuffering(false)}
         onCanPlay={handleCanPlay}
         onCanPlayThrough={handleCanPlay}
+      />
+      <audio
+        ref={preloadAudioRef}
+        preload="auto"
+        muted
+        aria-hidden="true"
+        onError={() => {
+          if (preloadAudioRef.current) {
+            preloadAudioRef.current.removeAttribute('src');
+          }
+        }}
       />
     </>
   );

@@ -178,6 +178,7 @@ export interface PlayerState {
   isMuted: boolean;
   syncOffsetMs: number; // -2000 to +2000 ms
   isAutoplayBlocked: boolean;
+  playbackError: string | null;
   seekTarget: number | null; // Trigger for audio controller
 
   // Track & Lyrics
@@ -243,6 +244,7 @@ export interface PlayerState {
   toggleMute: () => void;
   setSyncOffsetMs: (offset: number) => void;
   setIsAutoplayBlocked: (blocked: boolean) => void;
+  setPlaybackError: (error: string | null) => void;
   setTrack: (track: CurrentTrack) => void;
   playingPlaylistId: string | null;
   playGatekeepTrack: (track: GatekeepTrack, playlistId?: string) => void;
@@ -355,6 +357,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   isMuted: false,
   syncOffsetMs: getInitialSyncOffset(),
   isAutoplayBlocked: false,
+  playbackError: null,
   seekTarget: null,
 
   currentTrack: EMPTY_TRACK,
@@ -548,11 +551,11 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
 
   setMode: (mode) => set({ mode }),
 
-  setIsPlaying: (isPlaying) => set({ isPlaying }),
+  setIsPlaying: (isPlaying) => set((state) => ({ isPlaying, playbackError: isPlaying ? null : state.playbackError })),
 
   setIsBuffering: (isBuffering) => set({ isBuffering }),
 
-  togglePlay: () => set((state) => ({ isPlaying: !state.isPlaying })),
+  togglePlay: () => set((state) => ({ isPlaying: !state.isPlaying, playbackError: !state.isPlaying ? null : state.playbackError })),
 
   setCurrentTimeMs: (currentTimeMs) => {
     const { currentTimeMs: prevTime, lyrics, syncOffsetMs, activeLineIndex } = get();
@@ -587,6 +590,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
 
   setIsAutoplayBlocked: (isAutoplayBlocked) => set({ isAutoplayBlocked }),
 
+  setPlaybackError: (playbackError) => set({ playbackError }),
+
   setTrack: (track) => {
     const qIndex = queueManager.state.queue.findIndex((t) => t.id === track.id);
     if (qIndex >= 0) {
@@ -596,6 +601,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     }
     set({
       currentTrack: track,
+      playbackError: null,
       durationMs: track.durationMs || 0,
       currentTimeMs: 0,
       activeLineIndex: -1,
@@ -618,6 +624,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     set({
       mode: 'demo',
       currentTrack: current,
+      playbackError: null,
       playingPlaylistId: playlistId ?? null,
       lyrics: initialLyrics,
       durationMs: track.durationMs,
