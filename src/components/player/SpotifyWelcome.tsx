@@ -38,10 +38,11 @@ export function SpotifyWelcome({ owner }: { owner: string }) {
       const url = new URL(location.href);
       url.searchParams.delete('spotify');
       history.replaceState(history.state, '', url);
+      localStorage.setItem(key, 'seen');
       if (choice === 'import' || choice === 'lyrics') openSpotifyExperience(choice);
       return;
     }
-    if (!localStorage.getItem(key)) setOpen(true);
+    if (!connected && !localStorage.getItem(key)) setOpen(true);
   }, [key, connected]);
   useEffect(() => {
     if (!open) return;
@@ -54,9 +55,11 @@ export function SpotifyWelcome({ owner }: { owner: string }) {
     setOpen(false);
   }
   function choose(choice: Choice) {
-    dismiss();
-    if (connected) openSpotifyExperience(choice);
-    else {
+    setOpen(false);
+    if (connected) {
+      dismiss();
+      openSpotifyExperience(choice);
+    } else {
       sessionStorage.setItem(key + '.choice', choice);
       useSpotifyStore.getState().openSetupModal();
     }
@@ -64,10 +67,10 @@ export function SpotifyWelcome({ owner }: { owner: string }) {
   return open && <dialog ref={dialog} className={styles.dialog} aria-labelledby="spotify-choice-title"
     onCancel={dismiss} onKeyDown={e => e.stopPropagation()}>
     <div className={styles.mast}>GATEKEEP.</div>
-    <h1 id="spotify-choice-title">{connected ? 'Your Spotify connection' : 'Connect Spotify'}</h1>
-    <p>Bring your playlists into your library, or follow the lyrics while you listen on Spotify.</p>
+    <h1 id="spotify-choice-title">{connected ? 'Your Spotify connection' : 'Connect Spotify for a better experience'}</h1>
+    <p>Import your playlists into your library, or set up Spotify to visualize live lyrics here.</p>
     <button className={styles.primary} onClick={() => choose('import')}>Import a Spotify playlist</button>
-    <button className={styles.row} onClick={() => choose('lyrics')}>Visualize Spotify lyrics</button>
+    <button className={styles.row} onClick={() => choose('lyrics')}>Setup Spotify to visualize lyrics</button>
     <button className={styles.row} onClick={dismiss}>Maybe later</button>
   </dialog>;
 }

@@ -223,9 +223,12 @@ export function AudioController() {
           setAudioAnalysisStatus(soundCore.state.analysisAvailable, soundCore.state.degradationReason);
         } catch (err: any) {
           if (routeRequestIdRef.current !== requestId) return;
+          setIsBuffering(false);
           if (err?.name === 'NotAllowedError') {
             setIsAutoplayBlocked(true);
-          } else {
+            usePlayerStore.getState().setIsPlaying(false);
+          } else if (err?.name !== 'AbortError') {
+            usePlayerStore.getState().setIsPlaying(false);
             console.warn('Audio play failed:', err);
           }
         }
@@ -322,9 +325,12 @@ export function AudioController() {
             setIsAutoplayBlocked(false);
           } catch (err: any) {
             if (routeRequestIdRef.current !== requestId) return;
+            setIsBuffering(false);
             if (err?.name === 'NotAllowedError') {
               setIsAutoplayBlocked(true);
-            } else {
+              usePlayerStore.getState().setIsPlaying(false);
+            } else if (err?.name !== 'AbortError') {
+              usePlayerStore.getState().setIsPlaying(false);
               console.warn('Audio play failed:', err);
             }
           }
