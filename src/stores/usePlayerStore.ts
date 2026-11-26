@@ -166,7 +166,7 @@ function triggerDynamicLyricsFetch(trackId: string, title: string, artist: strin
     });
 }
 
-export const queueManager = new QueueManager(ALL_DEMO_TRACKS.map(demoTrackToGatekeepTrack), 0);
+export const queueManager = new QueueManager([], -1);
 
 export interface PlayerState {
   mode: PlaybackMode;

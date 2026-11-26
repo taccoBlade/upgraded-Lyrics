@@ -28,7 +28,7 @@ export function ProfileButton() {
   const [failed, setFailed] = useState('');
   return (
     <button
-      className={styles.trigger}
+      className={`${styles.trigger} ${!photo && !name ? '!w-auto !px-3' : ''}`}
       aria-label="Your account"
       title={name || 'Your account'}
       aria-haspopup="dialog"
@@ -37,9 +37,9 @@ export function ProfileButton() {
       {photo && photo !== failed ? (
         <img
           src={photo}
-          width={28}
-          height={28}
-          className="rounded-full object-cover"
+          width={36}
+          height={36}
+          className="h-full w-full rounded-full object-cover"
           alt=""
           referrerPolicy="no-referrer"
           onError={() => setFailed(photo)}
