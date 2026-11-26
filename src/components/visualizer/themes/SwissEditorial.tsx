@@ -76,7 +76,7 @@ export function SwissEditorial({
           <span className="font-black text-white uppercase tracking-[0.2em] text-xs sm:text-sm font-archivo">
             SWISS GRAPHIC TYPOGRAPHY
           </span>
-          <span className="hidden sm:inline text-[#FF3B30] font-black">// § {sectionNumber}</span>
+          <span className="hidden sm:inline text-[#FF3B30] font-black">{'//'} § {sectionNumber}</span>
         </div>
         <div className="flex items-center gap-4 sm:gap-6 text-[10px] uppercase font-ibm-plex-mono">
           <span className="hidden md:inline text-neutral-400 font-bold">✚ ZÜRICH • BASEL • 1957</span>

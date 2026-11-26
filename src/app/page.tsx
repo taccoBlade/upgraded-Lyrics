@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { listenForAccount, useIdentity } from '@/lib/account/session';
+import { accountsEnabled } from '@/lib/account/client';
 import { SignInGate } from '@/components/modals/SignInGate';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
@@ -25,7 +26,7 @@ export default function HomePage() {
   const ready = useIdentity(s => s.ready);
   useEffect(listenForAccount, []);
   if (!ready) return <main className="min-h-dvh grid place-items-center bg-[#080808]" aria-busy="true">GATEKEEP.</main>;
-  return user ? <PlayerHome key={user.id} owner={user.id} /> : <SignInGate />;
+  return user ? <PlayerHome key={user.id} owner={user.id} /> : !accountsEnabled ? <PlayerHome key="guest" owner="guest" /> : <SignInGate />;
 }
 
 function PlayerHome({ owner }: { owner: string }) {

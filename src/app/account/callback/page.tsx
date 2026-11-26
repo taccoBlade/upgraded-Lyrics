@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { accountClient } from '@/lib/account/client';
 
 let exchange: Promise<boolean> | undefined;
@@ -73,9 +74,9 @@ export default function AccountCallback() {
         <label>New password<input className="block w-full bg-neutral-900 p-3" name="password" type="password" autoComplete="new-password" minLength={8} required /></label>
         <button disabled={saving} className="bg-white text-black p-2">Save password</button>
       </form>}
-      <a href="/?account=open" className="underline">
+      <Link href="/?account=open" className="underline">
         Return to player
-      </a>
+      </Link>
     </main>
   );
 }

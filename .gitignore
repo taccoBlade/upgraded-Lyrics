@@ -35,3 +35,7 @@ scratch/
 lv_0_*.mp4
 brag-output/
 
+# BLA hardening artifacts
+.blarc
+.bla-hardened/
+

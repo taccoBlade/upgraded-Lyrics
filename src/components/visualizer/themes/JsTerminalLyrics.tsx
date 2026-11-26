@@ -172,7 +172,7 @@ export function JsTerminalLyrics({
             <div className="ml-3 flex items-center gap-2 text-[11px] text-neutral-300 font-bold">
               <Terminal size={12} style={{ color: accentColor }} />
               <span className="text-white">v8-vocal-runtime.ts</span>
-              <span className="text-neutral-500 font-normal hidden sm:inline">// pid: 4892 // zsh 120x34</span>
+              <span className="text-neutral-500 font-normal hidden sm:inline">{'// pid: 4892 // zsh 120x34'}</span>
             </div>
           </div>
 
@@ -240,7 +240,7 @@ export function JsTerminalLyrics({
                       </div>
                     ))
                   ) : (
-                    <div className="text-neutral-600 italic">// Awaiting execution logs...</div>
+                    <div className="text-neutral-600 italic">{'// Awaiting execution logs...'}</div>
                   )}
                 </div>
               </div>
@@ -338,7 +338,7 @@ export function JsTerminalLyrics({
                 <span className="text-neutral-500">:</span>
                 <span className="text-sky-400 font-bold">~</span>
                 <span className="text-neutral-500">$</span>
-                <span className="text-white">stream-lyrics --engine=v8 --track="{currentTrack.title || 'Live Stream'}"</span>
+                <span className="text-white">stream-lyrics --engine=v8 --track=&quot;{currentTrack.title || 'Live Stream'}&quot;</span>
               </p>
             </div>
 
@@ -348,7 +348,7 @@ export function JsTerminalLyrics({
                 onClick={() => onLineClick?.(prevLine.timeMs)}
                 className="opacity-40 hover:opacity-75 transition-opacity cursor-pointer text-xs sm:text-sm text-neutral-400 italic mb-2 select-none font-ibm-plex-mono"
               >
-                // return: "<MultilingualText text={prevLine.text} mode="js-terminal" />"
+                {'// return: "'}<MultilingualText text={prevLine.text} mode="js-terminal" />&quot;
               </div>
             )}
 
@@ -404,9 +404,9 @@ export function JsTerminalLyrics({
                             textShadow: isCurrent ? `0 0 14px ${accentColor}, 0 0 28px ${accentColor}80` : 'none',
                           }}
                         >
-                          <span className="text-neutral-500 font-fira-code text-base sm:text-xl mr-0.5 select-none">"</span>
+                          <span className="text-neutral-500 font-fira-code text-base sm:text-xl mr-0.5 select-none">&quot;</span>
                           <MultilingualText text={word.text} mode="js-terminal" />
-                          <span className="text-neutral-500 font-fira-code text-base sm:text-xl ml-0.5 select-none">"</span>
+                          <span className="text-neutral-500 font-fira-code text-base sm:text-xl ml-0.5 select-none">&quot;</span>
                           {idx < lineWords.length - 1 && (
                             <span className="text-neutral-500 text-xs sm:text-base select-none ml-0.5 font-fira-code">,</span>
                           )}
@@ -424,7 +424,7 @@ export function JsTerminalLyrics({
                   </motion.div>
                 ) : (
                   <div className="text-neutral-500 italic py-3 text-sm font-fira-code">
-                    // [ Awaiting vocal packet stream... ]
+                    {'// [ Awaiting vocal packet stream... ]'}
                   </div>
                 )}
               </AnimatePresence>

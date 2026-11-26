@@ -111,7 +111,7 @@ export function RiotZone({
 
         {/* Layer 2: Ripped Concert Posters & Anarchy Flyer Fragments */}
         <div className="absolute top-28 sm:top-32 -left-12 w-64 sm:w-72 h-72 sm:h-80 bg-[#161616] border-4 border-black rotate-[-8deg] opacity-35 shadow-2xl p-4 flex flex-col justify-between pointer-events-none">
-          <div className="text-4xl font-black text-[#FF3028] tracking-tighter leading-none">CBGB / NYC<br/>LIVE '97</div>
+          <div className="text-4xl font-black text-[#FF3028] tracking-tighter leading-none">CBGB / NYC<br/>LIVE &apos;97</div>
           <div className="text-[10px] text-neutral-400 font-bold uppercase tracking-widest border-t-2 border-dashed border-[#FF3028] pt-2">DOORS 8PM // $5 ADMISSION</div>
         </div>
 

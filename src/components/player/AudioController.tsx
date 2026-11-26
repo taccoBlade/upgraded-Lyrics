@@ -368,6 +368,7 @@ export function AudioController() {
     currentTrack.audioSrc,
     ensureSoundCoreInitialized,
     setIsAutoplayBlocked,
+    setIsBuffering,
     setAudioAnalysisStatus,
   ]);
 
