@@ -110,6 +110,18 @@ export const SearchDiscoveryDrawer = memo(function SearchDiscoveryDrawer({ isOpe
       }).catch(() => {});
   }, [tab, onClose]);
 
+  const playAllPreset = useCallback(() => {
+    if (!tracks.length) return;
+    const player = usePlayerStore.getState();
+    triggerHaptic('medium');
+    player.clearQueue();
+    player.playGatekeepTrack(tracks[0]);
+    for (let i = 1; i < tracks.length; i++) {
+      player.addToQueue(tracks[i]);
+    }
+    onClose();
+  }, [tracks, onClose]);
+
   function rows(items: readonly GatekeepTrack[], offset = 0) {
     return items.map((track, i) => <TrackRow key={`${track.id}-${i}`} track={track} index={i + offset} onPlay={play} />);
   }
@@ -162,8 +174,11 @@ export const SearchDiscoveryDrawer = memo(function SearchDiscoveryDrawer({ isOpe
                 </div>
               </div>
             </section>}
-            <section><div className={styles.sectionHead}><h2>{local ? 'Local collection' : 'In rotation'}</h2>
-              {tracks.length > 7 && <button type="button" onClick={() => navigate('Tracks')}>All tracks <ArrowRight size={14} /></button>}
+            <section><div className={styles.sectionHead}><h2>{local ? 'Local collection' : presets[preset].name}</h2>
+              <div className="flex items-center gap-4">
+                {tracks.length > 0 && <button type="button" onClick={playAllPreset}>Play playlist <Play size={12} fill="currentColor" /></button>}
+                {tracks.length > 7 && <button type="button" onClick={() => navigate('Tracks')}>All tracks <ArrowRight size={14} /></button>}
+              </div>
             </div>
             {!local && <nav className={styles.presets} aria-label="Discovery categories" onKeyDown={focusAdjacent}>{presets.map((p, i) =>
               <button type="button" key={p.name} aria-pressed={i === preset} onClick={() => setPreset(i)}>{p.name}</button>)}</nav>}

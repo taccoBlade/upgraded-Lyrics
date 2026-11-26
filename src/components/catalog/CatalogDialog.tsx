@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Disc3, Search, X } from 'lucide-react';
+import { AmbientUnderglow } from '@/components/AmbientUnderglow';
 import styles from './Catalog.module.css';
 
 interface DialogProps {
@@ -45,10 +46,13 @@ function Surface({ title, onClose, children, testId }: Omit<DialogProps, 'open'>
       }}
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
       transition={{ duration: reduced ? 0 : 0.16 }} data-testid={testId ? 'search-overlay' : undefined}>
-      <motion.div className={styles.panel} data-testid={testId}
+      <motion.div className={styles.panelFrame}
         initial={{ y: reduced ? 0 : 6 }} animate={{ y: 0 }} exit={{ y: reduced ? 0 : 4 }}
         transition={{ duration: reduced ? 0 : 0.18, ease: 'easeOut' }}>
-        {children}
+        <div className={styles.panel} data-testid={testId}>
+          {children}
+        </div>
+        <AmbientUnderglow insetClass="inset-x-10 sm:inset-x-16" lineInsetClass="inset-x-14 sm:inset-x-24" />
       </motion.div>
     </motion.dialog>
   );

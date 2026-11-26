@@ -114,9 +114,13 @@ export function SpotifySetupModal({ isOpen, onClose }: { isOpen: boolean; onClos
       <div ref={body} className="min-h-0 space-y-4 overflow-y-auto px-5 py-5 text-sm leading-relaxed text-neutral-300">
         {authenticated ? <>
           <p>Your Spotify account is connected to GATEKEEP.</p>
-          <button className={primary} onClick={() => { onClose(); openSpotifyExperience('import'); }}>Import a Spotify playlist</button>
-          <button className={secondary} onClick={() => { onClose(); openSpotifyExperience('lyrics'); }}>Visualize Spotify lyrics</button>
-          <button className={secondary} onClick={() => { logout(); onClose(); }}>Disconnect Spotify</button>
+          <div className="flex flex-col items-start gap-3 pt-1">
+            <button className={`${primary} w-full`} onClick={() => { onClose(); openSpotifyExperience('import'); }}>Import a Spotify playlist</button>
+            <div className="flex flex-wrap items-center justify-between gap-4 w-full pt-1">
+              <button className={secondary} onClick={() => { onClose(); openSpotifyExperience('lyrics'); }}>Visualize Spotify lyrics</button>
+              <button className="text-sm text-neutral-400 underline underline-offset-4 hover:text-red-300" onClick={() => { logout(); onClose(); }}>Disconnect Spotify</button>
+            </div>
+          </div>
         </> : step === 0 ? <>
           <h3 className="text-xl font-semibold text-white">Create your Spotify app</h3>
           <p>This one-time setup gives you a Client ID so Gatekeep can follow your music. Use the Spotify Premium account you listen with.</p>
@@ -146,7 +150,7 @@ export function SpotifySetupModal({ isOpen, onClose }: { isOpen: boolean; onClos
           <Example image="step-5" label="Where is my Client ID?" />
         </>}
       </div>
-      <footer className="flex shrink-0 items-center justify-between gap-2 border-t border-white/10 px-5 py-3">
+      <footer className={`flex shrink-0 items-center gap-2 border-t border-white/10 px-5 py-3 ${authenticated ? 'justify-end' : 'justify-between'}`}>
         {authenticated ? <button className={primary} onClick={onClose}>Done</button> : <>
           {step > 0 ? <button className={secondary} onClick={() => go(step - 1)}>Back</button> :
             <button className={secondary} onClick={() => { const player = usePlayerStore.getState(); player.selectDemoTrack(0); player.setVisualizerMode('constellation'); onClose(); }}>Try demo</button>}

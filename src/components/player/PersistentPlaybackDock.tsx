@@ -6,8 +6,7 @@ import { usePlayerStore, DEFAULT_SYNC_OFFSET_MS } from '@/stores/usePlayerStore'
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
 import { useFullscreen } from '@/hooks/useFullscreen';
 import { triggerHaptic } from '@/lib/haptics';
-import amber from '@/components/AmberLight.module.css';
-import { useCoverColors } from '@/hooks/useCoverColors';
+import { AmbientUnderglow } from '@/components/AmbientUnderglow';
 import { playMechanicalClick } from '@/lib/soundFx';
 import { DockThumbnailCover } from './DockThumbnailCover';
 import { SpotifyBrandIcon } from '@/components/auth/SpotifyLoginButton';
@@ -92,7 +91,6 @@ export function PersistentPlaybackDock() {
   const setSyncOffsetMs = usePlayerStore((s) => s.setSyncOffsetMs);
   const volume = usePlayerStore((s) => s.volume);
   const isMuted = usePlayerStore((s) => s.isMuted);
-  const colors = useCoverColors(currentTrack?.albumArt);
   const setVolume = usePlayerStore((s) => s.setVolume);
   const toggleMute = usePlayerStore((s) => s.toggleMute);
   const isSearchDrawerOpen = usePlayerStore((s) => s.isSearchDrawerOpen);
@@ -443,29 +441,9 @@ export function PersistentPlaybackDock() {
         <motion.div
           layout
           className="relative rounded-2xl bg-[#08090D]/90 backdrop-blur-2xl border border-white/15 px-3 py-1.5 sm:px-3 sm:py-2 shadow-[0_16px_50px_rgba(0,0,0,0.85)]"
-          style={{
-            '--art-base': colors.base !== '#272727' ? colors.base : '#059669',
-            '--art-accent': colors.accent !== '#a7a7a7' ? colors.accent : '#10B981',
-            '--art-light': colors.light !== '#dedede' ? colors.light : '#6EE7B7',
-          } as React.CSSProperties}
         >
-          {/* Dynamic Ambient Underglow Light (Strictly throws downward from bottom edge using cover palette) */}
-          <div
-            className="absolute top-[calc(100%-1px)] inset-x-6 sm:inset-x-10 h-6 pointer-events-none -z-10 overflow-hidden"
-            style={{
-              maskImage: 'linear-gradient(to bottom, rgba(0,0,0,0.95) 0%, transparent 100%)',
-              WebkitMaskImage: 'linear-gradient(to bottom, rgba(0,0,0,0.95) 0%, transparent 100%)',
-            }}
-            aria-hidden="true"
-          >
-            <div className={`w-full h-3 -mt-1.5 rounded-full blur-[10px] opacity-85 ${amber.light}`} />
-          </div>
-          <div
-            className="absolute -bottom-[1px] inset-x-10 sm:inset-x-14 h-[1.5px] rounded-full opacity-75 pointer-events-none z-10 overflow-hidden"
-            aria-hidden="true"
-          >
-            <div className={`w-full h-full ${amber.light}`} />
-          </div>
+          {/* Sound-Reactive Ambient Underglow Light */}
+          <AmbientUnderglow />
           <AnimatePresence mode="wait">
             {!hasSelectedTrack ? (
               /* Centered Idle State: "Play song from Spotify" */

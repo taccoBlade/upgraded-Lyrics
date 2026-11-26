@@ -245,8 +245,10 @@ export function ControlBar() {
               triggerHaptic('light');
               playMechanicalClick();
               setIsVaultOpen(true);
-            }} className="grid h-9 w-9 place-items-center rounded text-neutral-300 bg-black/70 hover:text-white transition-colors"
-              aria-label="Unreleased Vault" title="Unreleased Vault" aria-haspopup="dialog">
+            }} className={`grid h-9 w-9 place-items-center rounded text-neutral-300 bg-black/70 hover:text-white transition-all duration-200 ${
+              isHudVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-95 pointer-events-none'
+            }`}
+              aria-label="Unreleased Vault" title="Unreleased Vault" aria-haspopup="dialog" tabIndex={isHudVisible ? 0 : -1}>
               <Archive size={16} strokeWidth={1.6} />
             </button>
 
@@ -255,8 +257,10 @@ export function ControlBar() {
             </div>
 
               <button type="button" onClick={() => { triggerHaptic('light'); toggleSearchDrawer(); }}
-                className="grid h-9 w-9 place-items-center rounded text-neutral-300 bg-black/70 hover:text-white transition-colors"
-                title="Frequencies (/)" aria-label="Search Online Catalog" aria-haspopup="dialog">
+                className={`grid h-9 w-9 place-items-center rounded text-neutral-300 bg-black/70 hover:text-white transition-all duration-200 ${
+                  isHudVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-95 pointer-events-none'
+                }`}
+                title="Frequencies (/)" aria-label="Search Online Catalog" aria-haspopup="dialog" tabIndex={isHudVisible ? 0 : -1}>
                 <Search size={16} strokeWidth={1.6} />
               </button>
           </div>

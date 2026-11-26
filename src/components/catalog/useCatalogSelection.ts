@@ -5,6 +5,8 @@ import type { GatekeepTrack } from '@/engine/types';
 
 export const catalog = new MonochromeProvider();
 export const presets = [
+  { name: 'Trending Global', queries: ['the weeknd', 'billie eilish', 'sabrina carpenter', 'bruno mars'] },
+  { name: 'Trending India', queries: ['arijit singh', 'karan aujla', 'diljit dosanjh', 'anirudh ravichander'] },
   { name: 'Heavy Rotation', queries: ['the weeknd', 'sabrina carpenter', 'kendrick lamar'] },
   { name: 'The Essentials', queries: ['frank ocean', 'kanye west', 'daft punk'] },
   { name: 'Desi Frequencies', queries: ['arijit singh', 'kk', 'a.r. rahman'] },

@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { UserRound, X } from 'lucide-react';
+import { ChevronDown, UserRound, X } from 'lucide-react';
 import { accountClient, googleLogin } from '@/lib/account/client';
 import {
   useIdentity,
@@ -60,6 +60,8 @@ export function LoginGateModal() {
   const [message, setMessage] = useState(''),
     [busy, setBusy] = useState(false),
     [confirm, setConfirm] = useState('');
+  const [confirmSignOutAll, setConfirmSignOutAll] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState('');
   const [scope, setScope] = useState<'global' | 'song' | 'playlist'>('global');
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -160,179 +162,261 @@ export function LoginGateModal() {
         <div className={styles.mast}>
           <span>GATEKEEP.</span>
           <button aria-label="Close account" onClick={() => setOpen(false)}>
-            <X size={18} />
+            <X size={16} />
           </button>
         </div>
-        <h1 id="profile-title">
-          {!user
-            ? 'Your library'
-            : view === 'settings'
-              ? 'Account settings'
-              : view === 'merge'
-                ? 'Merge guest library?'
-                : view === 'delete'
-                  ? 'Delete account?'
-                  : String(user.user_metadata.full_name || 'Your account')}
-        </h1>
-        {user && (
-          <>
-            <p role="status">{status}</p>
-            {view === 'profile' && (
-              <>
-                <button className={styles.primary} onClick={library}>
-                  Your Library
-                </button>
-                <button className={styles.row} onClick={library}>
-                  Playlists
-                </button>
-                <button className={styles.row} onClick={() => run(resumeLibrarySession)}>
-                  Resume saved playback
-                </button>
-                <button className={styles.row} onClick={() => setView('settings')}>
-                  Settings
-                </button>
-              </>
-            )}
-            {view === 'settings' && (
-              <>
-                <fieldset className="grid gap-2 pb-3">
-                  <legend className="text-sm mb-2">Visualizer preference</legend>
-                  <select
-                    aria-label="Preference scope"
-                    className="bg-neutral-900 p-2"
-                    value={scope}
-                    onChange={(e) => setScope(e.target.value as typeof scope)}
-                  >
-                    <option value="global">Library default</option>
-                    <option value="song">Current song</option>
-                    <option value="playlist">Playing playlist</option>
-                  </select>
-                  <select
-                    aria-label="Choose visualizer"
-                    className="bg-neutral-900 p-2"
-                    value=""
-                    onChange={(e) => {
-                      const choice = e.target.value;
-                      void run(async () => {
-                        await saveTheme(scope, choice === 'inherit' ? '' : choice);
-                        setMessage('Visualizer preference saved.');
-                      });
-                    }}
-                  >
-                    <option value="" disabled>
-                      Choose visualizer
-                    </option>
-                    {scope !== 'global' && <option value="inherit">Inherit default</option>}
-                    {THEME_MODES.map((m) => (
-                      <option key={m} value={m}>
-                        {getThemeMeta(m)?.name || m}
-                      </option>
-                    ))}
-                  </select>
-                </fieldset>
-                <button className={styles.row} onClick={() => setView('merge')}>
-                  Merge this browser’s guest library
-                </button>
-                <button className={styles.row} disabled={busy} onClick={() => run(download)}>
-                  Export data
-                </button>
-                <button className={styles.row} onClick={retrySync}>
-                  Sync now
-                </button>
-                <button className={styles.row} onClick={() => setView('delete')}>
-                  Delete account
-                </button>
-                {leaveWarning && (
+        <div className={styles.dialogHeader}>
+          <h1 id="profile-title">
+            {!user
+              ? 'Your library'
+              : view === 'settings'
+                ? 'Account settings'
+                : view === 'merge'
+                  ? 'Merge guest library?'
+                  : view === 'delete'
+                    ? 'Delete account?'
+                    : String(user.user_metadata.full_name || 'Your account')}
+          </h1>
+          {user && (
+            <span className={styles.syncBadge} role="status">
+              <span className={`${styles.syncDot} ${status !== 'Synced' ? styles.syncDotMuted : ''}`} aria-hidden="true" />
+              <span>{status}</span>
+            </span>
+          )}
+        </div>
+        <div className={styles.dialogBody}>
+          {user && (
+            <>
+              {view === 'profile' && (
+                <>
+                  <button className={styles.primary} onClick={library}>
+                    Your Library
+                  </button>
+                  <button className={styles.row} onClick={library}>
+                    Playlists
+                  </button>
+                  <button className={styles.row} onClick={() => run(resumeLibrarySession)}>
+                    Resume saved playback
+                  </button>
+                  <button className={styles.row} onClick={() => setView('settings')}>
+                    Settings
+                  </button>
+                </>
+              )}
+              {view === 'settings' && (
+                <>
+                  <section className={styles.section} aria-labelledby="pref-heading">
+                    <h2 id="pref-heading" className={styles.sectionTitle}>PREFERENCES</h2>
+                    <label htmlFor="pref-scope" className={styles.fieldLabel}>Default visualizer</label>
+                    <div className={styles.selectWrap}>
+                      <select
+                        id="pref-scope"
+                        aria-label="Preference scope"
+                        className={styles.select}
+                        value={scope}
+                        onChange={(e) => setScope(e.target.value as typeof scope)}
+                      >
+                        <option value="global">Library default</option>
+                        <option value="song">Current song</option>
+                        <option value="playlist">Playing playlist</option>
+                      </select>
+                      <ChevronDown size={14} className={styles.selectChevron} aria-hidden="true" />
+                    </div>
+                    <div className={styles.selectWrap}>
+                      <select
+                        aria-label="Choose visualizer"
+                        className={styles.select}
+                        value=""
+                        onChange={(e) => {
+                          const choice = e.target.value;
+                          void run(async () => {
+                            await saveTheme(scope, choice === 'inherit' ? '' : choice);
+                            setMessage('Visualizer preference saved.');
+                          });
+                        }}
+                      >
+                        <option value="" disabled>
+                          Choose visualizer
+                        </option>
+                        {scope !== 'global' && <option value="inherit">Inherit default</option>}
+                        {THEME_MODES.map((m) => (
+                          <option key={m} value={m}>
+                            {getThemeMeta(m)?.name || m}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown size={14} className={styles.selectChevron} aria-hidden="true" />
+                    </div>
+                  </section>
+
+                  <section className={styles.section} aria-labelledby="lib-heading">
+                    <h2 id="lib-heading" className={styles.sectionTitle}>LIBRARY</h2>
+                    <button className={styles.actionRow} onClick={() => setView('merge')}>
+                      <span>
+                        <span>Merge this browser’s guest library</span>
+                        <span className={styles.actionMeta}>Combine local playlists and likes into your account</span>
+                      </span>
+                    </button>
+                    <button className={styles.actionRow} disabled={busy} onClick={() => run(download)}>
+                      <span>
+                        <span>Export data</span>
+                        <span className={styles.actionMeta}>Download a JSON backup of your library</span>
+                      </span>
+                    </button>
+                  </section>
+
+                  <section className={styles.section} aria-labelledby="sync-heading">
+                    <h2 id="sync-heading" className={styles.sectionTitle}>SYNCHRONIZATION</h2>
+                    <button
+                      className={styles.actionRow}
+                      disabled={busy}
+                      onClick={() => {
+                        retrySync();
+                        setLastSyncedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+                        setMessage('Library synchronized.');
+                      }}
+                    >
+                      <span>Sync now</span>
+                      <span className={styles.actionRight}>
+                        {lastSyncedAt ? `Last: ${lastSyncedAt}` : status}
+                      </span>
+                    </button>
+                  </section>
+
+                  <section className={styles.section} aria-labelledby="acct-heading">
+                    <h2 id="acct-heading" className={styles.sectionTitle}>ACCOUNT</h2>
+                    {leaveWarning && (
+                      <p>
+                        Signing out clears this account’s device copy. Sync or export pending changes first.
+                      </p>
+                    )}
+                    <button
+                      className={styles.actionRow}
+                      disabled={busy}
+                      onClick={() => run(() => signOut(false))}
+                    >
+                      <span>Sign out</span>
+                    </button>
+                    {!confirmSignOutAll ? (
+                      <button
+                        className={styles.actionRow}
+                        disabled={busy}
+                        onClick={() => setConfirmSignOutAll(true)}
+                      >
+                        <span>Sign out everywhere</span>
+                      </button>
+                    ) : (
+                      <div className="flex items-center justify-between gap-2 py-2 text-xs text-neutral-300">
+                        <span>Revoke all active sessions?</span>
+                        <span className="flex items-center gap-2">
+                          <button
+                            className="px-2.5 py-1 rounded bg-white text-black font-semibold"
+                            disabled={busy}
+                            onClick={() => {
+                              setConfirmSignOutAll(false);
+                              void run(() => signOut(true));
+                            }}
+                          >
+                            Confirm
+                          </button>
+                          <button
+                            className="px-2 py-1 text-neutral-400 hover:text-white"
+                            onClick={() => setConfirmSignOutAll(false)}
+                          >
+                            Cancel
+                          </button>
+                        </span>
+                      </div>
+                    )}
+                    <button className={styles.dangerRow} onClick={() => setView('delete')}>
+                      <span>Delete account</span>
+                    </button>
+                  </section>
+                </>
+              )}
+              {view === 'merge' && (
+                <>
                   <p>
-                    Signing out clears this account’s device copy. Sync or export pending changes first.
+                    Copy this device’s guest playlists, likes and history into your private account.
+                    Existing account entries take precedence.
                   </p>
-                )}
-                <button
-                  className={styles.row}
-                  disabled={busy}
-                  onClick={() => run(() => signOut(false))}
-                >
-                  Sign out
-                </button>
-                <button className={styles.row} disabled={busy} onClick={() => run(() => signOut(true))}>
-                  Sign out everywhere
-                </button>
-              </>
-            )}
-            {view === 'merge' && (
-              <>
-                <p>
-                  Copy this device’s guest playlists, likes and history into your private account.
-                  Existing account entries take precedence.
-                </p>
-                <button
-                  className={styles.primary}
-                  disabled={busy || status !== 'Synced'}
-                  onClick={() =>
-                    run(async () => {
-                      const count = await mergeGuestLibrary();
-                      setView('settings');
-                      setMessage(count + ' library records added.');
-                      retrySync();
-                    })
-                  }
-                >
-                  Confirm merge
-                </button>
-              </>
-            )}
-            {view === 'delete' && (
-              <>
-                <p>
-                  This permanently removes your account and its private library. Sign in again,
-                  then type DELETE to confirm.
-                </p>
-                {user.app_metadata.provider === 'email' ? <p>Sign out and sign in with your password before confirming deletion.</p> : <button className={styles.row} disabled={busy} onClick={() => run(googleLogin)}>
-                  Verify with Google
-                </button>}
-                <input
-                  aria-label="Type DELETE to confirm"
-                  value={confirm}
-                  onChange={(e) => setConfirm(e.target.value)}
-                  autoComplete="off"
-                />
-                <button
-                  className={styles.primary}
-                  disabled={busy || confirm !== 'DELETE'}
-                  onClick={() => run(remove)}
-                >
-                  Permanently delete account
-                </button>
-              </>
-            )}
-            {status === 'Conflicting edits' && (
-              <>
-                <p>
-                  This device and another device changed the library. Export a copy before choosing the
-                  version to keep.
-                </p>
-                <button className={styles.row} onClick={() => run(download)}>
-                  Export device copy
-                </button>
-                <button className={styles.row} onClick={() => resolveSync('cloud')}>
-                  Use cloud version
-                </button>
-                <button className={styles.row} onClick={() => resolveSync('device')}>
-                  Keep device version
-                </button>
-              </>
-            )}
-            {view !== 'profile' && (
-              <button className={styles.row} onClick={() => setView('profile')}>
-                Back to account
-              </button>
-            )}
-          </>
-        )}
-        {message && <p role="status">{message}</p>}
-        <a className={styles.privacy} href="/privacy" target="_blank" rel="noreferrer">
-          Privacy
-        </a>
+                  <button
+                    className={styles.primary}
+                    disabled={busy || status !== 'Synced'}
+                    onClick={() =>
+                      run(async () => {
+                        const count = await mergeGuestLibrary();
+                        setView('settings');
+                        setMessage(count + ' library records added.');
+                        retrySync();
+                      })
+                    }
+                  >
+                    Confirm merge
+                  </button>
+                </>
+              )}
+              {view === 'delete' && (
+                <>
+                  <p>
+                    This permanently removes your account and its private library. Sign in again,
+                    then type DELETE to confirm.
+                  </p>
+                  {user.app_metadata.provider === 'email' ? (
+                    <p>Sign out and sign in with your password before confirming deletion.</p>
+                  ) : (
+                    <button className={styles.row} disabled={busy} onClick={() => run(googleLogin)}>
+                      Verify with Google
+                    </button>
+                  )}
+                  <input
+                    aria-label="Type DELETE to confirm"
+                    value={confirm}
+                    onChange={(e) => setConfirm(e.target.value)}
+                    autoComplete="off"
+                  />
+                  <button
+                    className={styles.primary}
+                    disabled={busy || confirm !== 'DELETE'}
+                    onClick={() => run(remove)}
+                  >
+                    Permanently delete account
+                  </button>
+                </>
+              )}
+              {status === 'Conflicting edits' && (
+                <>
+                  <p>
+                    This device and another device changed the library. Export a copy before choosing the
+                    version to keep.
+                  </p>
+                  <button className={styles.row} onClick={() => run(download)}>
+                    Export device copy
+                  </button>
+                  <button className={styles.row} onClick={() => resolveSync('cloud')}>
+                    Use cloud version
+                  </button>
+                  <button className={styles.row} onClick={() => resolveSync('device')}>
+                    Keep device version
+                  </button>
+                </>
+              )}
+            </>
+          )}
+          {message && <p role="status" className="mt-2 text-xs text-lime-300">{message}</p>}
+        </div>
+        <div className={styles.dialogFooter}>
+          {user && view !== 'profile' ? (
+            <button className={styles.backBtn} onClick={() => { setConfirmSignOutAll(false); setView('profile'); }}>
+              ← Back to account
+            </button>
+          ) : (
+            <span />
+          )}
+          <a className={styles.privacy} href="/privacy" target="_blank" rel="noreferrer">
+            Privacy
+          </a>
+        </div>
       </dialog>
     )
   );
