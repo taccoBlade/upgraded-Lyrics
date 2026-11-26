@@ -46,7 +46,7 @@ export async function POST(req: Request) {
       jwt?.sub !== user.id ||
       !jwt?.amr?.some(
         (a: any) =>
-          a.method === 'oauth' && Number(a.timestamp) > now - 300 && Number(a.timestamp) <= now + 5,
+          (a.method === 'oauth' || a.method === 'password') && Number(a.timestamp) > now - 300 && Number(a.timestamp) <= now + 5,
       )
     )
       return result(401);

@@ -21,10 +21,10 @@ async function deliver(req: Request) {
       const name = /@|https?:|(?:\d{1,3}\.){3}\d{1,3}/i.test(cleaned) ? 'Listener' : cleaned;
       const label =
         event.kind === 'New account'
-          ? 'New Google account'
+          ? 'New account'
           : event.kind === 'Daily summary'
             ? 'Daily account summary'
-            : 'Google sign-in';
+            : 'Account sign-in';
       const text = ['GATEKEEP', label, name, new Date(event.occurred_at).toISOString()].join('\n');
       const sent = await fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
         method: 'POST',

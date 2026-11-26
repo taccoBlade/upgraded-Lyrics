@@ -20,7 +20,7 @@ export default function PrivacyPage() {
         <section>
           <h2 className="mb-2 text-xl text-white">Your account</h2>
           <p>
-            Where accounts are enabled, Google supplies identity information to Supabase. GATEKEEP
+            Where accounts are enabled, Supabase handles email and password authentication or receives identity information from Google. GATEKEEP
             stores your profile and private library, including playlists, likes, recent listening,
             playback position, queue and preferences. The browser stores a session and an offline
             library copy. Guest imports require your confirmation. Spotify Connect uses a separate
@@ -40,7 +40,7 @@ export default function PrivacyPage() {
           <h2 className="mb-2 text-xl text-white">Your controls</h2>
           <p>
             Open Your account → Settings to export your data, sign out on this device or everywhere, or
-            request permanent deletion after verifying with Google. Signing out removes this account’s
+            request permanent deletion after signing in again. Signing out removes this account’s
             offline copy. The guest library can be cleared separately in Library. Encrypted backup
             copies expire according to the operator’s retention schedule. A protected deletion record
             containing the account identifier and request time allows the operator to honor deletions

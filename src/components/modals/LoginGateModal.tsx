@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { EmailAccountForm } from './EmailAccountForm';
 import { UserRound, X } from 'lucide-react';
 import { accountClient, accountsEnabled, googleLogin, googleProviderEnabled } from '@/lib/account/client';
 import {
@@ -147,7 +148,7 @@ export function LoginGateModal() {
     if (!response.ok)
       throw new Error(
         response.status === 401
-          ? 'Sign in with Google again, then confirm within five minutes.'
+          ? 'Sign in again, then confirm within five minutes.'
           : 'Deletion unavailable. Your request can be retried.',
       );
     await accountClient().auth.signOut({ scope: 'local' });
@@ -189,18 +190,11 @@ export function LoginGateModal() {
         </h1>
         {!user ? (
           <>
-            <p role="status">
-              {accountsEnabled
-                ? provider === 'available' ? 'Sign in to keep your playlists, likes and listening history across devices.'
-                  : provider === 'closed' ? 'Google sign-in hasn’t been connected yet. You can keep listening as a guest.'
-                  : provider === 'error' ? 'Couldn’t reach the sign-in service.'
-                  : 'Checking Google sign-in…'
-                : 'Your playlists and likes are saved in this browser. Cloud sign-in is currently closed.'}
-            </p>
-            {accountsEnabled && (
+            {accountsEnabled ? <EmailAccountForm ready={ready} /> : <p>Your library is saved in this browser.</p>}
+            {accountsEnabled && provider === 'available' && (
               <button
-                className={styles.primary}
-                disabled={!ready || busy || provider !== 'available'}
+                className={styles.row}
+                disabled={!ready || busy}
                 onClick={() => run(googleLogin)}
               >
                 Continue with Google
@@ -321,12 +315,12 @@ export function LoginGateModal() {
             {view === 'delete' && (
               <>
                 <p>
-                  This permanently removes your account and its private library. Verify with Google,
+                  This permanently removes your account and its private library. Sign in again,
                   then type DELETE to confirm.
                 </p>
-                <button className={styles.row} disabled={busy} onClick={() => run(googleLogin)}>
+                {user.app_metadata.provider === 'email' ? <p>Sign out and sign in with your password before confirming deletion.</p> : <button className={styles.row} disabled={busy} onClick={() => run(googleLogin)}>
                   Verify with Google
-                </button>
+                </button>}
                 <input
                   aria-label="Type DELETE to confirm"
                   value={confirm}
