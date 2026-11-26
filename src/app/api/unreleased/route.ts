@@ -1,3 +1,4 @@
+import { requireAccount } from '@/lib/account/requireAccount';
 import { NextRequest, NextResponse } from 'next/server';
 
 export const runtime = 'nodejs';
@@ -280,6 +281,8 @@ async function searchUnreleasedTracks(q: string): Promise<UnreleasedTrack[]> {
 }
 
 export async function GET(req: NextRequest) {
+  const denied = await requireAccount(req);
+  if (denied) return denied;
   try {
     const sheetId = req.nextUrl.searchParams.get('id')?.trim();
     const artistHint = req.nextUrl.searchParams.get('artist')?.trim();

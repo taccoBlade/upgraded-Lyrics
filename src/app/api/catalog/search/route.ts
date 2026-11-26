@@ -1,5 +1,8 @@
+import { requireAccount } from '@/lib/account/requireAccount';
 // Only public search metadata crosses this boundary. Playback uses the catalog's direct URLs.
 export async function GET(request: Request) {
+  const denied = await requireAccount(request);
+  if (denied) return denied;
   const query = new URL(request.url).searchParams.get('q')?.trim();
   if (!query || query.length > 256) {
     return Response.json({ error: 'Enter a search term of up to 256 characters.' }, { status: 400 });

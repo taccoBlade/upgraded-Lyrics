@@ -623,6 +623,7 @@ export async function fetchFromKugou(
     }
 
     const res = await fetch(`${origin}/api/lyrics?${params.toString()}`, {
+      headers: await (await import('./account/client')).musicRequestHeaders(),
       signal: AbortSignal.timeout(4000),
     });
 

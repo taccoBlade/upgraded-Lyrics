@@ -1,10 +1,8 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { EmailAccountForm } from './EmailAccountForm';
 import { UserRound, X } from 'lucide-react';
-import { accountClient, accountsEnabled, googleLogin, googleProviderEnabled } from '@/lib/account/client';
+import { accountClient, googleLogin } from '@/lib/account/client';
 import {
-  listenForAccount,
   useIdentity,
   resolveSync,
   retrySync,
@@ -56,7 +54,7 @@ export function ProfileButton() {
 }
 
 export function LoginGateModal() {
-  const { user, status, ready } = useIdentity();
+  const { user, status } = useIdentity();
   const [open, setOpen] = useState(false),
     [view, setView] = useState<'profile' | 'settings' | 'merge' | 'delete'>('profile');
   const [message, setMessage] = useState(''),
@@ -64,18 +62,6 @@ export function LoginGateModal() {
     [confirm, setConfirm] = useState('');
   const [scope, setScope] = useState<'global' | 'song' | 'playlist'>('global');
   const dialog = useRef<HTMLDialogElement>(null);
-  const [provider, setProvider] = useState<'checking' | 'available' | 'closed' | 'error'>('checking');
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    if (!open || user || !accountsEnabled) return;
-    const controller = new AbortController();
-    setProvider('checking');
-    googleProviderEnabled(AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]))
-      .then(enabled => { if (!controller.signal.aborted) setProvider(enabled ? 'available' : 'closed'); })
-      .catch(() => { if (!controller.signal.aborted) setProvider('error'); });
-    return () => controller.abort();
-  }, [open, user, attempt]);
-  useEffect(listenForAccount, []);
   useEffect(() => {
     const show = () => {
       setView('profile');
@@ -188,24 +174,7 @@ export function LoginGateModal() {
                   ? 'Delete account?'
                   : String(user.user_metadata.full_name || 'Your account')}
         </h1>
-        {!user ? (
-          <>
-            {accountsEnabled ? <EmailAccountForm ready={ready} /> : <p>Your library is saved in this browser.</p>}
-            {accountsEnabled && provider === 'available' && (
-              <button
-                className={styles.row}
-                disabled={!ready || busy}
-                onClick={() => run(googleLogin)}
-              >
-                Continue with Google
-              </button>
-            )}
-            {accountsEnabled && provider === 'error' && <button className={styles.row} onClick={() => setAttempt(n => n + 1)}>Retry connection</button>}
-            <button className={accountsEnabled ? styles.row : styles.primary} onClick={library}>
-              Continue as guest
-            </button>
-          </>
-        ) : (
+        {user && (
           <>
             <p role="status">{status}</p>
             {view === 'profile' && (

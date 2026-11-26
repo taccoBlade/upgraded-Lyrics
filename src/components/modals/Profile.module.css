@@ -125,3 +125,17 @@
 .email input { margin: 5px 0 0; border: 0; border-bottom: 1px solid #464646; background: #151515; font-size: 16px; color: #f2f2f2; }
 .forgot { display: block; margin: 0 0 16px auto; color: #bbb; font-size: 12px; }
 .email p[role="status"] { margin-top: 12px; }
+.gate { min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: #080808; color: #f2f2f2; }
+.entry { width: min(100%, 340px); }
+.entry h1 { margin: 0 0 40px; font-size: clamp(40px, 7vw, 58px); line-height: 1; letter-spacing: -.068em; font-weight: 620; }
+.google, .emailOption { display: block; width: 100%; min-height: 48px; font-size: 15px; border-radius: 4px; }
+.google { border: 1px solid transparent; background: linear-gradient(#111,#111) padding-box, linear-gradient(105deg,#4774b3,#956158,#a79453,#557c65) border-box; box-shadow: 0 1px 13px rgba(84,121,172,.09); }
+.breaker { height: 1px; background: #2a2a2a; margin: 24px 0 15px; }
+.emailOption { color: #d2d2d2; }
+.entry button:hover { filter: brightness(1.15); }
+.entry :focus-visible { outline: 2px solid #ddd; outline-offset: 3px; }
+.entry input { display: block; width: 100%; padding: 11px; }
+.entry p { font-size: 13px; line-height: 1.5; color: #aaa; margin: 10px 0; }
+.address { display: flex; justify-content: space-between; gap: 12px; overflow-wrap: anywhere; margin-bottom: 18px; color: #aaa; font-size: 14px; }
+.address button { text-decoration: underline; }
+.entry .forgot { margin-top: 14px; }

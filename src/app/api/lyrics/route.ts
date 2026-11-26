@@ -1,3 +1,4 @@
+import { requireAccount } from '@/lib/account/requireAccount';
 import { NextRequest, NextResponse } from 'next/server';
 import { decryptKrc, parseKrc } from '@/lib/krcParser';
 import { cleanTrackTitle, cleanArtistName, isCreditOrMetadataLine, isLikelyTrackMatch, hasUsableLyrics } from '@/lib/lrclib';
@@ -41,6 +42,8 @@ function setCached(key: string, synced: any[]) {
 }
 
 export async function GET(req: NextRequest) {
+  const denied = await requireAccount(req);
+  if (denied) return denied;
   const { searchParams } = new URL(req.url);
   const trackName = searchParams.get('track_name') || searchParams.get('title') || '';
   const artistName = searchParams.get('artist_name') || searchParams.get('artist') || '';
@@ -174,7 +177,7 @@ export async function GET(req: NextRequest) {
               },
               {
                 headers: {
-                  'Cache-Control': 'public, s-maxage=86400, stale-while-revalidate=43200',
+                  'Cache-Control': 'private, no-store',
                 },
               }
             );

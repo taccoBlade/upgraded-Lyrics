@@ -61,7 +61,7 @@ function archiveRows(entries: UnreleasedTrack[], directory: boolean) {
 }
 
 async function readArchive(url: string, signal: AbortSignal) {
-  const response = await fetch(url, { signal });
+  const response = await fetch(url, { signal, headers: await (await import('@/lib/account/client')).musicRequestHeaders() });
   if (!response.ok) throw new Error('Archive unavailable');
   return response.json();
 }

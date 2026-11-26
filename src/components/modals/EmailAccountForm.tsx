@@ -3,61 +3,52 @@ import { useState, type FormEvent } from 'react';
 import { accountClient } from '@/lib/account/client';
 import styles from './Profile.module.css';
 
-type Mode = 'signin' | 'signup' | 'reset';
-
-export function EmailAccountForm({ ready }: { ready: boolean }) {
-  const [mode, setMode] = useState<Mode>('signin');
+export function EmailAccountForm() {
+  const [email, setEmail] = useState('');
+  const [step, setStep] = useState<'email' | 'password'>('email');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const creating = mode === 'signup';
-  const resetting = mode === 'reset';
-  function switchMode(next: Mode) {
-    setMode(next);
-    setMessage('');
-  }
+  const callback = new URL('/account/callback', process.env.NEXT_PUBLIC_SITE_URL!).href;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
-    const fields = new FormData(event.currentTarget);
-    const email = String(fields.get('email')).trim();
-    const password = String(fields.get('password') ?? '');
-    const callback = new URL('/account/callback', process.env.NEXT_PUBLIC_SITE_URL).href;
-    setBusy(true);
     setMessage('');
+    if (step === 'email') {
+      setEmail(email.trim());
+      setStep('password');
+      return;
+    }
+    const password = String(new FormData(event.currentTarget).get('password'));
+    setBusy(true);
     try {
       const auth = accountClient().auth;
-      if (resetting) {
-        const { error } = await auth.resetPasswordForEmail(email, { redirectTo: callback });
-        if (error) throw error;
-        setMessage('If you have an account, open the reset email in this browser.');
-      } else if (creating) {
-        const { error } = await auth.signUp({ email, password, options: { emailRedirectTo: callback } });
-        if (error) throw error;
-        setMessage('Check your inbox and open the confirmation link in this browser to finish.');
-      } else {
-        const { error } = await auth.signInWithPassword({ email, password });
-        if (error) throw error;
-      }
+      const { error } = await auth.signInWithPassword({ email, password });
+      if (!error) return;
+      if (error.code !== 'invalid_credentials') throw error;
+      if (password.length < 8) throw new Error('Check your password. New accounts need at least 8 characters.');
+      const signup = await auth.signUp({ email, password, options: { emailRedirectTo: callback } });
+      if (signup.error) throw signup.error;
+      setMessage('New here? Check your email to confirm your account. Already registered? Check your password or reset it below.');
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Couldn’t reach the account service. Try again.');
-    } finally {
-      setBusy(false);
-    }
+      setMessage(error instanceof Error ? error.message : 'Couldn’t reach the account service.');
+    } finally { setBusy(false); }
   }
-  return <div className={styles.email}>
-    <div className={styles.modes}>
-      <button type="button" disabled={busy} aria-pressed={!creating} onClick={() => switchMode('signin')}>Sign in</button>
-      <button type="button" disabled={busy} aria-pressed={creating} onClick={() => switchMode('signup')}>Create account</button>
-    </div>
-    <form onSubmit={submit}>
-      {creating && <p>We’ll email you a link to confirm your account.</p>}
-      {resetting && <p>Enter your account email to reset your password.</p>}
-      <label>Email<input name="email" type="email" autoComplete="email" required /></label>
-      {!resetting && <label>Password<input key={mode} name="password" type="password" minLength={creating ? 8 : undefined}
-        autoComplete={creating ? 'new-password' : 'current-password'} required /></label>}
-      {!creating && !resetting && <button type="button" className={styles.forgot} disabled={busy} onClick={() => switchMode('reset')}>Forgot password?</button>}
-      <button className={styles.primary} disabled={!ready || busy}>{busy ? 'Please wait…' : creating ? 'Create account' : resetting ? 'Send reset link' : 'Sign in with email'}</button>
-    </form>
+  async function reset() {
+    setBusy(true);
+    try {
+      const { error } = await accountClient().auth.resetPasswordForEmail(email, {redirectTo: callback});
+      if (error) throw error;
+      setMessage('If you have an account, open the reset email in this browser.');
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'Please try again.'); }
+    finally { setBusy(false); }
+  }
+  return <form className={styles.email} onSubmit={submit}>
+    {step === 'email' ? <label>Email<input autoFocus required autoComplete="email" type="email" value={email} onChange={e => setEmail(e.target.value)} /></label> :
+      <><div className={styles.address}>{email}<button type="button" disabled={busy} onClick={() => {setStep('email'); setMessage('');}}>Change</button></div>
+        <label>Password<input autoFocus key="password" name="password" required autoComplete="current-password" type="password" /></label>
+        <p>Use your password, or choose one to create a new account.</p></>}
+    <button className={styles.primary} disabled={busy}>{busy ? 'Please wait…' : 'Continue'}</button>
+    {step === 'password' && <button type="button" disabled={busy} className={styles.forgot} onClick={reset}>Forgot password?</button>}
     {message && <p role="status">{message}</p>}
-  </div>;
+  </form>;
 }

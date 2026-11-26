@@ -393,7 +393,14 @@ export function MigrateView() {
               </span>
             )}
           </div>
-          <details className="text-xs leading-relaxed text-neutral-400"><summary className="cursor-pointer">Importing a playlist you follow?</summary><p className="mt-2">In Spotify, open the playlist menu and choose Add to other playlist → New playlist. Paste the link to your copy here.</p></details>
+          <section className="space-y-1 text-xs leading-relaxed text-neutral-400" aria-label="Copy a public playlist">
+            <h3 className="font-medium text-neutral-200">Importing someone else’s public playlist?</h3>
+            <ol className="list-decimal space-y-1 pl-4">
+              <li>In Spotify, open the playlist’s ⋯ menu and choose Add to other playlist → New playlist.</li>
+              <li>Open your new copy and choose Share → Copy link to playlist.</li>
+              <li>Connect that same Spotify account here, then paste the link to your copy above.</li>
+            </ol>
+          </section>
         </form>
       )}
 

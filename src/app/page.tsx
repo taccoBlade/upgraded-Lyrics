@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { listenForAccount, useIdentity } from '@/lib/account/session';
+import { SignInGate } from '@/components/modals/SignInGate';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
 import { ControlBar } from '@/components/navigation/ControlBar';
@@ -18,6 +20,14 @@ import { ThemeBackgroundCover } from '@/components/visualizer/ThemeBackgroundCov
 import { useLibraryStore } from '@/stores/useLibraryStore';
 
 export default function HomePage() {
+  const user = useIdentity(s => s.user);
+  const ready = useIdentity(s => s.ready);
+  useEffect(listenForAccount, []);
+  if (!ready) return <main className="min-h-dvh grid place-items-center bg-[#080808]" aria-busy="true">GATEKEEP.</main>;
+  return user ? <PlayerHome key={user.id} /> : <SignInGate />;
+}
+
+function PlayerHome() {
   const isSetupModalOpen = useSpotifyStore((s) => s.isSetupModalOpen);
   const closeSetupModal = useSpotifyStore((s) => s.closeSetupModal);
   const initAuth = useSpotifyStore((s) => s.initAuth);
