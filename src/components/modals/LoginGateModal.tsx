@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { UserRound, X } from 'lucide-react';
-import { accountClient, accountsEnabled, googleLogin } from '@/lib/account/client';
+import { accountClient, accountsEnabled, googleLogin, googleProviderEnabled } from '@/lib/account/client';
 import {
   listenForAccount,
   useIdentity,
@@ -48,7 +48,7 @@ export function ProfileButton() {
       ) : name ? (
         name.slice(0, 1).toUpperCase()
       ) : (
-        <UserRound size={17} />
+        <><UserRound size={15} /><span>Account</span></>
       )}
     </button>
   );
@@ -63,6 +63,17 @@ export function LoginGateModal() {
     [confirm, setConfirm] = useState('');
   const [scope, setScope] = useState<'global' | 'song' | 'playlist'>('global');
   const dialog = useRef<HTMLDialogElement>(null);
+  const [provider, setProvider] = useState<'checking' | 'available' | 'closed' | 'error'>('checking');
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!open || user || !accountsEnabled) return;
+    const controller = new AbortController();
+    setProvider('checking');
+    googleProviderEnabled(AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]))
+      .then(enabled => { if (!controller.signal.aborted) setProvider(enabled ? 'available' : 'closed'); })
+      .catch(() => { if (!controller.signal.aborted) setProvider('error'); });
+    return () => controller.abort();
+  }, [open, user, attempt]);
   useEffect(listenForAccount, []);
   useEffect(() => {
     const show = () => {
@@ -71,6 +82,7 @@ export function LoginGateModal() {
       setMessage('');
     };
     window.addEventListener('gatekeep:account', show);
+    if (new URL(window.location.href).searchParams.get('account') === 'open') show();
     return () => window.removeEventListener('gatekeep:account', show);
   }, []);
   useEffect(() => {
@@ -177,20 +189,24 @@ export function LoginGateModal() {
         </h1>
         {!user ? (
           <>
-            <p>
+            <p role="status">
               {accountsEnabled
-                ? 'Sign in to keep your playlists, likes and listening history across devices.'
+                ? provider === 'available' ? 'Sign in to keep your playlists, likes and listening history across devices.'
+                  : provider === 'closed' ? 'Google sign-in hasn’t been connected yet. You can keep listening as a guest.'
+                  : provider === 'error' ? 'Couldn’t reach the sign-in service.'
+                  : 'Checking Google sign-in…'
                 : 'Your playlists and likes are saved in this browser. Cloud sign-in is currently closed.'}
             </p>
             {accountsEnabled && (
               <button
                 className={styles.primary}
-                disabled={!ready || busy}
+                disabled={!ready || busy || provider !== 'available'}
                 onClick={() => run(googleLogin)}
               >
                 Continue with Google
               </button>
             )}
+            {accountsEnabled && provider === 'error' && <button className={styles.row} onClick={() => setAttempt(n => n + 1)}>Retry connection</button>}
             <button className={accountsEnabled ? styles.row : styles.primary} onClick={library}>
               Continue as guest
             </button>

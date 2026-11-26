@@ -34,13 +34,15 @@ export class MonochromeProvider implements ICatalogProvider {
   };
 
   private readonly apiBase: string;
+  private readonly searchPath: string;
   private readonly cache = new Map<string, { result: CatalogSearchResult; expiresAt: number }>();
   private readonly releaseCache = new Map<string, MonochromeRelease[]>();
   private readonly trackCache = new Map<string, GatekeepTrack>();
   private readonly CACHE_TTL_MS = 180_000; // 3 minutes TTL
 
-  constructor(apiBase = 'https://tracks.monochrome.st') {
-    this.apiBase = apiBase.replace(/\/+$/, '');
+  constructor(apiBase?: string) {
+    this.apiBase = (apiBase ?? 'https://tracks.monochrome.st').replace(/\/+$/, '');
+    this.searchPath = apiBase ? `${this.apiBase}/search` : '/api/catalog/search';
   }
 
   public getCachedReleases(query = ''): MonochromeRelease[] {
@@ -69,7 +71,7 @@ export class MonochromeProvider implements ICatalogProvider {
     }
 
     const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    const url = `${this.apiBase}/search?q=${encodeURIComponent(searchTerm)}`;
+    const url = `${this.searchPath}?q=${encodeURIComponent(searchTerm)}`;
 
     try {
       const res = await fetch(url, { signal: query.signal });

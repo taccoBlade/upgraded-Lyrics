@@ -6,6 +6,7 @@ import { usePlayerStore } from '@/stores/usePlayerStore';
 import { getLibraryRepository } from '@/engine/library/repository';
 import { getLibraryDb } from '@/engine/library/db';
 import { triggerHaptic } from '@/lib/haptics';
+import { ProfileButton } from '@/components/modals/LoginGateModal';
 import {
   Heart,
   Clock,
@@ -345,6 +346,7 @@ export function LibraryView() {
         </div>
 
         {subTab==='playlists' && playlists.length>1 && <button type="button" className="text-xs text-neutral-300" aria-pressed={ordering} onClick={()=>setOrdering(!ordering)}>{ordering?'Done':'Reorder playlists'}</button>}
+        <ProfileButton />
         {subTab === 'playlists' && (
           <button
             type="button"

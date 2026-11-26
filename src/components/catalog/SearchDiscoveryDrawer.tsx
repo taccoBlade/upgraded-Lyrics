@@ -137,7 +137,7 @@ export const SearchDiscoveryDrawer = memo(function SearchDiscoveryDrawer({ isOpe
         <div key={tab} className={styles.page}>
           {catalogTab && loading && <p className={tab === 'Discover' ? styles.loadingFeature : styles.status} role="status">Loading recordings…</p>}
           {catalogTab && !loading && local && <div className={styles.notice} role="status">
-            <span>Online catalog unavailable. Showing bundled previews.</span>
+            <span>{tracks.length ? 'Online catalog unavailable. Showing bundled previews.' : 'The online catalog could not be reached. Retry to search again.'}</span>
             <button type="button" onClick={selection.retry}>Retry</button>
           </div>}
           {tab === 'Discover' && <>
@@ -174,9 +174,9 @@ export const SearchDiscoveryDrawer = memo(function SearchDiscoveryDrawer({ isOpe
           </>}
           {(tab === 'Search' || tab === 'Tracks') && <>
             <div className={styles.sectionHead}><h2>{tab === 'Search' ? query.trim() ? 'Search results' : 'Browse tracks' : 'Tracks'}</h2>
-              {!loading && <small>{selection.total} recordings</small>}</div>
+              {!loading && (!local || tracks.length > 0) && <small>{selection.total} recordings</small>}</div>
             {rows(tracks)}
-            {!loading && !tracks.length && <p className={styles.status}>No matching tracks. Try another title or artist.</p>}
+            {!loading && !local && !tracks.length && <p className={styles.status}>No matching tracks. Try another title or artist.</p>}
             {tracks.length < selection.total && <button className={styles.load} type="button"
               onClick={selection.loadMore} disabled={selection.paging}>{selection.paging ? 'Loading…' : selection.pageError ? 'Retry loading tracks' : 'More tracks'}</button>}
           </>}

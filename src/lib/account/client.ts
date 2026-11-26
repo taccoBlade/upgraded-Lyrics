@@ -26,6 +26,18 @@ export function accountClient() {
   ));
 }
 
+export async function googleProviderEnabled(signal: AbortSignal): Promise<boolean> {
+  const response = await fetch(new URL('/auth/v1/settings', process.env.NEXT_PUBLIC_SUPABASE_URL!), {
+    headers: { apikey: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY! },
+    cache: 'no-store',
+    signal,
+  });
+  if (!response.ok) throw new Error('Account service unavailable.');
+  const settings = await response.json();
+  if (typeof settings.external?.google !== 'boolean') throw new Error('Unknown provider status.');
+  return settings.external.google;
+}
+
 export async function googleLogin() {
   const origin = new URL(process.env.NEXT_PUBLIC_SITE_URL!).origin;
   if (origin !== window.location.origin)
