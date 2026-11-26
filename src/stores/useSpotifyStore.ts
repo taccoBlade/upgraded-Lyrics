@@ -40,7 +40,7 @@ interface SpotifyState {
   initAuth: () => void;
   saveClientId: (id: string) => void;
   setTokens: (accessToken: string, refreshToken: string, expiresIn: number) => void;
-  setToken: (token: string, expiresIn?: number) => void;
+  setToken: (token: string, expiresIn?: number, selectPlayback?: boolean) => void;
   setAuthenticated: (val: boolean) => void;
   logout: () => void;
   startPolling: () => void;
@@ -61,6 +61,11 @@ interface SpotifyState {
 let pollingIntervalId: NodeJS.Timeout | null = null;
 let retryTimeoutId: NodeJS.Timeout | null = null;
 let listenersAttached = false;
+
+function catalogSelected() {
+  const player = usePlayerStore.getState();
+  return player.mode === 'demo' && Boolean(player.currentTrack.audioSrc);
+}
 
 export const useSpotifyStore = create<SpotifyState>((set, get) => ({
   clientId: '',
@@ -102,7 +107,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
     // When valid unexpired credentials exist, immediately switch to Spotify mode and start live sync
     if (isValid) {
       set({ isAuthLoading: false });
-      usePlayerStore.getState().setMode('spotify');
+      if (!catalogSelected()) usePlayerStore.getState().setMode('spotify');
       get().fetchRecentlyPlayedTrack();
       if (!get().isPolling) {
         get().startPolling();
@@ -123,7 +128,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
             isAuthenticated: true,
             isAuthLoading: false,
           });
-          usePlayerStore.getState().setMode('spotify');
+          if (!catalogSelected()) usePlayerStore.getState().setMode('spotify');
           get().fetchRecentlyPlayedTrack();
           if (!get().isPolling) {
             get().startPolling();
@@ -151,19 +156,19 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
       tokenExpiry: expiry,
       isAuthenticated: true,
     });
-    usePlayerStore.getState().setMode('spotify');
+    if (!catalogSelected()) usePlayerStore.getState().setMode('spotify');
     get().startPolling();
   },
 
-  setToken: (token: string, expiresIn = 3600) => {
+  setToken: (token: string, expiresIn = 3600, selectPlayback = true) => {
     const expiry = Date.now() + expiresIn * 1000;
     set({
       accessToken: token,
       tokenExpiry: expiry,
       isAuthenticated: true,
     });
-    // Automatically switch player mode to spotify and start polling
-    usePlayerStore.getState().setMode('spotify');
+    // Credentials can also refresh while a library track is playing.
+    if (selectPlayback) usePlayerStore.getState().setMode('spotify');
     get().startPolling();
   },
 
@@ -245,7 +250,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
 
   pollCurrentlyPlaying: async () => {
     const { accessToken, tokenExpiry, logout } = get();
-    if (!accessToken) return;
+    if (!accessToken || catalogSelected()) return;
 
     // Check expiry
     let validToken = accessToken;
@@ -278,6 +283,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
           },
         });
       }
+      if (catalogSelected()) return;
       const fetchDuration = performance.now() - fetchStart;
 
       if (res.status === 204 || res.status === 202) {
@@ -316,6 +322,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
 
       if (res.ok) {
         const data = await res.json();
+        if (catalogSelected()) return;
         if (!data || !data.item) {
           set({ hasActiveDevice: false });
           usePlayerStore.getState().setIsPlaying(false);
@@ -480,6 +487,8 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
         }
       }
 
+      if (catalogSelected()) return false;
+      if (usePlayerStore.getState().isPlaying) return true;
       if (trackItem && trackItem.id) {
         const artistNames = trackItem.artists?.map((a: any) => a.name).join(', ') || 'Unknown Artist';
         const albumArt = trackItem.album?.images?.[0]?.url || '/demo/covers/neo-tokyo.svg';
@@ -623,7 +632,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
       }
 
       if (res.status === 403) {
-        set({ isPremium: false, observerMode: true });
+        set({ isPremium: false, observerMode: true, isNoDeviceModalOpen: true });
         return false;
       }
 
@@ -692,7 +701,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
       }
 
       if (res.status === 403) {
-        set({ isPremium: false, observerMode: true });
+        set({ isPremium: false, observerMode: true, isNoDeviceModalOpen: true });
         return false;
       }
 
@@ -745,8 +754,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
             });
 
             // Attempt playback on active Spotify device
-            await playTrackUri(track.uri);
-            return true;
+            return await playTrackUri(track.uri);
           }
         } else if (type === 'playlist' || type === 'album') {
           const endpoint = type === 'playlist' ? `playlists/${id}` : `albums/${id}`;
@@ -790,8 +798,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
 
             // Play context URI on device
             const contextUri = `spotify:${type}:${id}`;
-            await playTrackUri(contextUri);
-            return true;
+            return await playTrackUri(contextUri);
           }
         }
       } catch (err) {

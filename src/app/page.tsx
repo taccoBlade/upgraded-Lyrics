@@ -11,6 +11,7 @@ import { KineticLyrics } from '@/components/visualizer/KineticLyrics';
 import { AudioController } from '@/components/player/AudioController';
 import { MediaSessionSync } from '@/components/player/MediaSessionSync';
 import { SpotifyWebPlayer } from '@/components/player/SpotifyWebPlayer';
+import { SpotifyWelcome } from '@/components/player/SpotifyWelcome';
 import { SpotifySetupModal } from '@/components/player/SpotifySetupModal';
 import { NoDeviceModal } from '@/components/modals/NoDeviceModal';
 import { LoginGateModal } from '@/components/modals/LoginGateModal';
@@ -24,10 +25,10 @@ export default function HomePage() {
   const ready = useIdentity(s => s.ready);
   useEffect(listenForAccount, []);
   if (!ready) return <main className="min-h-dvh grid place-items-center bg-[#080808]" aria-busy="true">GATEKEEP.</main>;
-  return user ? <PlayerHome key={user.id} /> : <SignInGate />;
+  return user ? <PlayerHome key={user.id} owner={user.id} /> : <SignInGate />;
 }
 
-function PlayerHome() {
+function PlayerHome({ owner }: { owner: string }) {
   const isSetupModalOpen = useSpotifyStore((s) => s.isSetupModalOpen);
   const closeSetupModal = useSpotifyStore((s) => s.closeSetupModal);
   const initAuth = useSpotifyStore((s) => s.initAuth);
@@ -105,6 +106,7 @@ function PlayerHome() {
         <SpotifySetupModal isOpen={isSetupModalOpen} onClose={closeSetupModal} />
         <NoDeviceModal />
         <LoginGateModal />
+        <SpotifyWelcome owner={owner} />
       </main>
     </ThemeTransitionOrchestrator>
   );

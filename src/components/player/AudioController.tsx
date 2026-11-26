@@ -203,7 +203,7 @@ export function AudioController() {
 
         if (postLoadState.mode !== 'demo' || !postLoadState.isPlaying) return;
 
-        await soundCore.resumeContext();
+        if (soundCore.state.analysisAvailable) await soundCore.resumeContext();
         if (routeRequestIdRef.current !== requestId) return;
         const prePlayState = usePlayerStore.getState();
         if (prePlayState.mode !== 'demo' || !prePlayState.isPlaying) return;
@@ -299,7 +299,7 @@ export function AudioController() {
           if (afterInit.mode !== 'demo' || !afterInit.isPlaying) return;
 
           if (core) {
-            await core.resumeContext();
+            if (core.state.analysisAvailable) await core.resumeContext();
             if (routeRequestIdRef.current !== requestId) return;
             const afterResume = usePlayerStore.getState();
             if (afterResume.mode !== 'demo' || !afterResume.isPlaying) return;

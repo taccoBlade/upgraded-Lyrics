@@ -1,4 +1,5 @@
 'use client';
+import { openSpotifyExperience } from './SpotifyWelcome';
 
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Check, Copy, ExternalLink, X } from 'lucide-react';
@@ -112,7 +113,9 @@ export function SpotifySetupModal({ isOpen, onClose }: { isOpen: boolean; onClos
       </nav>}
       <div ref={body} className="min-h-0 space-y-4 overflow-y-auto px-5 py-5 text-sm leading-relaxed text-neutral-300">
         {authenticated ? <>
-          <p>Your Spotify account is connected to Gatekeep.</p>
+          <p>Your Spotify account is connected to GATEKEEP.</p>
+          <button className={primary} onClick={() => { onClose(); openSpotifyExperience('import'); }}>Import a Spotify playlist</button>
+          <button className={secondary} onClick={() => { onClose(); openSpotifyExperience('lyrics'); }}>Visualize Spotify lyrics</button>
           <button className={secondary} onClick={() => { logout(); onClose(); }}>Disconnect Spotify</button>
         </> : step === 0 ? <>
           <h3 className="text-xl font-semibold text-white">Create your Spotify app</h3>

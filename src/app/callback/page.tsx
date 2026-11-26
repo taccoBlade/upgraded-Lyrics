@@ -48,7 +48,7 @@ function CallbackContent() {
 
         // Redirect back home after a brief delay
         setTimeout(() => {
-          router.replace('/');
+          router.replace('/?spotify=connected');
         }, 1200);
       } catch (err: any) {
         if (!isMounted) return;

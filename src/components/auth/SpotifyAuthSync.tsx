@@ -21,9 +21,11 @@ export function SpotifyAuthSync() {
         ? Math.max(60, Math.floor((session.expiresAt - Date.now()) / 1000))
         : 3600;
 
-      setToken(session.accessToken, remainingSeconds);
+      const player = usePlayerStore.getState();
+      const keepCatalog = player.mode === 'demo' && Boolean(player.currentTrack.audioSrc);
+      setToken(session.accessToken, remainingSeconds, !keepCatalog);
+      if (keepCatalog) return;
       setMode('spotify');
-      usePlayerStore.getState().setVisualizerMode('constellation');
       useSpotifyStore.getState().fetchRecentlyPlayedTrack();
     } else if (status === 'unauthenticated' && nextAuthActive.current) {
       nextAuthActive.current = false;

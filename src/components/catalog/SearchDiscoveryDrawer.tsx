@@ -55,7 +55,12 @@ export const SearchDiscoveryDrawer = memo(function SearchDiscoveryDrawer({ isOpe
   useEffect(() => {
     function showLibrary() {setQuery('');setTab('Library');}
     window.addEventListener('gatekeep:open-library', showLibrary);
-    return () => window.removeEventListener('gatekeep:open-library', showLibrary);
+    function showMigration() { setQuery(''); setTab('Migrate'); }
+    window.addEventListener('gatekeep:open-migrate', showMigration);
+    return () => {
+      window.removeEventListener('gatekeep:open-library', showLibrary);
+      window.removeEventListener('gatekeep:open-migrate', showMigration);
+    };
   }, []);
 
   function navigate(next: Tab) {

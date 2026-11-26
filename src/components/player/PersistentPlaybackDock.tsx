@@ -205,12 +205,17 @@ export function PersistentPlaybackDock() {
   if (!isHudVisible) return null;
 
   // Has an active playing song with a title
-  const isPlayingSong = Boolean(isPlaying && currentTrack?.title);
+  const hasSelectedTrack = Boolean(currentTrack?.title && (mode === 'demo' ? currentTrack.audioSrc : currentTrack.spotifyUri));
 
   const handleTogglePlay = async () => {
     triggerHaptic('light');
     if (mode === 'spotify') {
-      await executePlaybackCommand(isPlaying ? 'pause' : 'play');
+      const spotify = useSpotifyStore.getState();
+      if (!isPlaying && (!spotify.hasActiveDevice || currentTimeMs === 0) && currentTrack.spotifyUri) {
+        await spotify.playTrackUri(currentTrack.spotifyUri);
+      } else {
+        await executePlaybackCommand(isPlaying ? 'pause' : 'play');
+      }
       setTimeout(pollCurrentlyPlaying, 250);
     } else {
       togglePlay();
@@ -433,7 +438,7 @@ export function PersistentPlaybackDock() {
             <div className={`w-full h-full ${amber.light}`} />
           </div>
           <AnimatePresence mode="wait">
-            {!isPlayingSong ? (
+            {!hasSelectedTrack ? (
               /* Centered Idle State: "Play song from Spotify" */
               <motion.div
                 key="idle-prompt"
