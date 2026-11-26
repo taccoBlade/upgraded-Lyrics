@@ -12,26 +12,32 @@ export function AmbientUnderglow({ insetClass = 'inset-x-6 sm:inset-x-10', lineI
 }) {
   const albumArt = usePlayerStore((s) => s.currentTrack?.albumArt);
   const colors = useCoverColors(albumArt);
-  const glowRef = useRef<HTMLDivElement | null>(null);
-  const lineRef = useRef<HTMLDivElement | null>(null);
+  const glowFillRef = useRef<HTMLDivElement | null>(null);
+  const lineFillRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const reduced = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let smoothed = 0;
+    let phase = 0;
+    let energy = 0;
 
     return getSharedFrameBus().subscribe((snapshot) => {
+      if (reduced) return;
       const target = snapshot.isPlaying
-        ? Math.min(1, snapshot.pulse.bass * 0.65 + snapshot.pulse.overall * 0.45)
+        ? Math.min(1, snapshot.pulse.overall * 0.65 + snapshot.pulse.bass * 0.45)
         : 0;
-      smoothed += (target - smoothed) * (target > smoothed ? 0.35 : 0.14);
-      const level = reduced ? (snapshot.isPlaying ? 0.35 : 0) : smoothed;
+      energy += (target - energy) * 0.08;
+      // Continuous sideways sweep driven by audio energy (no opacity blinking)
+      const step = snapshot.isPlaying ? 0.14 + energy * 0.42 : 0.04;
+      phase = (phase + step) % 200;
+      const pos = `${(phase <= 100 ? phase : 200 - phase).toFixed(2)}% 50%`;
+      const shiftX = Math.sin((phase / 100) * Math.PI) * (4 + energy * 10);
 
-      if (glowRef.current) {
-        glowRef.current.style.opacity = (0.45 + level * 0.55).toFixed(3);
-        glowRef.current.style.transform = `scaleX(${(0.92 + level * 0.14).toFixed(3)}) scaleY(${(0.85 + level * 0.75).toFixed(3)})`;
+      if (glowFillRef.current) {
+        glowFillRef.current.style.backgroundPosition = pos;
+        glowFillRef.current.style.transform = `translateX(${shiftX.toFixed(2)}px)`;
       }
-      if (lineRef.current) {
-        lineRef.current.style.opacity = (0.45 + level * 0.55).toFixed(3);
+      if (lineFillRef.current) {
+        lineFillRef.current.style.backgroundPosition = pos;
       }
     });
   }, []);
@@ -45,22 +51,20 @@ export function AmbientUnderglow({ insetClass = 'inset-x-6 sm:inset-x-10', lineI
   return (
     <div style={paletteStyle} aria-hidden="true">
       <div
-        ref={glowRef}
-        className={`absolute top-[calc(100%-1px)] ${insetClass} h-6 pointer-events-none -z-10 overflow-hidden origin-top will-change-transform`}
+        className={`absolute top-[calc(100%-1px)] ${insetClass} h-6 pointer-events-none -z-10 overflow-hidden`}
         style={{
-          opacity: 0.45,
+          opacity: 0.78,
           maskImage: 'linear-gradient(to bottom, rgba(0,0,0,0.95) 0%, transparent 100%)',
           WebkitMaskImage: 'linear-gradient(to bottom, rgba(0,0,0,0.95) 0%, transparent 100%)',
         }}
       >
-        <div className={`w-full h-3 -mt-1.5 rounded-full blur-[10px] ${amber.light}`} />
+        <div ref={glowFillRef} className={`w-full h-3 -mt-1.5 rounded-full blur-[10px] will-change-transform ${amber.light}`} />
       </div>
       <div
-        ref={lineRef}
         className={`absolute -bottom-[1px] ${lineInsetClass} h-[1.5px] rounded-full pointer-events-none z-10 overflow-hidden`}
-        style={{ opacity: 0.45 }}
+        style={{ opacity: 0.72 }}
       >
-        <div className={`w-full h-full ${amber.light}`} />
+        <div ref={lineFillRef} className={`w-full h-full ${amber.light}`} />
       </div>
     </div>
   );
