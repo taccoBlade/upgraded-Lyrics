@@ -6,9 +6,14 @@ import { useCoverColors } from '@/hooks/useCoverColors';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import amber from './AmberLight.module.css';
 
-export function AmbientUnderglow({ insetClass = 'inset-x-6 sm:inset-x-10', lineInsetClass = 'inset-x-10 sm:inset-x-14' }: {
+export function AmbientUnderglow({
+  insetClass = 'inset-x-6 sm:inset-x-10',
+  lineInsetClass = 'inset-x-10 sm:inset-x-14',
+  subtle = false,
+}: {
   insetClass?: string;
   lineInsetClass?: string;
+  subtle?: boolean;
 }) {
   const albumArt = usePlayerStore((s) => s.currentTrack?.albumArt);
   const colors = useCoverColors(albumArt);
@@ -51,18 +56,18 @@ export function AmbientUnderglow({ insetClass = 'inset-x-6 sm:inset-x-10', lineI
   return (
     <div style={paletteStyle} aria-hidden="true">
       <div
-        className={`absolute top-[calc(100%-1px)] ${insetClass} h-6 pointer-events-none -z-10 overflow-hidden`}
+        className={`absolute top-[calc(100%-1px)] ${insetClass} ${subtle ? 'h-3.5' : 'h-6'} pointer-events-none -z-10 overflow-hidden`}
         style={{
-          opacity: 0.78,
+          opacity: subtle ? 0.42 : 0.78,
           maskImage: 'linear-gradient(to bottom, rgba(0,0,0,0.95) 0%, transparent 100%)',
           WebkitMaskImage: 'linear-gradient(to bottom, rgba(0,0,0,0.95) 0%, transparent 100%)',
         }}
       >
-        <div ref={glowFillRef} className={`w-full h-3 -mt-1.5 rounded-full blur-[10px] will-change-transform ${amber.light}`} />
+        <div ref={glowFillRef} className={`w-full ${subtle ? 'h-2 -mt-1 blur-[7px]' : 'h-3 -mt-1.5 blur-[10px]'} rounded-full will-change-transform ${amber.light}`} />
       </div>
       <div
-        className={`absolute -bottom-[1px] ${lineInsetClass} h-[1.5px] rounded-full pointer-events-none z-10 overflow-hidden`}
-        style={{ opacity: 0.72 }}
+        className={`absolute -bottom-[1px] ${lineInsetClass} ${subtle ? 'h-[1px]' : 'h-[1.5px]'} rounded-full pointer-events-none z-10 overflow-hidden`}
+        style={{ opacity: subtle ? 0.45 : 0.72 }}
       >
         <div ref={lineFillRef} className={`w-full h-full ${amber.light}`} />
       </div>
