@@ -16,7 +16,8 @@ import {
   MAX_STEREO_BALANCE,
   computePeakCombinedGain,
   computePreAttenuationGain,
-  loadSoundLabSettings,
+  DEFAULT_SOUND_LAB_SETTINGS,
+  SOUND_LAB_STORAGE_KEY,
   saveSoundLabSettings,
   getSharedSoundCore,
 } from '@/engine/sound';
@@ -303,7 +304,22 @@ function getInitialSyncOffset(): number {
   return DEFAULT_SYNC_OFFSET_MS;
 }
 
-const initialSoundLab = loadSoundLabSettings();
+// Clear any previously saved EQ/Sound Lab preset so audio always plays flat/original
+// now that the Sound Lab UI is disabled.
+try {
+  if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+    window.localStorage.removeItem(SOUND_LAB_STORAGE_KEY);
+  }
+} catch {
+  // Ignore localStorage access failures
+}
+
+const initialSoundLab = {
+  ...DEFAULT_SOUND_LAB_SETTINGS,
+  bandsDb: [...DEFAULT_SOUND_LAB_SETTINGS.bandsDb],
+  customBandsDb: [...DEFAULT_SOUND_LAB_SETTINGS.customBandsDb],
+  savedCustomPresets: [],
+};
 const initialPeakCombinedGainDb = computePeakCombinedGain(
   initialSoundLab.bandsDb,
   initialSoundLab.preampGainDb
