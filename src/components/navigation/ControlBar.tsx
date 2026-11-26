@@ -19,21 +19,16 @@ import {
   Command,
   Search,
   SlidersHorizontal,
-  LockKeyhole,
+  Archive,
 } from 'lucide-react';
 import { SpotifyLoginButton } from '@/components/auth/SpotifyLoginButton';
 import { KeyboardShortcutOverlay } from '@/components/overlays/KeyboardShortcutOverlay';
 import { InteractiveThemeCapsule } from '@/components/navigation/InteractiveThemeCapsule';
 import { UnreleasedVaultDrawer } from '@/components/catalog/UnreleasedVaultDrawer';
-import { useCoverColors } from '@/hooks/useCoverColors';
-import amber from '../AmberLight.module.css';
-import capsuleStyles from './InteractiveThemeCapsule.module.css';
 
 export function ControlBar() {
   const visualizerMode = usePlayerStore((s) => s.visualizerMode);
   const setVisualizerMode = usePlayerStore((s) => s.setVisualizerMode);
-  const currentTrack = usePlayerStore((s) => s.currentTrack);
-  const colors = useCoverColors(currentTrack?.albumArt);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
   const toggleHud = usePlayerStore((s) => s.toggleHud);
   const nextTrack = usePlayerStore((s) => s.nextTrack);
@@ -245,31 +240,14 @@ export function ControlBar() {
         {/* CENTER TOP: Futuristic Dynamic Interactive Theme Engine & Search — always visible */}
         <div className="pointer-events-auto absolute left-1/2 -translate-x-1/2 top-2 sm:top-2.5 z-50">
           <div className="flex items-center gap-2 sm:gap-2.5">
-            {/* Unreleased Vault Button: Permanent red palette light glow on left side */}
-            <div
-              className="relative group p-0.5 rounded-full ring-1 ring-white/10 bg-black/40 backdrop-blur-2xl shadow-[0_2px_8px_rgba(0,0,0,0.3)]"
-              style={{
-                '--art-base': '#160408',
-                '--art-accent': '#6b1124',
-                '--art-light': '#881337',
-              } as React.CSSProperties}
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic('light');
-                  playMechanicalClick();
-                  setIsVaultOpen(true);
-                }}
-                className={`${capsuleStyles.capsule} w-7 h-7 sm:w-8 sm:h-8 rounded-full text-rose-300 hover:text-white transition-all flex items-center justify-center cursor-pointer hover:scale-105 active:scale-95`}
-                title="Unreleased Vault"
-                aria-label="Unreleased Vault"
-              >
-                <span aria-hidden="true" className={`${capsuleStyles.halo} ${amber.light}`} />
-                <span aria-hidden="true" className={`${capsuleStyles.rim} ${amber.light}`} />
-                <LockKeyhole size={13} strokeWidth={2.2} className="relative z-10 text-rose-300 group-hover:text-white transition-colors" />
-              </button>
-            </div>
+            <button type="button" onClick={() => {
+              triggerHaptic('light');
+              playMechanicalClick();
+              setIsVaultOpen(true);
+            }} className="grid h-9 w-9 place-items-center rounded text-neutral-300 bg-black/70 hover:text-white transition-colors"
+              aria-label="Unreleased Vault" title="Unreleased Vault" aria-haspopup="dialog">
+              <Archive size={16} strokeWidth={1.6} />
+            </button>
 
             <div className="relative group p-0.5 rounded-full ring-1 ring-white/10 bg-black/40 backdrop-blur-2xl shadow-[0_2px_8px_rgba(0,0,0,0.3)]">
               <InteractiveThemeCapsule />
@@ -277,29 +255,11 @@ export function ControlBar() {
 
             {/* Search Online Catalog Button: visible whenever logged out of Spotify, removed only when logged in */}
             {!isAuthenticated && (
-              <div
-                className="relative group p-0.5 rounded-full ring-1 ring-white/10 bg-black/40 backdrop-blur-2xl shadow-[0_2px_8px_rgba(0,0,0,0.3)]"
-                style={{
-                  '--art-base': colors.base,
-                  '--art-accent': colors.accent,
-                  '--art-light': colors.accent,
-                } as React.CSSProperties}
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic('light');
-                    toggleSearchDrawer();
-                  }}
-                  className={`${capsuleStyles.capsule} w-7 h-7 sm:w-8 sm:h-8 rounded-full text-neutral-300 hover:text-white transition-all flex items-center justify-center cursor-pointer hover:scale-105 active:scale-95`}
-                  title="Search Online Catalog (/)"
-                  aria-label="Search Online Catalog"
-                >
-                  <span aria-hidden="true" className={`${capsuleStyles.halo} ${amber.light}`} />
-                  <span aria-hidden="true" className={`${capsuleStyles.rim} ${amber.light}`} />
-                  <Search size={13} className="relative z-10" />
-                </button>
-              </div>
+              <button type="button" onClick={() => { triggerHaptic('light'); toggleSearchDrawer(); }}
+                className="grid h-9 w-9 place-items-center rounded text-neutral-300 bg-black/70 hover:text-white transition-colors"
+                title="Frequencies (/)" aria-label="Search Online Catalog" aria-haspopup="dialog">
+                <Search size={16} strokeWidth={1.6} />
+              </button>
             )}
           </div>
         </div>

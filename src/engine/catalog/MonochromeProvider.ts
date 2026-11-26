@@ -48,7 +48,7 @@ export class MonochromeProvider implements ICatalogProvider {
     return this.releaseCache.get(key) || [];
   }
 
-  public async search(query: CatalogSearchQuery): Promise<CatalogSearchResult> {
+  public async search(query: CatalogSearchQuery, reportErrors = false): Promise<CatalogSearchResult> {
     if (query.signal?.aborted) {
       throw new DOMException('Aborted', 'AbortError');
     }
@@ -154,7 +154,7 @@ export class MonochromeProvider implements ICatalogProvider {
       this.cache.set(cacheKey, { result, expiresAt: Date.now() + this.CACHE_TTL_MS });
       return result;
     } catch (err: any) {
-      if (err?.name === 'AbortError') {
+      if (reportErrors || err?.name === 'AbortError') {
         throw err;
       }
       console.warn(`[MonochromeProvider] Search error:`, err);

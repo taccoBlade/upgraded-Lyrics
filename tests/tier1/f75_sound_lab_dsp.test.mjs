@@ -488,8 +488,9 @@ suite('Tier 1 (F75): Sound Lab DSP Graph, Headroom, 4-Band Energy & UI', () => {
     expect(queueHtml).toContain('Play Queue');
     expect(queueHtml).toContain('pointer-events-auto');
     const searchHtml = renderToStaticMarkup(React.createElement(SearchDiscoveryDrawer, { isOpen: true, onClose: () => {} }));
-    expect(searchHtml).toContain('Search catalog');
-    expect(searchHtml).toContain('pointer-events-auto');
+    expect(searchHtml).toContain('<dialog');
+    expect(searchHtml).toContain('aria-label="Frequencies"');
+    expect(searchHtml).toContain('aria-label="Search tracks, artists, albums"');
   });
 
   test('Dock, ControlBar, all 3 Drawers, SpectrumCanvas & KeyboardShortcutOverlay satisfy Iteration 2/3 UI/DOM invariants', () => {
@@ -546,8 +547,8 @@ suite('Tier 1 (F75): Sound Lab DSP Graph, Headroom, 4-Band Energy & UI', () => {
     expect(queueMountIdx > dockWrapperCloseIdx).toBe(true);
     expect(soundLabMountIdx > dockWrapperCloseIdx).toBe(true);
 
-    // All three drawers wrap {isOpen && isHudVisible && ( inside <AnimatePresence> with no early return null and set pointer-events-auto
-    for (const src of [drawerSrc, queueDrawerSrc, searchDrawerSrc]) {
+    // The dock overlays keep their exit animation when the HUD is hidden.
+    for (const src of [drawerSrc, queueDrawerSrc]) {
       const animatePresenceIdx = src.indexOf('<AnimatePresence>');
       const conditionalRenderIdx = src.indexOf('{isOpen && isHudVisible && (');
       expect(animatePresenceIdx > 0).toBe(true);
@@ -558,11 +559,15 @@ suite('Tier 1 (F75): Sound Lab DSP Graph, Headroom, 4-Band Energy & UI', () => {
       expect(src).toContain('pointer-events-auto');
     }
 
-    // QueueDrawer and SearchDiscoveryDrawer gate effects on isOpen && isHudVisible
+    // The catalog dialog owns focus, exit motion, and the browser's modal layer.
+    const dialogSrc = fs.readFileSync(path.join(root, 'src/components/catalog/CatalogDialog.tsx'), 'utf8');
+    expect(dialogSrc).toContain('el.showModal()');
+    expect(dialogSrc).toContain('el.close()');
+    expect(dialogSrc).toContain('<AnimatePresence>');
+    expect(searchDrawerSrc).toContain('usePlayerStore(s => s.isHudVisible) && isOpen');
+    expect(searchDrawerSrc).toContain('<CatalogDialog open={visible}');
+    expect(searchDrawerSrc).toContain('useCatalogSelection(visible && catalogTab');
     expect(queueDrawerSrc).toContain('if (!isOpen || !isHudVisible) return;');
-    expect(searchDrawerSrc).toContain('if (!isOpen || !isHudVisible)');
-    expect(searchDrawerSrc).toContain('[isOpen, isHudVisible]');
-    expect(searchDrawerSrc).toContain('[query, providerFilter, isOpen, isHudVisible]');
 
     // SpectrumCanvas hoists createLinearGradient outside the 48-bar loop
     const gradIdx = spectrumSrc.indexOf('ctx.createLinearGradient');

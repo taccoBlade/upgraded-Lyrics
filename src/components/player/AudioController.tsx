@@ -1,8 +1,5 @@
 'use client';
 
-// In-Memory Progressive Blob Cache for Instant Zero-Buffer Playback
-const globalAudioBlobCache = new Map<string, string>();
-
 import { useEffect, useRef, useCallback } from 'react';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
@@ -178,39 +175,9 @@ export function AudioController() {
         if (!soundCore || routeRequestIdRef.current !== requestId) return;
         if (usePlayerStore.getState().mode !== 'demo') return;
 
-        const effectiveSrc = globalAudioBlobCache.get(rawSrc) ?? rawSrc;
-        await soundCore.routeStream(effectiveSrc, expectedCORS);
-
-        // Background progressive pre-buffering into memory blob (only for CORS-enabled streams)
-        if (expectedCORS && !rawSrc.startsWith('blob:') && !globalAudioBlobCache.has(rawSrc) && typeof fetch !== 'undefined') {
-          void (async () => {
-            try {
-              const res = await fetch(rawSrc);
-              if (res.ok) {
-                const blob = await res.blob();
-                const blobUrl = URL.createObjectURL(blob);
-                globalAudioBlobCache.set(rawSrc, blobUrl);
-              }
-            } catch {}
-          })();
-        }
-
-        // Background pre-fetch next song in queue for instant transitions
-        const { queue, queueIndex } = usePlayerStore.getState();
-        const nextInQueue = queue[queueIndex + 1];
-        const nextSrc = nextInQueue?.audioSrc;
-        if (typeof nextSrc === 'string' && !nextSrc.startsWith('blob:') && !globalAudioBlobCache.has(nextSrc)) {
-          void (async () => {
-            try {
-              const res = await fetch(nextSrc);
-              if (res.ok) {
-                const blob = await res.blob();
-                const blobUrl = URL.createObjectURL(blob);
-                globalAudioBlobCache.set(nextSrc, blobUrl);
-              }
-            } catch {}
-          })();
-        }
+        // Give the media element exclusive use of the connection during startup.
+        // Its range requests support progressive playback and browser caching.
+        await soundCore.routeStream(rawSrc, expectedCORS);
         if (routeRequestIdRef.current !== requestId) return;
         if (usePlayerStore.getState().mode !== 'demo') return;
 
@@ -221,7 +188,7 @@ export function AudioController() {
 
         const activeAudio = soundCore.getActiveElement();
         if (!activeAudio) return;
-        activeAudio.load();
+        // routeStream assigns src, which starts media selection automatically.
 
         // Apply any seekTarget queued before or during async routeStream + load()
         const postLoadState = usePlayerStore.getState();
@@ -563,6 +530,15 @@ export function AudioController() {
     []
   );
 
+  const handleMetadata = useCallback((event: React.SyntheticEvent<HTMLAudioElement>) => {
+    const audio = event.currentTarget;
+    const state = usePlayerStore.getState();
+    if (state.mode === 'demo' && !state.currentTrack.durationMs && audio === getActiveAudio() &&
+        state.currentTrack.audioSrc === routedSrcRef.current && Number.isFinite(audio.duration)) {
+      state.setDurationMs(Math.round(audio.duration * 1000));
+    }
+  }, [getActiveAudio]);
+
   const handleTimeUpdate = useCallback(
     (e: React.SyntheticEvent<HTMLAudioElement, Event>) => {
       const audio = e.currentTarget;
@@ -641,6 +617,7 @@ export function AudioController() {
     <>
       <audio
         ref={dspAudioRef}
+        onLoadedMetadata={handleMetadata}
         preload="auto"
         crossOrigin="anonymous"
         onEnded={handleEnded}
@@ -655,6 +632,7 @@ export function AudioController() {
       />
       <audio
         ref={nativeAudioRef}
+        onLoadedMetadata={handleMetadata}
         preload="auto"
         onEnded={handleEnded}
         onError={handleError}

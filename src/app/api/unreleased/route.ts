@@ -31,7 +31,7 @@ function slugifyArtist(name: string): string {
 }
 
 function parseDurationMs(trackLength?: string): number {
-  if (!trackLength || trackLength === 'N/A') return 180_000;
+  if (!trackLength || trackLength === 'N/A') return 0;
   const parts = trackLength.trim().split(':').map(Number);
   if (parts.length === 2 && parts.every((n) => Number.isFinite(n))) {
     return (parts[0] * 60 + parts[1]) * 1000;
@@ -39,7 +39,7 @@ function parseDurationMs(trackLength?: string): number {
   if (parts.length === 3 && parts.every((n) => Number.isFinite(n))) {
     return (parts[0] * 3600 + parts[1] * 60 + parts[2]) * 1000;
   }
-  return 180_000;
+  return 0;
 }
 
 function resolveDirectAudioUrl(rawUrl: string): string | null {
@@ -105,7 +105,7 @@ async function fetchArtistDirectory(): Promise<UnreleasedArtist[]> {
       const listNode = graph.find((n: any) => Array.isArray(n.itemListElement));
       if (listNode) {
         for (const item of listNode.itemListElement) {
-          const name = String(item?.name || '').trim();
+          const name = String(item?.name || '').replace(/\s+Tracker$/i, '').trim();
           const itemUrl = String(item?.url || '');
           const idMatch = itemUrl.match(/\/sh\/([^/]+)\/?/);
           if (name && idMatch && !seen.has(idMatch[1])) {

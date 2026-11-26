@@ -50,6 +50,29 @@ const DockElapsedTime = React.memo(function DockElapsedTime({ totalTime }: { tot
   );
 });
 
+// Catalog descriptors can contain format defaults. Only label bundled media
+// or a MIME type the browser actually received for this recording.
+const StreamFormat = React.memo(function StreamFormat({ src }: { src?: string }) {
+  const [verified, setVerified] = useState<{ src: string; label: string } | null>(null);
+  useEffect(() => {
+    if (!src || typeof PerformanceObserver === 'undefined') return;
+    const url = new URL(src, window.location.href).href;
+    const observer = new PerformanceObserver(list => {
+      for (const entry of list.getEntries()) {
+        if (entry.name !== url) continue;
+        const type = (entry as PerformanceResourceTiming & { contentType?: string }).contentType;
+        const label = type === 'audio/flac' || type === 'audio/x-flac' ? 'FLAC' : type === 'audio/mpeg' ? 'MP3' : '';
+        if (label) setVerified({ src, label });
+      }
+    });
+    observer.observe({ type: 'resource', buffered: true });
+    return () => observer.disconnect();
+  }, [src]);
+  const bundledMp3 = src?.startsWith('/demo/bathroom-vibes/') && src.endsWith('.mp3');
+  const label = src?.startsWith('/demo/') ? (bundledMp3 ? 'MP3' : '') : verified?.src === src ? verified?.label : '';
+  return label ? <span className="ml-2 text-[10px] text-neutral-400" aria-label={`Audio format ${label}`}>{label}</span> : null;
+});
+
 export function PersistentPlaybackDock() {
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const currentTimeMs = usePlayerStore((s) => s.currentTimeMs);
@@ -71,7 +94,7 @@ export function PersistentPlaybackDock() {
   const setVolume = usePlayerStore((s) => s.setVolume);
   const toggleMute = usePlayerStore((s) => s.toggleMute);
   const isSearchDrawerOpen = usePlayerStore((s) => s.isSearchDrawerOpen);
-  const setIsSearchDrawerOpen = usePlayerStore((s) => s.setIsSearchDrawerOpen);
+  const closeDiscovery = React.useCallback(() => usePlayerStore.getState().setIsSearchDrawerOpen(false), []);
   const isQueueDrawerOpen = usePlayerStore((s) => s.isQueueDrawerOpen);
   const setIsQueueDrawerOpen = usePlayerStore((s) => s.setIsQueueDrawerOpen);
   const isSoundLabOpen = usePlayerStore((s) => s.isSoundLabOpen);
@@ -460,7 +483,7 @@ export function PersistentPlaybackDock() {
                 >
                   <div className="w-full h-[3px] group-hover/scrubber:h-[5px] bg-white/[0.14] group-hover/scrubber:bg-white/[0.24] rounded-full overflow-hidden transition-all duration-150 shadow-[0_1px_4px_rgba(0,0,0,0.7)]">
                     {isBuffering && mode === 'demo' ? (
-                      <div className="h-full w-full bg-gradient-to-r from-emerald-500/20 via-emerald-400 to-emerald-500/20 animate-pulse rounded-full" />
+                        <div className="h-full w-full bg-neutral-500 rounded-full" />
                     ) : (
                       <div
                         className="h-full bg-gradient-to-r from-emerald-500 to-[#1DB954] shadow-[0_0_12px_#1DB954] rounded-full"
@@ -584,10 +607,11 @@ export function PersistentPlaybackDock() {
                       <div className="min-w-0 flex flex-col justify-center">
                         <span className="text-xs sm:text-[13px] font-semibold text-white tracking-tight truncate leading-tight">
                           {currentTrack.title}
+                            {mode === 'demo' && <StreamFormat src={currentTrack.audioSrc} />}
                         </span>
                         <span className="text-[10px] sm:text-[11px] text-neutral-400 truncate leading-tight mt-0.5">
                           {isBuffering && mode === 'demo' ? (
-                            <span className="text-emerald-400 font-mono animate-pulse">Loading audio...</span>
+                              <span className="text-neutral-300" role="status">Loading audio…</span>
                           ) : (
                             currentTrack.artist || 'Spotify Stream'
                           )}
@@ -711,7 +735,7 @@ export function PersistentPlaybackDock() {
       {/* Drawers mounted outside the z-30 / pointer-events-none / -translate-y-1/2 dock wrapper */}
       <SearchDiscoveryDrawer
         isOpen={isSearchDrawerOpen}
-        onClose={() => setIsSearchDrawerOpen(false)}
+        onClose={closeDiscovery}
       />
       <QueueDrawer
         isOpen={isQueueDrawerOpen}

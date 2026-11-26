@@ -47,6 +47,7 @@ self.addEventListener('fetch', (event) => {
 
   // Let the media element stream and seek using native HTTP byte-range caching.
   if (request.destination === 'video') return;
+  if (url.origin !== self.location.origin && (request.destination === 'audio' || request.headers.has('range'))) return;
 
   // Network-first with cache fallback for HTML pages
   if (request.headers.get('accept')?.includes('text/html')) {

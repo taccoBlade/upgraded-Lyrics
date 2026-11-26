@@ -1,0 +1,103 @@
+import { useEffect, useRef, useState } from 'react';
+import { BATHROOM_VIBES_TRACKS } from '@/data/demoTracks';
+import { MonochromeProvider, type MonochromeRelease } from '@/engine/catalog/MonochromeProvider';
+import type { GatekeepTrack } from '@/engine/types';
+
+export const catalog = new MonochromeProvider();
+export const presets = [
+  { name: 'Heavy Rotation', queries: ['the weeknd', 'sabrina carpenter', 'kendrick lamar'] },
+  { name: 'The Essentials', queries: ['frank ocean', 'kanye west', 'daft punk'] },
+  { name: 'Desi Frequencies', queries: ['arijit singh', 'kk', 'a.r. rahman'] },
+  { name: 'Urban Desi', queries: ['barbaad', 'anuv jain', 'karan aujla'] },
+  { name: 'After Dark', queries: ['joji', 'cigarettes after sex', 'lana del rey'] },
+];
+
+// The local files are excerpts. The catalog metadata describes the full releases.
+const excerptLengths: Record<string, number> = {
+  'cry-baby': 17791, 'daddy-issues': 22583, 'redbone': 24008,
+  'earned-it-fifty-shades-of-grey': 29713, 'slow-dancing-in-the-dark': 29713,
+  'somebody-else': 29713, 'sweater-weather': 29713, 'the-less-i-know-the-better': 29713,
+};
+export const localTracks: GatekeepTrack[] = BATHROOM_VIBES_TRACKS.map(
+  ({ id, title, artist, album, albumArt, audioSrc, palette }) => ({
+    id, title, artist, album, albumArt, audioSrc, palette, provider: 'demo',
+    durationMs: excerptLengths[audioSrc.split('/').pop()!.replace(/\.mp3$/, '')] ?? 0,
+  })
+);
+
+interface Selection {
+  tracks: readonly GatekeepTrack[];
+  albums: MonochromeRelease[];
+  total: number;
+  local: boolean;
+}
+
+const empty: Selection = { tracks: [], albums: [], total: 0, local: false };
+
+export function useCatalogSelection(open: boolean, query: string, presetIndex: number) {
+  const [selection, setSelection] = useState(empty);
+  const [loading, setLoading] = useState(true);
+  const [paging, setPaging] = useState(false);
+  const [pageError, setPageError] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const request = useRef<AbortController | null>(null);
+  const pageBusy = useRef(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    request.current = controller;
+    pageBusy.current = false;
+    setPaging(false);
+    setPageError(false);
+    setLoading(true);
+    setSelection(empty);
+    async function search() {
+      const { signal } = controller;
+      const terms = query ? [query] : presets[presetIndex].queries;
+      const results = await Promise.allSettled(terms.map(term =>
+        catalog.search({ query: term, limit: query ? 24 : 8, signal }, true)));
+      if (signal.aborted) return;
+      const found = results.flatMap(r => r.status === 'fulfilled' ? [r.value] : []);
+      if (!found.length) {
+        const key = query.toLowerCase();
+        const tracks = localTracks.filter(t => [t.title, t.album, t.artist].some(v => v.toLowerCase().includes(key)));
+        setSelection({ tracks, albums: [], total: tracks.length, local: true });
+      } else {
+        const mixed = new Map<string, GatekeepTrack>();
+        const longest = Math.max(...found.map(r => r.tracks.length));
+        for (let index = 0; index < longest; index++) {
+          for (const result of found) {
+            const track = result.tracks[index];
+            if (track && !mixed.has(track.id)) mixed.set(track.id, track);
+          }
+        }
+        const albums = new Map(terms.flatMap(term => catalog.getCachedReleases(term).slice(0, query ? undefined : 4)).map(a => [a.id, a]));
+        setSelection({ tracks: query ? found[0].tracks : [...mixed.values()], albums: [...albums.values()], total: query ? found[0].total : mixed.size, local: false });
+      }
+      setLoading(false);
+    }
+    const timer = window.setTimeout(search, query ? 180 : 0);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [open, query, presetIndex, revision]);
+
+  async function loadMore() {
+    const signal = request.current?.signal;
+    if (!signal || signal.aborted || pageBusy.current || !query || selection.tracks.length >= selection.total) return;
+    pageBusy.current = true;
+    setPaging(true);
+    setPageError(false);
+    try {
+      const result = await catalog.search({ query, offset: selection.tracks.length, limit: 24, signal }, true);
+      if (!signal.aborted) setSelection(prev => ({
+        ...prev, tracks: [...prev.tracks, ...result.tracks],
+        total: result.tracks.length ? result.total : prev.tracks.length,
+      }));
+    } catch {
+      if (!signal.aborted) setPageError(true);
+    } finally {
+      if (!signal.aborted) { pageBusy.current = false; setPaging(false); }
+    }
+  }
+  return { ...selection, loading, paging, pageError, loadMore, retry: () => setRevision(n => n + 1) };
+}

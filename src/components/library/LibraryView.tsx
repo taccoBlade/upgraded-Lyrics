@@ -139,7 +139,7 @@ export function LibraryView() {
               <h2 className="text-sm sm:text-base font-bold text-white truncate font-sans">
                 {activePlaylist.title}
               </h2>
-              <p className="text-[10px] font-mono text-neutral-400">
+              <p className="text-[10px] font-sans text-neutral-400">
                 {activePlaylist.entries.length} Tracks {activePlaylist.isImported ? '• Imported' : ''}
               </p>
             </div>
@@ -150,7 +150,7 @@ export function LibraryView() {
               type="button"
               onClick={() => handlePlayAll(activePlaylist.entries.map((e) => e.track), false)}
               disabled={activePlaylist.entries.length === 0}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-neutral-200 disabled:opacity-40 text-black text-xs font-semibold tracking-wide transition cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-white hover:bg-neutral-200 disabled:opacity-40 text-black text-xs font-semibold tracking-wide transition cursor-pointer"
             >
               <Play className="w-3 h-3 fill-black" />
               <span>Play All</span>
@@ -160,7 +160,7 @@ export function LibraryView() {
               type="button"
               onClick={() => handlePlayAll(activePlaylist.entries.map((e) => e.track), true)}
               disabled={activePlaylist.entries.length === 0}
-              className="p-1.5 rounded-full bg-white/[0.05] hover:bg-white/[0.1] text-neutral-300 hover:text-white transition cursor-pointer"
+              className="p-1.5 rounded-sm bg-white/[0.05] hover:bg-white/[0.1] text-neutral-300 hover:text-white transition cursor-pointer"
               title="Shuffle Play"
             >
               <Shuffle className="w-3.5 h-3.5" />
@@ -173,7 +173,7 @@ export function LibraryView() {
                   await deletePlaylist(activePlaylist.id);
                 }
               }}
-              className="p-1.5 rounded-full bg-white/[0.05] hover:bg-rose-500/20 text-neutral-400 hover:text-rose-300 transition cursor-pointer"
+              className="p-1.5 rounded-sm bg-white/[0.05] hover:bg-white/[0.05] text-neutral-400 hover:text-neutral-300 transition cursor-pointer"
               title="Delete Playlist"
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -182,9 +182,9 @@ export function LibraryView() {
         </div>
 
         {/* Playlist Tracks List */}
-        <div className="space-y-1 max-h-[380px] overflow-y-auto pr-1">
+        <div className="space-y-1">
           {activePlaylist.entries.length === 0 ? (
-            <div className="py-12 text-center text-xs text-neutral-500 font-mono">
+            <div className="py-12 text-center text-xs text-neutral-500 font-sans">
               Playlist is empty. Add tracks from Discover or Search.
             </div>
           ) : (
@@ -196,11 +196,11 @@ export function LibraryView() {
               return (
                 <div
                   key={entry.id}
-                  className={`group flex items-center gap-3 px-3 py-2 rounded-xl transition-all ${
+                  className={`group flex items-center gap-3 px-3 py-2 rounded transition-all ${
                     isCurrent ? 'bg-white/[0.08] border border-white/15' : 'hover:bg-white/[0.04] border border-transparent'
                   }`}
                 >
-                  <span className="text-[10px] font-mono text-neutral-500 w-5 text-center shrink-0">
+                  <span className="text-[10px] font-sans text-neutral-500 w-5 text-center shrink-0">
                     {(idx + 1).toString().padStart(2, '0')}
                   </span>
 
@@ -210,7 +210,7 @@ export function LibraryView() {
                     className="relative w-9 h-9 rounded-lg overflow-hidden bg-neutral-900 border border-white/10 shrink-0 flex items-center justify-center cursor-pointer"
                   >
                     {track.albumArt ? (
-                      <img src={track.albumArt} alt={track.title} className="w-full h-full object-cover" />
+                      <img loading="lazy" decoding="async" src={track.albumArt} alt={track.title} className="w-full h-full object-cover" />
                     ) : (
                       <Music className="w-4 h-4 text-neutral-600" />
                     )}
@@ -228,7 +228,7 @@ export function LibraryView() {
                     </p>
                   </div>
 
-                  <span className="text-xs font-mono text-neutral-400 tabular-nums shrink-0">
+                  <span className="text-xs font-sans text-neutral-400 tabular-nums shrink-0">
                     {formatDuration(track.durationMs)}
                   </span>
 
@@ -252,7 +252,7 @@ export function LibraryView() {
                     <button
                       type="button"
                       onClick={() => removeTrackFromPlaylist(entry.id)}
-                      className="p-1 rounded text-neutral-400 hover:text-rose-400 hover:bg-rose-500/10"
+                      className="p-1 rounded text-neutral-400 hover:text-neutral-300 hover:bg-white/[0.05]"
                       title="Remove from Playlist"
                     >
                       <X className="w-3.5 h-3.5" />
@@ -270,12 +270,12 @@ export function LibraryView() {
   return (
     <div className="space-y-5">
       {/* Sub navigation rail */}
-      <div className="flex items-center justify-between border-b border-white/[0.06] pb-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] pb-2.5">
         <div className="flex items-center gap-1.5 sm:gap-2">
           <button
             type="button"
             onClick={() => setSubTab('playlists')}
-            className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full transition cursor-pointer font-mono ${
+            className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-sm transition cursor-pointer font-sans ${
               subTab === 'playlists'
                 ? 'bg-white text-black font-semibold'
                 : 'text-neutral-400 hover:text-white hover:bg-white/[0.04]'
@@ -288,7 +288,7 @@ export function LibraryView() {
           <button
             type="button"
             onClick={() => setSubTab('favourites')}
-            className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full transition cursor-pointer font-mono ${
+            className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-sm transition cursor-pointer font-sans ${
               subTab === 'favourites'
                 ? 'bg-white text-black font-semibold'
                 : 'text-neutral-400 hover:text-white hover:bg-white/[0.04]'
@@ -301,7 +301,7 @@ export function LibraryView() {
           <button
             type="button"
             onClick={() => setSubTab('history')}
-            className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full transition cursor-pointer font-mono ${
+            className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-sm transition cursor-pointer font-sans ${
               subTab === 'history'
                 ? 'bg-white text-black font-semibold'
                 : 'text-neutral-400 hover:text-white hover:bg-white/[0.04]'
@@ -316,7 +316,7 @@ export function LibraryView() {
           <button
             type="button"
             onClick={() => setIsCreating(true)}
-            className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-xs font-mono text-neutral-200 hover:text-white transition cursor-pointer"
+            className="flex items-center gap-1 px-2.5 py-1 rounded-sm bg-white/[0.06] hover:bg-white/[0.12] text-xs font-sans text-neutral-200 hover:text-white transition cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>New</span>
@@ -325,14 +325,14 @@ export function LibraryView() {
       </div>
 
       {feedback && (
-        <div className="p-2.5 text-xs font-mono bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 rounded-xl text-center">
+        <div className="p-2.5 text-xs font-sans bg-white/[0.05] border border-white/10 text-neutral-300 rounded text-center">
           {feedback}
         </div>
       )}
 
       {/* Create Playlist Modal / Input */}
       {isCreating && (
-        <form onSubmit={handleCreatePlaylist} className="p-3 rounded-xl bg-white/[0.03] border border-white/10 flex items-center gap-2">
+        <form onSubmit={handleCreatePlaylist} className="p-3 rounded bg-white/[0.03] border border-white/10 flex items-center gap-2">
           <input
             type="text"
             autoFocus
@@ -357,20 +357,19 @@ export function LibraryView() {
             <div className="py-14 text-center space-y-2">
               <Disc3 className="w-8 h-8 text-neutral-600 mx-auto" />
               <p className="text-xs text-neutral-400">No playlists saved yet.</p>
-              <p className="text-[10px] text-neutral-500">Create one above or import from Spotify via MIGRATE.</p>
+              <p className="text-[10px] text-neutral-500">Create a playlist or import one from the Migrate tab.</p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[380px] overflow-y-auto pr-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {playlists.map((pl) => (
                 <div
                   key={pl.id}
-                  onClick={() => loadPlaylistDetails(pl.id)}
-                  className="group p-3 rounded-xl bg-white/[0.02] hover:bg-white/[0.06] border border-white/[0.06] hover:border-white/[0.12] transition flex items-center justify-between cursor-pointer"
+                  className="group p-3 rounded bg-white/[0.02] hover:bg-white/[0.06] border border-white/[0.06] hover:border-white/[0.12] transition flex items-center justify-between cursor-pointer"
                 >
-                  <div className="flex items-center gap-3 min-w-0">
+                  <button type="button" onClick={() => loadPlaylistDetails(pl.id)} className="flex flex-1 items-center gap-3 min-w-0 text-left">
                     <div className="w-11 h-11 rounded-lg bg-neutral-900 border border-white/10 overflow-hidden shrink-0 flex items-center justify-center">
                       {pl.coverArt ? (
-                        <img src={pl.coverArt} alt={pl.title} className="w-full h-full object-cover" />
+                        <img loading="lazy" decoding="async" src={pl.coverArt} alt={pl.title} className="w-full h-full object-cover" />
                       ) : (
                         <Disc3 className="w-5 h-5 text-neutral-600" />
                       )}
@@ -380,27 +379,16 @@ export function LibraryView() {
                         {pl.title}
                       </p>
                       <div className="flex items-center gap-1.5 mt-0.5">
-                        <span className="text-[10px] font-mono text-neutral-400">
+                        <span className="text-[10px] font-sans text-neutral-400">
                           {pl.trackCount} tracks
                         </span>
                         {pl.isImported && (
-                          <span className="text-[9px] font-mono px-1 rounded bg-white/[0.05] text-neutral-400">
-                            MIGRATE
+                          <span className="text-[9px] font-sans px-1 rounded bg-white/[0.05] text-neutral-400">
+                            Imported
                           </span>
                         )}
                       </div>
                     </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      loadPlaylistDetails(pl.id);
-                    }}
-                    className="p-2 rounded-full text-neutral-400 group-hover:text-white"
-                  >
-                    <Play className="w-3.5 h-3.5" />
                   </button>
                 </div>
               ))}
@@ -411,7 +399,7 @@ export function LibraryView() {
 
       {/* 2. LIKED SONGS VIEW */}
       {subTab === 'favourites' && (
-        <div className="space-y-1 max-h-[380px] overflow-y-auto pr-1">
+        <div className="space-y-1">
           {favourites.length === 0 ? (
             <div className="py-14 text-center space-y-2">
               <Heart className="w-8 h-8 text-neutral-600 mx-auto" />
@@ -422,9 +410,9 @@ export function LibraryView() {
             favourites.map((track, idx) => (
               <div
                 key={`fav-${track.id}-${idx}`}
-                className="group flex items-center gap-3 px-3 py-2 rounded-xl bg-white/[0.015] hover:bg-white/[0.05] border border-transparent hover:border-white/[0.06] transition"
+                className="group flex items-center gap-3 px-3 py-2 rounded bg-white/[0.015] hover:bg-white/[0.05] border border-transparent hover:border-white/[0.06] transition"
               >
-                <span className="text-[10px] font-mono text-neutral-500 w-5 text-center shrink-0">
+                <span className="text-[10px] font-sans text-neutral-500 w-5 text-center shrink-0">
                   {(idx + 1).toString().padStart(2, '0')}
                 </span>
 
@@ -434,7 +422,7 @@ export function LibraryView() {
                   className="relative w-9 h-9 rounded-lg overflow-hidden bg-neutral-900 border border-white/10 shrink-0 flex items-center justify-center cursor-pointer"
                 >
                   {track.albumArt ? (
-                    <img src={track.albumArt} alt={track.title} className="w-full h-full object-cover" />
+                    <img loading="lazy" decoding="async" src={track.albumArt} alt={track.title} className="w-full h-full object-cover" />
                   ) : (
                     <Music className="w-4 h-4 text-neutral-600" />
                   )}
@@ -452,7 +440,7 @@ export function LibraryView() {
                   </p>
                 </div>
 
-                <span className="text-xs font-mono text-neutral-400 tabular-nums shrink-0">
+                <span className="text-xs font-sans text-neutral-400 tabular-nums shrink-0">
                   {formatDuration(track.durationMs)}
                 </span>
 
@@ -460,10 +448,10 @@ export function LibraryView() {
                   <button
                     type="button"
                     onClick={() => toggleFavourite(track)}
-                    className="p-1 rounded text-rose-400 hover:text-white transition"
+                    className="p-1 rounded text-neutral-300 hover:text-white transition"
                     title="Unlike"
                   >
-                    <Heart className="w-3.5 h-3.5 fill-rose-500 text-rose-500" />
+                    <Heart className="w-3.5 h-3.5 fill-rose-500 text-neutral-300" />
                   </button>
                   <button
                     type="button"
@@ -482,7 +470,7 @@ export function LibraryView() {
 
       {/* 3. LISTENING HISTORY VIEW */}
       {subTab === 'history' && (
-        <div className="space-y-1 max-h-[380px] overflow-y-auto pr-1">
+        <div className="space-y-1">
           {history.length === 0 ? (
             <div className="py-14 text-center space-y-2">
               <Clock className="w-8 h-8 text-neutral-600 mx-auto" />
@@ -493,7 +481,7 @@ export function LibraryView() {
             history.map((item, idx) => (
               <div
                 key={item.id || idx}
-                className="group flex items-center gap-3 px-3 py-2 rounded-xl bg-white/[0.015] hover:bg-white/[0.05] border border-transparent hover:border-white/[0.06] transition"
+                className="group flex items-center gap-3 px-3 py-2 rounded bg-white/[0.015] hover:bg-white/[0.05] border border-transparent hover:border-white/[0.06] transition"
               >
                 <button
                   type="button"
@@ -501,7 +489,7 @@ export function LibraryView() {
                   className="relative w-9 h-9 rounded-lg overflow-hidden bg-neutral-900 border border-white/10 shrink-0 flex items-center justify-center cursor-pointer"
                 >
                   {item.track.albumArt ? (
-                    <img src={item.track.albumArt} alt={item.track.title} className="w-full h-full object-cover" />
+                    <img loading="lazy" decoding="async" src={item.track.albumArt} alt={item.track.title} className="w-full h-full object-cover" />
                   ) : (
                     <Music className="w-4 h-4 text-neutral-600" />
                   )}
@@ -519,7 +507,7 @@ export function LibraryView() {
                   </p>
                 </div>
 
-                <span className="text-[10px] font-mono text-neutral-500 shrink-0">
+                <span className="text-[10px] font-sans text-neutral-500 shrink-0">
                   {new Date(item.playedAt).toLocaleDateString([], { month: 'short', day: 'numeric' })}
                 </span>
               </div>
@@ -529,7 +517,7 @@ export function LibraryView() {
       )}
 
       {/* Backup & Storage Actions Footer */}
-      <div className="pt-3 border-t border-white/[0.06] flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-neutral-400">
+      <div className="pt-3 border-t border-white/[0.06] flex flex-wrap items-center justify-between gap-2 text-[10px] font-sans text-neutral-400">
         <input
           ref={fileRestoreRef}
           type="file"
@@ -568,7 +556,7 @@ export function LibraryView() {
               setTimeout(() => setFeedback(null), 2000);
             }
           }}
-          className="text-neutral-500 hover:text-rose-400 transition cursor-pointer"
+          className="text-neutral-500 hover:text-neutral-300 transition cursor-pointer"
         >
           CLEAR LOCAL DATA
         </button>
