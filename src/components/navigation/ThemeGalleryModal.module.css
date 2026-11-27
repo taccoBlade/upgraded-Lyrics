@@ -11,7 +11,7 @@
   top: calc(100% + 10px);
   left: 50%;
   transform: translateX(-50%);
-  width: min(920px, calc(100vw - 24px));
+  width: min(640px, calc(100vw - 24px));
   z-index: 50;
   pointer-events: auto;
   color: var(--gallery-ink);
@@ -21,7 +21,7 @@
 
 .frame {
   width: 100%;
-  max-height: min(76dvh, 720px);
+  max-height: min(56dvh, 460px);
   min-width: 0;
   min-height: 0;
   display: flex;
@@ -70,8 +70,8 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 16px;
-  padding: 18px clamp(18px, 3vw, 32px) 16px;
+  gap: 12px;
+  padding: 12px 18px 10px;
   border-bottom: 1px solid var(--gallery-divider);
   flex-shrink: 0;
 }
@@ -131,7 +131,7 @@
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
-  padding: clamp(16px, 2.6vw, 26px) clamp(18px, 3vw, 32px) clamp(18px, 2.8vw, 28px);
+  padding: 14px 18px 16px;
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
 }

@@ -195,11 +195,6 @@ export function ThemeGalleryModal({ open, onClose, restoreFocusTo }: ThemeGaller
 
   if (!open) return null;
 
-  const featuredTheme: ThemeMeta =
-    getThemeMeta(inspectedId) ?? getThemeMeta(visualizerMode) ?? VISUALIZER_THEMES[0];
-  const featuredIndex = VISUALIZER_THEMES.findIndex((t) => t.id === featuredTheme.id);
-  const isFeaturedActive = featuredTheme.id === visualizerMode;
-
   return (
     <div
       ref={dialogRef}
@@ -245,62 +240,7 @@ export function ThemeGalleryModal({ open, onClose, restoreFocusTo }: ThemeGaller
         </header>
 
         <div className={styles.body}>
-          {/* Featured Exhibition Preview */}
-          <section className={styles.featured} aria-label="Featured theme preview">
-            <div className={styles.featuredMedia}>
-              <img
-                src={featuredTheme.previewImage}
-                alt={`${featuredTheme.name} visual preview`}
-                loading="eager"
-                decoding="async"
-              />
-              <ThemeGalleryPreview
-                themeId={featuredTheme.id}
-                active={previewId === featuredTheme.id}
-                accentColor={featuredTheme.accentColor}
-              />
-            </div>
-
-            <div className={styles.featuredInfo}>
-              <div className={styles.featuredMetaRow}>
-                <span>{String(featuredIndex + 1).padStart(2, '0')} / {VISUALIZER_THEMES.length}</span>
-                {isFeaturedActive ? (
-                  <span className={styles.activeMark}>
-                    <span className={styles.activeDot} aria-hidden="true" />
-                    Currently active
-                  </span>
-                ) : (
-                  <span>{featuredTheme.category}</span>
-                )}
-              </div>
-
-              <h2 className={styles.featuredTitle}>{featuredTheme.name}</h2>
-              <p className={styles.featuredDesc}>{featuredTheme.exhibitionNote}</p>
-
-              <div className={styles.featuredActions}>
-                {!isFeaturedActive && (
-                  <button
-                    type="button"
-                    className={styles.btnPrimary}
-                    onClick={() => handleSelectTheme(featuredTheme.id)}
-                  >
-                    Select {featuredTheme.name}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className={styles.btnQuiet}
-                  onClick={() => handleAudition(featuredTheme.id)}
-                  title="Preview this theme live with the playing song without saving"
-                >
-                  <Eye size={13} />
-                  <span>Audition live</span>
-                </button>
-              </div>
-            </div>
-          </section>
-
-          {/* 4x3 Exhibition Grid (11 Worlds + Surprise Me) */}
+          {/* 4x3 Minimal Grid (11 Worlds + Surprise Me) */}
           <div ref={gridRef} className={styles.grid} role="region" aria-label="Visual themes">
             {VISUALIZER_THEMES.map((theme, index) => {
               const isSelected = theme.id === visualizerMode;
