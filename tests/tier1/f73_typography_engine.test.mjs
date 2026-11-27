@@ -35,7 +35,7 @@ suite('Feature 73: Theme-Specific Typography System', () => {
     expect(THEME_TYPOGRAPHY_CONFIG['thermal-flir'].metadataFont).toBe('Roboto Mono');
 
     // 6. Void
-    expect(THEME_TYPOGRAPHY_CONFIG.void.lyricsFont).toBe('Manrope');
+    expect(THEME_TYPOGRAPHY_CONFIG.void.lyricsFont).toBe('Dealerplate California');
     expect(THEME_TYPOGRAPHY_CONFIG.void.metadataFont).toBe('Geist Mono');
 
     // 7. Riot Zone
@@ -43,7 +43,7 @@ suite('Feature 73: Theme-Specific Typography System', () => {
     expect(THEME_TYPOGRAPHY_CONFIG['riot-zone'].metadataFont).toBe('Special Elite');
 
     // 8. Xerox 89
-    expect(THEME_TYPOGRAPHY_CONFIG['xerox-89'].lyricsFont).toBe('Silkscreen');
+    expect(THEME_TYPOGRAPHY_CONFIG['xerox-89'].lyricsFont).toBe('F25 Blackletter Typewriter');
     expect(THEME_TYPOGRAPHY_CONFIG['xerox-89'].metadataFont).toBe('Courier Prime');
   });
 

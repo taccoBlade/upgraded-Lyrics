@@ -12,16 +12,24 @@
 
 @font-face {
   font-family: 'Minecraft';
-  src: url('/fonts/Minecraft.otf') format('opentype');
-  font-weight: 400;
+  src: url('/fonts/Minecraft.ttf') format('truetype');
+  font-weight: 100 900;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Minecraft';
-  src: url('/fonts/Minecraft-Bold.otf') format('opentype');
-  font-weight: 700;
+  font-family: 'Dealerplate California';
+  src: url('/fonts/DealerplateCalifornia.otf') format('opentype');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'F25 Blackletter Typewriter';
+  src: url('/fonts/F25_BlackletterTypewriter.ttf') format('truetype');
+  font-weight: 100 900;
   font-style: normal;
   font-display: swap;
 }
@@ -56,6 +64,14 @@
 
 .font-super-arcade {
   font-family: 'Super Arcade', sans-serif;
+}
+
+.font-dealerplate {
+  font-family: 'Dealerplate California', sans-serif;
+}
+
+.font-blackletter-typewriter {
+  font-family: 'F25 Blackletter Typewriter', 'Courier New', monospace;
 }
 
 /* Authentic Minecraft in-game typography and text shadows */

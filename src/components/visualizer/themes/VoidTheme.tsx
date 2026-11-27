@@ -90,7 +90,7 @@ export function VoidTheme({
       </div>
 
       {/* 3. Static Celestial Typography Stage (Intelligent length-aware scaling & composition) */}
-      <div className="relative z-20 max-w-5xl px-4 flex flex-col items-center justify-center text-center font-manrope">
+      <div className="relative z-20 max-w-5xl px-4 flex flex-col items-center justify-center text-center font-dealerplate">
         {currentLine && currentLine.words.length > 0 ? (
           <div
             onClick={() => {
@@ -144,6 +144,7 @@ export function VoidTheme({
                       : 'text-neutral-200/90'
                   }`}
                   style={{
+                    fontFamily: "'Dealerplate California', sans-serif",
                     // Clean, sharp high-contrast typography
                     textShadow: isPunch
                       ? '0 0 10px rgba(255, 255, 255, 0.45), 0 0 25px rgba(255, 255, 255, 0.2)'

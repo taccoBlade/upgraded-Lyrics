@@ -141,11 +141,11 @@
 }
 
 @font-face {
-  font-family: 'Veteran Typewriter';
-  src: url('/fonts/scenes/veteran-typewriter/veteran-typewriter.ttf') format('truetype');
+  font-family: 'F25 Blackletter Typewriter';
+  src: url('/fonts/F25_BlackletterTypewriter.ttf') format('truetype');
   font-display: swap;
 }
-.world { --ribbon: 'Veteran Typewriter','Courier New',monospace; }
+.world { --ribbon: 'F25 Blackletter Typewriter','Courier New',monospace; }
 .line,.previous,.cover,.scrap { font-family: var(--ribbon); color: #111; }
 .typed { color: #111; -webkit-text-fill-color: currentColor; background: none; filter: none; }
 .scrap {
