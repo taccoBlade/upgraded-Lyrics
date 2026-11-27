@@ -451,7 +451,7 @@ export function PersistentPlaybackDock() {
           transition={{
             layout: { type: 'spring', stiffness: 170, damping: 24, mass: 0.9 },
           }}
-          className={`relative bg-[#08090D]/88 backdrop-blur-2xl border shadow-[0_16px_50px_rgba(0,0,0,0.85)] ${
+          className={`relative bg-black/70 backdrop-blur-2xl border shadow-[0_16px_50px_rgba(0,0,0,0.85)] ${
             isHudVisible
               ? 'rounded-2xl border-white/15 px-3 py-1.5 sm:px-3 sm:py-2'
               : 'rounded-full border-white/10 px-3.5 py-1.5'

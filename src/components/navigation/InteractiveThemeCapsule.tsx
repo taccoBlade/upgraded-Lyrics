@@ -204,7 +204,7 @@ export function InteractiveThemeCapsule({ className = '' }: InteractiveThemeCaps
               animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
               exit={{ opacity: 0, y: -10, scale: 0.96, filter: 'blur(6px)' }}
               transition={framerSpringTransition}
-              className="relative w-full rounded-3xl bg-[#06070B]/92 border border-white/12 ring-1 ring-inset ring-white/[0.06] backdrop-blur-3xl shadow-[0_28px_80px_rgba(0,0,0,0.95)] p-2.5 sm:p-4 text-white flex flex-col gap-2.5 origin-top"
+              className="relative w-full rounded-3xl bg-black/70 border border-white/12 ring-1 ring-inset ring-white/[0.06] backdrop-blur-3xl shadow-[0_28px_80px_rgba(0,0,0,0.95)] p-2.5 sm:p-4 text-white flex flex-col gap-2.5 origin-top"
             >
               <AmbientUnderglow subtle insetClass="inset-x-10" lineInsetClass="inset-x-16" />
 

@@ -19,6 +19,7 @@ import { VoidTheme } from './themes/VoidTheme';
 import { OverworldTheme } from './themes/Overworld/OverworldTheme';
 import { AbyssalTrenchTheme } from './themes/AbyssalTrenchTheme';
 import { CinematicOglStage } from './director/CinematicOglStage';
+import { VocalAnticipationCue } from './VocalAnticipationCue';
 
 export const LYRIC_SPRING_CONFIG = {
   type: 'spring' as const,
@@ -102,6 +103,8 @@ export function KineticLyrics({
   isPreview = false,
 }: KineticLyricsProps) {
   const storeLyrics = usePlayerStore((s) => s.lyrics);
+  const activeLineIndex = usePlayerStore((s) => s.activeLineIndex);
+  const currentTrackTitle = usePlayerStore((s) => s.currentTrack.title);
   const storeVisualizerMode = usePlayerStore((s) => s.visualizerMode);
   const setVisualizerMode = usePlayerStore((s) => s.setVisualizerMode);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -197,6 +200,13 @@ export function KineticLyrics({
           </motion.div>
         </AnimatePresence>
       </div>
+      <VocalAnticipationCue
+        mode={activeMode}
+        hasLyrics={lyrics.length > 0}
+        activeLineIndex={activeLineIndex}
+        firstLineTimeMs={lyrics[0]?.timeMs}
+        trackTitle={currentTrackTitle}
+      />
       <CinematicOglStage activeMode={activeMode} stageRef={stageRef} />
     </div>
   );

@@ -24,7 +24,7 @@
 .capsule::after {
   inset: 0;
   z-index: -1;
-  background: linear-gradient(120deg, color-mix(in srgb, var(--art-base) 25%, #090a10), #0a0b10 70%, color-mix(in srgb, var(--art-accent) 8%, #090a10));
+  background: rgba(0, 0, 0, 0.7);
 }
 .beacon {
   background: var(--art-accent);

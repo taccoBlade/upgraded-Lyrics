@@ -165,11 +165,7 @@ export function SwissEditorial({
                   );
                 })}
               </motion.div>
-            ) : (
-              <div className="font-ibm-plex-mono text-sm uppercase tracking-[0.3em] text-[#FF3B30] border-l-4 border-[#FF3B30] pl-4 py-2 font-black">
-                [ EDITION READY // SWISS GRID ACTIVE ]
-              </div>
-            )}
+            ) : null}
           </AnimatePresence>
         </div>
 

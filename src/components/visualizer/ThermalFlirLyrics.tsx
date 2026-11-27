@@ -511,9 +511,7 @@ export function ThermalFlirLyrics({
                 );
               })}
             </motion.div>
-          ) : (
-            <div className="font-roboto-mono text-xs uppercase tracking-[0.3em] text-[#FF7800]/60">—</div>
-          )}
+          ) : null}
         </AnimatePresence>
       </div>
     </div>

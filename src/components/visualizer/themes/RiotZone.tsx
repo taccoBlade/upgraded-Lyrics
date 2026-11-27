@@ -136,7 +136,7 @@ export function RiotZone({
       </div>
 
       <div className="absolute top-24 sm:top-28 right-6 sm:right-12 opacity-80 text-[10px] uppercase tracking-[0.2em] font-mono text-[#FF3028] font-black z-10 hidden sm:flex items-center gap-2 pointer-events-none">
-        <span className="bg-black text-[#FF3028] px-2 py-0.5 border border-[#FF3028] shadow-[2px_2px_0px_#000]">
+        <span className="bg-black text-[#FF3028] px-2 py-0.5 border border-[#FF3028] shadow-[4px_4px_0px_#000]">
           NO PERMISSION / NO RULES
         </span>
       </div>
@@ -231,11 +231,7 @@ export function RiotZone({
                 );
               })}
             </div>
-          ) : (
-            <div className="font-special-elite text-xs uppercase tracking-[0.3em] bg-[#FF3028] text-black font-black px-5 py-2.5 shadow-[4px_4px_0px_#000]">
-              [ FANZINE AMPLIFIED ]
-            </div>
-          )}
+          ) : null}
         </AnimatePresence>
       </div>
     </div>

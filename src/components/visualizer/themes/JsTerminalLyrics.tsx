@@ -461,9 +461,7 @@ export function JsTerminalLyrics({
                     })}
                   </motion.div>
                 ) : (
-                  <div className="text-neutral-500 italic py-3 text-sm font-fira-code">
-                    {'// [ Awaiting vocal packet stream... ]'}
-                  </div>
+                  <div className="h-14" aria-hidden="true" />
                 )}
               </AnimatePresence>
 

@@ -24,6 +24,7 @@ const { usePlayerStore } = await import('../../src/stores/usePlayerStore.ts');
 const { EngineOrchestrator } = await import('../../src/engine/runtime/EngineOrchestrator.ts');
 const { accountsEnabled, musicRequestHeaders } = await import('../../src/lib/account/client.ts');
 const { selectPeakMoment } = await import('../../src/components/moments/MomentHudController.tsx');
+const { resolveVocalCueMode } = await import('../../src/components/visualizer/VocalAnticipationCue.tsx');
 
 function makeSyntheticTrackPCM(durationSec, sampleRate, profileFn) {
   const len = Math.floor(durationSec * sampleRate);
@@ -216,5 +217,12 @@ suite('OLED PROTOCOL & Moment Loop Session Safety', () => {
     expect(usePlayerStore.getState().isHudVisible).toBe(false);
     store.setIsHudVisible(true);
     expect(usePlayerStore.getState().isHudVisible).toBe(true);
+  });
+
+  test('T1.VC.1: resolveVocalCueMode distinguishes vocal waiting, instrumental, and active singing', () => {
+    expect(resolveVocalCueMode(true, -1, 'Song')).toBe('waiting');
+    expect(resolveVocalCueMode(false, -1, 'Clair de Lune')).toBe('instrumental');
+    expect(resolveVocalCueMode(true, 2, 'Song')).toBe('none');
+    expect(resolveVocalCueMode(false, -1, '')).toBe('none');
   });
 });

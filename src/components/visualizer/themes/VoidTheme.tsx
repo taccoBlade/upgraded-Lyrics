@@ -155,11 +155,7 @@ export function VoidTheme({
               );
             })}
           </div>
-        ) : (
-          <div className="text-xs font-geist-mono font-light tracking-[0.4em] text-neutral-600 uppercase">
-            •
-          </div>
-        )}
+        ) : null}
       </div>
     </div>
   );

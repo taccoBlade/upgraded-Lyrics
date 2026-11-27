@@ -258,7 +258,7 @@ export function ControlBar() {
               triggerHaptic('light');
               playMechanicalClick();
               setIsVaultOpen(true);
-            }} className={`relative flex items-center justify-center h-9 w-9 rounded-full text-red-200/90 bg-black/45 backdrop-blur-2xl ring-1 ring-red-500/25 shadow-[0_0_16px_rgba(239,68,68,0.14)] hover:text-white hover:ring-red-400/45 hover:shadow-[0_0_20px_rgba(239,68,68,0.25)] transition-all duration-500 ease-out ${
+            }} className={`relative flex items-center justify-center h-9 w-9 rounded-full text-red-200/90 bg-black/70 backdrop-blur-2xl ring-1 ring-red-500/25 shadow-[0_0_16px_rgba(239,68,68,0.14)] hover:text-white hover:ring-red-400/45 hover:shadow-[0_0_20px_rgba(239,68,68,0.25)] transition-all duration-500 ease-out ${
               isHudVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-95 pointer-events-none'
             }`}
               aria-label="Unreleased Vault" title="Unreleased Vault" aria-haspopup="dialog" tabIndex={isHudVisible ? 0 : -1}>
@@ -266,13 +266,13 @@ export function ControlBar() {
               <AmbientUnderglow insetClass="inset-x-1" lineInsetClass="inset-x-2" subtle crimson />
             </button>
 
-            <div className="relative group p-0.5 rounded-full ring-1 ring-white/10 bg-black/40 backdrop-blur-2xl shadow-[0_2px_8px_rgba(0,0,0,0.3)]">
+            <div className="relative group p-0.5 rounded-full ring-1 ring-white/10 bg-black/70 backdrop-blur-2xl shadow-[0_2px_8px_rgba(0,0,0,0.3)]">
               <InteractiveThemeCapsule />
               <AmbientUnderglow insetClass="inset-x-3" lineInsetClass="inset-x-5" subtle />
             </div>
 
               <button type="button" onClick={() => { triggerHaptic('light'); toggleSearchDrawer(); }}
-                className={`relative flex items-center justify-center h-9 w-9 rounded-full text-neutral-200 bg-black/45 backdrop-blur-2xl ring-1 ring-white/15 shadow-[0_0_16px_rgba(255,255,255,0.06)] hover:text-white hover:ring-white/30 hover:shadow-[0_0_20px_rgba(255,255,255,0.12)] transition-all duration-500 ease-out ${
+                className={`relative flex items-center justify-center h-9 w-9 rounded-full text-neutral-200 bg-black/70 backdrop-blur-2xl ring-1 ring-white/15 shadow-[0_0_16px_rgba(255,255,255,0.06)] hover:text-white hover:ring-white/30 hover:shadow-[0_0_20px_rgba(255,255,255,0.12)] transition-all duration-500 ease-out ${
                   isHudVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-95 pointer-events-none'
                 }`}
                 title="Frequencies (/)" aria-label="Search Online Catalog" aria-haspopup="dialog" tabIndex={isHudVisible ? 0 : -1}>
@@ -386,7 +386,7 @@ export function ControlBar() {
             playMechanicalClick();
             setIsVaultOpen(true);
           }}
-          className="relative flex items-center justify-center h-9 w-9 rounded-full text-red-200/90 bg-black/45 backdrop-blur-2xl ring-1 ring-red-500/25 shadow-[0_0_16px_rgba(239,68,68,0.14)] hover:text-white hover:ring-red-400/45 transition-all duration-200"
+          className="relative flex items-center justify-center h-9 w-9 rounded-full text-red-200/90 bg-black/70 backdrop-blur-2xl ring-1 ring-red-500/25 shadow-[0_0_16px_rgba(239,68,68,0.14)] hover:text-white hover:ring-red-400/45 transition-all duration-200"
           aria-label="Unreleased Vault"
           title="Unreleased Vault"
           aria-haspopup="dialog"
@@ -395,7 +395,7 @@ export function ControlBar() {
           <AmbientUnderglow insetClass="inset-x-1" lineInsetClass="inset-x-2" subtle crimson />
         </button>
 
-        <div className="relative group p-0.5 rounded-full ring-1 ring-white/10 bg-black/40 backdrop-blur-2xl shadow-[0_2px_8px_rgba(0,0,0,0.3)]">
+        <div className="relative group p-0.5 rounded-full ring-1 ring-white/10 bg-black/70 backdrop-blur-2xl shadow-[0_2px_8px_rgba(0,0,0,0.3)]">
           <InteractiveThemeCapsule />
           <AmbientUnderglow insetClass="inset-x-3" lineInsetClass="inset-x-5" subtle />
         </div>
@@ -406,7 +406,7 @@ export function ControlBar() {
             triggerHaptic('light');
             toggleSearchDrawer();
           }}
-          className="relative flex items-center justify-center h-9 w-9 rounded-full text-neutral-200 bg-black/45 backdrop-blur-2xl ring-1 ring-white/15 shadow-[0_0_16px_rgba(255,255,255,0.06)] hover:text-white hover:ring-white/30 transition-all duration-200"
+          className="relative flex items-center justify-center h-9 w-9 rounded-full text-neutral-200 bg-black/70 backdrop-blur-2xl ring-1 ring-white/15 shadow-[0_0_16px_rgba(255,255,255,0.06)] hover:text-white hover:ring-white/30 transition-all duration-200"
           title="Frequencies (/)"
           aria-label="Search Online Catalog"
           aria-haspopup="dialog"
