@@ -28,7 +28,7 @@ export function listenForAccount() {
   const { data } = accountClient().auth.onAuthStateChange((event, session) => {
     accessToken = session?.access_token ?? null;
     const id = session?.user.id ?? null;
-    if (event === 'SIGNED_IN' && id && accessToken) {
+    if ((event === 'SIGNED_IN' || event === 'INITIAL_SESSION') && id && accessToken) {
       try {
         if (sessionStorage.getItem('gatekeep.notified-login') !== id) {
           sessionStorage.setItem('gatekeep.notified-login', id);
