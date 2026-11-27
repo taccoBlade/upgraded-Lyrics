@@ -1177,20 +1177,20 @@ export function TypeGardenTheme({
       const globalAlpha = Math.max(0.08, 1 - outro * 0.85);
       g.globalAlpha = globalAlpha;
 
-      // Render monumental centered Cover Sanctuary corona (cobalt thorn halo, perimeter roses, spores & drifting petals)
+      // Render minimal centered Rose-Noir cover accents: clean corner stems + a few small blooms (keeping lyric typography hero)
       const coverBox = coverBoxRef.current;
       const hasCover = Boolean(activeTrackRef.current?.albumArt);
       if (coverBox && hasCover && st.W > 20 && st.H > 20) {
-        const audioDrive = snap.pulse.overall * 0.65 + snap.pulse.bass * 0.6 + release * 0.5;
+        const audioDrive = snap.pulse.overall * 0.5 + snap.pulse.bass * 0.45 + release * 0.35;
         const bassDrive = snap.pulse.bass ?? snap.pulse.overall;
         const wallSec = wallNow / 1000;
 
-        // 60fps cursor 3D tilt + beat scale breathe directly on cover container
-        const targetRx = reduced || st.my == null ? 0 : ((st.H / 2 - st.my) / Math.max(1, st.H / 2)) * 7.5;
-        const targetRy = reduced || st.mx == null ? 0 : ((st.mx - st.W / 2) / Math.max(1, st.W / 2)) * 8.5;
-        const targetSc = reduced ? 1 : 1 + bassDrive * 0.042 + release * 0.048 - tension * 0.02;
+        // Subtle 60fps cursor parallax tilt + soft beat breath
+        const targetRx = reduced || st.my == null ? 0 : ((st.H / 2 - st.my) / Math.max(1, st.H / 2)) * 4.0;
+        const targetRy = reduced || st.mx == null ? 0 : ((st.mx - st.W / 2) / Math.max(1, st.W / 2)) * 4.5;
+        const targetSc = reduced ? 1 : 1 + bassDrive * 0.028 + release * 0.03 - tension * 0.015;
         const tilt = coverTiltRef.current;
-        const tiltK = 1 - Math.exp(-dt / 95);
+        const tiltK = 1 - Math.exp(-dt / 105);
         tilt.rx += (targetRx - tilt.rx) * tiltK;
         tilt.ry += (targetRy - tilt.ry) * tiltK;
         tilt.sc += (targetSc - tilt.sc) * tiltK;
@@ -1198,7 +1198,7 @@ export function TypeGardenTheme({
 
         const bx = st.W / 2;
         const by = st.H / 2;
-        const boxW = coverBox.offsetWidth || Math.min(560, Math.min(st.W * 0.76, st.H * 0.56));
+        const boxW = coverBox.offsetWidth || Math.min(520, Math.min(st.W * 0.72, st.H * 0.54));
         const specKey = `${trackKey}:${Math.round(boxW)}:${dailySeedRef.current}`;
 
         if (!coverSpecRef.current || coverSpecRef.current.key !== specKey) {
@@ -1207,14 +1207,11 @@ export function TypeGardenTheme({
           const leaves: CoverBotanicalSpec['leaves'] = [];
           const roses: CoverBotanicalSpec['roses'] = [];
 
-          // Angular stations frame top & bottom crests while keeping 3 o'clock / 9 o'clock lyric lanes open
+          // Only 3 asymmetrical corner accents — clean slender stems & small restrained crimson roses
           const stations = [
-            { ang: -Math.PI * 0.73, rMul: 0.555, roseR: boxW * 0.088, delay: 140 }, // Upper-left corner
-            { ang: -Math.PI * 0.5, rMul: 0.535, roseR: boxW * 0.105, delay: 60 },   // Top crown centerpiece
-            { ang: -Math.PI * 0.27, rMul: 0.555, roseR: boxW * 0.092, delay: 200 }, // Upper-right corner
-            { ang: Math.PI * 0.27, rMul: 0.555, roseR: boxW * 0.096, delay: 260 },  // Lower-right corner
-            { ang: Math.PI * 0.5, rMul: 0.535, roseR: boxW * 0.102, delay: 160 },   // Bottom crown centerpiece
-            { ang: Math.PI * 0.73, rMul: 0.555, roseR: boxW * 0.086, delay: 320 },  // Lower-left corner
+            { ang: -Math.PI * 0.25, rMul: 0.505, roseR: Math.min(24, boxW * 0.048), delay: 80 },  // Upper-right
+            { ang: Math.PI * 0.74, rMul: 0.505, roseR: Math.min(23, boxW * 0.046), delay: 180 },  // Lower-left
+            { ang: Math.PI * 0.25, rMul: 0.50, roseR: Math.min(18, boxW * 0.036), delay: 280 },   // Lower-right bud
           ];
 
           for (const [idx, stNode] of stations.entries()) {
@@ -1222,32 +1219,32 @@ export function TypeGardenTheme({
             const cy = by + Math.sin(stNode.ang) * boxW * stNode.rMul;
             const tangent = stNode.ang + Math.PI / 2;
 
-            // Delicate hugging perimeter arc stem flanking each floral crest
+            // Clean slender border-hugging cobalt stem arc
             const arcPts: [number, number][] = Array.from({ length: 12 }, (_, step) => {
-              const u = (step / 11 - 0.5) * 0.42;
+              const u = (step / 11 - 0.5) * 0.34;
               const a = stNode.ang + u;
-              const rad = boxW * (0.505 + Math.abs(u) * 0.09);
+              const rad = boxW * (0.485 + Math.abs(u) * 0.05);
               return [bx + Math.cos(a) * rad, by + Math.sin(a) * rad];
             });
             vines.push({
               pts: arcPts,
-              thorns: [{ u: 0.22, s: -1 }, { u: 0.78, s: 1 }],
-              delayMs: idx * 70,
-              durMs: 520,
-              width: Math.max(1.2, boxW * 0.0042),
+              thorns: [],
+              delayMs: idx * 80,
+              durMs: 460,
+              width: Math.max(1.0, boxW * 0.0026),
             });
 
-            // Symmetrical veined cobalt leaves flanking each rose
+            // Minimal pair of small cobalt leaves tucked alongside each stem
             [-1, 1].forEach((side) => {
-              const lAng = stNode.ang + side * 0.13;
-              const lRad = boxW * 0.52;
+              const lAng = stNode.ang + side * 0.1;
+              const lRad = boxW * 0.492;
               leaves.push({
                 x: bx + Math.cos(lAng) * lRad,
                 y: by + Math.sin(lAng) * lRad,
-                a: tangent + (side > 0 ? 0.25 : Math.PI - 0.25),
-                L: boxW * (0.075 + r() * 0.025),
-                bend: side * 0.46,
-                delayMs: stNode.delay + 120,
+                a: tangent + (side > 0 ? 0.22 : Math.PI - 0.22),
+                L: Math.min(28, boxW * (0.048 + r() * 0.012)),
+                bend: side * 0.44,
+                delayMs: stNode.delay + 100,
               });
             });
 
@@ -1262,10 +1259,10 @@ export function TypeGardenTheme({
                 x: 0,
                 y: 0,
                 R: stNode.roseR,
-                rot: (r() - 0.5) * 0.7,
+                rot: (r() - 0.5) * 0.65,
                 ph1: r() * 6.28,
                 ph2: r() * 6.28,
-                turns: 2.0 + r() * 0.5,
+                turns: 1.9 + r() * 0.4,
                 layer: 1,
                 d0: stNode.delay,
               },
@@ -1277,89 +1274,30 @@ export function TypeGardenTheme({
 
         const cSpec = coverSpecRef.current;
         const cAge = wallNow - cSpec.birthWallMs;
-        const sway = reduced ? 0 : Math.sin(wallSec * 1.25) * (0.045 + audioDrive * 0.07);
-        const outerR = boxW * (0.505 + bassDrive * 0.022);
-        const haloSpin = reduced ? 0 : wallSec * 0.055;
+        const sway = reduced ? 0 : Math.sin(wallSec * 1.15) * (0.035 + audioDrive * 0.05);
 
-        // 1. Dual counter-rotating cobalt botanical rings & audio-reactive radial thorns around cover rim
-        g.save();
-        g.strokeStyle = ROSE_NOIR.blue;
-        g.lineCap = 'round';
-        const segs = 6;
-        for (let i = 0; i < segs; i++) {
-          const a0 = haloSpin + (i * Math.PI * 2) / segs + 0.12;
-          const a1 = a0 + (Math.PI * 2) / segs - 0.24;
-          g.globalAlpha = globalAlpha * (0.34 + bassDrive * 0.28);
-          g.lineWidth = Math.max(1.1, boxW * 0.0028);
-          g.beginPath();
-          g.arc(bx, by, outerR, a0, a1);
-          g.stroke();
-        }
-        g.globalAlpha = globalAlpha * (0.18 + audioDrive * 0.2);
-        g.lineWidth = Math.max(0.9, boxW * 0.002);
-        g.setLineDash([4, 9]);
-        g.beginPath();
-        g.arc(bx, by, outerR + boxW * 0.026, -haloSpin * 0.7, Math.PI * 2 - haloSpin * 0.7);
-        g.stroke();
-        g.setLineDash([]);
-
-        // 28 radial cobalt thorns pulsing dynamically around perimeter
-        const thornCount = 28;
-        g.globalAlpha = globalAlpha * (0.45 + bassDrive * 0.35);
-        g.lineWidth = Math.max(1.0, boxW * 0.0026);
-        for (let i = 0; i < thornCount; i++) {
-          const a = -haloSpin * 0.4 + (i * Math.PI * 2) / thornCount;
-          const wave = 0.4 + 0.6 * Math.abs(Math.sin(wallSec * 2.1 + i * 0.9));
-          const len = boxW * (0.014 + wave * (0.012 + audioDrive * 0.032));
-          const r0 = outerR;
-          const r1 = outerR + len;
-          g.beginPath();
-          g.moveTo(bx + Math.cos(a) * r0, by + Math.sin(a) * r0);
-          g.lineTo(bx + Math.cos(a) * r1, by + Math.sin(a) * r1);
-          g.stroke();
-        }
-        g.restore();
-
-        // 2. Orbiting micro-spores outside the cobalt corona
-        if (!reduced) {
-          g.save();
-          const sporeCount = 18;
-          for (let i = 0; i < sporeCount; i++) {
-            const spA = haloSpin * (i % 2 ? 1.5 : -1.1) + i * 0.349;
-            const spR = outerR + boxW * (0.065 + (i % 4) * 0.026 + Math.sin(wallSec * 1.4 + i) * 0.012);
-            const sx = bx + Math.cos(spA) * spR;
-            const sy = by + Math.sin(spA) * spR;
-            g.globalAlpha = globalAlpha * (0.28 + audioDrive * 0.42);
-            g.fillStyle = i % 3 === 0 ? ROSE_NOIR.red : ROSE_NOIR.blue;
-            g.beginPath();
-            g.arc(sx, sy, i % 3 === 0 ? 1.8 : 1.35, 0, Math.PI * 2);
-            g.fill();
-          }
-          g.restore();
-        }
-
-        // 3. Border-hugging cobalt stems + thorns
+        // Clean delicate corner stems
         for (const vine of cSpec.vines) {
           const frac = eo((cAge - vine.delayMs) / vine.durMs);
           if (frac <= 0.01) continue;
           const scaled = vine.pts.map((pt, idx): [number, number] => [
-            bx + (pt[0] - bx) * tilt.sc + (reduced ? 0 : Math.sin(wallSec * 1.1 + idx * 0.3) * (1.2 + audioDrive * 1.8)),
-            by + (pt[1] - by) * tilt.sc + (reduced ? 0 : Math.cos(wallSec * 0.95 + idx * 0.25) * 1.1),
+            bx + (pt[0] - bx) * tilt.sc + (reduced ? 0 : Math.sin(wallSec * 1.1 + idx * 0.3) * 0.9),
+            by + (pt[1] - by) * tilt.sc + (reduced ? 0 : Math.cos(wallSec * 0.9 + idx * 0.25) * 0.8),
           ]);
           strokeRange(g, scaled, 0, frac, ROSE_NOIR.blue, vine.width);
         }
 
-        // 4. Compound veined cobalt leaves
+        // Small cobalt leaves
         for (const lf of cSpec.leaves) {
           const sc = spr((cAge - lf.delayMs) / 900, 7, 15);
           if (sc > 0.02) {
             const lx = bx + (lf.x - bx) * tilt.sc;
             const ly = by + (lf.y - by) * tilt.sc;
-            drawLeaf(g, lx, ly, lf.a + sway, lf.L * sc * (1 + audioDrive * 0.08), lf.bend);
+            drawLeaf(g, lx, ly, lf.a + sway, lf.L * sc * (1 + audioDrive * 0.05), lf.bend);
           }
         }
 
-        // 5. Six cursor-tracking, beat-blooming crimson perimeter roses
+        // Few restrained, cursor-tracking corner roses
         for (const rs of cSpec.roses) {
           const age = cAge - rs.delayMs;
           if (age < 0) continue;
@@ -1370,16 +1308,16 @@ export function TypeGardenTheme({
             g,
             rx,
             ry,
-            rs.R * (1 + audioDrive * 0.18),
-            rs.el.rot + sway + (tl ? tl[0] * 0.26 : 0),
+            rs.R * (1 + audioDrive * 0.12),
+            rs.el.rot + sway + (tl ? tl[0] * 0.22 : 0),
             rs.el,
             age,
             tl
           );
         }
 
-        // 6. Spawn & animate beat-reactive crimson petals shedding from perimeter blooms
-        if (!reduced && snap.isPlaying && (snap.pulse.overall > 0.34 || release > 0.24) && wallNow - lastPetalBurstRef.current > 360 && coverPetalsRef.current.length < 18) {
+        // Sparse slow petal drift on peaks
+        if (!reduced && snap.isPlaying && (snap.pulse.overall > 0.42 || release > 0.32) && wallNow - lastPetalBurstRef.current > 680 && coverPetalsRef.current.length < 8) {
           lastPetalBurstRef.current = wallNow;
           const srcRose = cSpec.roses[Math.floor((wallNow / 137) % cSpec.roses.length)];
           if (srcRose) {
@@ -1387,14 +1325,14 @@ export function TypeGardenTheme({
             coverPetalsRef.current.push({
               x: bx + (srcRose.x - bx) * tilt.sc,
               y: by + (srcRose.y - by) * tilt.sc,
-              vx: Math.cos(outAng) * (0.45 + audioDrive * 0.55) + Math.sin(wallSec * 2.9) * 0.2,
-              vy: Math.sin(outAng) * 0.35 + 0.35 + bassDrive * 0.4,
+              vx: Math.cos(outAng) * 0.32 + Math.sin(wallSec * 2.5) * 0.15,
+              vy: Math.sin(outAng) * 0.25 + 0.28 + bassDrive * 0.25,
               rot: wallSec % (Math.PI * 2),
-              vrot: Math.sin(wallSec * 6.7) * 0.045,
-              rx: Math.max(3, srcRose.R * 0.22),
-              ry: Math.max(1.8, srcRose.R * 0.13),
+              vrot: Math.sin(wallSec * 5.7) * 0.035,
+              rx: Math.max(2.2, srcRose.R * 0.22),
+              ry: Math.max(1.4, srcRose.R * 0.13),
               life: 0,
-              maxLife: 2800,
+              maxLife: 2400,
               color: Math.sin(wallSec * 5.7) > -0.45 ? ROSE_NOIR.red : ROSE_NOIR.line,
             });
           }
@@ -1408,7 +1346,7 @@ export function TypeGardenTheme({
           p.y += p.vy * (rawWallDt / 16.67);
           p.rot += p.vrot * (rawWallDt / 16.67);
           const t = p.life / p.maxLife;
-          const alpha = Math.sin(t * Math.PI) * 0.88;
+          const alpha = Math.sin(t * Math.PI) * 0.72;
           if (alpha > 0.02) {
             g.save();
             g.globalAlpha = globalAlpha * alpha;
@@ -1740,24 +1678,16 @@ export function TypeGardenTheme({
 
   return (
     <div className={`fixed inset-0 w-screen h-screen bg-black overflow-hidden select-none pointer-events-none ${className}`}>
-      {/* Centered Monumental Rose-Noir Cover Sanctuary behind unified lyric & botanical canvas */}
+      {/* Minimal Veiled Rose-Noir Cover Backdrop behind FLORA's foreground typography */}
       {activeTrack?.albumArt && (
         <div
           aria-hidden="true"
           className="fixed inset-0 z-0 flex items-center justify-center pointer-events-none select-none"
         >
-          {/* Ambient cobalt-crimson atmospheric wash bleeding outward into obsidian void */}
-          <div
-            className="absolute w-[min(96vw,78dvh)] h-[min(96vw,78dvh)] max-w-[740px] max-h-[740px] rounded-full blur-3xl opacity-65"
-            style={{
-              background:
-                'radial-gradient(circle at 38% 36%, rgba(50,87,255,0.28), transparent 58%), radial-gradient(circle at 64% 66%, rgba(255,20,0,0.26), transparent 62%)',
-            }}
-          />
           <div
             ref={coverBoxRef}
             style={{ willChange: 'transform' }}
-            className="relative w-[min(74vw,54dvh)] h-[min(74vw,54dvh)] max-w-[540px] max-h-[540px] min-w-[230px] min-h-[230px] rounded-[28px] overflow-hidden border border-[#3257FF]/35 bg-black shadow-[0_24px_80px_rgba(0,0,0,0.95),0_0_48px_rgba(50,87,255,0.2)]"
+            className="relative w-[min(70vw,50dvh)] h-[min(70vw,50dvh)] max-w-[490px] max-h-[490px] min-w-[220px] min-h-[220px] rounded-[24px] overflow-hidden border border-[#3257FF]/12 bg-black"
           >
             <AnimatePresence mode="wait">
               <motion.img
@@ -1765,26 +1695,26 @@ export function TypeGardenTheme({
                 src={activeTrack.albumArt}
                 alt=""
                 draggable={false}
-                initial={{ opacity: 0, scale: reducedMotion ? 1 : 0.92 }}
-                animate={{ opacity: 0.62, scale: 1 }}
-                exit={{ opacity: 0, scale: reducedMotion ? 1 : 1.04 }}
+                initial={{ opacity: 0, scale: reducedMotion ? 1 : 0.94 }}
+                animate={{ opacity: 0.28, scale: 1 }}
+                exit={{ opacity: 0, scale: reducedMotion ? 1 : 1.03 }}
                 transition={{ duration: reducedMotion ? 0.12 : 0.55, ease: [0.22, 1, 0.36, 1] }}
-                className="w-full h-full object-cover contrast-[1.12] saturate-[0.95] brightness-[0.88]"
+                className="w-full h-full object-cover contrast-[1.08] saturate-[0.85] brightness-[0.82]"
                 style={{
-                  maskImage: 'radial-gradient(circle at center, black 42%, rgba(0,0,0,0.72) 76%, transparent 100%)',
-                  WebkitMaskImage: 'radial-gradient(circle at center, black 42%, rgba(0,0,0,0.72) 76%, transparent 100%)',
+                  maskImage: 'radial-gradient(circle at center, black 28%, rgba(0,0,0,0.52) 66%, transparent 98%)',
+                  WebkitMaskImage: 'radial-gradient(circle at center, black 28%, rgba(0,0,0,0.52) 66%, transparent 98%)',
                 }}
                 onError={(e) => {
                   (e.currentTarget as HTMLElement).style.display = 'none';
                 }}
               />
             </AnimatePresence>
-            {/* Obsidian optical center scrim so centered white typography stays razor sharp over any cover palette */}
+            {/* Deep obsidian radial scrim keeps foreground serif lyrics unmistakably dominant */}
             <div
               className="absolute inset-0 pointer-events-none"
               style={{
                 background:
-                  'radial-gradient(ellipse at center, rgba(0,0,0,0.52) 0%, rgba(0,0,0,0.34) 48%, rgba(0,0,0,0.84) 100%), linear-gradient(135deg, rgba(50,87,255,0.16) 0%, transparent 45%, rgba(255,20,0,0.18) 100%)',
+                  'radial-gradient(ellipse at center, rgba(0,0,0,0.68) 0%, rgba(0,0,0,0.52) 52%, rgba(0,0,0,0.92) 100%)',
               }}
             />
           </div>
