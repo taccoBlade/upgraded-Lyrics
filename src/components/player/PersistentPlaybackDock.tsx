@@ -384,7 +384,7 @@ export function PersistentPlaybackDock() {
         className={`relative pointer-events-auto select-none ${
           isHudVisible
             ? hasSelectedTrack
-              ? 'w-[calc(100%-1.5rem)] sm:w-fit max-w-[min(calc(100vw-1.5rem),640px)]'
+              ? 'w-[calc(100%-1.5rem)] max-w-[640px]'
               : 'w-auto max-w-[calc(100%-1.5rem)]'
             : 'w-auto'
         }`}
