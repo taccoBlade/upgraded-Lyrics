@@ -369,17 +369,15 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
             spotifyUri: item.uri,
           });
 
-          // 1. Immediately display new track placeholder lyrics
-          playerStore.setLyrics([
-            { timeMs: 0, text: `♪ ${item.name} ♪` },
-            { timeMs: 2000, text: `— ${artistNames} —` },
-          ]);
+          // 1. Clear previous track lyrics and enter explicit LOADING state (never invent placeholder lyrics)
+          playerStore.setLyrics([], 'loading');
 
-          // 2. Query multi-source waterfall lyric engine (KRC -> LRCLIB -> Netease)
-          fetchLyrics(item.name, artistNames, item.duration_ms / 1000).then((lyricsResult) => {
-            if (usePlayerStore.getState().currentTrack.id === item.id) {
+          // 2. Query multi-source waterfall lyric engine (LRCLIB -> Kugou KRC -> Netease -> Plain)
+          fetchLyrics(item.name, artistNames, item.duration_ms / 1000)
+            .then((lyricsResult) => {
+              if (usePlayerStore.getState().currentTrack.id !== item.id) return;
               if (lyricsResult && lyricsResult.synced.length > 0) {
-                playerStore.setLyrics(lyricsResult.synced);
+                playerStore.setLyrics(lyricsResult.synced, 'loaded');
               } else if (lyricsResult && lyricsResult.plain) {
                 const plainLines = lyricsResult.plain
                   .split(/\r?\n/)
@@ -388,17 +386,23 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
                 if (plainLines.length > 0) {
                   const stepMs = item.duration_ms / plainLines.length;
                   playerStore.setLyrics(
-                    plainLines.map((text, i) => ({ timeMs: Math.round(i * stepMs), text }))
+                    plainLines.map((text, i) => ({ timeMs: Math.round(i * stepMs), text, isEstimated: true })),
+                    'loaded'
                   );
+                  return;
                 }
+                playerStore.setLyricsStatus(lyricsResult.isInstrumental ? 'instrumental' : 'unavailable');
+              } else if (lyricsResult?.isInstrumental) {
+                playerStore.setLyricsStatus('instrumental');
               } else {
-                playerStore.setLyrics([
-                  { timeMs: 0, text: `♪ ${item.name} — ${artistNames} ♪` },
-                  { timeMs: 2500, text: 'No synced lyrics found for this version' },
-                ]);
+                playerStore.setLyricsStatus('unavailable');
               }
-            }
-          });
+            })
+            .catch(() => {
+              if (usePlayerStore.getState().currentTrack.id === item.id) {
+                playerStore.setLyricsStatus('error');
+              }
+            });
         }
 
         // Sync playback state smoothly
@@ -509,11 +513,13 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
         playerStore.setIsPlaying(false);
         playerStore.setCurrentTimeMs(0);
 
+        playerStore.setLyrics([], 'loading');
         // 4. Pre-fetch synchronized lyrics
-        fetchLyrics(trackItem.name, artistNames, trackItem.duration_ms / 1000).then((lyricsResult) => {
-          if (usePlayerStore.getState().currentTrack.id === trackItem.id) {
+        fetchLyrics(trackItem.name, artistNames, trackItem.duration_ms / 1000)
+          .then((lyricsResult) => {
+            if (usePlayerStore.getState().currentTrack.id !== trackItem.id) return;
             if (lyricsResult && lyricsResult.synced.length > 0) {
-              playerStore.setLyrics(lyricsResult.synced);
+              playerStore.setLyrics(lyricsResult.synced, 'loaded');
             } else if (lyricsResult && lyricsResult.plain) {
               const plainLines = lyricsResult.plain
                 .split(/\r?\n/)
@@ -522,12 +528,23 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
               if (plainLines.length > 0) {
                 const stepMs = trackItem.duration_ms / plainLines.length;
                 playerStore.setLyrics(
-                  plainLines.map((text, i) => ({ timeMs: Math.round(i * stepMs), text }))
+                  plainLines.map((text, i) => ({ timeMs: Math.round(i * stepMs), text, isEstimated: true })),
+                  'loaded'
                 );
+                return;
               }
+              playerStore.setLyricsStatus(lyricsResult.isInstrumental ? 'instrumental' : 'unavailable');
+            } else if (lyricsResult?.isInstrumental) {
+              playerStore.setLyricsStatus('instrumental');
+            } else {
+              playerStore.setLyricsStatus('unavailable');
             }
-          }
-        });
+          })
+          .catch(() => {
+            if (usePlayerStore.getState().currentTrack.id === trackItem.id) {
+              playerStore.setLyricsStatus('error');
+            }
+          });
 
         return true;
       }

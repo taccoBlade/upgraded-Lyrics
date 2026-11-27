@@ -1,15 +1,18 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
+import { smoothstep, easeInOutSine, type HiddenWorldSceneState } from '@/engine/hiddenWorlds';
 
 interface OverworldLandscapeProps {
   albumArt?: string;
   albumName?: string;
+  lucidScene?: HiddenWorldSceneState | null;
 }
 
 export const OverworldLandscape: React.FC<OverworldLandscapeProps> = ({
   albumArt,
   albumName,
+  lucidScene,
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
@@ -49,11 +52,38 @@ export const OverworldLandscape: React.FC<OverworldLandscapeProps> = ({
     };
   }, []);
 
+  // Subtle depth separation and single lucid anomaly without altering the original scene
+  const lucid = useMemo(() => {
+    if (!lucidScene) return null;
+    const sec = lucidScene.elapsedMs / 1000;
+    const handoff = lucidScene.phase === 'handoff' ? easeInOutSine(lucidScene.handoffProgress) : 0;
+    const isReduced = lucidScene.reducedMotion;
+
+    const pushT = isReduced ? 0 : smoothstep(1.2, 8.5, sec) * (1 - handoff);
+    const bgScale = 1 + pushT * 0.045;
+    const fgShiftY = pushT * 1.6;
+
+    // One impossible detail held long enough to notice:
+    // cabin window glow lingers brighter while foreground dusk cools slightly, or distant shadow drifts softly
+    const windowLingerBoost =
+      (lucidScene.chapter === 1 || (lucidScene.mode === 'GAP' && sec >= 2.2)) ? smoothstep(2.0, 5.5, sec) * (1 - handoff) : 0;
+    const fireDimRatio = 1 - windowLingerBoost * 0.65;
+    const independentShadowShiftX =
+      lucidScene.chapter >= 2 && !isReduced ? Math.sin(sec * 0.22) * 14 * (1 - handoff) : 0;
+
+    return { bgScale, fgShiftY, windowLingerBoost, fireDimRatio, independentShadowShiftX };
+  }, [lucidScene]);
+
   return (
     <div
       className="absolute inset-0 w-full h-full overflow-hidden pointer-events-none select-none bg-[#0a050f]"
     >
-      <div className="absolute inset-0">
+      <div
+        className="absolute inset-0 transition-transform duration-1000 ease-[cubic-bezier(0.22,1,0.36,1)]"
+        style={{
+          transform: lucid ? `scale(${lucid.bgScale.toFixed(4)})` : undefined,
+        }}
+      >
         {/* 
           LIVE MINECRAFT CINEMATIC LOOP VIDEO BACKGROUND (Zero particle clutter, pure video fidelity)
           Captures the full animated living scene:
@@ -100,20 +130,22 @@ export const OverworldLandscape: React.FC<OverworldLandscapeProps> = ({
           }}
         />
 
-        {/* 4. SOFT HORIZON & BOTTOM DOCK HAZE */}
+        {/* 4. SOFT HORIZON & BOTTOM DOCK HAZE (drifts subtly relative to background in lucid depth) */}
         <div
-          className="absolute inset-x-0 bottom-0 h-[38%] pointer-events-none"
+          className="absolute inset-x-0 bottom-0 h-[38%] pointer-events-none transition-transform duration-1000 ease-out"
           style={{
             background: 'linear-gradient(to top, rgba(6, 3, 10, 0.85) 0%, rgba(8, 4, 14, 0.4) 60%, transparent 100%)',
+            transform: lucid
+              ? `translate3d(${lucid.independentShadowShiftX.toFixed(1)}px, ${lucid.fgShiftY.toFixed(2)}%, 0)`
+              : undefined,
           }}
         />
 
-        {/* 5. COZY CABIN WINDOW & HEARTH WARMTH (Procedural soft breathing amber light) */}
+        {/* 5. COZY CABIN WINDOW & HEARTH WARMTH (Window lingers amber-bright as fire reflection softens in lucid interval) */}
         <div
-          className="absolute inset-0 pointer-events-none mix-blend-screen animate-pulse"
+          className="absolute inset-0 pointer-events-none mix-blend-screen animate-pulse transition-all duration-1000"
           style={{
-            background:
-              'radial-gradient(ellipse at 76% 48%, rgba(251, 191, 36, 0.22) 0%, rgba(245, 158, 11, 0.10) 28%, transparent 58%), radial-gradient(circle at 45% 72%, rgba(255, 160, 60, 0.14) 0%, transparent 35%)',
+            background: `radial-gradient(ellipse at 76% 48%, rgba(251, 191, 36, ${(0.22 + (lucid?.windowLingerBoost ?? 0) * 0.24).toFixed(3)}) 0%, rgba(245, 158, 11, ${(0.10 + (lucid?.windowLingerBoost ?? 0) * 0.12).toFixed(3)}) 28%, transparent 58%), radial-gradient(circle at 45% 72%, rgba(255, 160, 60, ${(0.14 * (lucid?.fireDimRatio ?? 1)).toFixed(3)}) 0%, transparent 35%)`,
             animationDuration: '3.8s',
           }}
         />

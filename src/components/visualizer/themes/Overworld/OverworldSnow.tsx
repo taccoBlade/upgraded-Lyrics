@@ -275,6 +275,7 @@ export interface OverworldSnowProps {
   layer: 'foreground' | 'background';
   particleCount?: number;
   wind?: [number, number];
+  paused?: boolean;
   className?: string;
 }
 
@@ -282,6 +283,7 @@ export const OverworldSnow: React.FC<OverworldSnowProps> = ({
   layer,
   particleCount,
   wind,
+  paused = false,
   className = '',
 }) => {
   const isForeground = layer === 'foreground';
@@ -326,7 +328,7 @@ export const OverworldSnow: React.FC<OverworldSnowProps> = ({
     >
       <ParticleField
         {...config}
-        paused={!isPageVisible}
+        paused={paused || !isPageVisible}
       />
     </div>
   );

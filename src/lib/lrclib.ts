@@ -20,6 +20,7 @@ export interface FetchLyricsResult {
   synced: LyricLine[];
   plain?: string;
   source: LyricSource;
+  isInstrumental?: boolean;
 }
 
 export interface LrcResponse {
@@ -384,7 +385,7 @@ async function fetchFromLrclib(
   durationSeconds?: number,
   onPlainLyrics?: (plain: string) => void,
   callerSignal?: AbortSignal
-): Promise<{ synced: LyricLine[]; plain?: string } | null> {
+): Promise<{ synced: LyricLine[]; plain?: string; instrumental?: boolean } | null> {
   const cleanTitle = cleanTrackTitle(trackName);
   const primaryArtist = cleanArtistName(artistName);
 
@@ -425,9 +426,13 @@ async function fetchFromLrclib(
     res = await fetch(`https://lrclib.net/api/get?${origParams.toString()}`, getFetchOpts());
   }
 
+  let instrumentalFlag = false;
   if (res.ok) {
     const data: LrcResponse = await res.json();
     const matches = isLikelyTrackMatch(trackName, artistName, data.trackName || '', data.artistName || '', durationSeconds, data.duration);
+    if (matches && data.instrumental) {
+      instrumentalFlag = true;
+    }
     if (matches && data.plainLyrics) {
       onPlainLyrics?.(data.plainLyrics);
     }
@@ -435,6 +440,7 @@ async function fetchFromLrclib(
       return {
         synced: parseLrc(data.syncedLyrics),
         plain: data.plainLyrics,
+        instrumental: Boolean(data.instrumental),
       };
     }
   }
@@ -455,6 +461,9 @@ async function fetchFromLrclib(
     if (searchRes.ok) {
       const results: LrcResponse[] = await searchRes.json();
       const matching = results.filter((r) => isLikelyTrackMatch(trackName, artistName, r.trackName || '', r.artistName || '', durationSeconds, r.duration));
+      if (matching.some((r) => r.instrumental) && !matching.some((r) => r.syncedLyrics || r.plainLyrics)) {
+        instrumentalFlag = true;
+      }
       const firstWithPlain = matching.find((r) => r.plainLyrics);
       if (firstWithPlain?.plainLyrics) {
         onPlainLyrics?.(firstWithPlain.plainLyrics);
@@ -482,13 +491,14 @@ async function fetchFromLrclib(
           return {
             synced: parseLrc(best.syncedLyrics),
             plain: best.plainLyrics,
+            instrumental: Boolean(best.instrumental),
           };
         }
       }
     }
   }
 
-  return null;
+  return instrumentalFlag ? { synced: [], instrumental: true } : null;
 }
 
 /**
@@ -664,6 +674,7 @@ export async function fetchLyrics(
   }
 
   let lrclibPlainLyrics: string | undefined;
+  let lrclibInstrumental = false;
 
   // 1. LRCLIB Synced (Primary: Calibrated directly to Spotify catalog durations and studio recordings)
   try {
@@ -676,11 +687,15 @@ export async function fetchLyrics(
       },
       signal
     );
+    if (lrclibRes?.instrumental) {
+      lrclibInstrumental = true;
+    }
     if (lrclibRes && hasUsableLyrics(lrclibRes.synced)) {
       const result: FetchLyricsResult = {
         synced: lrclibRes.synced,
         plain: lrclibRes.plain,
         source: 'lrclib-synced',
+        isInstrumental: false,
       };
       setCachedLyrics(cacheKey, result);
       console.log(`[Lyrics] Found via lrclib-synced for "${trackName}"`);
@@ -772,6 +787,16 @@ export async function fetchLyrics(
       }
     }
   } catch {}
+
+  if (lrclibInstrumental) {
+    const instResult: FetchLyricsResult = {
+      synced: [],
+      source: 'none',
+      isInstrumental: true,
+    };
+    setCachedLyrics(cacheKey, instResult);
+    return instResult;
+  }
 
   setCachedLyrics(cacheKey, null);
   return null;

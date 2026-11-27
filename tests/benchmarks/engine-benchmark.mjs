@@ -15,6 +15,7 @@ async function runBenchmarks() {
   const { computeLineWordTimings, resolveWordSyncState } = await import('../../src/lib/wordSyncEngine.ts');
   const { computePeakCombinedGain, computePreAttenuationGain } = await import('../../src/engine/sound/dsp.ts');
   const { FrameBus } = await import('../../src/engine/runtime/FrameBus.ts');
+  const { resolveHiddenWorldScene } = await import('../../src/engine/hiddenWorlds/resolver.ts');
 
   const results = {};
 
@@ -77,6 +78,25 @@ async function runBenchmarks() {
   }
   const endBus = performance.now();
   results.frameBusBroadcastUs = Number((((endBus - startBus) / 20000) * 1000).toFixed(3));
+
+  // 5. Hidden Worlds State Machine Evaluation Throughput (with WeakMap timeline caching)
+  const hwLyrics = Array.from({ length: 60 }, (_, i) => ({
+    timeMs: 12000 + i * 3200,
+    text: `Line ${i + 1} with spaced instrumental moments`,
+  }));
+  const startHw = performance.now();
+  for (let i = 0; i < 50000; i++) {
+    resolveHiddenWorldScene({
+      trackKey: 'bench-hw',
+      playbackPositionMs: (i * 19) % 210000,
+      durationMs: 210000,
+      lyrics: hwLyrics,
+      lyricsStatus: 'loaded',
+      isPlaying: true,
+    });
+  }
+  const endHw = performance.now();
+  results.hiddenWorldResolveUs = Number((((endHw - startHw) / 50000) * 1000).toFixed(3));
 
   // Output JSON report
   console.log('BENCHMARK_RESULTS:', JSON.stringify(results, null, 2));

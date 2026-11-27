@@ -405,6 +405,12 @@ export function AudioController() {
 
   // High-frequency 60fps requestAnimationFrame synchronization loop (Milestone 10, 11, 12)
   const syncLoop = useCallback(() => {
+    if (typeof document !== 'undefined' && document.hidden) {
+      lastRafTimeRef.current = 0;
+      rafIdRef.current = requestAnimationFrame(syncLoop);
+      return;
+    }
+
     const playerState = usePlayerStore.getState();
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const rawDelta = lastRafTimeRef.current > 0 ? now - lastRafTimeRef.current : RUNTIME_CONSTANTS.FRAME_BUDGET_MS;
@@ -412,8 +418,10 @@ export function AudioController() {
     const deltaTimeMs = clampDeltaTime(rawDelta);
 
     frameIndexRef.current++;
-    // Rule 2 temporal smoothness: advance monotonic clock strictly by 16.667ms
-    clockTimeMsRef.current += RUNTIME_CONSTANTS.FRAME_BUDGET_MS;
+    // Rule 2 temporal smoothness: advance monotonic clock at 16.667ms only while actively playing (pause freezes narrative clock)
+    if (playerState.isPlaying) {
+      clockTimeMsRef.current += RUNTIME_CONSTANTS.FRAME_BUDGET_MS;
+    }
 
     let timeMs = playerState.currentTimeMs;
 

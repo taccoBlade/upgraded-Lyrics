@@ -7,6 +7,13 @@ import type { VisualizerThemeProps } from './ThemeRegistry';
 import { useThemeTransition } from '../ThemeTransitionOrchestrator';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
 import { getDailyVariation } from '@/engine/director';
+import {
+  resolveHiddenWorldScene,
+  clamp01,
+  smoothstep,
+  easeInOutSine,
+  type HiddenWorldSceneState,
+} from '@/engine/hiddenWorlds';
 
 /**
  * Type Garden — Minimal botanical typography theme inspired by Akshat Agarwal's Type Garden.
@@ -257,6 +264,14 @@ export function TypeGardenTheme({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const lettersRef = useRef<GardenLetter[]>([]);
   const widthCacheRef = useRef<Record<string, number>>({});
+  const retainedAnchorsRef = useRef<Array<{ nx: number; ny: number }>>([]);
+  const prevHwModeRef = useRef<string>('LYRICS_ACTIVE');
+  const gardenSpecRef = useRef<{
+    key: string;
+    stems: Array<{ pts: [number, number][]; segs: VineSeg[]; thorns: ThornEl[]; w: number; start: number; span: number; pruneAt: number }>;
+    leaves: Array<{ x: number; y: number; a: number; L: number; bend: number; layer: number; at: number; pruneAt: number; id: number }>;
+    roses: Array<{ el: RoseEl; at: number; pruneAt: number; shedAt: number; shedDx: number; shedRot: number }>;
+  } | null>(null);
   const stateRef = useRef({
     W: 0,
     H: 0,
@@ -747,50 +762,90 @@ export function TypeGardenTheme({
         lettersRef.current.push(letter);
       };
 
-      // 1. Line switch -> smoothly wither old line & begin word-by-word typing of new line
-      if (st.typedLineKey !== lineKey) {
-        st.typedLineKey = lineKey;
-        st.typedCharCount = 0;
+      // 0. Check Hidden World state (Protected Minimalism: Unfinished Garden on pure #000000 canvas)
+      const store = usePlayerStore.getState();
+      const hwScene: HiddenWorldSceneState | null = store.isHiddenWorldsEnabled
+        ? resolveHiddenWorldScene({
+            trackKey: store.currentTrack.id || store.currentTrack.title || 'unselected',
+            playbackPositionMs: snap.timeMs,
+            durationMs: store.durationMs || store.currentTrack.durationMs || 0,
+            syncOffsetMs: store.syncOffsetMs,
+            lyrics: store.lyrics,
+            lyricsStatus: store.lyricsStatus,
+            viewport: { width: st.W, height: st.H, isMobile: st.W < 640 },
+            reducedMotion: reduced,
+            isPlaying: snap.isPlaying,
+            dailySeedOffset: dailySeedRef.current,
+          })
+        : null;
+
+      const hwMode = hwScene ? hwScene.mode : 'LYRICS_ACTIVE';
+      const inHiddenWorld = Boolean(hwScene && hwMode !== 'LYRICS_ACTIVE' && (store.currentTrack.id || store.currentTrack.title));
+
+      if (prevHwModeRef.current === 'LYRICS_ACTIVE' && hwMode === 'GAP') {
+        // Capture real vine attachment points from the final living letters before they fade
+        const live = lettersRef.current.filter((l) => !l.dead && l.ch !== ' ' && l.x != null && l.y != null);
+        if (live.length > 0) {
+          const chosen = live.slice(-2);
+          retainedAnchorsRef.current = chosen.map((l) => ({
+            nx: clamp01(l.x! / Math.max(1, st.W)),
+            ny: clamp01((l.y! - st.Sd * 0.45) / Math.max(1, st.H)),
+          }));
+        }
         for (const l of lettersRef.current) {
           if (!l.dead) l.dead = clockNow;
         }
+        st.typedLineKey = '__hw_gap__';
+      } else if (prevHwModeRef.current !== 'LYRICS_ACTIVE' && hwMode === 'LYRICS_ACTIVE') {
+        st.typedLineKey = '';
       }
+      prevHwModeRef.current = hwMode;
 
-      // 2. Determine target characters revealed so far based on word-by-word sync
-      if (curLine && curLine.text) {
-        const sync = resolveWordSyncState(words, snap.timeMs + usePlayerStore.getState().syncOffsetMs);
-        let targetChars = 0;
-
-        if (words.length > 0 && sync.activeWordIndex >= 0) {
-          // Build exact character end offsets per synced word
-          const wordCharProgress = Math.min(1, Math.max(0.28, sync.wordProgress * 1.35));
-          let searchStart = 0;
-          for (let wi = 0; wi <= sync.activeWordIndex; wi++) {
-            const wText = words[wi].text;
-            const foundIdx = curLine.text.indexOf(wText, searchStart);
-            if (foundIdx >= 0) {
-              if (wi < sync.activeWordIndex) {
-                searchStart = foundIdx + wText.length;
-                targetChars = searchStart;
-              } else {
-                const charsInActive = Math.max(1, Math.ceil(wText.length * wordCharProgress));
-                targetChars = foundIdx + charsInActive;
-              }
-            }
+      // 1. Line switch -> smoothly wither old line & begin word-by-word typing of new line
+      if (!inHiddenWorld) {
+        if (st.typedLineKey !== lineKey) {
+          st.typedLineKey = lineKey;
+          st.typedCharCount = 0;
+          for (const l of lettersRef.current) {
+            if (!l.dead) l.dead = clockNow;
           }
-        } else if (sync.activeWordIndex < 0 && words.length === 0) {
-          // Fallback if word timings unavailable: type smoothly across 1.2s
-          targetChars = curLine.text.length;
         }
 
-        // Smooth cadence cap (~1 char per ~28ms minimum so long skips still ripple like typing)
-        if (targetChars > st.typedCharCount) {
-          const stepChars = Math.min(targetChars, st.typedCharCount + Math.max(1, Math.ceil(dt / 26)));
-          const slice = curLine.text.slice(st.typedCharCount, stepChars);
-          for (const ch of slice) pushChar(ch);
-          st.typedCharCount = stepChars;
-          const layoutFn = (canvas as unknown as { _layoutGarden?: (s: boolean) => void })._layoutGarden;
-          if (layoutFn) layoutFn(false);
+        // 2. Determine target characters revealed so far based on word-by-word sync
+        if (curLine && curLine.text) {
+          const sync = resolveWordSyncState(words, snap.timeMs + store.syncOffsetMs);
+          let targetChars = 0;
+
+          if (words.length > 0 && sync.activeWordIndex >= 0) {
+            // Build exact character end offsets per synced word
+            const wordCharProgress = Math.min(1, Math.max(0.28, sync.wordProgress * 1.35));
+            let searchStart = 0;
+            for (let wi = 0; wi <= sync.activeWordIndex; wi++) {
+              const wText = words[wi].text;
+              const foundIdx = curLine.text.indexOf(wText, searchStart);
+              if (foundIdx >= 0) {
+                if (wi < sync.activeWordIndex) {
+                  searchStart = foundIdx + wText.length;
+                  targetChars = searchStart;
+                } else {
+                  const charsInActive = Math.max(1, Math.ceil(wText.length * wordCharProgress));
+                  targetChars = foundIdx + charsInActive;
+                }
+              }
+            }
+          } else if (sync.activeWordIndex < 0 && words.length === 0) {
+            targetChars = curLine.text.length;
+          }
+
+          // Smooth cadence cap (~1 char per ~28ms minimum so long skips still ripple like typing)
+          if (targetChars > st.typedCharCount) {
+            const stepChars = Math.min(targetChars, st.typedCharCount + Math.max(1, Math.ceil(dt / 26)));
+            const slice = curLine.text.slice(st.typedCharCount, stepChars);
+            for (const ch of slice) pushChar(ch);
+            st.typedCharCount = stepChars;
+            const layoutFn = (canvas as unknown as { _layoutGarden?: (s: boolean) => void })._layoutGarden;
+            if (layoutFn) layoutFn(false);
+          }
         }
       }
 
@@ -811,18 +866,19 @@ export function TypeGardenTheme({
       g.fillRect(0, 0, st.W, st.H);
 
       const L = lettersRef.current;
-      if (L.length === 0) return;
-
       const act = L.filter((l) => !l.dead);
-      const S = st.Sd;
+      const S = inHiddenWorld ? Math.max(38, Math.min(82, st.H * 0.115)) : st.Sd;
       const tension = snap.director?.dropTension ?? 0;
       const release = snap.director?.dropRelease ?? 0;
       const outro = snap.director?.outroProgress ?? 0;
-      const clockSec = clockNow / 1000;
+      const clockSec = (inHiddenWorld && hwScene ? hwScene.effectiveTimeMs : clockNow) / 1000;
 
       // Director cinematic outro calm settle + gentle release pulse
       const globalAlpha = Math.max(0.08, 1 - outro * 0.85);
       g.globalAlpha = globalAlpha;
+
+      // Early exit only when neither lyrics nor Hidden World are active
+      if (L.length === 0 && !inHiddenWorld) return;
 
       // Smooth breeze + mouse leaning per letter
       for (const l of L) {
@@ -1115,6 +1171,173 @@ export function TypeGardenTheme({
       }
 
       drawLayer(1);
+
+      // 5. FLORA Unfinished Garden deterministic sequence (seekable normalized path-length growth)
+      if (inHiddenWorld && hwScene) {
+        const isFullTrack = hwScene.mode !== 'GAP';
+        const cycleIdx = isFullTrack ? hwScene.chapter : Math.min(2, Math.floor(hwScene.elapsedMs / 14000));
+        const specKey = `${hwScene.intervalId}:c${cycleIdx}:w${Math.round(st.W)}:h${Math.round(st.H)}`;
+        if (!gardenSpecRef.current || gardenSpecRef.current.key !== specKey) {
+          const r = createRng((hwScene.seed + cycleIdx * 1013) | 0);
+          const anchor =
+            hwScene.hasPrecedingLyric && cycleIdx === 0 && retainedAnchorsRef.current.length > 0
+              ? retainedAnchorsRef.current[retainedAnchorsRef.current.length - 1]
+              : { nx: 0.44 + (r() - 0.5) * 0.14, ny: 0.56 + (r() - 0.5) * 0.08 };
+
+          // Origin in pixels
+          const ox = Math.max(st.W * 0.22, Math.min(st.W * 0.78, anchor.nx * st.W));
+          const oy = Math.max(st.H * 0.34, Math.min(st.H * 0.7, anchor.ny * st.H));
+          const stems: NonNullable<typeof gardenSpecRef.current>['stems'] = [];
+          const leaves: NonNullable<typeof gardenSpecRef.current>['leaves'] = [];
+          const roses: NonNullable<typeof gardenSpecRef.current>['roses'] = [];
+
+          // Stem 1: delicate asymmetric cobalt stem growing from anchor
+          const p1 = vinePts([0, 0], -Math.PI * (0.42 + (r() - 0.5) * 0.22), 1.65 + r() * 0.45, 0.42, 1.3, r() * 6.28, (r() - 0.5) * 0.85, 36);
+          const px1: [number, number][] = p1.map((pt) => [ox + pt[0] * S, oy + pt[1] * S]);
+          stems.push({
+            pts: px1,
+            segs: [{ u0: 0, u1: 1, layer: 1 }],
+            thorns: [{ u: 0.34, s: -1 }, { u: 0.64, s: 1 }],
+            w: 1,
+            start: 0.0,
+            span: 2.6,
+            pruneAt: isFullTrack ? 0.82 : 99,
+          });
+
+          // Secondary lateral stem + leaves + single crimson rose
+          const [branchBase, branchAng] = sampleAt(px1, 0.46);
+          const side = r() < 0.5 ? -1 : 1;
+          const p2 = vinePts([0, 0], branchAng + side * 0.52, 0.95 + r() * 0.35, 0.36, 1.1, r() * 6.28, side * 0.35, 28);
+          const px2: [number, number][] = p2.map((pt) => [branchBase[0] + pt[0] * S, branchBase[1] + pt[1] * S]);
+          curlTip(px2, side, 12);
+          stems.push({
+            pts: px2,
+            segs: [{ u0: 0, u1: 1, layer: 1 }],
+            thorns: [{ u: 0.48, s: -side }],
+            w: 0.85,
+            start: 1.8,
+            span: 2.4,
+            pruneAt: isFullTrack ? 0.78 : 99,
+          });
+
+          // 3 compound leaves positioned delicately along main stem
+          [0.28, 0.58, 0.8].forEach((u, idx) => {
+            const [q, a] = sampleAt(px1, u);
+            leaves.push({
+              x: q[0],
+              y: q[1],
+              a: a + (idx % 2 === 0 ? 0.75 : -0.75),
+              L: (0.16 + idx * 0.03) * S,
+              bend: (idx % 2 === 0 ? 0.45 : -0.45),
+              layer: 1,
+              at: 1.1 + idx * 0.95,
+              pruneAt: isFullTrack ? 0.76 : 99,
+              id: idx + 1,
+            });
+          });
+
+          // Primary crimson rose blooming near main stem tip
+          const [tipPt] = sampleAt(px1, 1);
+          roses.push({
+            el: {
+              t: 'rose',
+              id: 700 + cycleIdx,
+              x: tipPt[0],
+              y: tipPt[1],
+              R: (0.21 + r() * 0.05) * S,
+              rot: (r() - 0.5) * 0.55,
+              ph1: r() * 6.28,
+              ph2: r() * 6.28,
+              turns: 1.9,
+              layer: 1,
+              d0: 0,
+            },
+            at: 2.5,
+            pruneAt: isFullTrack ? 0.84 : 99,
+            shedAt: 6.2,
+            shedDx: (r() - 0.5) * 32,
+            shedRot: (r() - 0.5) * 1.4,
+          });
+
+          gardenSpecRef.current = { key: specKey, stems, leaves, roses };
+        }
+
+        const spec = gardenSpecRef.current;
+        const sec = hwScene.elapsedMs / 1000;
+        const handoff = hwScene.phase === 'handoff' ? easeInOutSine(hwScene.handoffProgress) : 0;
+        const dormancyPrune =
+          isFullTrack && hwScene.chapter === 3
+            ? smoothstep(0.8, 0.96, hwScene.trackProgress)
+            : 0;
+        const openingFade = 1 - handoff * 0.92;
+        const breeze = reduced ? 0 : Math.sin(clockSec * 1.05) * 4.5 * (1 - tension * 0.65);
+
+        // Draw delicate cobalt stems using deterministic path length progression
+        spec.stems.forEach((stItem, idx) => {
+          const growT = clamp01((sec - stItem.start) / stItem.span);
+          const pruneT = dormancyPrune > 0 ? dormancyPrune : 0;
+          const visibleFrac = clamp01(growT * (1 - pruneT) * openingFade);
+          if (visibleFrac <= 0.01) return;
+          const animatedPts = stItem.pts.map(
+            (pt, pIdx): [number, number] => [pt[0] + breeze * (pIdx / stItem.pts.length) * (idx === 0 ? 1 : 0.7), pt[1]]
+          );
+          const n = animatedPts.length - 1;
+          const endIdx = Math.max(1, Math.min(n, Math.floor(visibleFrac * n)));
+          strokePts(animatedPts.slice(0, endIdx + 1), ROSE_NOIR.blue, Math.max(1.15, S * 0.021 * stItem.w));
+          for (const th of stItem.thorns) {
+            if (visibleFrac > th.u) {
+              const [tp, ta] = sampleAt(animatedPts, th.u);
+              const d = ta + th.s * 2.25;
+              strokePts([tp, [tp[0] + Math.cos(d) * S * 0.042, tp[1] + Math.sin(d) * S * 0.042]], ROSE_NOIR.blue, Math.max(1.0, S * 0.018));
+            }
+          }
+        });
+
+        // Draw compound cobalt leaves with black veins
+        for (const lf of spec.leaves) {
+          const lfScale = spr(Math.max(0, sec - lf.at), 6, 12) * (1 - dormancyPrune) * openingFade;
+          if (lfScale > 0.02) {
+            drawLeaf(lf.x + breeze * 0.45, lf.y, lf.a + breeze * 0.012, lf.L * Math.min(1.05, lfScale), lf.bend);
+          }
+        }
+
+        // Draw crimson rose & single detached falling petal
+        for (const rItem of spec.roses) {
+          const ageMs = Math.max(-1, (sec - rItem.at) * 1000);
+          const roseScale = (1 - dormancyPrune) * openingFade;
+          if (ageMs >= 0 && roseScale > 0.02) {
+            drawRose(
+              rItem.el.x + breeze,
+              rItem.el.y,
+              rItem.el.R * roseScale,
+              rItem.el.rot + breeze * 0.015,
+              rItem.el,
+              ageMs,
+              null
+            );
+
+            // Sparse single detached crimson petal drifting softly into black space
+            if (sec > rItem.shedAt && !reduced && dormancyPrune < 0.8) {
+              const shedT = clamp01((sec - rItem.shedAt) / 4.2);
+              const petalAlpha = Math.sin(shedT * Math.PI) * 0.88 * openingFade;
+              if (petalAlpha > 0.02) {
+                const px = rItem.el.x + rItem.shedDx * shedT + Math.sin(shedT * 4.5) * 10;
+                const py = rItem.el.y + shedT * S * 1.45;
+                g.save();
+                g.globalAlpha = globalAlpha * petalAlpha;
+                g.translate(px, py);
+                g.rotate(rItem.shedRot + shedT * 1.1);
+                g.fillStyle = ROSE_NOIR.red;
+                g.beginPath();
+                g.ellipse(0, 0, Math.max(3, S * 0.075), Math.max(2, S * 0.045), 0, 0, Math.PI * 2);
+                g.fill();
+                g.restore();
+              }
+            }
+          }
+        }
+      }
+
       g.globalAlpha = 1;
     },
   });

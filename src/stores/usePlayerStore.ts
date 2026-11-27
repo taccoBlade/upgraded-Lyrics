@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { DEMO_TRACKS, ALL_DEMO_TRACKS, DemoTrack } from '@/data/demoTracks';
 import { LyricLine, cleanLyricText, parseEnhancedWordTimings, isCreditOrMetadataLine, fetchLyrics } from '@/lib/lrclib';
+import type { LyricsStatus } from '@/engine/hiddenWorlds';
 import { QueueManager } from '@/engine/queue';
 import { LyricsService } from '@/engine/sync';
 import type { GatekeepTrack, RepeatMode, DegradationReason, EqualizerPreset } from '@/engine/types';
@@ -136,11 +137,15 @@ function getTrackLyrics(trackId: string): LyricLine[] {
 let activeLyricsAbortController: AbortController | null = null;
 
 function triggerDynamicLyricsFetch(trackId: string, title: string, artist: string, durationMs: number) {
-  if (!title || typeof window === 'undefined') return;
+  if (!title || typeof window === 'undefined') {
+    usePlayerStore.getState().setLyricsStatus('unavailable');
+    return;
+  }
   if (activeLyricsAbortController) {
     activeLyricsAbortController.abort();
     activeLyricsAbortController = null;
   }
+  usePlayerStore.getState().setLyricsStatus('loading');
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   activeLyricsAbortController = controller;
   const durationSec = durationMs > 0 ? durationMs / 1000 : undefined;
@@ -149,7 +154,7 @@ function triggerDynamicLyricsFetch(trackId: string, title: string, artist: strin
       if (controller?.signal.aborted) return;
       if (usePlayerStore.getState().currentTrack.id !== trackId) return;
       if (res && res.synced && res.synced.length > 0) {
-        usePlayerStore.getState().setLyrics(res.synced);
+        usePlayerStore.getState().setLyrics(res.synced, 'loaded');
         return;
       }
       if (res && res.plain) {
@@ -158,14 +163,24 @@ function triggerDynamicLyricsFetch(trackId: string, title: string, artist: strin
           const eff = durationMs > 10000 ? durationMs : rawLines.length * 4000;
           const step = Math.floor(eff / (rawLines.length + 1));
           usePlayerStore.getState().setLyrics(
-            rawLines.map((text, idx) => ({ timeMs: Math.max(0, idx * step + 1500), text, isEstimated: true }))
+            rawLines.map((text, idx) => ({ timeMs: Math.max(0, idx * step + 1500), text, isEstimated: true })),
+            'loaded'
           );
+          return;
         }
       }
+      if (res?.isInstrumental) {
+        usePlayerStore.getState().setLyricsStatus('instrumental');
+        return;
+      }
+      usePlayerStore.getState().setLyricsStatus('unavailable');
     })
     .catch((err) => {
       if (err?.name === 'AbortError') return;
       console.warn('[usePlayerStore] Lyrics fetch error:', err);
+      if (usePlayerStore.getState().currentTrack.id === trackId) {
+        usePlayerStore.getState().setLyricsStatus('error');
+      }
     });
 }
 
@@ -201,7 +216,9 @@ export interface PlayerState {
   currentTrack: CurrentTrack;
   demoTrackIndex: number;
   lyrics: LyricLine[];
+  lyricsStatus: LyricsStatus;
   activeLineIndex: number;
+  isHiddenWorldsEnabled: boolean;
 
   // Queue Subsystem
   queue: GatekeepTrack[];
@@ -275,7 +292,9 @@ export interface PlayerState {
   cycleRepeatMode: () => RepeatMode;
   toggleShuffle: () => boolean;
   jumpToQueueIndex: (index: number) => void;
-  setLyrics: (lyrics: LyricLine[]) => void;
+  setLyrics: (lyrics: LyricLine[], status?: LyricsStatus) => void;
+  setLyricsStatus: (status: LyricsStatus) => void;
+  setHiddenWorldsEnabled: (enabled: boolean) => void;
   selectDemoTrack: (index: number) => void;
   loadCustomTrack: (track: DemoTrack) => void;
   nextTrack: () => void;
@@ -402,7 +421,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   currentTrack: EMPTY_TRACK,
   demoTrackIndex: 0,
   lyrics: [],
+  lyricsStatus: 'idle',
   activeLineIndex: -1,
+  isHiddenWorldsEnabled: true,
   queue: [...queueManager.state.queue],
   queueIndex: queueManager.state.currentIndex,
   repeatMode: queueManager.state.repeatMode,
@@ -641,6 +662,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       playbackError: null,
       durationMs: track.durationMs || 0,
       currentTimeMs: 0,
+      lyricsStatus: track.id ? 'idle' : 'idle',
       activeLineIndex: -1,
       seekTarget: null,
       queue: [...queueManager.state.queue],
@@ -659,6 +681,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       playbackError: null,
       playingPlaylistId: playlistId ?? null,
       lyrics: initialLyrics,
+      lyricsStatus: initialLyrics.length > 0 ? 'loaded' : track.title ? 'loading' : 'unavailable',
       durationMs: track.durationMs,
       currentTimeMs: 0,
       activeLineIndex: -1,
@@ -741,6 +764,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         mode: 'demo',
         currentTrack: current,
         lyrics: initialLyrics,
+        lyricsStatus: initialLyrics.length > 0 ? 'loaded' : track.title ? 'loading' : 'unavailable',
         durationMs: track.durationMs,
         currentTimeMs: 0,
         activeLineIndex: -1,
@@ -755,7 +779,10 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     }
   },
 
-  setLyrics: (lyrics) => {
+  setLyricsStatus: (lyricsStatus) => set({ lyricsStatus }),
+  setHiddenWorldsEnabled: (isHiddenWorldsEnabled) => set({ isHiddenWorldsEnabled }),
+
+  setLyrics: (lyrics, status) => {
     const cleanedLyrics = (lyrics || [])
       .filter((line) => line && line.text && !isCreditOrMetadataLine(line.text))
       .map((line) => {
@@ -779,7 +806,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       .filter((line) => line && line.text && !isCreditOrMetadataLine(line.text));
     const { currentTimeMs, syncOffsetMs } = get();
     const newActiveIndex = findActiveLineIndex(cleanedLyrics, currentTimeMs + syncOffsetMs);
-    set({ lyrics: cleanedLyrics, activeLineIndex: newActiveIndex });
+    const nextStatus: LyricsStatus = status ?? (cleanedLyrics.length > 0 ? 'loaded' : 'unavailable');
+    set({ lyrics: cleanedLyrics, activeLineIndex: newActiveIndex, lyricsStatus: nextStatus });
   },
 
   selectDemoTrack: (index: number) => {
@@ -796,9 +824,10 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       demoTrackIndex: safeIndex,
       currentTrack: track,
       lyrics: demo.lyrics,
+      lyricsStatus: demo.lyrics.length > 0 ? 'loaded' : demo.title ? 'loading' : 'unavailable',
       durationMs: demo.durationMs,
       currentTimeMs: 0,
-      activeLineIndex: 0,
+      activeLineIndex: findActiveLineIndex(demo.lyrics, get().syncOffsetMs),
       isPlaying: true,
       seekTarget: 0,
       queue: [...queueManager.state.queue],
@@ -816,9 +845,10 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       mode: 'demo',
       currentTrack: current,
       lyrics: track.lyrics,
+      lyricsStatus: track.lyrics.length > 0 ? 'loaded' : track.title ? 'loading' : 'unavailable',
       durationMs: track.durationMs,
       currentTimeMs: 0,
-      activeLineIndex: 0,
+      activeLineIndex: findActiveLineIndex(track.lyrics, get().syncOffsetMs),
       isPlaying: true,
       seekTarget: 0,
       queue: [...queueManager.state.queue],
@@ -838,9 +868,10 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         mode: 'demo',
         currentTrack: current,
         lyrics: initialLyrics,
+        lyricsStatus: initialLyrics.length > 0 ? 'loaded' : qTrack.title ? 'loading' : 'unavailable',
         durationMs: qTrack.durationMs,
         currentTimeMs: 0,
-        activeLineIndex: 0,
+        activeLineIndex: findActiveLineIndex(initialLyrics, get().syncOffsetMs),
         isPlaying: true,
         seekTarget: 0,
         queue: [...queueManager.state.queue],
@@ -874,9 +905,10 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         mode: 'demo',
         currentTrack: current,
         lyrics: initialLyrics,
+        lyricsStatus: initialLyrics.length > 0 ? 'loaded' : qTrack.title ? 'loading' : 'unavailable',
         durationMs: qTrack.durationMs,
         currentTimeMs: 0,
-        activeLineIndex: 0,
+        activeLineIndex: findActiveLineIndex(initialLyrics, get().syncOffsetMs),
         isPlaying: true,
         seekTarget: 0,
         queue: [...queueManager.state.queue],

@@ -12,6 +12,8 @@ import { useCoverColors } from '@/hooks/useCoverColors';
 import styles from './SpotifyCard3d.module.css';
 import { useThemeTransition } from '../ThemeTransitionOrchestrator';
 import { VisualizerThemeProps } from './ThemeRegistry';
+import { useHiddenWorld } from '@/hooks/useHiddenWorld';
+import { clamp01, easeInOutSine, smoothstep } from '@/engine/hiddenWorlds';
 
 export function SpotifyCard3d({ lyrics: supplied, className = '' }: VisualizerThemeProps) {
   const stored = usePlayerStore((s) => s.lyrics);
@@ -30,6 +32,7 @@ export function SpotifyCard3d({ lyrics: supplied, className = '' }: VisualizerTh
   // Milestone 10: 60 FPS FrameBus subscription for selective word sync + Director outro/drop
   const roomRef = useRef<HTMLDivElement | null>(null);
   const daily = useMemo(() => getDailyVariation('spotify-card-3d', track.id || 'default'), [track.id]);
+  const { scene: hwScene, isHiddenWorldActive } = useHiddenWorld('spotify-card-3d', lyrics, roomRef);
   const [activeWord, setActiveWord] = useState(-1);
   useThemeLifecycle({
     onFrame: (snap) => {
@@ -44,16 +47,72 @@ export function SpotifyCard3d({ lyrics: supplied, className = '' }: VisualizerTh
     },
   });
 
+  // Observational camera depth & soft foil reflection across "The Space After a Thought"
+  const euphonicaObs = useMemo(() => {
+    if (!isHiddenWorldActive) return null;
+    const sec = hwScene.elapsedMs / 1000;
+    const handoff = hwScene.phase === 'handoff' ? easeInOutSine(hwScene.handoffProgress) : 0;
+    const isReduced = hwScene.reducedMotion;
+
+    // Gentle interrupted-thought fade on entry (0..1.7s)
+    const entryThoughtOpacity =
+      hwScene.hasPrecedingLyric && sec < 1.8 ? (1 - smoothstep(0.15, 1.65, sec)) * 0.55 * (1 - handoff) : 0;
+
+    // Quiet observational shots: hold on sleeve, subtle zoom into grooves, widen room, return
+    let targetScale = 1.0;
+    let targetTx = 0;
+    let targetTy = 0;
+    if (!isReduced) {
+      if (hwScene.mode === 'GAP') {
+        const devT = smoothstep(1.2, 6.5, sec) * (1 - smoothstep(6.5, 11.5, sec) * 0.35);
+        targetScale = 1.0 + devT * 0.045;
+        targetTx = devT * 1.4;
+      } else {
+        if (hwScene.chapter === 1) {
+          targetScale = 1.05;
+          targetTx = 1.8;
+          targetTy = -0.8;
+        } else if (hwScene.chapter === 2) {
+          targetScale = 0.96;
+          targetTx = -1.2;
+          targetTy = 0.8;
+        }
+      }
+      targetScale = targetScale + (1.0 - targetScale) * handoff;
+      targetTx = targetTx * (1 - handoff);
+      targetTy = targetTy * (1 - handoff);
+    }
+
+    // Soft reflected highlight sweeping quietly across the sleeve surface
+    const sheenX = -65 + ((sec * 18) % 165);
+    const sheenOpacity = (1 - handoff) * 0.34;
+    const spotlightTilt = isReduced ? 0 : Math.sin(sec * 0.28) * 4.5 * (1 - handoff);
+
+    return {
+      entryThoughtOpacity,
+      sleeveTransform: `translate3d(${targetTx.toFixed(2)}%, ${targetTy.toFixed(2)}%, 0) scale(${targetScale.toFixed(4)})`,
+      sheenX,
+      sheenOpacity,
+      spotlightTilt,
+    };
+  }, [isHiddenWorldActive, hwScene]);
+
   return <div ref={roomRef} className={`${styles.room} fixed inset-0 overflow-hidden text-white ${className}`} data-playing={playing} style={{
     '--foil': accent,
     '--pearl': light,
     '--art-base': base,
     '--art-accent': accent,
     '--art-light': light,
-    '--spotlight-angle': `${daily.spotlightAngleDeg}deg`,
+    '--spotlight-angle': `${(daily.spotlightAngleDeg + (euphonicaObs?.spotlightTilt ?? 0)).toFixed(2)}deg`,
   } as React.CSSProperties}>
     <div aria-hidden="true" className={styles.spotlight} />
-    <div className="absolute inset-x-5 bottom-28 top-20 mx-auto flex max-w-7xl flex-col items-center justify-center gap-6 md:inset-x-12 md:bottom-32 md:top-24 md:flex-row md:gap-[11%]" style={{ perspective: '1200px' }}>
+    <div
+      className="absolute inset-x-5 bottom-28 top-20 mx-auto flex max-w-7xl flex-col items-center justify-center gap-6 md:inset-x-12 md:bottom-32 md:top-24 md:flex-row md:gap-[11%] transition-transform duration-1000 ease-[cubic-bezier(0.22,1,0.36,1)]"
+      style={{
+        perspective: '1200px',
+        transform: euphonicaObs?.sleeveTransform ?? 'none',
+      }}
+    >
       <div className="relative aspect-square w-[min(48vw,26vh,230px)] shrink-0 md:w-[min(31vw,52vh,410px)]">
         <div aria-hidden="true" className={styles.pool} />
         <div aria-hidden="true" className={styles.record}><div className={styles.grooves} /></div>
@@ -62,23 +121,47 @@ export function SpotifyCard3d({ lyrics: supplied, className = '' }: VisualizerTh
         <AnimatePresence mode="wait"><motion.div key={track.albumArt || 'empty'} initial={{ opacity: 0, rotateY: reduced ? 0 : -20 }} animate={{ opacity: 1, rotateY: 0 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? 0.1 : 0.55 }} className="absolute inset-0 overflow-hidden rounded-md border border-white/25 bg-[#171820] shadow-[0_30px_80px_rgba(0,0,0,.7)]" style={{ transformStyle: 'preserve-3d' }}>
           {track.albumArt && <img src={track.albumArt} alt={track.album || track.title} className="h-full w-full object-cover" />}
           <div aria-hidden="true" className={styles.edge} />
-          {line && <div aria-hidden="true" key={line.timeMs} className={styles.glint} />}
+          {isHiddenWorldActive && euphonicaObs && !reduced && (
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 pointer-events-none mix-blend-screen"
+              style={{
+                opacity: euphonicaObs.sheenOpacity,
+                background: 'linear-gradient(112deg, transparent 36%, rgba(255,255,255,0.45) 48%, transparent 60%)',
+                transform: `translateX(${euphonicaObs.sheenX.toFixed(1)}%)`,
+              }}
+            />
+          )}
+          {!isHiddenWorldActive && line && <div aria-hidden="true" key={line.timeMs} className={styles.glint} />}
         </motion.div></AnimatePresence>
       </div>
       <div className="relative min-w-0 max-w-2xl text-center md:flex-1 md:text-left">
-        <div className="mb-3 flex items-center justify-center gap-2 font-mono text-[9px] uppercase tracking-[.25em] text-white/55 md:justify-start"><span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: accent }} />{track.artist || 'GATEKEEP.'}</div>
-        {previous && <p className="mb-3 line-clamp-2 text-sm text-white/40 sm:text-lg"><MultilingualText text={previous.text} mode="spotify-card-3d" /></p>}
-        {line && (
-          <div key={line.timeMs} className={`${styles.phrase} flex flex-wrap justify-center gap-x-[.22em] gap-y-1 text-balance text-[clamp(1.5rem,4vw,3.8rem)] font-bold leading-[1.18] tracking-tight md:justify-start`}>
-            {words.map((word, i) => (
-              <span key={word.id} className={styles.word} data-active={i === activeWord}>
-                <MultilingualText text={word.text} mode="spotify-card-3d" />
-                {i === activeWord && <span aria-hidden="true" className={styles.echo}>{word.text}</span>}
-              </span>
-            ))}
-          </div>
+        {isHiddenWorldActive && euphonicaObs ? (
+          hwScene.previousLyric && euphonicaObs.entryThoughtOpacity > 0.01 ? (
+            <p
+              className="text-balance text-[clamp(1.25rem,3vw,2.6rem)] font-semibold leading-[1.24] tracking-tight text-white/60 transition-opacity duration-300"
+              style={{ opacity: euphonicaObs.entryThoughtOpacity }}
+            >
+              (<MultilingualText text={hwScene.previousLyric.text} mode="spotify-card-3d" />)
+            </p>
+          ) : null
+        ) : (
+          <>
+            <div className="mb-3 flex items-center justify-center gap-2 font-mono text-[9px] uppercase tracking-[.25em] text-white/55 md:justify-start"><span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: accent }} />{track.artist || 'GATEKEEP.'}</div>
+            {previous && <p className="mb-3 line-clamp-2 text-sm text-white/40 sm:text-lg"><MultilingualText text={previous.text} mode="spotify-card-3d" /></p>}
+            {line && (
+              <div key={line.timeMs} className={`${styles.phrase} flex flex-wrap justify-center gap-x-[.22em] gap-y-1 text-balance text-[clamp(1.5rem,4vw,3.8rem)] font-bold leading-[1.18] tracking-tight md:justify-start`}>
+                {words.map((word, i) => (
+                  <span key={word.id} className={styles.word} data-active={i === activeWord}>
+                    <MultilingualText text={word.text} mode="spotify-card-3d" />
+                    {i === activeWord && <span aria-hidden="true" className={styles.echo}>{word.text}</span>}
+                  </span>
+                ))}
+              </div>
+            )}
+            {next && <p className="mt-3 line-clamp-2 text-sm text-white/35 sm:text-lg"><MultilingualText text={next.text} mode="spotify-card-3d" /></p>}
+          </>
         )}
-        {next && <p className="mt-3 line-clamp-2 text-sm text-white/35 sm:text-lg"><MultilingualText text={next.text} mode="spotify-card-3d" /></p>}
       </div>
     </div>
   </div>;

@@ -54,14 +54,17 @@ export function VocalAnticipationCue({
 }: VocalAnticipationCueProps) {
   const prefersReducedMotion = useReducedMotion();
   const isPlaying = usePlayerStore((s) => s.isPlaying);
+  const isHiddenWorldsEnabled = usePlayerStore((s) => s.isHiddenWorldsEnabled);
   const isOverworldIntro = usePlayerStore(
     (s) => mode === 'overworld' && hasLyrics && activeLineIndex === -1 && s.currentTimeMs < 3500
   );
 
+  // When Hidden Worlds is active, every theme presents its own bespoke instrumental scene
+  // instead of a shared generic "VOCALS INCOMING" or equalizer overlay.
   const cueKind = resolveVocalCueMode(hasLyrics, activeLineIndex, trackTitle);
   const isInstrumental = cueKind === 'instrumental';
   const isWaitingForVocals = cueKind === 'waiting';
-  const visible = cueKind !== 'none' && !isOverworldIntro;
+  const visible = !isHiddenWorldsEnabled && cueKind !== 'none' && !isOverworldIntro;
 
   const accent = THEME_ACCENTS[mode] || '#E5E7EB';
   const iconWrapRef = useRef<HTMLDivElement | null>(null);

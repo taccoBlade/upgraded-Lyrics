@@ -1,14 +1,15 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
-import { useThemeLifecycle } from '@/hooks/useThemeLifecycle';
 import { VisualizerThemeProps } from './ThemeRegistry';
 import { useThemeTransition } from '../ThemeTransitionOrchestrator';
 import { analyzeLyricLine, TokenizedWord } from '@/components/visualizer/keywordPuncher';
 import { useVirtualizedLyrics } from '@/hooks/useVirtualizedLyrics';
 import { MultilingualText } from '@/lib/typographyEngine';
+import { useHiddenWorld } from '@/hooks/useHiddenWorld';
+import { smoothstep } from '@/engine/hiddenWorlds';
 
 export function VoidTheme({
   lyrics: propLyrics,
@@ -22,7 +23,8 @@ export function VoidTheme({
   const activeTrack = transition.displayedTrack || currentTrack;
   const phase = transition.phase;
   const rawLyrics = propLyrics || storeLyrics;
-  useThemeLifecycle();
+  const voidRootRef = useRef<HTMLDivElement | null>(null);
+  const { scene: hwScene, isHiddenWorldActive } = useHiddenWorld('void', rawLyrics, voidRootRef);
   const { visibleLyrics, localActiveIndex } = useVirtualizedLyrics(rawLyrics, 5);
 
   const currentLine = useMemo(() => {
@@ -30,8 +32,50 @@ export function VoidTheme({
     return analyzeLyricLine(visibleLyrics[localActiveIndex].text);
   }, [visibleLyrics, localActiveIndex]);
 
+  // Vanishing-point single minimal geometry / remnant calculations
+  const voidRemnant = useMemo(() => {
+    if (!isHiddenWorldActive) return null;
+    const sec = hwScene.elapsedMs / 1000;
+    const handoffFade = hwScene.phase === 'handoff' ? 1 - hwScene.handoffProgress : 1;
+
+    // 1. Hold actual final lyric briefly, then widen tracking & soften opacity to zero
+    const prevVisible = Boolean(hwScene.previousLyric) && sec < 2.2;
+    const widenProgress = hwScene.hasPrecedingLyric ? smoothstep(0.55, 2.05, sec) : 1;
+    const prevOpacity = prevVisible ? (1 - widenProgress) * handoffFade : 0;
+
+    // 2. Deliberate periods of stillness punctuated by one barely visible mark / hairline
+    let markOpacity = 0;
+    if (hwScene.mode === 'GAP') {
+      markOpacity = smoothstep(1.3, 2.8, sec) * 0.48 * handoffFade;
+      // Hold stillness or fade quietly before return
+      if (sec > 9 && sec < 12) markOpacity *= 0.65;
+    } else {
+      // Instrumental / No Timed Lyrics chapters: absence -> faint mark -> slow migration -> disappearance
+      if (hwScene.chapter === 0) {
+        markOpacity = smoothstep(0.25, 0.95, hwScene.trackProgress / 0.2) * 0.36;
+      } else if (hwScene.chapter === 1 || hwScene.chapter === 2) {
+        markOpacity = 0.42;
+      } else {
+        markOpacity = (1 - smoothstep(0.8, 0.96, hwScene.trackProgress)) * 0.42;
+      }
+      markOpacity *= handoffFade;
+    }
+
+    // Subtle migration (only a few pixels, static when reducedMotion)
+    const driftPx = hwScene.reducedMotion ? 0 : Math.sin(sec * 0.18) * 6;
+    return {
+      prevVisible,
+      prevOpacity,
+      prevTrackingEm: 0.26 + widenProgress * 0.36,
+      markOpacity,
+      driftPx,
+      planetoidOpacity: hwScene.chapter === 3 && hwScene.mode !== 'GAP' ? 0.14 : 0.24,
+    };
+  }, [isHiddenWorldActive, hwScene]);
+
   return (
     <div
+      ref={voidRootRef}
       className={`fixed inset-0 w-screen h-screen overflow-hidden bg-[#000000] text-white flex flex-col items-center justify-center select-none pt-24 sm:pt-28 pb-28 sm:pb-32 px-6 ${className}`}
     >
       {/* 1. Ethereal Dim Monochrome Circular Artwork Planetoid with Singularity Collapse & Star Birth Transition */}
@@ -51,7 +95,11 @@ export function VoidTheme({
             <motion.div
               key={activeTrack.albumArt}
               initial={{ scale: 0.08, opacity: 0, filter: 'brightness(300%) contrast(200%)' }}
-              animate={{ scale: 1, opacity: 0.40, filter: 'brightness(70%) contrast(120%)' }}
+              animate={{
+                scale: 1,
+                opacity: isHiddenWorldActive ? (voidRemnant?.planetoidOpacity ?? 0.22) : 0.40,
+                filter: 'brightness(70%) contrast(120%)',
+              }}
               exit={{
                 scale: 0.02,
                 opacity: 0,
@@ -89,9 +137,37 @@ export function VoidTheme({
         <div className="absolute bottom-[24%] right-[28%] w-1 h-1 rounded-full bg-white/60 shadow-[0_0_4px_#fff]" />
       </div>
 
-      {/* 3. Static Celestial Typography Stage (Intelligent length-aware scaling & composition) */}
+      {/* 3. Static Celestial Typography Stage OR Minimal Vanishing Point */}
       <div className="relative z-20 max-w-5xl px-4 flex flex-col items-center justify-center text-center font-dealerplate">
-        {currentLine && currentLine.words.length > 0 ? (
+        {isHiddenWorldActive && voidRemnant ? (
+          <div className="relative flex flex-col items-center justify-center min-h-[4rem]">
+            {voidRemnant.prevVisible && hwScene.previousLyric && voidRemnant.prevOpacity > 0.01 && (
+              <p
+                className="uppercase text-2xl sm:text-4xl text-neutral-200/90 transition-opacity duration-200"
+                style={{
+                  fontFamily: "'Dealerplate California', sans-serif",
+                  opacity: voidRemnant.prevOpacity,
+                  letterSpacing: `${voidRemnant.prevTrackingEm.toFixed(3)}em`,
+                }}
+              >
+                <MultilingualText text={hwScene.previousLyric.text} mode="void" />
+              </p>
+            )}
+            {voidRemnant.markOpacity > 0.01 && (
+              <div
+                aria-hidden="true"
+                className="flex items-center justify-center gap-2 transition-opacity duration-700"
+                style={{
+                  opacity: voidRemnant.markOpacity,
+                  transform: `translateX(${voidRemnant.driftPx.toFixed(2)}px)`,
+                }}
+              >
+                <span className="block w-7 sm:w-8 h-[1px] bg-white/55" />
+                <span className="block w-[2.5px] h-[2.5px] rounded-full bg-white/90" />
+              </div>
+            )}
+          </div>
+        ) : currentLine && currentLine.words.length > 0 ? (
           <div
             onClick={() => {
               if (onLineClick && localActiveIndex >= 0) {
