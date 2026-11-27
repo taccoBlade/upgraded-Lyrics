@@ -9,6 +9,7 @@ import { triggerHaptic } from '@/lib/haptics';
 import { playMechanicalClick, playModeWhoosh } from '@/lib/soundFx';
 import { ChevronDown, X, Check } from 'lucide-react';
 import { useCoverColors } from '@/hooks/useCoverColors';
+import { AmbientUnderglow } from '@/components/AmbientUnderglow';
 import amber from '../AmberLight.module.css';
 import styles from './InteractiveThemeCapsule.module.css';
 
@@ -203,17 +204,19 @@ export function InteractiveThemeCapsule({ className = '' }: InteractiveThemeCaps
               animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
               exit={{ opacity: 0, y: -10, scale: 0.96, filter: 'blur(6px)' }}
               transition={framerSpringTransition}
-              className="w-full rounded-3xl bg-[#090b12]/95 border border-white/20 backdrop-blur-3xl shadow-[0_24px_70px_rgba(0,0,0,0.92)] p-2.5 sm:p-4 text-white flex flex-col gap-2.5 overflow-hidden origin-top"
+              className="relative w-full rounded-3xl bg-[#06070B]/92 border border-white/12 ring-1 ring-inset ring-white/[0.06] backdrop-blur-3xl shadow-[0_28px_80px_rgba(0,0,0,0.95)] p-2.5 sm:p-4 text-white flex flex-col gap-2.5 origin-top"
             >
+              <AmbientUnderglow subtle insetClass="inset-x-10" lineInsetClass="inset-x-16" />
+
               {/* Top Header of Dropdown */}
-              <div className="flex items-center justify-between px-2 pt-0.5 border-b border-white/10 pb-2.5">
+              <div className="flex items-center justify-between px-2 pt-0.5 border-b border-white/[0.08] pb-2.5">
                 <div className="flex items-center gap-2">
-                  <span className={`${styles.beacon} w-2 h-2 rounded-full animate-ping`} />
-                  <span className="text-[10px] font-mono font-bold tracking-[0.2em] text-neutral-300 uppercase">
-                    {VISUALIZER_THEMES.length} Themes
+                  <span className={`${styles.beacon} w-2 h-2 rounded-full`} />
+                  <span className="text-[10px] font-mono font-bold tracking-[0.22em] text-neutral-200 uppercase">
+                    Themes · {VISUALIZER_THEMES.length}
                   </span>
-                  <span className="hidden sm:inline-block text-[9px] font-mono px-2 py-0.5 rounded-full bg-white/10 text-neutral-300 border border-white/10">
-                    Active: {activeName}
+                  <span className="hidden sm:inline-block text-[9px] font-mono tracking-wider uppercase px-2 py-0.5 rounded-full bg-white/[0.06] text-neutral-300 border border-white/10">
+                    {activeName}
                   </span>
                 </div>
 
@@ -221,7 +224,7 @@ export function InteractiveThemeCapsule({ className = '' }: InteractiveThemeCaps
                   <button
                     type="button"
                     onClick={() => setIsOpen(false)}
-                    className="w-6 h-6 rounded-full bg-white/5 hover:bg-white/15 border border-white/10 flex items-center justify-center text-neutral-400 hover:text-white transition cursor-pointer"
+                    className="w-6 h-6 rounded-full bg-white/[0.04] hover:bg-white/15 border border-white/10 flex items-center justify-center text-neutral-400 hover:text-white transition cursor-pointer"
                     title="Close theme menu (Esc)"
                     aria-label="Close theme menu"
                   >
@@ -234,7 +237,6 @@ export function InteractiveThemeCapsule({ className = '' }: InteractiveThemeCaps
               <div className="grid max-h-[52dvh] grid-cols-3 gap-2 overflow-y-auto overscroll-contain p-1 sm:grid-cols-4 md:grid-cols-5">
                 {VISUALIZER_THEMES.map((theme, index) => {
                   const isSelected = theme.id === visualizerMode;
-                  const unlocked = isThemeUnlocked(theme.id);
                   return (
                     <motion.button
                       key={theme.id}
@@ -247,26 +249,30 @@ export function InteractiveThemeCapsule({ className = '' }: InteractiveThemeCaps
                         duration: 0.35,
                         delay: Math.min(index * 0.015, 0.2),
                       }}
-                      whileHover={{ scale: 1.03, y: -2 }}
+                      whileHover={{ scale: 1.025, y: -2 }}
                       whileTap={{ scale: 0.97 }}
                       aria-pressed={isSelected}
                       onClick={() => handleSelectTheme(theme.id as VisualizerMode)}
                       onMouseEnter={() => playMechanicalClick()}
-                      className={`relative group/chip flex flex-col items-center justify-start gap-1.5 p-2 rounded-2xl border transition-colors duration-200 cursor-pointer min-w-0 text-left ${
+                      className={`relative group/chip flex flex-col items-center justify-start gap-1.5 p-1.5 rounded-2xl border transition-all duration-200 cursor-pointer min-w-0 text-left ${
                         isSelected
-                          ? 'bg-white/15 border-cyan-400/80 shadow-[0_0_18px_rgba(34,211,238,0.25)] ring-1 ring-cyan-400/50'
-                          : 'bg-white/[0.04] border-white/10 hover:bg-white/[0.09] hover:border-white/30'
+                          ? 'bg-white/[0.11] border-white/45 shadow-[0_8px_28px_rgba(0,0,0,0.65)] ring-1 ring-white/25'
+                          : 'bg-white/[0.03] border-white/[0.08] hover:bg-white/[0.08] hover:border-white/25'
                       }`}
                     >
-                      <div className="relative w-full aspect-[16/9] rounded-xl overflow-hidden bg-black/40">
+                      <div className="relative w-full aspect-[16/9] rounded-xl overflow-hidden bg-black/50 ring-1 ring-white/10">
                         <img
                           src={theme.previewImage}
                           alt=""
                           loading="lazy"
                           className="w-full h-full object-cover transition-transform duration-300 group-hover/chip:scale-105"
                         />
+                        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent" />
+                        <span className="pointer-events-none absolute bottom-1 left-1.5 text-[8px] font-mono text-white/55 tracking-wider">
+                          {String(index + 1).padStart(2, '0')}
+                        </span>
                         {isSelected && (
-                          <div className="absolute top-1.5 right-1.5 w-4 h-4 rounded-full bg-cyan-400 text-black flex items-center justify-center shadow-[0_0_8px_#22d3ee]">
+                          <div className="absolute top-1.5 right-1.5 w-4 h-4 rounded-full bg-white text-black flex items-center justify-center shadow-[0_0_12px_rgba(255,255,255,0.65)]">
                             <Check size={10} strokeWidth={3} />
                           </div>
                         )}
@@ -274,8 +280,8 @@ export function InteractiveThemeCapsule({ className = '' }: InteractiveThemeCaps
 
                       {/* Theme Name */}
                       <span
-                        className={`text-[9.5px] sm:text-[10px] font-mono tracking-tight text-center leading-tight transition-colors duration-150 px-0.5 truncate w-full ${
-                          isSelected ? 'text-white font-bold' : 'text-neutral-400 group-hover/chip:text-neutral-100'
+                        className={`text-[9px] sm:text-[9.5px] font-mono tracking-[0.14em] uppercase text-center leading-tight transition-colors duration-150 px-0.5 pb-0.5 truncate w-full ${
+                          isSelected ? 'text-white font-semibold' : 'text-neutral-400 group-hover/chip:text-neutral-100'
                         }`}
                       >
                         {theme.name}
@@ -286,9 +292,9 @@ export function InteractiveThemeCapsule({ className = '' }: InteractiveThemeCaps
               </div>
 
               {/* Bottom Keyboard Hint Bar */}
-              <div className="flex items-center justify-between text-[9px] font-mono text-neutral-500 px-2 pt-1 border-t border-white/5">
-                <span>Press [T] to cycle themes</span>
-                <span>ESC to close</span>
+              <div className="flex items-center justify-between text-[9px] font-mono tracking-wider uppercase text-neutral-500 px-2 pt-1.5 border-t border-white/[0.06]">
+                <span>[T] Cycle themes</span>
+                <span>ESC Close</span>
               </div>
             </motion.div>
           </div>
