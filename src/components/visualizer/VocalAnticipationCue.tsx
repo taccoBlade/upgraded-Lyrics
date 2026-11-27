@@ -5,6 +5,7 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { Music } from 'lucide-react';
 import { getSharedFrameBus } from '@/engine/runtime';
 import { usePlayerStore, type VisualizerMode } from '@/stores/usePlayerStore';
+import { useAccountFeatureAccess } from '@/lib/account/entitlements';
 
 const THEME_ACCENTS: Record<VisualizerMode, string> = {
   constellation: '#FCD34D',
@@ -55,16 +56,18 @@ export function VocalAnticipationCue({
   const prefersReducedMotion = useReducedMotion();
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const isHiddenWorldsEnabled = usePlayerStore((s) => s.isHiddenWorldsEnabled);
+  const canUseHiddenWorlds = useAccountFeatureAccess('hiddenWorlds');
   const isOverworldIntro = usePlayerStore(
     (s) => mode === 'overworld' && hasLyrics && activeLineIndex === -1 && s.currentTimeMs < 3500
   );
 
-  // When Hidden Worlds is active, every theme presents its own bespoke instrumental scene
-  // instead of a shared generic "VOCALS INCOMING" or equalizer overlay.
+  // When Hidden Worlds is active for an entitled account, every theme presents its own bespoke
+  // instrumental scene instead of a shared generic "VOCALS INCOMING" or equalizer overlay.
   const cueKind = resolveVocalCueMode(hasLyrics, activeLineIndex, trackTitle);
   const isInstrumental = cueKind === 'instrumental';
   const isWaitingForVocals = cueKind === 'waiting';
-  const visible = !isHiddenWorldsEnabled && cueKind !== 'none' && !isOverworldIntro;
+  const visible =
+    !(isHiddenWorldsEnabled && canUseHiddenWorlds) && cueKind !== 'none' && !isOverworldIntro;
 
   const accent = THEME_ACCENTS[mode] || '#E5E7EB';
   const iconWrapRef = useRef<HTMLDivElement | null>(null);

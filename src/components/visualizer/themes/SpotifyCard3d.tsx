@@ -115,7 +115,17 @@ export function SpotifyCard3d({ lyrics: supplied, className = '' }: VisualizerTh
     >
       <div className="relative aspect-square w-[min(48vw,26vh,230px)] shrink-0 md:w-[min(31vw,52vh,410px)]">
         <div aria-hidden="true" className={styles.pool} />
-        <div aria-hidden="true" className={styles.record}><div className={styles.grooves} /></div>
+        <div
+          aria-hidden="true"
+          className={`${styles.record} transition-transform duration-700 ease-out`}
+          style={
+            isHiddenWorldActive
+              ? { transform: 'translateX(calc(12% + var(--hw-osc, 0.5) * 10%))' }
+              : undefined
+          }
+        >
+          <div className={styles.grooves} />
+        </div>
         <div aria-hidden="true" className={`${amber.light} ${styles.sleeveHalo}`} />
         <div aria-hidden="true" className={`${amber.light} ${styles.sleeveRim}`} />
         <AnimatePresence mode="wait"><motion.div key={track.albumArt || 'empty'} initial={{ opacity: 0, rotateY: reduced ? 0 : -20 }} animate={{ opacity: 1, rotateY: 0 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? 0.1 : 0.55 }} className="absolute inset-0 overflow-hidden rounded-md border border-white/25 bg-[#171820] shadow-[0_30px_80px_rgba(0,0,0,.7)]" style={{ transformStyle: 'preserve-3d' }}>
@@ -126,9 +136,9 @@ export function SpotifyCard3d({ lyrics: supplied, className = '' }: VisualizerTh
               aria-hidden="true"
               className="absolute inset-0 pointer-events-none mix-blend-screen"
               style={{
-                opacity: euphonicaObs.sheenOpacity,
-                background: 'linear-gradient(112deg, transparent 36%, rgba(255,255,255,0.45) 48%, transparent 60%)',
-                transform: `translateX(${euphonicaObs.sheenX.toFixed(1)}%)`,
+                opacity: Math.max(0.28, euphonicaObs.sheenOpacity),
+                background: 'linear-gradient(112deg, transparent 34%, rgba(255,255,255,0.52) 48%, transparent 62%)',
+                transform: 'translateX(var(--hw-sheen-pct, -60%))',
               }}
             />
           )}
@@ -137,14 +147,35 @@ export function SpotifyCard3d({ lyrics: supplied, className = '' }: VisualizerTh
       </div>
       <div className="relative min-w-0 max-w-2xl text-center md:flex-1 md:text-left">
         {isHiddenWorldActive && euphonicaObs ? (
-          hwScene.previousLyric && euphonicaObs.entryThoughtOpacity > 0.01 ? (
-            <p
-              className="text-balance text-[clamp(1.25rem,3vw,2.6rem)] font-semibold leading-[1.24] tracking-tight text-white/60 transition-opacity duration-300"
-              style={{ opacity: euphonicaObs.entryThoughtOpacity }}
-            >
-              (<MultilingualText text={hwScene.previousLyric.text} mode="spotify-card-3d" />)
-            </p>
-          ) : null
+          <div className="flex flex-col items-center md:items-start gap-3">
+            <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.26em] text-white/65">
+              <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: accent }} />
+              <span>EUPHONIA · {hwScene.mode === 'GAP' ? 'INSTRUMENTAL BREAK' : 'LISTENING ROOM'}</span>
+            </div>
+
+            {hwScene.previousLyric && euphonicaObs.entryThoughtOpacity > 0.01 ? (
+              <p
+                className="text-balance text-[clamp(1.25rem,3vw,2.6rem)] font-semibold leading-[1.24] tracking-tight text-white/65 transition-opacity duration-300"
+                style={{ opacity: euphonicaObs.entryThoughtOpacity }}
+              >
+                (<MultilingualText text={hwScene.previousLyric.text} mode="spotify-card-3d" />)
+              </p>
+            ) : (
+              <p className="text-balance text-[clamp(1.15rem,2.4vw,2rem)] font-medium tracking-tight text-white/75">
+                {track.title || 'Instrumental'}
+              </p>
+            )}
+
+            <div className="w-40 md:w-56 h-[1.5px] bg-white/12 overflow-hidden rounded-full mt-1">
+              <div
+                className="h-full rounded-full"
+                style={{
+                  backgroundColor: accent,
+                  width: 'calc(var(--hw-progress, 0) * 100%)',
+                }}
+              />
+            </div>
+          </div>
         ) : (
           <>
             <div className="mb-3 flex items-center justify-center gap-2 font-mono text-[9px] uppercase tracking-[.25em] text-white/55 md:justify-start"><span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: accent }} />{track.artist || 'GATEKEEP.'}</div>

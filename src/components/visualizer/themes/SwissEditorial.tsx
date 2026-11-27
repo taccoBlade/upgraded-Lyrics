@@ -150,9 +150,9 @@ export function SwissEditorial({
                 </div>
               )}
 
-              {/* Sliding 12-Column Aligned Aperture Plate with Clean Corner Crop Marks */}
+              {/* Sliding 12-Column Aligned Aperture Plate with Clean Corner Crop Marks & 60 FPS Vernier */}
               <div
-                className="absolute border border-white/25 bg-white/[0.025] transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                className="absolute border border-white/40 bg-white/[0.045] transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] shadow-[inset_0_0_40px_rgba(255,255,255,0.03)]"
                 style={{
                   left: `${editorialStudy.activeBox.leftPct}%`,
                   width: `${editorialStudy.activeBox.widthPct}%`,
@@ -161,14 +161,41 @@ export function SwissEditorial({
                 }}
               >
                 {/* Clean Swiss crop marks */}
-                <span className="absolute -top-1.5 -left-1.5 w-3 h-3 border-t-2 border-l-2 border-[#FF3B30]" />
-                <span className="absolute -top-1.5 -right-1.5 w-3 h-3 border-t-2 border-r-2 border-white/60" />
-                <span className="absolute -bottom-1.5 -left-1.5 w-3 h-3 border-b-2 border-l-2 border-white/60" />
-                <span className="absolute -bottom-1.5 -right-1.5 w-3 h-3 border-b-2 border-r-2 border-[#FF3B30]" />
+                <span className="absolute -top-1.5 -left-1.5 w-3.5 h-3.5 border-t-2 border-l-2 border-[#FF3B30]" />
+                <span className="absolute -top-1.5 -right-1.5 w-3.5 h-3.5 border-t-2 border-r-2 border-white/80" />
+                <span className="absolute -bottom-1.5 -left-1.5 w-3.5 h-3.5 border-b-2 border-l-2 border-white/80" />
+                <span className="absolute -bottom-1.5 -right-1.5 w-3.5 h-3.5 border-b-2 border-r-2 border-[#FF3B30]" />
 
-                {/* Subtle grid column rhythm rule inside examined aperture */}
-                <div className="absolute inset-x-0 top-1/2 h-px bg-white/15" />
-                <div className="absolute top-3 left-3 w-2 h-2 bg-[#FF3B30]" />
+                {/* 60 FPS GPU-composited vernier measurement rule driven by --hw-osc */}
+                <div
+                  className="absolute inset-y-0 w-px bg-[#FF3B30]/75"
+                  style={{
+                    left: 'calc(10% + var(--hw-osc, 0.5) * 80%)',
+                  }}
+                />
+                <div
+                  className="absolute inset-x-0 h-px bg-white/25"
+                  style={{
+                    top: 'calc(20% + (1 - var(--hw-osc, 0.5)) * 60%)',
+                  }}
+                />
+
+                {/* Top plate label & progress bar */}
+                <div className="absolute top-3 left-3.5 right-3.5 flex items-center justify-between text-[10px] font-ibm-plex-mono tracking-[0.2em] uppercase text-white/85">
+                  <span className="flex items-center gap-2">
+                    <span className="w-2 h-2 bg-[#FF3B30] inline-block" />
+                    PLATE § 0{hwScene.chapter + 1} · {hwScene.mode === 'GAP' ? 'REST' : 'INSTRUMENTAL'}
+                  </span>
+                  <span className="text-white/50">12-COL STUDY</span>
+                </div>
+
+                {/* Fine progress hairline along bottom plate rule */}
+                <div className="absolute inset-x-3.5 bottom-3 h-px bg-white/15">
+                  <div
+                    className="h-full bg-[#FF3B30]"
+                    style={{ width: 'calc(var(--hw-progress, 0) * 100%)' }}
+                  />
+                </div>
               </div>
             </div>
           ) : (

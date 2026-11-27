@@ -13,6 +13,7 @@ import {
   colorWithAlpha,
 } from './constellationGeometry';
 import { ConstellationPalette } from './paletteExtractor';
+import { isFeatureEntitledForCurrentIdentity } from '@/lib/account/entitlements';
 import {
   resolveHiddenWorldScene,
   createSeededRng,
@@ -517,8 +518,9 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
       const dropRelease = director?.dropRelease ?? 0;
       const outroProgress = director?.outroProgress ?? 0;
 
-      const hwScene = store.isHiddenWorldsEnabled
-        ? resolveHiddenWorldScene({
+      const hwScene =
+        store.isHiddenWorldsEnabled && isFeatureEntitledForCurrentIdentity('hiddenWorlds')
+          ? resolveHiddenWorldScene({
             trackKey: store.currentTrack.id || store.currentTrack.title || 'unselected',
             playbackPositionMs: rawTimeMs,
             durationMs: store.durationMs || store.currentTrack.durationMs || 0,

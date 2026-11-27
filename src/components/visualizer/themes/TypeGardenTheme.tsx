@@ -7,6 +7,7 @@ import type { VisualizerThemeProps } from './ThemeRegistry';
 import { useThemeTransition } from '../ThemeTransitionOrchestrator';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
 import { getDailyVariation } from '@/engine/director';
+import { isFeatureEntitledForCurrentIdentity } from '@/lib/account/entitlements';
 import {
   resolveHiddenWorldScene,
   clamp01,
@@ -764,8 +765,9 @@ export function TypeGardenTheme({
 
       // 0. Check Hidden World state (Protected Minimalism: Unfinished Garden on pure #000000 canvas)
       const store = usePlayerStore.getState();
-      const hwScene: HiddenWorldSceneState | null = store.isHiddenWorldsEnabled
-        ? resolveHiddenWorldScene({
+      const hwScene: HiddenWorldSceneState | null =
+        store.isHiddenWorldsEnabled && isFeatureEntitledForCurrentIdentity('hiddenWorlds')
+          ? resolveHiddenWorldScene({
             trackKey: store.currentTrack.id || store.currentTrack.title || 'unselected',
             playbackPositionMs: snap.timeMs,
             durationMs: store.durationMs || store.currentTrack.durationMs || 0,

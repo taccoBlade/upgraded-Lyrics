@@ -11,6 +11,7 @@ import { useVirtualizedLyrics } from '@/hooks/useVirtualizedLyrics';
 import { MultilingualText } from '@/lib/typographyEngine';
 import { getDailyVariation } from '@/engine/director';
 import { useHiddenWorld } from '@/hooks/useHiddenWorld';
+import { isFeatureEntitledForCurrentIdentity } from '@/lib/account/entitlements';
 import {
   resolveHiddenWorldScene,
   clamp01,
@@ -1588,7 +1589,11 @@ export function AbyssalTrenchTheme({
         ctx.fill();
       }
 
-      if (store.isHiddenWorldsEnabled && (store.currentTrack.id || store.currentTrack.title)) {
+      if (
+        store.isHiddenWorldsEnabled &&
+        isFeatureEntitledForCurrentIdentity('hiddenWorlds') &&
+        (store.currentTrack.id || store.currentTrack.title)
+      ) {
         const hw = resolveHiddenWorldScene({
           trackKey: store.currentTrack.id || store.currentTrack.title || 'unselected',
           playbackPositionMs: store.currentTimeMs,

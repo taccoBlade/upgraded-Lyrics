@@ -8,6 +8,10 @@ import {
   resolveHiddenWorldScene,
   type HiddenWorldSceneState,
 } from '@/engine/hiddenWorlds';
+import {
+  useAccountFeatureAccess,
+  isFeatureEntitledForCurrentIdentity,
+} from '@/lib/account/entitlements';
 import { useThemeLifecycle } from '@/hooks/useThemeLifecycle';
 import type { LyricLine } from '@/lib/lrclib';
 
@@ -30,6 +34,8 @@ export function useHiddenWorld(
   const currentTimeMs = usePlayerStore((s) => s.currentTimeMs);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const isHiddenWorldsEnabled = usePlayerStore((s) => s.isHiddenWorldsEnabled);
+  const hasHiddenWorldAccess = useAccountFeatureAccess('hiddenWorlds');
+  const effectiveHiddenWorldsEnabled = isHiddenWorldsEnabled && hasHiddenWorldAccess;
   const reducedMotion = useReducedMotion() ?? false;
 
   const lyrics = customLyrics || storeLyrics;
@@ -96,9 +102,14 @@ export function useHiddenWorld(
     const el = containerRef?.current;
     if (!el) return;
     const style = el.style;
+    const sec = scene.elapsedMs / 1000;
+    const osc = 0.5 + 0.5 * Math.sin(sec * 0.72);
+    const sheenPct = -65 + ((sec * 22) % 180);
     style.setProperty('--hw-progress', scene.normalizedProgress.toFixed(4));
     style.setProperty('--hw-track-progress', scene.trackProgress.toFixed(4));
-    style.setProperty('--hw-elapsed-s', (scene.elapsedMs / 1000).toFixed(3));
+    style.setProperty('--hw-elapsed-s', sec.toFixed(3));
+    style.setProperty('--hw-osc', osc.toFixed(4));
+    style.setProperty('--hw-sheen-pct', `${sheenPct.toFixed(2)}%`);
     style.setProperty('--hw-handoff', scene.handoffProgress.toFixed(4));
     style.setProperty('--hw-chapter', String(scene.chapter));
     style.setProperty('--hw-is-gap', scene.mode === 'LYRICS_ACTIVE' ? '0' : '1');
@@ -119,7 +130,7 @@ export function useHiddenWorld(
       next.qualityTier,
       next.previousLyric?.text ?? '',
       next.nextLyric?.text ?? '',
-      isHiddenWorldsEnabled ? '1' : '0',
+      effectiveHiddenWorldsEnabled ? '1' : '0',
     ].join('|');
 
     if (key !== coarseKeyRef.current) {
@@ -138,7 +149,7 @@ export function useHiddenWorld(
     viewport.height,
     reducedMotion,
     isPlaying,
-    isHiddenWorldsEnabled,
+    effectiveHiddenWorldsEnabled,
     daily.seed,
     currentTimeMs,
   ]);
@@ -146,7 +157,7 @@ export function useHiddenWorld(
   // High-frequency 60 FPS updates bypassing React unless coarse phase/chapter/mode flips
   useThemeLifecycle({
     onFrame: (snap) => {
-      if (!isHiddenWorldsEnabled) return;
+      if (!effectiveHiddenWorldsEnabled || !isFeatureEntitledForCurrentIdentity('hiddenWorlds')) return;
       const next = resolveHiddenWorldScene({
         trackKey: currentTrack?.id || currentTrack?.title || 'unselected',
         playbackPositionMs: snap.timeMs,
@@ -187,10 +198,10 @@ export function useHiddenWorld(
     scene: coarseScene,
     sceneRef,
     isHiddenWorldActive:
-      isHiddenWorldsEnabled &&
+      effectiveHiddenWorldsEnabled &&
       coarseScene.mode !== 'LYRICS_ACTIVE' &&
       Boolean(currentTrack?.title || currentTrack?.id),
-    isHiddenWorldsEnabled,
+    isHiddenWorldsEnabled: effectiveHiddenWorldsEnabled,
     daily,
   };
 }

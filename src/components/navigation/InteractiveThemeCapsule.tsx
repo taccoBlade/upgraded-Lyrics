@@ -8,6 +8,7 @@ import { VISUALIZER_THEMES, getThemeMeta } from '@/components/visualizer/themes/
 import { triggerHaptic } from '@/lib/haptics';
 import { playMechanicalClick, playModeWhoosh } from '@/lib/soundFx';
 import { useCoverColors } from '@/hooks/useCoverColors';
+import { useAccountFeatureAccess } from '@/lib/account/entitlements';
 import amber from '../AmberLight.module.css';
 import styles from './InteractiveThemeCapsule.module.css';
 import { ThemeGalleryModal } from './ThemeGalleryModal';
@@ -18,13 +19,16 @@ interface InteractiveThemeCapsuleProps {
 
 export function InteractiveThemeCapsule({ className = '' }: InteractiveThemeCapsuleProps) {
   const visualizerMode = usePlayerStore((s) => s.visualizerMode);
+  const setVisualizerMode = usePlayerStore((s) => s.setVisualizerMode);
   const auditionOriginMode = usePlayerStore((s) => s.auditionOriginMode);
   const startAuditionTheme = usePlayerStore((s) => s.startAuditionTheme);
   const commitAuditionTheme = usePlayerStore((s) => s.commitAuditionTheme);
   const cancelAuditionTheme = usePlayerStore((s) => s.cancelAuditionTheme);
+  const canUseExhibitionGallery = useAccountFeatureAccess('cinematicThemeGallery');
 
   const [isOpen, setIsOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const classicMenuRef = useRef<HTMLDivElement | null>(null);
   const shouldReduceMotion = useReducedMotion();
 
   const art = usePlayerStore((s) => s.currentTrack.albumArt);
@@ -32,7 +36,29 @@ export function InteractiveThemeCapsule({ className = '' }: InteractiveThemeCaps
   const activeMeta = getThemeMeta(visualizerMode);
   const originMeta = auditionOriginMode ? getThemeMeta(auditionOriginMode) : undefined;
   const activeName = activeMeta?.name || 'Themes';
-  const isAuditioning = auditionOriginMode !== null;
+  const isAuditioning = canUseExhibitionGallery && auditionOriginMode !== null;
+
+  // Classic dropdown click-outside / Escape close for non-entitled accounts
+  useEffect(() => {
+    if (!isOpen || canUseExhibitionGallery) return;
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (triggerRef.current?.contains(target) || classicMenuRef.current?.contains(target)) return;
+      setIsOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsOpen(false);
+        triggerRef.current?.focus({ preventScroll: true });
+      }
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [isOpen, canUseExhibitionGallery]);
 
   // Lazy idle warm-up for preview assets
   useEffect(() => {
@@ -200,12 +226,52 @@ export function InteractiveThemeCapsule({ className = '' }: InteractiveThemeCaps
         )}
       </AnimatePresence>
 
-      {/* CINEMATIC EXHIBITION GALLERY MODAL */}
-      <ThemeGalleryModal
-        open={isOpen}
-        onClose={() => setIsOpen(false)}
-        restoreFocusTo={triggerRef}
-      />
+      {/* CINEMATIC EXHIBITION GALLERY (entitled accounts) OR CLASSIC COMPACT DROPDOWN */}
+      {canUseExhibitionGallery ? (
+        <ThemeGalleryModal
+          open={isOpen}
+          onClose={() => setIsOpen(false)}
+          restoreFocusTo={triggerRef}
+        />
+      ) : (
+        isOpen && (
+          <div
+            ref={classicMenuRef}
+            role="menu"
+            aria-label="Visualizer themes"
+            className="absolute top-full left-1/2 -translate-x-1/2 mt-2 z-50 w-52 p-1.5 rounded-xl bg-black/90 border border-white/15 backdrop-blur-xl shadow-2xl flex flex-col gap-0.5 max-h-[60dvh] overflow-y-auto"
+          >
+            {VISUALIZER_THEMES.map((theme, idx) => {
+              const selected = theme.id === visualizerMode;
+              return (
+                <button
+                  key={theme.id}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={selected}
+                  onClick={() => {
+                    triggerHaptic('medium');
+                    playModeWhoosh();
+                    setVisualizerMode(theme.id as VisualizerMode);
+                    setIsOpen(false);
+                  }}
+                  className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11px] font-mono uppercase tracking-wider cursor-pointer transition ${
+                    selected
+                      ? 'bg-white text-black font-semibold'
+                      : 'text-neutral-300 hover:text-white hover:bg-white/10'
+                  }`}
+                >
+                  <span>
+                    <span className="opacity-50 mr-1.5">{String(idx + 1).padStart(2, '0')}</span>
+                    {theme.name}
+                  </span>
+                  {selected && <Check size={12} />}
+                </button>
+              );
+            })}
+          </div>
+        )
+      )}
     </div>
   );
 }

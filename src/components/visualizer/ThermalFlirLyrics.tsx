@@ -12,6 +12,7 @@ import { useThemeLifecycle } from '@/hooks/useThemeLifecycle';
 import { getDailyVariation } from '@/engine/director';
 import { useHiddenWorld } from '@/hooks/useHiddenWorld';
 import { resolveHiddenWorldScene, clamp01, smoothstep } from '@/engine/hiddenWorlds';
+import { isFeatureEntitledForCurrentIdentity } from '@/lib/account/entitlements';
 
 export interface ThermalFlirLyricsProps {
   className?: string;
@@ -385,8 +386,9 @@ export function ThermalFlirLyrics({
       }
 
       const store = usePlayerStore.getState();
-      const hw = store.isHiddenWorldsEnabled
-        ? resolveHiddenWorldScene({
+      const hw =
+        store.isHiddenWorldsEnabled && isFeatureEntitledForCurrentIdentity('hiddenWorlds')
+          ? resolveHiddenWorldScene({
             trackKey: store.currentTrack.id || store.currentTrack.title || 'unselected',
             playbackPositionMs: store.currentTimeMs,
             durationMs: store.durationMs || store.currentTrack.durationMs || 0,

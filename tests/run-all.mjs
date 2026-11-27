@@ -61,7 +61,8 @@ async function loadSuites() {
       import('./tier1/f81_mini_oled_moments.test.mjs'),
       import('./tier1/f82_hidden_worlds.test.mjs'),
       import('./tier1/f83_theme_gallery.test.mjs'),
-      import('./tier1/f84_dock_layout.test.mjs')
+      import('./tier1/f84_dock_layout.test.mjs'),
+      import('./tier1/f85_account_entitlements.test.mjs')
     );
   }
 
