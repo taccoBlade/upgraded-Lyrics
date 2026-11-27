@@ -18,6 +18,7 @@ export interface ThemeMeta {
   name: string;
   category: 'Experimental' | 'Editorial' | 'Retro' | 'Minimal' | 'Atmospheric';
   tagline: string;
+  exhibitionNote: string;
   accentColor: string;
   bgPreviewClass: string;
   previewImage: string;
@@ -30,6 +31,7 @@ export const VISUALIZER_THEMES: ThemeMeta[] = [
     name: 'STELLAR',
     category: 'Atmospheric',
     tagline: 'Kinetic star mapping & celestial drift',
+    exhibitionNote: 'Written in the stars.',
     accentColor: '#E2B857',
     bgPreviewClass: 'bg-[#030308] border border-amber-400/30',
   },
@@ -39,6 +41,7 @@ export const VISUALIZER_THEMES: ThemeMeta[] = [
     name: 'GHOST',
     category: 'Experimental',
     tagline: 'V8 execution trace & live developer console',
+    exhibitionNote: 'A signal that refuses to die.',
     accentColor: '#00FF66',
     bgPreviewClass: 'bg-[#0D1117] border border-emerald-500/40',
   },
@@ -48,6 +51,7 @@ export const VISUALIZER_THEMES: ThemeMeta[] = [
     name: 'PYRAXIS',
     category: 'Atmospheric',
     tagline: 'Ironbow Luma WebGL shader & dissipation shockwaves',
+    exhibitionNote: 'Sound under extreme heat.',
     accentColor: '#FF7800',
     bgPreviewClass: 'bg-gradient-to-br from-red-950 via-purple-950 to-black',
   },
@@ -57,6 +61,7 @@ export const VISUALIZER_THEMES: ThemeMeta[] = [
     name: 'AXIOM',
     category: 'Editorial',
     tagline: 'Asymmetric Modernist grid & vermillion accent',
+    exhibitionNote: 'Precision in every word.',
     accentColor: '#FF3B30',
     bgPreviewClass: 'bg-neutral-950 border border-neutral-700',
   },
@@ -66,6 +71,7 @@ export const VISUALIZER_THEMES: ThemeMeta[] = [
     name: 'VOID',
     category: 'Minimal',
     tagline: 'Abyssal black, negative space & celestial dust',
+    exhibitionNote: 'Nothing but the words.',
     accentColor: '#E2E8F0',
     bgPreviewClass: 'bg-black border border-white/10',
   },
@@ -75,6 +81,7 @@ export const VISUALIZER_THEMES: ThemeMeta[] = [
     name: 'RIOT',
     category: 'Experimental',
     tagline: 'Punk DIY fanzine & rebel collage',
+    exhibitionNote: 'Language without restraint.',
     accentColor: '#E60000',
     bgPreviewClass: 'bg-[#181818] border border-red-600/40',
   },
@@ -84,6 +91,7 @@ export const VISUALIZER_THEMES: ThemeMeta[] = [
     name: 'EUPHONIA',
     category: 'Experimental',
     tagline: 'Foil record sleeve under album spotlight',
+    exhibitionNote: 'The space between feelings.',
     accentColor: '#1DB954',
     bgPreviewClass: 'bg-[#121212] border border-emerald-500/40',
   },
@@ -93,6 +101,7 @@ export const VISUALIZER_THEMES: ThemeMeta[] = [
     name: 'ECHO',
     category: 'Retro',
     tagline: 'Typewriter ink & weathered paper archive',
+    exhibitionNote: 'Sound, preserved in memory.',
     accentColor: '#F4F4F4',
     bgPreviewClass: 'bg-neutral-900',
   },
@@ -102,6 +111,7 @@ export const VISUALIZER_THEMES: ThemeMeta[] = [
     name: 'DREAM',
     category: 'Atmospheric',
     tagline: 'Pixel lyrics overlooking the city',
+    exhibitionNote: 'Somewhere between sleep and sound.',
     accentColor: '#55FF55',
     bgPreviewClass: 'bg-[#1a3c1a] border border-emerald-500/50',
   },
@@ -111,6 +121,7 @@ export const VISUALIZER_THEMES: ThemeMeta[] = [
     name: 'ABYSS',
     category: 'Atmospheric',
     tagline: 'Mariana deep pelagic zone — siphonophores & bioluminescent pulses',
+    exhibitionNote: 'A signal from the depths.',
     accentColor: '#00F5FF',
     bgPreviewClass: 'bg-gradient-to-b from-[#020b18] via-[#010610] to-[#000205] border border-cyan-500/40',
   },
@@ -120,6 +131,7 @@ export const VISUALIZER_THEMES: ThemeMeta[] = [
     name: 'FLORA',
     category: 'Minimal',
     tagline: 'Playfair lyrics blooming word by word with stems & crimson roses',
+    exhibitionNote: 'Where words come to life.',
     accentColor: '#FF1400',
     bgPreviewClass: 'bg-black border border-red-500/35',
   },

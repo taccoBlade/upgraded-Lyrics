@@ -59,7 +59,8 @@ async function loadSuites() {
       import('./tier1/f78_stream_fallback.test.mjs'),
       import('./tier1/f80_drop_outro_everchanging.test.mjs'),
       import('./tier1/f81_mini_oled_moments.test.mjs'),
-      import('./tier1/f82_hidden_worlds.test.mjs')
+      import('./tier1/f82_hidden_worlds.test.mjs'),
+      import('./tier1/f83_theme_gallery.test.mjs')
     );
   }
 

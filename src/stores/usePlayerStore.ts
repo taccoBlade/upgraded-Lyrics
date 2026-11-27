@@ -262,6 +262,7 @@ export interface PlayerState {
 
   // Visualizer Mode
   visualizerMode: VisualizerMode;
+  auditionOriginMode: VisualizerMode | null;
   isHudVisible: boolean;
   visualIntensity: 'low' | 'medium' | 'high';
   isThermalAlbumArtMode: boolean;
@@ -302,6 +303,9 @@ export interface PlayerState {
   seekTo: (timeMs: number) => void;
   clearSeekTarget: () => void;
   setVisualizerMode: (mode: VisualizerMode) => void;
+  startAuditionTheme: (mode: VisualizerMode) => void;
+  commitAuditionTheme: () => void;
+  cancelAuditionTheme: () => void;
   cycleVisualizerMode: () => void;
   cycleTheme: () => void;
   setIsHudVisible: (visible: boolean) => void;
@@ -443,6 +447,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   analysisAvailable: true,
   degradationReason: undefined,
   visualizerMode: 'constellation',
+  auditionOriginMode: null,
   isHudVisible: true,
   visualIntensity: 'medium',
   isThermalAlbumArtMode: true,
@@ -946,7 +951,29 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
 
   setVisualizerMode: (mode) => {
     const validMode = ALL_THEME_MODES.includes(mode) ? mode : 'constellation';
-    set({ visualizerMode: validMode });
+    set({ visualizerMode: validMode, auditionOriginMode: null });
+  },
+
+  startAuditionTheme: (mode) => {
+    const validMode = ALL_THEME_MODES.includes(mode) ? mode : 'constellation';
+    set((state) => ({
+      auditionOriginMode: state.auditionOriginMode ?? state.visualizerMode,
+      visualizerMode: validMode,
+    }));
+  },
+
+  commitAuditionTheme: () => {
+    set({ auditionOriginMode: null });
+  },
+
+  cancelAuditionTheme: () => {
+    set((state) => {
+      if (!state.auditionOriginMode) return state;
+      return {
+        visualizerMode: state.auditionOriginMode,
+        auditionOriginMode: null,
+      };
+    });
   },
 
   cycleVisualizerMode: () => {
@@ -957,7 +984,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     const current = get().visualizerMode;
     const currentIndex = THEME_MODES.indexOf(current);
     const nextIndex = currentIndex === -1 ? 0 : (currentIndex + 1) % THEME_MODES.length;
-    set({ visualizerMode: THEME_MODES[nextIndex] });
+    set({ visualizerMode: THEME_MODES[nextIndex], auditionOriginMode: null });
   },
 
   setIsHudVisible: (isHudVisible) => set({ isHudVisible }),
