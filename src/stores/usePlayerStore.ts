@@ -167,6 +167,19 @@ function triggerDynamicLyricsFetch(trackId: string, title: string, artist: strin
     });
 }
 
+function activateTrackInQueue(track: GatekeepTrack) {
+  const existing = queueManager.state.queue.findIndex((t) => t.id === track.id);
+  if (existing >= 0) {
+    queueManager.jumpTo(existing);
+    return;
+  }
+  queueManager.enqueue(track, true);
+  const inserted = queueManager.state.queue.findIndex((t) => t.id === track.id);
+  if (inserted >= 0) {
+    queueManager.jumpTo(inserted);
+  }
+}
+
 export const queueManager = new QueueManager([], -1);
 
 export interface PlayerState {
@@ -619,12 +632,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   setPlaybackError: (playbackError) => set({ playbackError }),
 
   setTrack: (track) => {
-    const qIndex = queueManager.state.queue.findIndex((t) => t.id === track.id);
-    if (qIndex >= 0) {
-      queueManager.jumpTo(qIndex);
-    } else {
-      queueManager.enqueue(mapCurrentTrackToGatekeepTrack(track), true);
-    }
+    activateTrackInQueue(mapCurrentTrackToGatekeepTrack(track));
     set({
       currentTrack: track,
       playbackError: null,
@@ -639,12 +647,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
 
   playingPlaylistId: null,
   playGatekeepTrack: (track: GatekeepTrack, playlistId?: string) => {
-    const qIndex = queueManager.state.queue.findIndex((t) => t.id === track.id);
-    if (qIndex >= 0) {
-      queueManager.jumpTo(qIndex);
-    } else {
-      queueManager.enqueue(track, true);
-    }
+    activateTrackInQueue(track);
     const current = mapGatekeepTrackToCurrentTrack(track);
     const initialLyrics = getTrackLyrics(track.id);
     set({
@@ -805,12 +808,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
 
   loadCustomTrack: (track: DemoTrack) => {
     const current = demoTrackToCurrentTrack(track);
-    const qIndex = queueManager.state.queue.findIndex((t) => t.id === current.id);
-    if (qIndex >= 0) {
-      queueManager.jumpTo(qIndex);
-    } else {
-      queueManager.enqueue(demoTrackToGatekeepTrack(track), true);
-    }
+    activateTrackInQueue(demoTrackToGatekeepTrack(track));
     set({
       mode: 'demo',
       currentTrack: current,

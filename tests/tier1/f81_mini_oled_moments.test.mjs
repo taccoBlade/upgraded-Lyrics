@@ -22,6 +22,7 @@ const {
 
 const { usePlayerStore } = await import('../../src/stores/usePlayerStore.ts');
 const { EngineOrchestrator } = await import('../../src/engine/runtime/EngineOrchestrator.ts');
+const { accountsEnabled, musicRequestHeaders } = await import('../../src/lib/account/client.ts');
 
 function makeSyntheticTrackPCM(durationSec, sampleRate, profileFn) {
   const len = Math.floor(durationSec * sampleRate);
@@ -155,5 +156,48 @@ suite('OLED PROTOCOL & Moment Loop Session Safety', () => {
     orch.endMomentSession();
     expect(usePlayerStore.getState().activeMomentLoop).toBe(null);
     expect(usePlayerStore.getState().isPlaying).toBe(false);
+  });
+
+  test('T1.QU.1: Empty-queue addToQueue/playNext keeps queued tracks upcoming and playGatekeepTrack activates inserted track', () => {
+    const store = usePlayerStore.getState();
+    store.clearQueue();
+
+    const t1 = {
+      id: 'q-t1',
+      title: 'First Queued',
+      artist: 'Artist 1',
+      album: 'Album 1',
+      albumArt: '',
+      durationMs: 120000,
+      palette: ['#000000', '#111111', '#222222', '#333333'],
+      provider: 'monochrome',
+      audioSrc: 'https://example.com/1.flac',
+    };
+    const t2 = { ...t1, id: 'q-t2', title: 'Play Next Inserted', audioSrc: 'https://example.com/2.flac' };
+    const t3 = { ...t1, id: 'q-t3', title: 'Active Started', audioSrc: 'https://example.com/3.flac' };
+
+    store.addToQueue(t1);
+    expect(usePlayerStore.getState().queue.length).toBe(1);
+    expect(usePlayerStore.getState().queueIndex).toBe(-1);
+
+    store.playNext(t2);
+    expect(usePlayerStore.getState().queue.map((t) => t.id)).toEqual(['q-t2', 'q-t1']);
+    expect(usePlayerStore.getState().queueIndex).toBe(-1);
+
+    store.nextTrack();
+    expect(usePlayerStore.getState().currentTrack.id).toBe('q-t2');
+    expect(usePlayerStore.getState().queueIndex).toBe(0);
+
+    store.playGatekeepTrack(t3);
+    expect(usePlayerStore.getState().queue.map((t) => t.id)).toEqual(['q-t2', 'q-t3', 'q-t1']);
+    expect(usePlayerStore.getState().queueIndex).toBe(1);
+    expect(usePlayerStore.getState().currentTrack.id).toBe('q-t3');
+  });
+
+  test('T1.SR.1: Guest musicRequestHeaders does not throw when accounts are disabled', async () => {
+    if (!accountsEnabled) {
+      const headers = await musicRequestHeaders();
+      expect(headers).toEqual({});
+    }
   });
 });

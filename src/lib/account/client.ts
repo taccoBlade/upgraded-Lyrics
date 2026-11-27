@@ -58,6 +58,7 @@ export async function googleLogin() {
 }
 
 export async function musicRequestHeaders(): Promise<HeadersInit> {
+  if (!accountsEnabled) return {};
   const { data, error } = await accountClient().auth.getSession();
   if (error || !data.session) throw new Error('Sign in to access the music library.');
   return { Authorization: 'Bearer ' + data.session.access_token };
