@@ -12,8 +12,8 @@ const dockCss = fs.readFileSync(
 );
 
 suite('Tier 1 (F84): Floating Playback Dock Responsive Layout & Proportion', () => {
-  test('Desktop player width expands cleanly to ~800px centered without hard 512px clamping', () => {
-    expect(dockSrc).toContain('max-w-[800px]');
+  test('Desktop player width expands cleanly to ~660px centered without hard 512px clamping', () => {
+    expect(dockSrc).toContain('max-w-[660px]');
     expect(dockSrc).not.toContain('sm:max-w-lg');
   });
 

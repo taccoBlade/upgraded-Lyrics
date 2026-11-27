@@ -29,8 +29,8 @@ export const metadata: Metadata = {
     title: 'GATEKEEP.',
   },
   icons: {
-    icon: '/icon.svg',
-    apple: '/icon.svg',
+    icon: '/gatekeep-logo.jpg',
+    apple: '/gatekeep-logo.jpg',
   },
 };
 

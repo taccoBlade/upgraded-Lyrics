@@ -268,7 +268,7 @@ export function ControlBar() {
 
             <div className="relative group p-0.5 rounded-full ring-1 ring-white/10 bg-black/70 backdrop-blur-2xl shadow-[0_2px_8px_rgba(0,0,0,0.3)]">
               <InteractiveThemeCapsule />
-              <AmbientUnderglow insetClass="inset-x-3" lineInsetClass="inset-x-5" subtle />
+              <AmbientUnderglow insetClass="inset-x-3" lineInsetClass="inset-x-5" />
             </div>
 
               <button type="button" onClick={() => { triggerHaptic('light'); toggleSearchDrawer(); }}
@@ -277,7 +277,7 @@ export function ControlBar() {
                 }`}
                 title="Frequencies (/)" aria-label="Search Online Catalog" aria-haspopup="dialog" tabIndex={isHudVisible ? 0 : -1}>
                 <Search size={16} strokeWidth={1.6} />
-                <AmbientUnderglow insetClass="inset-x-1" lineInsetClass="inset-x-2" subtle />
+                <AmbientUnderglow insetClass="inset-x-1" lineInsetClass="inset-x-2" />
               </button>
           </div>
         </div>
