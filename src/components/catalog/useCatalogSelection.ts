@@ -74,7 +74,18 @@ export function useCatalogSelection(open: boolean, query: string, presetIndex: n
             if (track && !mixed.has(track.id)) mixed.set(track.id, track);
           }
         }
-        const albums = new Map(terms.flatMap(term => catalog.getCachedReleases(term).slice(0, query ? undefined : 4)).map(a => [a.id, a]));
+        const sortedReleases = terms
+          .flatMap(term => catalog.getCachedReleases(term))
+          .sort((a, b) => {
+            const da = a.releaseDate ? Date.parse(a.releaseDate) || 0 : 0;
+            const db = b.releaseDate ? Date.parse(b.releaseDate) || 0 : 0;
+            return db - da;
+          });
+        const albums = new Map<string, MonochromeRelease>();
+        for (const rel of sortedReleases) {
+          if (!albums.has(rel.id)) albums.set(rel.id, rel);
+          if (!query && albums.size >= 16) break;
+        }
         setSelection({ tracks: query ? found[0].tracks : [...mixed.values()], albums: [...albums.values()], total: query ? found[0].total : mixed.size, local: false });
       }
       setLoading(false);

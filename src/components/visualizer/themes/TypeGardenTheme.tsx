@@ -23,7 +23,37 @@ import {
  * crown new clusters while completed lines wither cleanly into obsidian darkness.
  */
 
-const FONT_STACK = '"Playfair Display", Georgia, serif';
+const FONT_STACK =
+  '"Playfair Display", "Noto Sans Devanagari", "Noto Sans Gujarati", "Noto Sans Bengali", "Noto Sans Tamil", "Noto Sans Telugu", "Noto Sans Kannada", "Noto Sans Malayalam", "Noto Sans Gurmukhi", "Noto Sans Arabic", "Noto Sans JP", "Noto Sans KR", "Noto Sans SC", "Noto Sans TC", "Noto Sans Thai", Georgia, sans-serif';
+
+const INDIC_VIRAMA_RE = /[\u094D\u09CD\u0A4D\u0ACD\u0B4D\u0BCD\u0C4D\u0CCD\u0D4D\u200D]$/;
+const graphemeSegmenter =
+  typeof Intl !== 'undefined' && 'Segmenter' in Intl
+    ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+    : null;
+
+/**
+ * Splits lyric text into shaping-safe grapheme/akshara units across Latin, Devanagari/Indic,
+ * Arabic, CJK, and Thai scripts so combining marks (matras/halants) never render with dotted circles.
+ */
+export function segmentBotanicalUnits(text: string): string[] {
+  if (!text) return [];
+  const rawGraphemes: string[] = graphemeSegmenter
+    ? Array.from(graphemeSegmenter.segment(text), (s) => s.segment)
+    : text.match(/\P{M}\p{M}*/gu) ?? Array.from(text);
+
+  const units: string[] = [];
+  for (let i = 0; i < rawGraphemes.length; i++) {
+    let cluster = rawGraphemes[i];
+    // Join Indic halant/virama conjuncts and ZWJ ligatures into one atomic akshara
+    while (INDIC_VIRAMA_RE.test(cluster) && i + 1 < rawGraphemes.length) {
+      i += 1;
+      cluster += rawGraphemes[i];
+    }
+    units.push(cluster);
+  }
+  return units;
+}
 
 const ROSE_NOIR = {
   bg: '#000000',
@@ -813,13 +843,13 @@ export function TypeGardenTheme({
           }
         }
 
-        // 2. Determine target characters revealed so far based on word-by-word sync
+        // 2. Determine target grapheme/akshara units revealed so far based on word-by-word sync
         if (curLine && curLine.text) {
+          const units = segmentBotanicalUnits(curLine.text);
           const sync = resolveWordSyncState(words, snap.timeMs + store.syncOffsetMs);
-          let targetChars = 0;
+          let targetCodeUnits = 0;
 
           if (words.length > 0 && sync.activeWordIndex >= 0) {
-            // Build exact character end offsets per synced word
             const wordCharProgress = Math.min(1, Math.max(0.28, sync.wordProgress * 1.35));
             let searchStart = 0;
             for (let wi = 0; wi <= sync.activeWordIndex; wi++) {
@@ -828,23 +858,32 @@ export function TypeGardenTheme({
               if (foundIdx >= 0) {
                 if (wi < sync.activeWordIndex) {
                   searchStart = foundIdx + wText.length;
-                  targetChars = searchStart;
+                  targetCodeUnits = searchStart;
                 } else {
                   const charsInActive = Math.max(1, Math.ceil(wText.length * wordCharProgress));
-                  targetChars = foundIdx + charsInActive;
+                  targetCodeUnits = foundIdx + charsInActive;
                 }
               }
             }
           } else if (sync.activeWordIndex < 0 && words.length === 0) {
-            targetChars = curLine.text.length;
+            targetCodeUnits = curLine.text.length;
           }
 
-          // Smooth cadence cap (~1 char per ~28ms minimum so long skips still ripple like typing)
-          if (targetChars > st.typedCharCount) {
-            const stepChars = Math.min(targetChars, st.typedCharCount + Math.max(1, Math.ceil(dt / 26)));
-            const slice = curLine.text.slice(st.typedCharCount, stepChars);
-            for (const ch of slice) pushChar(ch);
-            st.typedCharCount = stepChars;
+          let targetUnits = 0;
+          let accCodeUnits = 0;
+          for (let i = 0; i < units.length; i++) {
+            if (accCodeUnits >= targetCodeUnits) break;
+            accCodeUnits += units[i].length;
+            targetUnits = i + 1;
+          }
+
+          // Smooth cadence cap (~1 unit per ~28ms minimum so long skips still ripple like typing)
+          if (targetUnits > st.typedCharCount) {
+            const stepUnits = Math.min(targetUnits, st.typedCharCount + Math.max(1, Math.ceil(dt / 26)));
+            for (let u = st.typedCharCount; u < stepUnits; u++) {
+              pushChar(units[u]);
+            }
+            st.typedCharCount = stepUnits;
             const layoutFn = (canvas as unknown as { _layoutGarden?: (s: boolean) => void })._layoutGarden;
             if (layoutFn) layoutFn(false);
           }

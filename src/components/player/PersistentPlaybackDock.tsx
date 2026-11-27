@@ -535,6 +535,7 @@ export function PersistentPlaybackDock() {
           {/* Sound-Reactive Ambient Underglow Light */}
           <AmbientUnderglow
             subtle={!isHudVisible}
+            bottomStrip={isHudVisible}
             insetClass={isHudVisible ? 'inset-x-6 sm:inset-x-10' : 'inset-x-3'}
             lineInsetClass={isHudVisible ? 'inset-x-10 sm:inset-x-14' : 'inset-x-6'}
           />

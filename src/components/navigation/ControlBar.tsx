@@ -17,7 +17,7 @@ import {
   Sparkles,
   Lock,
   Command,
-  Search,
+  Music,
   SlidersHorizontal,
   Archive,
 } from 'lucide-react';
@@ -276,7 +276,7 @@ export function ControlBar() {
                   isHudVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-95 pointer-events-none'
                 }`}
                 title="Frequencies (/)" aria-label="Search Online Catalog" aria-haspopup="dialog" tabIndex={isHudVisible ? 0 : -1}>
-                <Search size={16} strokeWidth={1.6} />
+                <Music size={16} strokeWidth={1.6} />
                 <AmbientUnderglow insetClass="inset-x-1" lineInsetClass="inset-x-2" />
               </button>
           </div>
@@ -406,8 +406,8 @@ export function ControlBar() {
           aria-label="Search Online Catalog"
           aria-haspopup="dialog"
         >
-          <Search size={16} strokeWidth={1.6} />
-          <AmbientUnderglow insetClass="inset-x-1" lineInsetClass="inset-x-2" subtle />
+          <Music size={16} strokeWidth={1.6} />
+          <AmbientUnderglow insetClass="inset-x-1" lineInsetClass="inset-x-2" />
         </button>
       </div>
 

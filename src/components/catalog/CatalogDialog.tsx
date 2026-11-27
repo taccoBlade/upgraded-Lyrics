@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Disc3, Search, X } from 'lucide-react';
 import { AmbientUnderglow } from '@/components/AmbientUnderglow';
+import { FloraGatekeepLogo } from './FloraGatekeepLogo';
 import styles from './Catalog.module.css';
 
 interface DialogProps {
@@ -74,7 +75,7 @@ interface HeaderProps {
 export function CatalogHeader({ title, query, placeholder, onQuery, onClose, inputRef }: HeaderProps) {
   return (
     <header className={styles.header}>
-      <div className={styles.identity}><span className={styles.brand}>GATEKEEP.</span><h1 tabIndex={-1}>{title}</h1></div>
+      <div className={styles.identity}><FloraGatekeepLogo /><h1 tabIndex={-1}>{title}</h1></div>
       <div className={styles.search}>
         <Search size={16} strokeWidth={1.6} aria-hidden="true" />
         <input ref={inputRef} type="search" aria-label={placeholder} placeholder={placeholder}
