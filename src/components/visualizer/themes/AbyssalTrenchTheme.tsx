@@ -9,6 +9,17 @@ import { useThemeTransition } from '../ThemeTransitionOrchestrator';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
 import { useVirtualizedLyrics } from '@/hooks/useVirtualizedLyrics';
 import { MultilingualText } from '@/lib/typographyEngine';
+import { getDailyVariation } from '@/engine/director';
+import { useHiddenWorld } from '@/hooks/useHiddenWorld';
+import { isFeatureEntitledForCurrentIdentity } from '@/lib/account/entitlements';
+import {
+  resolveHiddenWorldScene,
+  clamp01,
+  smoothstep,
+  easeInOutSine,
+  easeOutCubic,
+  type HiddenWorldSceneState,
+} from '@/engine/hiddenWorlds';
 
 // =========================================================================
 // GLSL Shaders for Cinematic Volumetric Deep-Ocean Atmosphere
@@ -299,7 +310,24 @@ export function AbyssalTrenchTheme({
 
   // Strictly ±1 window size: 1 previous line, 1 active line, 1 upcoming line (3 lines max)
   const { visibleLyrics, localActiveIndex } = useVirtualizedLyrics(rawLyrics, 1);
-  useThemeLifecycle();
+  const abyssStageRef = useRef<HTMLDivElement | null>(null);
+  const { scene: hwScene, isHiddenWorldActive } = useHiddenWorld('abyssal-trench', rawLyrics, abyssStageRef);
+  const dailyAbyss = useMemo(
+    () => getDailyVariation('abyssal-trench', activeTrack?.id || 'default'),
+    [activeTrack?.id]
+  );
+
+  useThemeLifecycle({
+    onFrame: (snap) => {
+      const el = abyssStageRef.current;
+      const d = snap.director;
+      if (!el || !d) return;
+      const outroDarkness = 1 - d.outroProgress * 0.85;
+      const dropLuminance = 1 - d.dropTension * 0.25 + d.dropRelease * 0.35;
+      const brightness = Math.max(0.08, Math.min(1.4, outroDarkness * dropLuminance));
+      el.style.filter = `brightness(${brightness.toFixed(3)})`;
+    },
+  });
 
   const glCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -518,11 +546,16 @@ export function AbyssalTrenchTheme({
     window.addEventListener('resize', resize);
 
     const renderGL = (now: number) => {
+      if (typeof document !== 'undefined' && document.hidden) {
+        animId = requestAnimationFrame(renderGL);
+        return;
+      }
       if (!gl || gl.isContextLost()) {
         setWebglAvailable(false);
         return;
       }
-      const speedMultiplier = reducedMotion ? 0.1 : 1.0;
+      const isPlaying = usePlayerStore.getState().isPlaying;
+      const speedMultiplier = reducedMotion ? 0.1 : isPlaying ? 1.0 : 0.15;
       const elapsed = (now - startTime) * 0.001 * speedMultiplier;
 
       gl.viewport(0, 0, canvas.width, canvas.height);
@@ -789,8 +822,169 @@ export function AbyssalTrenchTheme({
 
     let time = 0;
 
+    const drawFirstContactNode = (
+      x: number,
+      y: number,
+      radius: number,
+      coreColor: string,
+      auraColor: string,
+      alpha: number
+    ) => {
+      if (alpha <= 0.01) return;
+      ctx.save();
+      const grad = ctx.createRadialGradient(x, y, 0, x, y, radius * 5.2);
+      grad.addColorStop(0, coreColor);
+      grad.addColorStop(0.22, auraColor);
+      grad.addColorStop(0.6, `rgba(10, 64, 69, ${(alpha * 0.35).toFixed(3)})`);
+      grad.addColorStop(1, 'rgba(2, 8, 14, 0)');
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(x, y, radius * 5.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Clean vector inner filament ring
+      ctx.strokeStyle = coreColor;
+      ctx.lineWidth = 0.9;
+      ctx.globalAlpha = alpha * 0.55;
+      ctx.beginPath();
+      ctx.arc(x, y, radius * 1.9, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Core point
+      ctx.fillStyle = '#E2EBE9';
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      ctx.arc(x, y, Math.max(1.8, radius * 0.55), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    };
+
+    const drawFirstContactScene = (hw: HiddenWorldSceneState) => {
+      const sec = hw.elapsedMs / 1000;
+      const handoff = hw.phase === 'handoff' ? easeInOutSine(hw.handoffProgress) : 0;
+      const isFullTrack = hw.mode !== 'GAP';
+
+      // Deterministic encounter arc: Form A (cyan resident presence) & Form B (pale teal visitor)
+      const isReduced = hw.reducedMotion;
+      let ax = width * 0.34;
+      let ay = height * 0.4;
+      let bx = width * 0.68;
+      let by = height * 0.46;
+      let aAlpha = smoothstep(0.0, 1.1, sec) * 0.88;
+      let bAlpha = 0;
+      let filamentStrength = 0;
+
+      if (isReduced) {
+        bAlpha = 0.78;
+        filamentStrength = 0.75;
+      } else if (isFullTrack) {
+        const p = hw.trackProgress;
+        if (hw.chapter === 0) {
+          // Chapter 0 (0-20%): Form A holds distance, Form B slowly enters outer rim
+          const approachT = easeOutCubic(p / 0.2);
+          ax = width * (0.28 + approachT * 0.08);
+          ay = height * (0.36 + Math.sin(approachT * 1.4) * 0.04);
+          bx = width * (0.88 - approachT * 0.24);
+          by = height * (0.62 - approachT * 0.14);
+          aAlpha = 0.85;
+          bAlpha = smoothstep(0.04, 0.16, p) * 0.82;
+          filamentStrength = smoothstep(0.15, 0.2, p) * 0.45;
+        } else if (hw.chapter === 1) {
+          // Chapter 1 (20-50%): Recognition & curved equilibrium + delicate filament bridge
+          const t = (p - 0.2) / 0.3;
+          ax = width * (0.36 + Math.sin(t * Math.PI) * 0.06);
+          ay = height * (0.4 + Math.cos(t * Math.PI) * 0.05);
+          bx = width * (0.64 - Math.sin(t * Math.PI) * 0.06);
+          by = height * (0.48 - Math.cos(t * Math.PI) * 0.04);
+          aAlpha = 0.92;
+          bAlpha = 0.9;
+          filamentStrength = 0.85;
+        } else if (hw.chapter === 2) {
+          // Chapter 2 (50-80%): Parallel drift followed by cautious separation
+          const t = (p - 0.5) / 0.3;
+          const sep = smoothstep(0.55, 0.98, t);
+          ax = width * (0.42 - sep * 0.14);
+          ay = height * (0.45 - t * 0.09);
+          bx = width * (0.58 + sep * 0.16);
+          by = height * (0.45 + t * 0.08);
+          aAlpha = 0.88;
+          bAlpha = 0.84;
+          filamentStrength = (1 - smoothstep(0.5, 0.78, t)) * 0.8;
+        } else {
+          // Chapter 3 (80-100%): Descent into Mariana dark negative space
+          const t = easeInOutSine((p - 0.8) / 0.2);
+          ax = width * (0.28 - t * 0.1);
+          ay = height * (0.36 + t * 0.18);
+          bx = width * (0.74 + t * 0.1);
+          by = height * (0.53 + t * 0.16);
+          aAlpha = (1 - t * 0.85) * 0.85;
+          bAlpha = (1 - t * 0.9) * 0.8;
+          filamentStrength = 0;
+        }
+      } else {
+        // Short/Developed/Extended Gap between timed lyrics
+        const gapSec = Math.max(2.0, (hw.gapDurationMs ?? 8000) / 1000);
+        const approachT = easeOutCubic(sec / Math.min(4.8, gapSec * 0.55));
+        ax = width * (0.32 + approachT * 0.09);
+        ay = height * (0.41 - Math.sin(approachT * Math.PI) * 0.05);
+        bx = width * (0.8 - approachT * 0.21);
+        by = height * (0.54 - approachT * 0.09);
+        bAlpha = smoothstep(0.8, 2.2, sec) * 0.88;
+        const distNorm = Math.hypot(bx - ax, by - ay) / Math.max(width, 1);
+        filamentStrength = distNorm < 0.26 ? smoothstep(0.26, 0.17, distNorm) * bAlpha : 0;
+
+        // Subtle horizontal framing alignment on return to vocals
+        if (handoff > 0.01) {
+          ax = ax + (width * 0.3 - ax) * handoff;
+          ay = ay + (height * 0.49 - ay) * handoff;
+          bx = bx + (width * 0.7 - bx) * handoff;
+          by = by + (height * 0.49 - by) * handoff;
+        }
+      }
+
+      const fade = 1 - handoff;
+      aAlpha *= fade;
+      bAlpha *= fade;
+
+      // Delicate connecting filament strictly revealed when the two forms meet
+      if (filamentStrength > 0.02 && bAlpha > 0.05) {
+        const ctrlX = (ax + bx) * 0.5;
+        const ctrlY = (ay + by) * 0.5 - Math.sin((sec * 0.7) + 0.5) * (isReduced ? 0 : 18);
+        ctx.save();
+        ctx.strokeStyle = `rgba(0, 213, 216, ${(filamentStrength * 0.55 * fade).toFixed(3)})`;
+        ctx.lineWidth = 1.15;
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.quadraticCurveTo(ctrlX, ctrlY, bx, by);
+        ctx.stroke();
+
+        // Single traveling recognition mote along filament (strictly time-driven, not audio beat)
+        if (!isReduced) {
+          const tMote = 0.5 + 0.42 * Math.sin(sec * 1.15);
+          const inv = 1 - tMote;
+          const mx = inv * inv * ax + 2 * inv * tMote * ctrlX + tMote * tMote * bx;
+          const my = inv * inv * ay + 2 * inv * tMote * ctrlY + tMote * tMote * by;
+          ctx.fillStyle = '#E2EBE9';
+          ctx.globalAlpha = filamentStrength * 0.85 * fade;
+          ctx.beginPath();
+          ctx.arc(mx, my, 2.0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      drawFirstContactNode(ax, ay, width < 640 ? 4.2 : 5.2, '#00F5FF', 'rgba(0, 213, 216, 0.45)', aAlpha);
+      drawFirstContactNode(bx, by, width < 640 ? 3.8 : 4.6, '#E2EBE9', 'rgba(57, 185, 181, 0.42)', bAlpha);
+    };
+
     const render = () => {
-      const dt = reducedMotion ? 0.005 : 0.016;
+      if (typeof document !== 'undefined' && document.hidden) {
+        animationId = requestAnimationFrame(render);
+        return;
+      }
+      const store = usePlayerStore.getState();
+      const dt = reducedMotion ? 0.005 : store.isPlaying ? 0.016 : 0;
       time += dt;
       lyricPulseRef.current *= 0.94;
 
@@ -1366,13 +1560,15 @@ export function AbyssalTrenchTheme({
       // ---------------------------------------------------------------------
       // LAYER 6: Marine Snow Particulates
       // ---------------------------------------------------------------------
+      // Subtle calm marine snow (step only when actively playing; First Contact renders when in Hidden World)
       for (const p of snowParticles) {
-        p.y += p.speedY;
-        p.x += Math.sin(time * p.swayFreq * 8 + p.phase) * (p.swayAmp * 0.18);
-
-        if (p.y > height + 6) {
-          p.y = -6;
-          p.x = Math.random() * width;
+        if (store.isPlaying) {
+          p.y += p.speedY;
+          p.x += Math.sin(time * p.swayFreq * 8 + p.phase) * (p.swayAmp * 0.18);
+          if (p.y > height + 6) {
+            p.y = -6;
+            p.x = Math.random() * width;
+          }
         }
 
         const snowIllum = getSearchlightIllumination(p.x, p.y);
@@ -1391,6 +1587,27 @@ export function AbyssalTrenchTheme({
           ctx.shadowBlur = 0;
         }
         ctx.fill();
+      }
+
+      if (
+        store.isHiddenWorldsEnabled &&
+        isFeatureEntitledForCurrentIdentity('hiddenWorlds') &&
+        (store.currentTrack.id || store.currentTrack.title)
+      ) {
+        const hw = resolveHiddenWorldScene({
+          trackKey: store.currentTrack.id || store.currentTrack.title || 'unselected',
+          playbackPositionMs: store.currentTimeMs,
+          durationMs: store.durationMs || store.currentTrack.durationMs || 0,
+          syncOffsetMs: store.syncOffsetMs,
+          lyrics: store.lyrics,
+          lyricsStatus: store.lyricsStatus,
+          viewport: { width, height, isMobile: width < 640 },
+          reducedMotion,
+          isPlaying: store.isPlaying,
+        });
+        if (hw.mode !== 'LYRICS_ACTIVE') {
+          drawFirstContactScene(hw);
+        }
       }
 
       if (RENDER_CARTOON_OVERLAYS) {
@@ -1577,11 +1794,13 @@ export function AbyssalTrenchTheme({
 
   return (
     <div
+      ref={abyssStageRef}
       onPointerMove={handlePointerMove}
       onPointerDown={handlePointerDown}
       className={`fixed inset-0 w-screen h-screen overflow-hidden text-white flex flex-col items-center justify-center select-none pt-20 sm:pt-24 pb-24 sm:pb-28 px-6 bg-[#02080E] ${className}`}
       style={{
         background: 'radial-gradient(ellipse at 50% 30%, #071D25 0%, #04141B 45%, #02080E 80%, #010408 100%)',
+        transform: `rotate(${(dailyAbyss.cameraAngleDeg * 0.2).toFixed(3)}deg)`,
       }}
     >
       {/* Framer Liquid Glass Chromatic Dispersion & Refraction Filter (LiquidGlass-Prod) */}
@@ -1809,9 +2028,25 @@ export function AbyssalTrenchTheme({
         )}
       </AnimatePresence>
 
-      {/* Main Kinetic Pelagic Lyrics Container — Liquid Glass Showcase */}
+      {/* Main Kinetic Pelagic Lyrics Container — Fades smoothly during First Contact Hidden World */}
       <div className="relative z-10 w-full max-w-4xl flex flex-col items-center justify-center text-center gap-6 sm:gap-8 px-6">
-        {visibleLyrics.map((item, idx) => {
+        {isHiddenWorldActive ? (
+          hwScene.previousLyric && hwScene.elapsedMs < 1600 ? (
+            <div
+              className="font-super-arcade text-2xl sm:text-4xl tracking-wide text-[#F8FAFC] select-none pointer-events-none transition-opacity duration-500"
+              style={{
+                opacity: clamp01((1 - smoothstep(0.15, 1.45, hwScene.elapsedMs / 1000)) * 0.45),
+              }}
+            >
+              <MultilingualText
+                text={hwScene.previousLyric.text}
+                mode="abyssal-trench"
+                style={{ fontFamily: "'Super Arcade', sans-serif" }}
+              />
+            </div>
+          ) : null
+        ) : (
+          visibleLyrics.map((item, idx) => {
           const isCurrent = idx === localActiveIndex;
           const dist = Math.abs(idx - localActiveIndex);
 
@@ -1827,28 +2062,21 @@ export function AbyssalTrenchTheme({
                 onClick={() => onLineClick?.(item.timeMs)}
                 className="group relative cursor-pointer py-6 sm:py-8 px-6 sm:px-12 max-w-4xl"
               >
-                {/* Seamless Progressive / Eased Blur (Zero Chunky Box, Zero Hard Edges) */}
+                {/* Soft feathered abyssal contrast aura (no sharp rectangular backdrop box) */}
                 <div
-                  className="absolute -inset-8 sm:-inset-16 pointer-events-none -z-10"
+                  className="pointer-events-none absolute -inset-12 sm:-inset-20 -z-10 rounded-full"
                   style={{
-                    backdropFilter: 'blur(36px) saturate(160%)',
-                    WebkitBackdropFilter: 'blur(36px) saturate(160%)',
-                    maskImage:
-                      'radial-gradient(ellipse 70% 65% at 50% 50%, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.7) 40%, rgba(0, 0, 0, 0.2) 65%, transparent 100%)',
-                    WebkitMaskImage:
-                      'radial-gradient(ellipse 70% 65% at 50% 50%, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.7) 40%, rgba(0, 0, 0, 0.2) 65%, transparent 100%)',
                     background:
-                      'radial-gradient(ellipse 65% 60% at 50% 50%, rgba(2, 8, 14, 0.5) 0%, rgba(2, 8, 14, 0.25) 45%, transparent 80%)',
+                      'radial-gradient(closest-side at 50% 50%, rgba(2, 8, 14, 0.42) 0%, rgba(2, 8, 14, 0.16) 55%, transparent 100%)',
                   }}
                   aria-hidden="true"
                 />
 
-                {/* Active Text: Flowing Pacifico with Framer LiquidGlass Chromatic Shader Filter */}
+                {/* Active Text: Clean whitish Super Arcade typography without mirror/liquid distortion */}
                 <div
-                  className="relative font-pacifico text-3xl sm:text-5xl md:text-6xl tracking-wide text-[#F0F8F8] leading-relaxed select-none"
+                  className="relative font-super-arcade text-3xl sm:text-5xl md:text-6xl tracking-wide text-[#F8FAFC] leading-relaxed select-none"
                   style={{
-                    filter: 'url(#framer-liquid-glass)',
-                    textShadow: '0 0 25px rgba(0, 240, 255, 0.45), 0 2px 14px rgba(2, 8, 14, 0.95)',
+                    textShadow: '0 0 22px rgba(248, 250, 252, 0.35), 0 2px 14px rgba(2, 8, 14, 0.92)',
                   }}
                 >
                   {wordTimings.length > 0 ? (
@@ -1862,16 +2090,16 @@ export function AbyssalTrenchTheme({
                             key={wIdx}
                             className={`transition-all duration-200 inline-block ${
                               isWordActive
-                                ? 'text-[#00F0FF] scale-[1.06] drop-shadow-[0_0_24px_rgba(0,240,255,0.95)]'
+                                ? 'text-white scale-[1.05] drop-shadow-[0_0_20px_rgba(255,255,255,0.85)]'
                                 : isWordSung
-                                  ? 'text-[#F0F8F8] drop-shadow-[0_0_12px_rgba(240,248,248,0.5)]'
-                                  : 'text-[#A5C4D4]/50'
+                                  ? 'text-[#E2E8F0] drop-shadow-[0_0_10px_rgba(241,245,249,0.45)]'
+                                  : 'text-[#CBD5E1]/50'
                             }`}
                           >
                             <MultilingualText
                               text={w.text}
                               mode="abyssal-trench"
-                              style={{ fontFamily: "'Pacifico', cursive" }}
+                              style={{ fontFamily: "'Super Arcade', sans-serif" }}
                             />
                           </span>
                         );
@@ -1881,7 +2109,7 @@ export function AbyssalTrenchTheme({
                     <MultilingualText
                       text={item.text}
                       mode="abyssal-trench"
-                      style={{ fontFamily: "'Pacifico', cursive" }}
+                      style={{ fontFamily: "'Super Arcade', sans-serif" }}
                     />
                   )}
                 </div>
@@ -1889,7 +2117,7 @@ export function AbyssalTrenchTheme({
             );
           }
 
-          // Supporting Lines: Exactly 1 previous and 1 upcoming line in Pacifico cursive
+          // Supporting Lines: Clean muted off-white Super Arcade context
           const opacity = dist === 1 ? 0.45 : 0.16;
           const scale = dist === 1 ? 0.94 : 0.86;
 
@@ -1898,7 +2126,7 @@ export function AbyssalTrenchTheme({
               key={`${item.timeMs}-${idx}`}
               layout
               onClick={() => onLineClick?.(item.timeMs)}
-              className="cursor-pointer transition-all duration-300 select-none font-pacifico text-[#8CB4BA] hover:text-[#00D5D8] hover:opacity-85 text-xl sm:text-2xl md:text-3xl tracking-wide drop-shadow-[0_2px_12px_rgba(2,8,14,0.9)]"
+              className="cursor-pointer transition-all duration-300 select-none font-super-arcade text-[#CBD5E1] hover:text-white hover:opacity-85 text-xl sm:text-2xl md:text-3xl tracking-wide drop-shadow-[0_2px_12px_rgba(2,8,14,0.9)]"
               style={{
                 opacity,
                 transform: `scale(${scale})`,
@@ -1907,11 +2135,12 @@ export function AbyssalTrenchTheme({
               <MultilingualText
                 text={item.text}
                 mode="abyssal-trench"
-                style={{ fontFamily: "'Pacifico', cursive" }}
+                style={{ fontFamily: "'Super Arcade', sans-serif" }}
               />
             </motion.div>
           );
-        })}
+        })
+        )}
       </div>
     </div>
   );

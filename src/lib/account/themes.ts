@@ -27,8 +27,9 @@ export function observePreferences(db: GatekeepDatabase) {
     applying = false,
     ready = false;
   function apply() {
-    const s = usePlayerStore.getState(),
-      mode =
+    const s = usePlayerStore.getState();
+    if (s.auditionOriginMode !== null) return;
+    const mode =
         overrides['song/' + s.currentTrack.id] ||
         (s.playingPlaylistId && overrides['playlist/' + s.playingPlaylistId]) ||
         global;
@@ -54,12 +55,16 @@ export function observePreferences(db: GatekeepDatabase) {
       usePlayerStore.getState().setVolume(vol.value);
   });
   const unsub = usePlayerStore.subscribe((s, prev) => {
-    if (!ready || applying) return;
+    if (!ready || applying || s.auditionOriginMode !== null) return;
     if (s.currentTrack.id !== prev.currentTrack.id || s.playingPlaylistId !== prev.playingPlaylistId) {
       apply();
       return;
     }
-    if (s.visualizerMode !== prev.visualizerMode) {
+    const auditionCommitted =
+      prev.auditionOriginMode !== null &&
+      s.auditionOriginMode === null &&
+      s.visualizerMode !== prev.auditionOriginMode;
+    if (s.visualizerMode !== prev.visualizerMode || auditionCommitted) {
       const scope = overrides['song/' + s.currentTrack.id]
         ? 'song'
         : s.playingPlaylistId && overrides['playlist/' + s.playingPlaylistId]

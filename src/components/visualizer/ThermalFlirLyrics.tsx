@@ -8,6 +8,11 @@ import { useThemeTransition } from './ThemeTransitionOrchestrator';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
 import { useVirtualizedLyrics } from '@/hooks/useVirtualizedLyrics';
 import { MultilingualText } from '@/lib/typographyEngine';
+import { useThemeLifecycle } from '@/hooks/useThemeLifecycle';
+import { getDailyVariation } from '@/engine/director';
+import { useHiddenWorld } from '@/hooks/useHiddenWorld';
+import { resolveHiddenWorldScene, clamp01, smoothstep } from '@/engine/hiddenWorlds';
+import { isFeatureEntitledForCurrentIdentity } from '@/lib/account/entitlements';
 
 export interface ThermalFlirLyricsProps {
   className?: string;
@@ -34,6 +39,12 @@ uniform vec3 u_shockwave; // x, y, progress (0..1)
 uniform float u_heat_intensity;
 uniform sampler2D u_album_texture;
 uniform float u_has_album;
+uniform float u_hw_active;
+uniform float u_hw_progress;
+uniform float u_hw_chapter;
+uniform float u_hw_handoff;
+uniform float u_hw_angle;
+uniform float u_hw_reduced;
 
 // Genuine Ironbow thermal gradient mapping:
 // 0.0: deep midnight navy/purple -> 0.25: bruised crimson -> 0.50: vibrant orange -> 0.75: vivid yellow -> 1.0: white-hot
@@ -87,8 +98,43 @@ void main() {
   float scanline = sin(uv.y * u_resolution.y * 0.75 + u_time * 5.0) * 0.015;
   baseHeat += scanline;
 
-  baseHeat = clamp(baseHeat * u_heat_intensity, 0.0, 1.0);
-  vec3 color = ironbow(baseHeat);
+  if (u_hw_active > 0.5) {
+    // Film-under-heat emulsion chapters: edge leak -> slow exposure boundary -> cooling emulsion -> vocal horizon
+    vec2 dir = vec2(cos(u_hw_angle), sin(u_hw_angle));
+    float proj = dot(uv - 0.5, dir) + 0.5;
+    float sweepPos = mix(-0.18, 1.18, clamp(u_hw_progress, 0.0, 1.0));
+    float boundary = smoothstep(sweepPos - 0.22, sweepPos + 0.06, proj);
+    float crest = exp(-pow((proj - sweepPos) * 7.5, 2.0));
+
+    // Chapter thermal modulation (ignition -> saturation -> exhausted emulsion -> cooling)
+    float chIgnition = 1.0 - step(0.5, u_hw_chapter);
+    float chSat = step(0.5, u_hw_chapter) * (1.0 - step(1.5, u_hw_chapter));
+    float chExh = step(1.5, u_hw_chapter) * (1.0 - step(2.5, u_hw_chapter));
+    float chCool = step(2.5, u_hw_chapter);
+
+    float leak = smoothstep(0.32, 0.0, uv.x) * (0.18 + 0.14 * sin(uv.y * 3.1 + u_time * 0.45));
+    float filmHeat = 0.16 + wave2 * 0.14;
+    filmHeat += chIgnition * (leak + crest * 0.34);
+    filmHeat += chSat * ((1.0 - boundary) * 0.22 + crest * 0.44 + leak * 0.5);
+    filmHeat += chExh * (boundary * 0.12 + crest * 0.26);
+    filmHeat += chCool * (0.08 * (1.0 - uv.y) + crest * 0.14);
+
+    // Clamp brightness well below white-flash levels
+    filmHeat = clamp(filmHeat, 0.05, 0.79);
+
+    // Handoff narrows bright heat cleanly into a subtle horizontal backlight band behind incoming vocals
+    float band = exp(-pow((uv.y - 0.5) * 4.2, 2.0));
+    float targetHeat = 0.14 + band * 0.34;
+    float finalFilmHeat = mix(filmHeat, targetHeat, clamp(u_hw_handoff, 0.0, 1.0));
+    if (u_hw_reduced > 0.5) {
+      finalFilmHeat = mix(0.22, 0.42, band);
+    }
+    baseHeat = mix(baseHeat * u_heat_intensity, finalFilmHeat + noise * 0.4, u_hw_active);
+  } else {
+    baseHeat = clamp(baseHeat * u_heat_intensity, 0.0, 1.0);
+  }
+
+  vec3 color = ironbow(clamp(baseHeat, 0.0, 1.0));
   gl_FragColor = vec4(color, 1.0);
 }
 `;
@@ -106,6 +152,12 @@ export function ThermalFlirLyrics({
   const phase = transition.phase;
 
   const rawLyrics = customLyrics || storeLyrics;
+  const flirRootRef = useRef<HTMLDivElement | null>(null);
+  const { scene: hwScene, isHiddenWorldActive } = useHiddenWorld(
+    'thermal-flir',
+    rawLyrics,
+    flirRootRef
+  );
   const { visibleLyrics, localActiveIndex } = useVirtualizedLyrics(rawLyrics, 1);
   const currentLine = localActiveIndex >= 0 && localActiveIndex < visibleLyrics.length ? visibleLyrics[localActiveIndex] : null;
   const prevLine = localActiveIndex > 0 ? visibleLyrics[localActiveIndex - 1]?.text : null;
@@ -129,8 +181,32 @@ export function ThermalFlirLyrics({
   const albumTextureRef = useRef<WebGLTexture | null>(null);
   const loadTextureRef = useRef<((url?: string | null) => void) | null>(null);
 
-  // Stable thermal heat intensity without aggressive flashing
+  // Stable thermal heat intensity + Director drop/outro modulation
   const heatIntensityRef = useRef<number>(1.0);
+  const shockProgressRef = useRef<number>(0.0);
+  const dailyFlir = useMemo(
+    () => getDailyVariation('thermal-flir', activeTrack?.id || 'default'),
+    [activeTrack?.id]
+  );
+
+  useThemeLifecycle({
+    onFrame: (snap) => {
+      const d = snap.director;
+      if (!d) return;
+      if (d.outroProgress > 0.01) {
+        heatIntensityRef.current = Math.max(0.18, 1.0 - d.outroProgress * 0.82);
+      } else if (d.dropRelease > 0.05) {
+        heatIntensityRef.current = 1.0 + d.dropRelease * 0.65;
+        shockProgressRef.current = Math.min(1, (1 - d.dropRelease) * 1.15);
+      } else if (d.dropTension > 0.05) {
+        heatIntensityRef.current = 1.0 - d.dropTension * 0.35;
+        shockProgressRef.current = 0;
+      } else {
+        heatIntensityRef.current = 1.0;
+        shockProgressRef.current = 0;
+      }
+    },
+  });
 
   // Synchronize album artwork texture and heat bloom when track changes
   useEffect(() => {
@@ -281,6 +357,12 @@ export function ThermalFlirLyrics({
     const uHeat = gl.getUniformLocation(prog, 'u_heat_intensity');
     const uAlbum = gl.getUniformLocation(prog, 'u_album_texture');
     const uHasAlbum = gl.getUniformLocation(prog, 'u_has_album');
+    const uHwActive = gl.getUniformLocation(prog, 'u_hw_active');
+    const uHwProgress = gl.getUniformLocation(prog, 'u_hw_progress');
+    const uHwChapter = gl.getUniformLocation(prog, 'u_hw_chapter');
+    const uHwHandoff = gl.getUniformLocation(prog, 'u_hw_handoff');
+    const uHwAngle = gl.getUniformLocation(prog, 'u_hw_angle');
+    const uHwReduced = gl.getUniformLocation(prog, 'u_hw_reduced');
 
     const updateCanvasSize = () => {
       if (!canvas) return;
@@ -298,11 +380,48 @@ export function ThermalFlirLyrics({
     let firstFrameDrawn = false;
     const renderLoop = (timeMs: number) => {
       if (!glRef.current) return;
+      if (typeof document !== 'undefined' && document.hidden) {
+        animFrameRef.current = requestAnimationFrame(renderLoop);
+        return;
+      }
+
+      const store = usePlayerStore.getState();
+      const hw =
+        store.isHiddenWorldsEnabled && isFeatureEntitledForCurrentIdentity('hiddenWorlds')
+          ? resolveHiddenWorldScene({
+            trackKey: store.currentTrack.id || store.currentTrack.title || 'unselected',
+            playbackPositionMs: store.currentTimeMs,
+            durationMs: store.durationMs || store.currentTrack.durationMs || 0,
+            syncOffsetMs: store.syncOffsetMs,
+            lyrics: store.lyrics,
+            lyricsStatus: store.lyricsStatus,
+            viewport: { width: window.innerWidth, height: window.innerHeight },
+            reducedMotion:
+              typeof window !== 'undefined' &&
+              window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+            isPlaying: store.isPlaying,
+          })
+        : null;
+      const inHiddenWorld = Boolean(hw && hw.mode !== 'LYRICS_ACTIVE' && (store.currentTrack.id || store.currentTrack.title));
+      const effectiveShaderTime = inHiddenWorld
+        ? (hw!.effectiveTimeMs * 0.00055)
+        : timeMs * 0.001 * dailyFlir.rippleFreqBias;
+
       gl.viewport(0, 0, canvas.width, canvas.height);
-      if (uTime) gl.uniform1f(uTime, timeMs * 0.001);
+      if (uTime) gl.uniform1f(uTime, effectiveShaderTime);
       if (uRes) gl.uniform2f(uRes, canvas.width, canvas.height);
-      if (uShock) gl.uniform3f(uShock, 0.5, 0.5, 0.0);
+      if (uShock) gl.uniform3f(uShock, 0.5, 0.5, shockProgressRef.current);
       if (uHeat) gl.uniform1f(uHeat, heatIntensityRef.current);
+      if (uHwActive) gl.uniform1f(uHwActive, inHiddenWorld ? 1.0 : 0.0);
+      if (uHwProgress) gl.uniform1f(uHwProgress, hw ? hw.normalizedProgress : 0.0);
+      if (uHwChapter) gl.uniform1f(uHwChapter, hw ? hw.chapter : 0.0);
+      if (uHwHandoff) gl.uniform1f(uHwHandoff, hw ? hw.handoffProgress : 0.0);
+      if (uHwAngle) {
+        const wipeAngles = [0.22, -0.58, 2.35, -2.55];
+        const chIdx = hw ? hw.chapter : 0;
+        gl.uniform1f(uHwAngle, wipeAngles[chIdx % wipeAngles.length] + ((hw?.seed ?? 0) % 100) * 0.002);
+      }
+      if (uHwReduced) gl.uniform1f(uHwReduced, hw?.reducedMotion ? 1.0 : 0.0);
 
       if (albumTextureRef.current) {
         gl.activeTexture(gl.TEXTURE0);
@@ -344,8 +463,16 @@ export function ThermalFlirLyrics({
     };
   }, []);
 
+  const imprintOpacity = useMemo(() => {
+    if (!isHiddenWorldActive || !hwScene.previousLyric) return 0;
+    const sec = hwScene.elapsedMs / 1000;
+    if (sec >= 2.2) return 0;
+    return clamp01((1 - smoothstep(0.35, 2.0, sec)) * 0.42);
+  }, [isHiddenWorldActive, hwScene.previousLyric, hwScene.elapsedMs]);
+
   return (
     <div
+      ref={flirRootRef}
       className={`fixed inset-0 w-screen h-screen overflow-hidden bg-[#02021A] flex flex-col items-center justify-center select-none pt-24 sm:pt-28 pb-28 sm:pb-32 px-6 ${className}`}
     >
       {/* 1. Seamless Anti-Thermal Radiometric Square Anomaly (Pure, Clean Blend without pill headers) */}
@@ -426,69 +553,86 @@ export function ThermalFlirLyrics({
         className="absolute inset-0 w-full h-full object-cover opacity-90 filter saturate-150 pointer-events-none"
       />
 
-      {/* 2. Thermal Kinetic Typography Stage with High-Contrast White-Hot Core */}
+      {/* 2. Thermal Kinetic Typography Stage OR Film-Exposure Imprint */}
       <div className="relative z-20 max-w-5xl px-6 flex flex-col items-center justify-center text-center font-rajdhani">
-        {/* Previous Line Cooling in Bruised Crimson */}
-        {prevLine && (
-          <motion.div
-            initial={{ opacity: 0.6 }}
-            animate={{ opacity: 0.25 }}
-            transition={{ duration: 0.4 }}
-            className="mb-6 pointer-events-none select-none font-roboto-mono"
-          >
-            <span className="text-sm sm:text-base uppercase tracking-wider text-[#D8B4FE] drop-shadow-[0_0_8px_#9333EA]">
-              <MultilingualText text={prevLine} mode="thermal-flir" />
-            </span>
-          </motion.div>
-        )}
-
-        {/* Active Line with Synchronized White-Hot Plasma Vocal Heat */}
-        <AnimatePresence mode="popLayout">
-          {lineWords.length > 0 ? (
-            <motion.div
-              key={`thermal-${activeLineIndex}`}
-              initial={{ opacity: 0, scale: 0.94, filter: 'blur(8px)' }}
-              animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
-              exit={{ opacity: 0, scale: 1.08, filter: 'blur(12px)' }}
-              transition={{ duration: 0.22, ease: 'easeOut' }}
-              className="flex flex-wrap items-center justify-center gap-3 sm:gap-4 md:gap-6 max-w-4xl font-rajdhani"
+        {isHiddenWorldActive ? (
+          hwScene.previousLyric && imprintOpacity > 0.01 ? (
+            <div
+              className="pointer-events-none select-none transition-all duration-300"
+              style={{
+                opacity: imprintOpacity,
+                transform: `translateX(${((hwScene.elapsedMs / 1000) * 14).toFixed(1)}px)`,
+                filter: `blur(${((hwScene.elapsedMs / 1000) * 1.8).toFixed(1)}px)`,
+              }}
             >
-              {lineWords.map((w, idx) => {
-                const isCurrent = idx === activeWordIndex;
-                const isPast = activeWordIndex >= 0 && idx < activeWordIndex;
+              <span className="text-3xl sm:text-5xl md:text-6xl font-bold uppercase tracking-wider text-[#FFB870]">
+                <MultilingualText text={hwScene.previousLyric.text} mode="thermal-flir" />
+              </span>
+            </div>
+          ) : null
+        ) : (
+          <>
+            {/* Previous Line Cooling in Bruised Crimson */}
+            {prevLine && (
+              <motion.div
+                initial={{ opacity: 0.6 }}
+                animate={{ opacity: 0.25 }}
+                transition={{ duration: 0.4 }}
+                className="mb-6 pointer-events-none select-none font-roboto-mono"
+              >
+                <span className="text-sm sm:text-base uppercase tracking-wider text-[#D8B4FE] drop-shadow-[0_0_8px_#9333EA]">
+                  <MultilingualText text={prevLine} mode="thermal-flir" />
+                </span>
+              </motion.div>
+            )}
 
-                return (
-                  <motion.div
-                    key={w.id}
-                    onClick={() => {
-                      if (onLineClick && activeLineIndex >= 0) {
-                        onLineClick(w.startMs);
-                      }
-                    }}
-                    className={`cursor-pointer pointer-events-auto transition-transform leading-tight ${
-                      isCurrent
-                        ? 'text-4xl sm:text-6xl md:text-7xl font-black uppercase tracking-tight text-white scale-110 drop-shadow-[0_0_35px_#FFFFFF]'
-                        : isPast
-                        ? 'text-3xl sm:text-5xl md:text-6xl font-extrabold uppercase tracking-tight text-[#FFDE38] opacity-85 drop-shadow-[0_0_15px_#FF7800]'
-                        : 'text-3xl sm:text-5xl md:text-6xl font-medium uppercase tracking-tight text-[#C026D3] opacity-40'
-                    }`}
-                    style={{
-                      textShadow: isCurrent
-                        ? '0 0 15px #FFFFFF, 0 0 35px #FF7800, 0 0 65px #C80032'
-                        : isPast
-                        ? '0 0 10px #FF7800, 0 0 20px #C80032'
-                        : 'none',
-                    }}
-                  >
-                    <MultilingualText text={w.text} mode="thermal-flir" />
-                  </motion.div>
-                );
-              })}
-            </motion.div>
-          ) : (
-            <div className="font-roboto-mono text-xs uppercase tracking-[0.3em] text-[#FF7800]/60">—</div>
-          )}
-        </AnimatePresence>
+            {/* Active Line with Synchronized White-Hot Plasma Vocal Heat */}
+            <AnimatePresence mode="popLayout">
+              {lineWords.length > 0 ? (
+                <motion.div
+                  key={`thermal-${activeLineIndex}`}
+                  initial={{ opacity: 0, scale: 0.94, filter: 'blur(8px)' }}
+                  animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
+                  exit={{ opacity: 0, scale: 1.08, filter: 'blur(12px)' }}
+                  transition={{ duration: 0.22, ease: 'easeOut' }}
+                  className="flex flex-wrap items-center justify-center gap-3 sm:gap-4 md:gap-6 max-w-4xl font-rajdhani"
+                >
+                  {lineWords.map((w, idx) => {
+                    const isCurrent = idx === activeWordIndex;
+                    const isPast = activeWordIndex >= 0 && idx < activeWordIndex;
+
+                    return (
+                      <motion.div
+                        key={w.id}
+                        onClick={() => {
+                          if (onLineClick && activeLineIndex >= 0) {
+                            onLineClick(w.startMs);
+                          }
+                        }}
+                        className={`cursor-pointer pointer-events-auto transition-transform leading-tight ${
+                          isCurrent
+                            ? 'text-4xl sm:text-6xl md:text-7xl font-black uppercase tracking-tight text-white scale-110 drop-shadow-[0_0_35px_#FFFFFF]'
+                            : isPast
+                            ? 'text-3xl sm:text-5xl md:text-6xl font-extrabold uppercase tracking-tight text-[#FFDE38] opacity-85 drop-shadow-[0_0_15px_#FF7800]'
+                            : 'text-3xl sm:text-5xl md:text-6xl font-medium uppercase tracking-tight text-[#C026D3] opacity-40'
+                        }`}
+                        style={{
+                          textShadow: isCurrent
+                            ? '0 0 15px #FFFFFF, 0 0 35px #FF7800, 0 0 65px #C80032'
+                            : isPast
+                            ? '0 0 10px #FF7800, 0 0 20px #C80032'
+                            : 'none',
+                        }}
+                      >
+                        <MultilingualText text={w.text} mode="thermal-flir" />
+                      </motion.div>
+                    );
+                  })}
+                </motion.div>
+              ) : null}
+            </AnimatePresence>
+          </>
+        )}
       </div>
     </div>
   );

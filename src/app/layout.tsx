@@ -29,8 +29,8 @@ export const metadata: Metadata = {
     title: 'GATEKEEP.',
   },
   icons: {
-    icon: '/icon.svg',
-    apple: '/icon.svg',
+    icon: '/gatekeep-logo.jpg',
+    apple: '/gatekeep-logo.jpg',
   },
 };
 
@@ -40,9 +40,9 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-// Curated Google Fonts collection for 8 distinct visualizer theme typographies
+// Curated Google Fonts collection for distinct visualizer theme typographies
 const THEME_FONTS_URL =
-  'https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=DM+Mono:ital,wght@0,400;0,500;1,400&family=Plus+Jakarta+Sans:ital,wght@0,400;0,600;0,700;0,800;1,700;1,800&family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Archivo:ital,wght@0,400;0,700;0,900;1,900&family=IBM+Plex+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Fira+Code:wght@400;500;600&family=Rajdhani:wght@500;600;700&family=Roboto+Mono:ital,wght@0,400;0,500;0,700;1,400&family=Manrope:wght@400;600;700;800&family=Geist+Mono:wght@400;500;700&family=Bowlby+One+SC&family=Special+Elite&family=Silkscreen:wght@400;700&family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=IBM+Plex+Sans:ital,wght@0,400;0,600;0,700;1,400&display=swap';
+  'https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Space+Grotesk:wght@400;600;700&family=DM+Mono:ital,wght@0,400;0,500;1,400&family=Plus+Jakarta+Sans:ital,wght@0,400;0,600;0,700;0,800;1,700;1,800&family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Archivo:ital,wght@0,400;0,700;0,900;1,900&family=IBM+Plex+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Fira+Code:wght@400;500;600&family=Rajdhani:wght@500;600;700&family=Roboto+Mono:ital,wght@0,400;0,500;0,700;1,400&family=Manrope:wght@400;600;700;800&family=Geist+Mono:wght@400;500;700&family=Bowlby+One+SC&family=Special+Elite&family=Silkscreen:wght@400;700&family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=IBM+Plex+Sans:ital,wght@0,400;0,600;0,700;1,400&display=swap';
 
 // High-fidelity Noto Sans multilingual fallback fonts for Indic, CJK, Arabic, Thai & Cyrillic
 const MULTILINGUAL_FONTS_URL =

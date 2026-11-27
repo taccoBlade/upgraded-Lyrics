@@ -18,6 +18,7 @@ export function ThemeBackgroundCover() {
     'riot-zone',
     'xerox-89',
     'abyssal-trench',
+    'type-garden',
   ].includes(displayedMode);
 
   const albumArt = displayedTrack?.albumArt;
@@ -29,7 +30,8 @@ export function ThemeBackgroundCover() {
       displayedMode === 'constellation' ||
       displayedMode === 'overworld' ||
       displayedMode === 'thermal-flir' ||
-      displayedMode === 'abyssal-trench'
+      displayedMode === 'abyssal-trench' ||
+      displayedMode === 'type-garden'
     ) {
       return 0; // Handled exclusively by bespoke environment canvas / shaders
     }

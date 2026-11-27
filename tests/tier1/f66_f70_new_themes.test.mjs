@@ -108,8 +108,8 @@ suite('Master Expansion: Decommissioned Themes Removed & ThemeRegistry Active', 
       visited.add(usePlayerStore.getState().visualizerMode);
       store.cycleTheme();
     }
-    expect(THEME_MODES).toHaveLength(10);
-    expect(visited.size).toBe(10);
+    expect(THEME_MODES).toHaveLength(11);
+    expect(visited.size).toBe(11);
     expect(VISUALIZER_THEMES.map((theme) => theme.id)).toEqual(THEME_MODES);
     expect(usePlayerStore.getState().visualizerMode).toBe(THEME_MODES[0]);
   });

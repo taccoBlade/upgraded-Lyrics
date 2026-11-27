@@ -18,6 +18,9 @@ import { SpotifyCard3d } from './themes/SpotifyCard3d';
 import { VoidTheme } from './themes/VoidTheme';
 import { OverworldTheme } from './themes/Overworld/OverworldTheme';
 import { AbyssalTrenchTheme } from './themes/AbyssalTrenchTheme';
+import { TypeGardenTheme } from './themes/TypeGardenTheme';
+import { CinematicOglStage } from './director/CinematicOglStage';
+import { VocalAnticipationCue } from './VocalAnticipationCue';
 
 export const LYRIC_SPRING_CONFIG = {
   type: 'spring' as const,
@@ -89,6 +92,7 @@ export interface KineticLyricsProps {
   mode?: VisualizerMode;
   onModeChange?: (mode: VisualizerMode) => void;
   showModeSwitcher?: boolean;
+  isPreview?: boolean;
 }
 
 export function KineticLyrics({
@@ -97,10 +101,14 @@ export function KineticLyrics({
   mode: propMode,
   onModeChange,
   showModeSwitcher = false,
+  isPreview = false,
 }: KineticLyricsProps) {
   const storeLyrics = usePlayerStore((s) => s.lyrics);
+  const activeLineIndex = usePlayerStore((s) => s.activeLineIndex);
+  const currentTrackTitle = usePlayerStore((s) => s.currentTrack.title);
   const storeVisualizerMode = usePlayerStore((s) => s.visualizerMode);
   const setVisualizerMode = usePlayerStore((s) => s.setVisualizerMode);
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const transition = useThemeTransition();
 
   const transitionMode = transition?.displayedMode;
@@ -131,7 +139,7 @@ export function KineticLyrics({
   useEffect(() => {
     if (prevModeRef.current !== activeMode) {
       prevModeRef.current = activeMode;
-      if (typeof window !== 'undefined') {
+      if (!isPreview && typeof window !== 'undefined') {
         try {
           localStorage.setItem('vibesync_visualizer_mode', activeMode);
         } catch {
@@ -140,7 +148,7 @@ export function KineticLyrics({
       }
       if (onModeChange) onModeChange(activeMode);
     }
-  }, [activeMode, onModeChange]);
+  }, [activeMode, onModeChange, isPreview]);
 
   if (!mounted) {
     return (
@@ -170,7 +178,7 @@ export function KineticLyrics({
       )}
 
       {/* Seamless Cinematic Crossfade (Zero Snapping, Overlapping Dissolve) */}
-      <div className="relative w-full h-full flex items-center justify-center">
+      <div ref={stageRef} className="relative w-full h-full flex items-center justify-center">
         <AnimatePresence>
           <motion.div
             key={activeMode}
@@ -190,9 +198,18 @@ export function KineticLyrics({
             {activeMode === 'riot-zone' && <RiotZone lyrics={lyrics} />}
             {activeMode === 'xerox-89' && <Xerox89Lyrics customLyrics={lyrics} />}
             {activeMode === 'abyssal-trench' && <AbyssalTrenchTheme lyrics={lyrics} />}
+            {activeMode === 'type-garden' && <TypeGardenTheme lyrics={lyrics} />}
           </motion.div>
         </AnimatePresence>
       </div>
+      <VocalAnticipationCue
+        mode={activeMode}
+        hasLyrics={lyrics.length > 0}
+        activeLineIndex={activeLineIndex}
+        firstLineTimeMs={lyrics[0]?.timeMs}
+        trackTitle={currentTrackTitle}
+      />
+      <CinematicOglStage activeMode={activeMode} stageRef={stageRef} />
     </div>
   );
 }

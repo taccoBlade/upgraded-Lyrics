@@ -12,11 +12,14 @@ interface OverworldLyricsProps {
   lyrics?: LyricLine[];
   onLineClick?: (timeMs: number) => void;
   accentColor?: string;
+  isHiddenWorldActive?: boolean;
+  hiddenWorldElapsedMs?: number;
 }
 
 export const OverworldLyrics: React.FC<OverworldLyricsProps> = ({
   lyrics: propLyrics,
   onLineClick,
+  isHiddenWorldActive = false,
 }) => {
   const storeLyrics = usePlayerStore((s) => s.lyrics);
   const isIntro = usePlayerStore((s) => s.activeLineIndex === -1 && s.currentTimeMs < 3500);
@@ -90,8 +93,8 @@ export const OverworldLyrics: React.FC<OverworldLyricsProps> = ({
         )}
       </AnimatePresence>
 
-      {/* 2. PURE FLOATING KINETIC MINECRAFT LYRICS STREAM (No containers, No subtitle cards) */}
-      {!isIntro && (
+      {/* 2. PURE FLOATING KINETIC MINECRAFT LYRICS STREAM (Recedes cleanly during Lucid Interval) */}
+      {!isIntro && !isHiddenWorldActive && (
         <div className="w-full flex flex-col items-center translate-y-[9vh]">
           {/* B. ACTIVE LYRIC (Dominant text, bright off-white, electric green word sync, NO container) */}
           <div className="min-h-[64px] sm:min-h-[80px] md:min-h-[96px] w-full grid grid-cols-1 grid-rows-1 items-center justify-items-center">

@@ -62,13 +62,7 @@ export const ConstellationLyrics: React.FC<ConstellationLyricsProps> = ({
     .filter((w) => Boolean(w.text));
 
   if (activeLineIndex === -1 || (!cleanCurrent && cleanWords.length === 0)) {
-    return (
-      <div className="fixed inset-0 pointer-events-none flex items-center justify-center z-20">
-        <div className="font-theme-meta tracking-[0.25em] text-xs sm:text-sm text-amber-200/40 uppercase">
-          ✦ WAITING FOR VOCALS • STARGAZING ACTIVE ✦
-        </div>
-      </div>
-    );
+    return null;
   }
 
   return (
@@ -109,7 +103,7 @@ export const ConstellationLyrics: React.FC<ConstellationLyricsProps> = ({
                   ? { duration: 0.1 }
                   : { duration: 0.22, ease: [0.16, 1, 0.3, 1] }
               }
-              className="col-start-1 row-start-1 flex flex-wrap items-center justify-center gap-x-2.5 sm:gap-x-4 gap-y-1.5 max-w-3xl px-6 sm:px-8 py-2.5 sm:py-3.5 rounded-full bg-black/45 backdrop-blur-xl border border-white/15 shadow-[0_8px_32px_rgba(0,0,0,0.6)] text-center pointer-events-auto"
+              className="col-start-1 row-start-1 flex flex-wrap items-center justify-center gap-x-2.5 sm:gap-x-4 gap-y-1.5 max-w-3xl px-6 sm:px-8 py-2.5 sm:py-3.5 rounded-full bg-black/70 backdrop-blur-xl border border-white/15 shadow-[0_8px_32px_rgba(0,0,0,0.6)] text-center pointer-events-auto"
             >
             {cleanWords.length > 0 ? (
               cleanWords.map((w, wIdx) => {

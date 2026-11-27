@@ -24,6 +24,8 @@ const SHORTCUTS: ShortcutItem[] = [
   { key: '[ / ]', label: 'Nudge Sync Timing', description: 'Fine-tune lyric sync offset (-50ms / +50ms, Shift: 200ms)' },
   { key: '\\', label: 'Reset Sync Offset', description: 'Reset lyric synchronization offset to 0ms' },
   { key: 'F', label: 'Toggle Fullscreen', description: 'Immersive edge-to-edge ambient display' },
+  { key: 'M', label: 'GATEKEEP MINI', description: 'Always-on-top floating lyrics window' },
+  { key: 'O', label: 'OLED Protocol', description: 'Pure black, low brightness & pixel-shift profile' },
   { key: '← / →', label: 'Previous / Next Track', description: 'Navigate through demo track catalog' },
   { key: 'H', label: 'Toggle HUD Visibility', description: 'Hide all controls for distraction-free view' },
   { key: '?', label: 'Shortcuts Cheat Sheet', description: 'Toggle this keyboard shortcut overlay' },

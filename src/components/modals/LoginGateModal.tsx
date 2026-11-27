@@ -13,6 +13,7 @@ import { useLibraryStore } from '@/stores/useLibraryStore';
 import { saveTheme } from '@/lib/account/themes';
 import { getThemeMeta } from '@/components/visualizer/themes/ThemeRegistry';
 import { usePlayerStore, THEME_MODES } from '@/stores/usePlayerStore';
+import { useAccountFeatureAccess } from '@/lib/account/entitlements';
 import styles from './Profile.module.css';
 
 export function ProfileButton() {
@@ -63,6 +64,10 @@ export function LoginGateModal() {
   const [confirmSignOutAll, setConfirmSignOutAll] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState('');
   const [scope, setScope] = useState<'global' | 'song' | 'playlist'>('global');
+  const isOledProtocol = usePlayerStore((s) => s.isOledProtocol);
+  const toggleOledProtocol = usePlayerStore((s) => s.toggleOledProtocol);
+  const setIsMomentsDrawerOpen = usePlayerStore((s) => s.setIsMomentsDrawerOpen);
+  const canUseTheMoment = useAccountFeatureAccess('theMoment');
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const show = () => {
@@ -143,6 +148,44 @@ export function LoginGateModal() {
     setOpen(false);
   }
   const leaveWarning = status !== 'Synced' && user;
+  const accountToolsSection = (
+    <section className={styles.section} aria-labelledby="account-studio-heading">
+      <h2 id="account-studio-heading" className={styles.sectionTitle}>DISPLAY &amp; HIGHLIGHTS</h2>
+      {canUseTheMoment && (
+        <button
+          type="button"
+          className={styles.actionRow}
+          onClick={() => {
+            setOpen(false);
+            setIsMomentsDrawerOpen(true);
+          }}
+        >
+          <span>
+            <span>THE MOMENT · Predicted Highlights</span>
+            <span className={styles.actionMeta}>
+              Detect 10–30s chorus, drop &amp; vocal highlights across themes
+            </span>
+          </span>
+          <span className={styles.actionRight}>Open</span>
+        </button>
+      )}
+      <button
+        type="button"
+        className={styles.actionRow}
+        aria-pressed={isOledProtocol}
+        onClick={toggleOledProtocol}
+      >
+        <span>
+          <span>OLED Protocol</span>
+          <span className={styles.actionMeta}>
+            Pure black, low brightness, pixel-shift &amp; idle dim (may help reduce OLED exposure; cannot guarantee burn-in prevention)
+          </span>
+        </span>
+        <span className={styles.actionRight}>{isOledProtocol ? 'ON' : 'OFF'}</span>
+      </button>
+    </section>
+  );
+
   return (
     open && (
       <dialog
@@ -201,6 +244,7 @@ export function LoginGateModal() {
                   <button className={styles.row} onClick={() => setView('settings')}>
                     Settings
                   </button>
+                  {accountToolsSection}
                 </>
               )}
               {view === 'settings' && (
@@ -403,6 +447,7 @@ export function LoginGateModal() {
               )}
             </>
           )}
+          {!user && accountToolsSection}
           {message && <p role="status" className="mt-2 text-xs text-lime-300">{message}</p>}
         </div>
         <div className={styles.dialogFooter}>

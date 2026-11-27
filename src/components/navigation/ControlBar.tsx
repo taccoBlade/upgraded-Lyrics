@@ -17,7 +17,7 @@ import {
   Sparkles,
   Lock,
   Command,
-  Search,
+  Music,
   SlidersHorizontal,
   Archive,
 } from 'lucide-react';
@@ -41,6 +41,7 @@ export function ControlBar() {
   const toggleSearchDrawer = usePlayerStore((s) => s.toggleSearchDrawer);
   const isSoundLabOpen = usePlayerStore((s) => s.isSoundLabOpen);
   const toggleSoundLab = usePlayerStore((s) => s.toggleSoundLab);
+  const toggleOledProtocol = usePlayerStore((s) => s.toggleOledProtocol);
   const eqBandsDb = usePlayerStore((s) => s.eqBandsDb);
   const preampGainDb = usePlayerStore((s) => s.preampGainDb);
   const stereoBalance = usePlayerStore((s) => s.stereoBalance);
@@ -134,6 +135,15 @@ export function ControlBar() {
       } else if (e.key === 'f' || e.key === 'F') {
         e.preventDefault();
         toggleFullscreen();
+      } else if ((e.key === 'm' || e.key === 'M') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        triggerHaptic('light');
+        window.dispatchEvent(new CustomEvent('gatekeep:toggle-mini'));
+      } else if ((e.key === 'o' || e.key === 'O') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        triggerHaptic('light');
+        playMechanicalClick();
+        toggleOledProtocol();
       } else if (e.key === '?' || (e.shiftKey && e.key === '/')) {
         e.preventDefault();
         triggerHaptic('light');
@@ -227,6 +237,7 @@ export function ControlBar() {
     prevTrack,
     toggleSearchDrawer,
     toggleSoundLab,
+    toggleOledProtocol,
   ]);
 
   return (
@@ -247,7 +258,7 @@ export function ControlBar() {
               triggerHaptic('light');
               playMechanicalClick();
               setIsVaultOpen(true);
-            }} className={`relative hidden sm:flex items-center justify-center h-9 w-9 rounded-full text-red-200/90 bg-black/45 backdrop-blur-2xl ring-1 ring-red-500/25 shadow-[0_0_16px_rgba(239,68,68,0.14)] hover:text-white hover:ring-red-400/45 hover:shadow-[0_0_20px_rgba(239,68,68,0.25)] transition-all duration-200 ${
+            }} className={`relative hidden sm:flex items-center justify-center h-9 w-9 rounded-full text-red-200/90 bg-black/70 backdrop-blur-2xl ring-1 ring-red-500/25 shadow-[0_0_16px_rgba(239,68,68,0.14)] hover:text-white hover:ring-red-400/45 hover:shadow-[0_0_20px_rgba(239,68,68,0.25)] transition-all duration-500 ease-out ${
               isHudVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-95 pointer-events-none'
             }`}
               aria-label="Unreleased Vault" title="Unreleased Vault" aria-haspopup="dialog" tabIndex={isHudVisible ? 0 : -1}>
@@ -255,18 +266,18 @@ export function ControlBar() {
               <AmbientUnderglow insetClass="inset-x-1" lineInsetClass="inset-x-2" subtle crimson />
             </button>
 
-            <div className="relative group p-0.5 rounded-full ring-1 ring-white/10 bg-black/40 backdrop-blur-2xl shadow-[0_2px_8px_rgba(0,0,0,0.3)]">
+            <div className="relative group p-0.5 rounded-full ring-1 ring-white/10 bg-black/70 backdrop-blur-2xl shadow-[0_2px_8px_rgba(0,0,0,0.3)]">
               <InteractiveThemeCapsule />
-              <AmbientUnderglow insetClass="inset-x-3" lineInsetClass="inset-x-5" subtle />
+              <AmbientUnderglow insetClass="inset-x-3" lineInsetClass="inset-x-5" />
             </div>
 
               <button type="button" onClick={() => { triggerHaptic('light'); toggleSearchDrawer(); }}
-                className={`relative hidden sm:flex items-center justify-center h-9 w-9 rounded-full text-neutral-200 bg-black/45 backdrop-blur-2xl ring-1 ring-white/15 shadow-[0_0_16px_rgba(255,255,255,0.06)] hover:text-white hover:ring-white/30 hover:shadow-[0_0_20px_rgba(255,255,255,0.12)] transition-all duration-200 ${
+                className={`relative hidden sm:flex items-center justify-center h-9 w-9 rounded-full text-neutral-200 bg-black/70 backdrop-blur-2xl ring-1 ring-white/15 shadow-[0_0_16px_rgba(255,255,255,0.06)] hover:text-white hover:ring-white/30 hover:shadow-[0_0_20px_rgba(255,255,255,0.12)] transition-all duration-500 ease-out ${
                   isHudVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-95 pointer-events-none'
                 }`}
                 title="Frequencies (/)" aria-label="Search Online Catalog" aria-haspopup="dialog" tabIndex={isHudVisible ? 0 : -1}>
-                <Search size={16} strokeWidth={1.6} />
-                <AmbientUnderglow insetClass="inset-x-1" lineInsetClass="inset-x-2" subtle />
+                <Music size={16} strokeWidth={1.6} />
+                <AmbientUnderglow insetClass="inset-x-1" lineInsetClass="inset-x-2" />
               </button>
           </div>
         </div>
@@ -280,7 +291,7 @@ export function ControlBar() {
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.95 }}
-                transition={{ duration: 0.2 }}
+                transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
                 className="flex items-center gap-1.5 sm:gap-2"
               >
                 {/* Spotify Connection Button */}
@@ -349,13 +360,13 @@ export function ControlBar() {
             triggerHaptic('light');
             setIsShortcutsOpen(true);
           }}
-          className="group flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/40 hover:bg-white/10 border border-white/10 hover:border-white/20 text-neutral-400 hover:text-white transition-all backdrop-blur-xl shadow-[0_2px_10px_rgba(0,0,0,0.4)] cursor-pointer text-[10px] font-mono tracking-wider"
+          className="group flex items-center gap-1.5 text-neutral-400 hover:text-white transition-colors cursor-pointer text-[10px] font-mono tracking-wider drop-shadow-[0_1px_6px_rgba(0,0,0,0.65)]"
           title="Keyboard Shortcuts (?)"
           aria-label="Keyboard Shortcuts"
         >
           <Command size={11} className="text-neutral-400 group-hover:text-white transition-colors" />
           <span className="hidden sm:inline">KEYS</span>
-          <span className="text-[9px] text-neutral-500 group-hover:text-neutral-300 transition-colors px-1 py-0.2 bg-white/5 rounded border border-white/10">?</span>
+          <span className="text-neutral-500 group-hover:text-neutral-300 transition-colors">?</span>
         </button>
       </div>
 
@@ -375,7 +386,7 @@ export function ControlBar() {
             playMechanicalClick();
             setIsVaultOpen(true);
           }}
-          className="relative flex items-center justify-center h-9 w-9 rounded-full text-red-200/90 bg-black/45 backdrop-blur-2xl ring-1 ring-red-500/25 shadow-[0_0_16px_rgba(239,68,68,0.14)] hover:text-white hover:ring-red-400/45 transition-all duration-200"
+          className="relative flex items-center justify-center h-9 w-9 rounded-full text-red-200/90 bg-black/70 backdrop-blur-2xl ring-1 ring-red-500/25 shadow-[0_0_16px_rgba(239,68,68,0.14)] hover:text-white hover:ring-red-400/45 transition-all duration-200"
           aria-label="Unreleased Vault"
           title="Unreleased Vault"
           aria-haspopup="dialog"
@@ -384,20 +395,19 @@ export function ControlBar() {
           <AmbientUnderglow insetClass="inset-x-1" lineInsetClass="inset-x-2" subtle crimson />
         </button>
 
-
         <button
           type="button"
           onClick={() => {
             triggerHaptic('light');
             toggleSearchDrawer();
           }}
-          className="relative flex items-center justify-center h-9 w-9 rounded-full text-neutral-200 bg-black/45 backdrop-blur-2xl ring-1 ring-white/15 shadow-[0_0_16px_rgba(255,255,255,0.06)] hover:text-white hover:ring-white/30 transition-all duration-200"
+          className="relative flex items-center justify-center h-9 w-9 rounded-full text-neutral-200 bg-black/70 backdrop-blur-2xl ring-1 ring-white/15 shadow-[0_0_16px_rgba(255,255,255,0.06)] hover:text-white hover:ring-white/30 transition-all duration-200"
           title="Frequencies (/)"
           aria-label="Search Online Catalog"
           aria-haspopup="dialog"
         >
-          <Search size={16} strokeWidth={1.6} />
-          <AmbientUnderglow insetClass="inset-x-1" lineInsetClass="inset-x-2" subtle />
+          <Music size={16} strokeWidth={1.6} />
+          <AmbientUnderglow insetClass="inset-x-1" lineInsetClass="inset-x-2" />
         </button>
       </div>
 

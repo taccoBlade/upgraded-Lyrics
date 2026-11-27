@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { DEMO_TRACKS, ALL_DEMO_TRACKS, DemoTrack } from '@/data/demoTracks';
 import { LyricLine, cleanLyricText, parseEnhancedWordTimings, isCreditOrMetadataLine, fetchLyrics } from '@/lib/lrclib';
+import type { LyricsStatus } from '@/engine/hiddenWorlds';
 import { QueueManager } from '@/engine/queue';
 import { LyricsService } from '@/engine/sync';
 import type { GatekeepTrack, RepeatMode, DegradationReason, EqualizerPreset } from '@/engine/types';
@@ -33,7 +34,8 @@ export type VisualizerMode =
   | 'void'
   | 'riot-zone'
   | 'xerox-89'
-  | 'abyssal-trench';
+  | 'abyssal-trench'
+  | 'type-garden';
 
 export const THEME_MODES: VisualizerMode[] = [
   'constellation',
@@ -46,6 +48,7 @@ export const THEME_MODES: VisualizerMode[] = [
   'xerox-89',
   'overworld',
   'abyssal-trench',
+  'type-garden',
 ];
 
 export const TESTING_THEME_MODES: VisualizerMode[] = [];
@@ -134,11 +137,15 @@ function getTrackLyrics(trackId: string): LyricLine[] {
 let activeLyricsAbortController: AbortController | null = null;
 
 function triggerDynamicLyricsFetch(trackId: string, title: string, artist: string, durationMs: number) {
-  if (!title || typeof window === 'undefined') return;
+  if (!title || typeof window === 'undefined') {
+    usePlayerStore.getState().setLyricsStatus('unavailable');
+    return;
+  }
   if (activeLyricsAbortController) {
     activeLyricsAbortController.abort();
     activeLyricsAbortController = null;
   }
+  usePlayerStore.getState().setLyricsStatus('loading');
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   activeLyricsAbortController = controller;
   const durationSec = durationMs > 0 ? durationMs / 1000 : undefined;
@@ -147,7 +154,7 @@ function triggerDynamicLyricsFetch(trackId: string, title: string, artist: strin
       if (controller?.signal.aborted) return;
       if (usePlayerStore.getState().currentTrack.id !== trackId) return;
       if (res && res.synced && res.synced.length > 0) {
-        usePlayerStore.getState().setLyrics(res.synced);
+        usePlayerStore.getState().setLyrics(res.synced, 'loaded');
         return;
       }
       if (res && res.plain) {
@@ -156,15 +163,38 @@ function triggerDynamicLyricsFetch(trackId: string, title: string, artist: strin
           const eff = durationMs > 10000 ? durationMs : rawLines.length * 4000;
           const step = Math.floor(eff / (rawLines.length + 1));
           usePlayerStore.getState().setLyrics(
-            rawLines.map((text, idx) => ({ timeMs: Math.max(0, idx * step + 1500), text, isEstimated: true }))
+            rawLines.map((text, idx) => ({ timeMs: Math.max(0, idx * step + 1500), text, isEstimated: true })),
+            'loaded'
           );
+          return;
         }
       }
+      if (res?.isInstrumental) {
+        usePlayerStore.getState().setLyricsStatus('instrumental');
+        return;
+      }
+      usePlayerStore.getState().setLyricsStatus('unavailable');
     })
     .catch((err) => {
       if (err?.name === 'AbortError') return;
       console.warn('[usePlayerStore] Lyrics fetch error:', err);
+      if (usePlayerStore.getState().currentTrack.id === trackId) {
+        usePlayerStore.getState().setLyricsStatus('error');
+      }
     });
+}
+
+function activateTrackInQueue(track: GatekeepTrack) {
+  const existing = queueManager.state.queue.findIndex((t) => t.id === track.id);
+  if (existing >= 0) {
+    queueManager.jumpTo(existing);
+    return;
+  }
+  queueManager.enqueue(track, true);
+  const inserted = queueManager.state.queue.findIndex((t) => t.id === track.id);
+  if (inserted >= 0) {
+    queueManager.jumpTo(inserted);
+  }
 }
 
 export const queueManager = new QueueManager([], -1);
@@ -186,7 +216,9 @@ export interface PlayerState {
   currentTrack: CurrentTrack;
   demoTrackIndex: number;
   lyrics: LyricLine[];
+  lyricsStatus: LyricsStatus;
   activeLineIndex: number;
+  isHiddenWorldsEnabled: boolean;
 
   // Queue Subsystem
   queue: GatekeepTrack[];
@@ -230,9 +262,13 @@ export interface PlayerState {
 
   // Visualizer Mode
   visualizerMode: VisualizerMode;
+  auditionOriginMode: VisualizerMode | null;
   isHudVisible: boolean;
   visualIntensity: 'low' | 'medium' | 'high';
   isThermalAlbumArtMode: boolean;
+  isOledProtocol: boolean;
+  isMomentsDrawerOpen: boolean;
+  activeMomentLoop: { id: string; startMs: number; endMs: number } | null;
 
   // Actions
   setMode: (mode: PlaybackMode) => void;
@@ -257,7 +293,9 @@ export interface PlayerState {
   cycleRepeatMode: () => RepeatMode;
   toggleShuffle: () => boolean;
   jumpToQueueIndex: (index: number) => void;
-  setLyrics: (lyrics: LyricLine[]) => void;
+  setLyrics: (lyrics: LyricLine[], status?: LyricsStatus) => void;
+  setLyricsStatus: (status: LyricsStatus) => void;
+  setHiddenWorldsEnabled: (enabled: boolean) => void;
   selectDemoTrack: (index: number) => void;
   loadCustomTrack: (track: DemoTrack) => void;
   nextTrack: () => void;
@@ -265,11 +303,19 @@ export interface PlayerState {
   seekTo: (timeMs: number) => void;
   clearSeekTarget: () => void;
   setVisualizerMode: (mode: VisualizerMode) => void;
+  startAuditionTheme: (mode: VisualizerMode) => void;
+  commitAuditionTheme: () => void;
+  cancelAuditionTheme: () => void;
   cycleVisualizerMode: () => void;
   cycleTheme: () => void;
+  setIsHudVisible: (visible: boolean) => void;
   toggleHud: () => void;
   setVisualIntensity: (intensity: 'low' | 'medium' | 'high') => void;
   toggleThermalAlbumArt: () => void;
+  toggleOledProtocol: () => void;
+  setIsMomentsDrawerOpen: (open: boolean) => void;
+  toggleMomentsDrawer: () => void;
+  setActiveMomentLoop: (loop: { id: string; startMs: number; endMs: number } | null) => void;
 }
 
 export const EMPTY_TRACK: CurrentTrack = {
@@ -379,7 +425,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   currentTrack: EMPTY_TRACK,
   demoTrackIndex: 0,
   lyrics: [],
+  lyricsStatus: 'idle',
   activeLineIndex: -1,
+  isHiddenWorldsEnabled: true,
   queue: [...queueManager.state.queue],
   queueIndex: queueManager.state.currentIndex,
   repeatMode: queueManager.state.repeatMode,
@@ -399,9 +447,13 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   analysisAvailable: true,
   degradationReason: undefined,
   visualizerMode: 'constellation',
+  auditionOriginMode: null,
   isHudVisible: true,
   visualIntensity: 'medium',
   isThermalAlbumArtMode: true,
+  isOledProtocol: typeof window !== 'undefined' ? (() => { try { return localStorage.getItem('gatekeep_oled_protocol_v1') === '1'; } catch { return false; } })() : false,
+  isMomentsDrawerOpen: false,
+  activeMomentLoop: null,
 
   setIsSearchDrawerOpen: (isSearchDrawerOpen) => set({ isSearchDrawerOpen }),
   toggleSearchDrawer: () => set((state) => ({ isSearchDrawerOpen: !state.isSearchDrawerOpen })),
@@ -609,17 +661,13 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   setPlaybackError: (playbackError) => set({ playbackError }),
 
   setTrack: (track) => {
-    const qIndex = queueManager.state.queue.findIndex((t) => t.id === track.id);
-    if (qIndex >= 0) {
-      queueManager.jumpTo(qIndex);
-    } else {
-      queueManager.enqueue(mapCurrentTrackToGatekeepTrack(track), true);
-    }
+    activateTrackInQueue(mapCurrentTrackToGatekeepTrack(track));
     set({
       currentTrack: track,
       playbackError: null,
       durationMs: track.durationMs || 0,
       currentTimeMs: 0,
+      lyricsStatus: track.id ? 'idle' : 'idle',
       activeLineIndex: -1,
       seekTarget: null,
       queue: [...queueManager.state.queue],
@@ -629,12 +677,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
 
   playingPlaylistId: null,
   playGatekeepTrack: (track: GatekeepTrack, playlistId?: string) => {
-    const qIndex = queueManager.state.queue.findIndex((t) => t.id === track.id);
-    if (qIndex >= 0) {
-      queueManager.jumpTo(qIndex);
-    } else {
-      queueManager.enqueue(track, true);
-    }
+    activateTrackInQueue(track);
     const current = mapGatekeepTrackToCurrentTrack(track);
     const initialLyrics = getTrackLyrics(track.id);
     set({
@@ -643,6 +686,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       playbackError: null,
       playingPlaylistId: playlistId ?? null,
       lyrics: initialLyrics,
+      lyricsStatus: initialLyrics.length > 0 ? 'loaded' : track.title ? 'loading' : 'unavailable',
       durationMs: track.durationMs,
       currentTimeMs: 0,
       activeLineIndex: -1,
@@ -725,6 +769,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         mode: 'demo',
         currentTrack: current,
         lyrics: initialLyrics,
+        lyricsStatus: initialLyrics.length > 0 ? 'loaded' : track.title ? 'loading' : 'unavailable',
         durationMs: track.durationMs,
         currentTimeMs: 0,
         activeLineIndex: -1,
@@ -739,7 +784,10 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     }
   },
 
-  setLyrics: (lyrics) => {
+  setLyricsStatus: (lyricsStatus) => set({ lyricsStatus }),
+  setHiddenWorldsEnabled: (isHiddenWorldsEnabled) => set({ isHiddenWorldsEnabled }),
+
+  setLyrics: (lyrics, status) => {
     const cleanedLyrics = (lyrics || [])
       .filter((line) => line && line.text && !isCreditOrMetadataLine(line.text))
       .map((line) => {
@@ -763,7 +811,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       .filter((line) => line && line.text && !isCreditOrMetadataLine(line.text));
     const { currentTimeMs, syncOffsetMs } = get();
     const newActiveIndex = findActiveLineIndex(cleanedLyrics, currentTimeMs + syncOffsetMs);
-    set({ lyrics: cleanedLyrics, activeLineIndex: newActiveIndex });
+    const nextStatus: LyricsStatus = status ?? (cleanedLyrics.length > 0 ? 'loaded' : 'unavailable');
+    set({ lyrics: cleanedLyrics, activeLineIndex: newActiveIndex, lyricsStatus: nextStatus });
   },
 
   selectDemoTrack: (index: number) => {
@@ -780,9 +829,10 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       demoTrackIndex: safeIndex,
       currentTrack: track,
       lyrics: demo.lyrics,
+      lyricsStatus: demo.lyrics.length > 0 ? 'loaded' : demo.title ? 'loading' : 'unavailable',
       durationMs: demo.durationMs,
       currentTimeMs: 0,
-      activeLineIndex: 0,
+      activeLineIndex: findActiveLineIndex(demo.lyrics, get().syncOffsetMs),
       isPlaying: true,
       seekTarget: 0,
       queue: [...queueManager.state.queue],
@@ -795,19 +845,15 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
 
   loadCustomTrack: (track: DemoTrack) => {
     const current = demoTrackToCurrentTrack(track);
-    const qIndex = queueManager.state.queue.findIndex((t) => t.id === current.id);
-    if (qIndex >= 0) {
-      queueManager.jumpTo(qIndex);
-    } else {
-      queueManager.enqueue(demoTrackToGatekeepTrack(track), true);
-    }
+    activateTrackInQueue(demoTrackToGatekeepTrack(track));
     set({
       mode: 'demo',
       currentTrack: current,
       lyrics: track.lyrics,
+      lyricsStatus: track.lyrics.length > 0 ? 'loaded' : track.title ? 'loading' : 'unavailable',
       durationMs: track.durationMs,
       currentTimeMs: 0,
-      activeLineIndex: 0,
+      activeLineIndex: findActiveLineIndex(track.lyrics, get().syncOffsetMs),
       isPlaying: true,
       seekTarget: 0,
       queue: [...queueManager.state.queue],
@@ -827,9 +873,10 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         mode: 'demo',
         currentTrack: current,
         lyrics: initialLyrics,
+        lyricsStatus: initialLyrics.length > 0 ? 'loaded' : qTrack.title ? 'loading' : 'unavailable',
         durationMs: qTrack.durationMs,
         currentTimeMs: 0,
-        activeLineIndex: 0,
+        activeLineIndex: findActiveLineIndex(initialLyrics, get().syncOffsetMs),
         isPlaying: true,
         seekTarget: 0,
         queue: [...queueManager.state.queue],
@@ -863,9 +910,10 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         mode: 'demo',
         currentTrack: current,
         lyrics: initialLyrics,
+        lyricsStatus: initialLyrics.length > 0 ? 'loaded' : qTrack.title ? 'loading' : 'unavailable',
         durationMs: qTrack.durationMs,
         currentTimeMs: 0,
-        activeLineIndex: 0,
+        activeLineIndex: findActiveLineIndex(initialLyrics, get().syncOffsetMs),
         isPlaying: true,
         seekTarget: 0,
         queue: [...queueManager.state.queue],
@@ -903,7 +951,29 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
 
   setVisualizerMode: (mode) => {
     const validMode = ALL_THEME_MODES.includes(mode) ? mode : 'constellation';
-    set({ visualizerMode: validMode });
+    set({ visualizerMode: validMode, auditionOriginMode: null });
+  },
+
+  startAuditionTheme: (mode) => {
+    const validMode = ALL_THEME_MODES.includes(mode) ? mode : 'constellation';
+    set((state) => ({
+      auditionOriginMode: state.auditionOriginMode ?? state.visualizerMode,
+      visualizerMode: validMode,
+    }));
+  },
+
+  commitAuditionTheme: () => {
+    set({ auditionOriginMode: null });
+  },
+
+  cancelAuditionTheme: () => {
+    set((state) => {
+      if (!state.auditionOriginMode) return state;
+      return {
+        visualizerMode: state.auditionOriginMode,
+        auditionOriginMode: null,
+      };
+    });
   },
 
   cycleVisualizerMode: () => {
@@ -914,10 +984,24 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     const current = get().visualizerMode;
     const currentIndex = THEME_MODES.indexOf(current);
     const nextIndex = currentIndex === -1 ? 0 : (currentIndex + 1) % THEME_MODES.length;
-    set({ visualizerMode: THEME_MODES[nextIndex] });
+    set({ visualizerMode: THEME_MODES[nextIndex], auditionOriginMode: null });
   },
 
+  setIsHudVisible: (isHudVisible) => set({ isHudVisible }),
   toggleHud: () => set((state) => ({ isHudVisible: !state.isHudVisible })),
   setVisualIntensity: (visualIntensity) => set({ visualIntensity }),
   toggleThermalAlbumArt: () => set((state) => ({ isThermalAlbumArtMode: !state.isThermalAlbumArtMode })),
+  toggleOledProtocol: () =>
+    set((state) => {
+      const next = !state.isOledProtocol;
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.setItem('gatekeep_oled_protocol_v1', next ? '1' : '0');
+        } catch {}
+      }
+      return { isOledProtocol: next };
+    }),
+  setIsMomentsDrawerOpen: (isMomentsDrawerOpen) => set({ isMomentsDrawerOpen }),
+  toggleMomentsDrawer: () => set((state) => ({ isMomentsDrawerOpen: !state.isMomentsDrawerOpen })),
+  setActiveMomentLoop: (activeMomentLoop) => set({ activeMomentLoop }),
 }));

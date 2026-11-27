@@ -108,24 +108,29 @@ export class QueueManager implements IQueueManager {
 
   public enqueue(track: GatekeepTrack, playNext = false): void {
     const queue = [...this._state.queue];
-    const originalOrder = [...this._state.originalOrder, track];
+    const originalOrder =
+      playNext && this._state.currentIndex < 0
+        ? [track, ...this._state.originalOrder]
+        : [...this._state.originalOrder, track];
 
     if (playNext && this._state.currentIndex >= 0) {
       queue.splice(this._state.currentIndex + 1, 0, track);
+    } else if (playNext) {
+      queue.unshift(track);
     } else {
       queue.push(track);
     }
 
     const currentIndex = this._state.currentTrack
       ? queue.findIndex((t) => t.id === this._state.currentTrack!.id)
-      : 0;
+      : -1;
 
     this._state = {
       ...this._state,
       queue,
       originalOrder,
       currentIndex,
-      currentTrack: queue[currentIndex] ?? track,
+      currentTrack: currentIndex >= 0 ? queue[currentIndex] : null,
     };
     this.emit();
   }

@@ -20,6 +20,10 @@ import { PersistentPlaybackDock } from '@/components/player/PersistentPlaybackDo
 import { ThemeTransitionOrchestrator } from '@/components/visualizer/ThemeTransitionOrchestrator';
 import { ThemeBackgroundCover } from '@/components/visualizer/ThemeBackgroundCover';
 import { useLibraryStore } from '@/stores/useLibraryStore';
+import { OledProtocolController } from '@/components/oled/OledProtocolController';
+import { MomentsDrawer } from '@/components/moments/MomentsDrawer';
+import { MomentHudController } from '@/components/moments/MomentHudController';
+import { useAccountFeatureAccess } from '@/lib/account/entitlements';
 
 export default function HomePage() {
   const user = useIdentity(s => s.user);
@@ -37,6 +41,9 @@ function PlayerHome({ owner }: { owner: string }) {
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const visualizerMode = usePlayerStore((s) => s.visualizerMode);
   const isHudVisible = usePlayerStore((s) => s.isHudVisible);
+  const isMomentsDrawerOpen = usePlayerStore((s) => s.isMomentsDrawerOpen);
+  const setIsMomentsDrawerOpen = usePlayerStore((s) => s.setIsMomentsDrawerOpen);
+  const canUseTheMoment = useAccountFeatureAccess('theMoment');
 
   useEffect(() => {
     initAuth();
@@ -54,6 +61,7 @@ function PlayerHome({ owner }: { owner: string }) {
     'riot-zone',
     'xerox-89',
     'abyssal-trench',
+    'type-garden',
   ].includes(visualizerMode);
 
   // Player centered when stopped or no track playing
@@ -68,13 +76,13 @@ function PlayerHome({ owner }: { owner: string }) {
         {/* Global Clean Top Navigation */}
         <ControlBar />
 
-        {/* Main Adaptive Workspace Viewport */}
+        {/* Main Adaptive Workspace Viewport (suspended while Moments Studio holds the single active WebGL renderer) */}
         <section
           id="lyrics-viewport"
           className="fixed inset-0 z-10 flex items-center justify-center p-3 sm:p-6 md:p-10 pt-16 sm:pt-20 pb-20 sm:pb-24 pointer-events-none transition-all duration-700 ease-out"
         >
           <div className="w-full h-full flex items-center justify-center pointer-events-auto">
-            <KineticLyrics showModeSwitcher={false} />
+            {!isMomentsDrawerOpen && <KineticLyrics showModeSwitcher={false} />}
           </div>
         </section>
 
@@ -82,7 +90,7 @@ function PlayerHome({ owner }: { owner: string }) {
         <PersistentPlaybackDock />
 
         {/* Minimal Footer Info with 10% Ambient Luminescence */}
-        <footer className={`fixed bottom-3 left-4 sm:left-8 z-20 pointer-events-auto flex items-center gap-2.5 text-[9px] font-mono tracking-widest uppercase transition-all duration-300 ${
+        <footer className={`fixed bottom-3 left-14 sm:left-[6.75rem] z-20 pointer-events-auto flex items-center gap-2.5 text-[9px] font-mono tracking-widest uppercase transition-all duration-500 ease-out ${
           isHudVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-95 pointer-events-none'
         }`}>
           <Link
@@ -101,6 +109,14 @@ function PlayerHome({ owner }: { owner: string }) {
         </footer>
 
         {/* Background Audio Engine & Modals */}
+        <OledProtocolController />
+        <MomentHudController />
+        {canUseTheMoment && (
+          <MomentsDrawer
+            isOpen={isMomentsDrawerOpen}
+            onClose={() => setIsMomentsDrawerOpen(false)}
+          />
+        )}
         <AudioController />
         <MediaSessionSync />
         <SpotifyWebPlayer />

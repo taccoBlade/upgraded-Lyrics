@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useThemeLifecycle } from '@/hooks/useThemeLifecycle';
@@ -9,6 +9,8 @@ import { useThemeTransition } from '../ThemeTransitionOrchestrator';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
 import { useVirtualizedLyrics } from '@/hooks/useVirtualizedLyrics';
 import { MultilingualText } from '@/lib/typographyEngine';
+import { useHiddenWorld } from '@/hooks/useHiddenWorld';
+import { clamp01, smoothstep } from '@/engine/hiddenWorlds';
 
 export function SwissEditorial({
   lyrics: propLyrics,
@@ -23,6 +25,8 @@ export function SwissEditorial({
   const activeTrack = transition.displayedTrack || currentTrack;
   const isHudVisible = usePlayerStore((s) => s.isHudVisible);
   const rawLyrics = propLyrics || storeLyrics;
+  const axiomRootRef = useRef<HTMLDivElement | null>(null);
+  const { scene: hwScene, isHiddenWorldActive } = useHiddenWorld('swiss-editorial', rawLyrics, axiomRootRef);
   const { visibleLyrics, localActiveIndex } = useVirtualizedLyrics(rawLyrics, 5);
 
   const currentLine = localActiveIndex >= 0 && localActiveIndex < visibleLyrics.length ? visibleLyrics[localActiveIndex] : null;
@@ -51,10 +55,37 @@ export function SwissEditorial({
   const isSingleWord = wordCount === 1;
   const isShortStatement = wordCount >= 2 && wordCount <= 4;
   const isMediumPoetic = wordCount > 4 && wordCount <= 8;
-  const isLongEditorial = wordCount > 8;
+
+  // Deterministic AXIOM Editorial Framing Study during Hidden World gaps / instrumentals
+  const editorialStudy = useMemo(() => {
+    if (!isHiddenWorldActive) return null;
+    const sec = hwScene.elapsedMs / 1000;
+    const isExtended = hwScene.shotTier === 'extended' || hwScene.mode !== 'GAP';
+    const studies = [
+      { leftPct: 8.333, widthPct: 66.666, topPct: 22, heightPct: 54 }, // 8-col wide golden crop
+      { leftPct: 25.0, widthPct: 33.333, topPct: 14, heightPct: 70 },  // 4-col tall structural study
+      { leftPct: 16.666, widthPct: 58.333, topPct: 30, heightPct: 38 }, // Horizontal plate
+      { leftPct: 16.666, widthPct: 66.666, topPct: 26, heightPct: 46 }, // Balanced finished empty plate
+    ];
+    const studyIdx = isExtended ? hwScene.chapter : sec < 4.5 ? 0 : sec < 8.5 ? 1 : 2;
+    const activeBox = studies[studyIdx % studies.length];
+    const collapseT = hwScene.hasPrecedingLyric ? clamp01(sec / 1.4) : 1;
+    const entryImpressionOpacity =
+      hwScene.hasPrecedingLyric && sec < 1.8 ? (1 - smoothstep(0.2, 1.6, sec)) * 0.65 : 0;
+    const handoffFade = hwScene.phase === 'handoff' ? 1 - hwScene.handoffProgress : 1;
+
+    return {
+      studyIdx,
+      activeBox: hwScene.phase === 'handoff' ? studies[3] : activeBox,
+      collapseT,
+      entryImpressionOpacity,
+      guideOpacity: Math.max(0, Math.min(1, handoffFade)),
+    };
+  }, [isHiddenWorldActive, hwScene]);
 
   return (
     <div
+      ref={axiomRootRef}
       className={`fixed inset-0 w-screen h-screen overflow-hidden bg-[#060606] text-white flex flex-col justify-between select-none font-sans pt-14 pb-20 sm:pt-16 sm:pb-24 px-4 sm:px-8 md:px-14 ${className}`}
       style={{
         backgroundImage: `
@@ -89,88 +120,163 @@ export function SwissEditorial({
       {/* 3. True 12-Column Modernist Asymmetric Layout Stage */}
       <main className="my-auto w-full max-w-7xl mx-auto grid grid-cols-12 gap-6 sm:gap-8 items-center relative z-10 py-2 sm:py-6 flex-1">
         
-        {/* Dynamic Kinetic Typography Column (Centered responsive layout) */}
-        <div className="col-span-12 lg:col-span-9 flex flex-col items-center text-center justify-center max-w-full font-archivo">
-          
-          {/* Secondary Preceding Lyric Column */}
-          {prevLine && (
-            <motion.div
-              initial={{ opacity: 0, y: -4 }}
-              animate={{ opacity: 0.65, y: 0 }}
-              onClick={() => {
-                if (onLineClick && localActiveIndex > 0) {
-                  onLineClick(visibleLyrics[localActiveIndex - 1].timeMs);
-                }
-              }}
-              className="mb-4 px-3 py-1 bg-white/[0.04] border-l-2 sm:border-l-4 border-[#FF3B30] text-xs sm:text-sm font-ibm-plex-mono uppercase tracking-widest text-neutral-400 max-w-full truncate cursor-pointer hover:opacity-100 transition-opacity text-center"
+        {/* Dynamic Kinetic Typography Column OR Editorial Composition Aperture */}
+        <div className="col-span-12 lg:col-span-9 flex flex-col items-center text-center justify-center max-w-full font-archivo relative min-h-[42vh]">
+          {isHiddenWorldActive && editorialStudy ? (
+            <div
+              className="relative w-full h-[46vh] max-h-[440px] pointer-events-none select-none overflow-hidden"
+              style={{ opacity: editorialStudy.guideOpacity }}
             >
-              <span className="text-[#FF3B30] font-black mr-2.5">[VERSETZUNG]</span>
-              <span className="text-neutral-300 font-semibold">
-                <MultilingualText text={prevLine} mode="swiss-editorial" />
-              </span>
-            </motion.div>
-          )}
+              {/* Grid intersection origin hairline when opening without prior line */}
+              {!hwScene.hasPrecedingLyric && (
+                <div className="absolute inset-0 flex items-center justify-center">
+                  <div className="w-px h-24 bg-white/25" />
+                  <div className="h-px w-24 bg-white/25 absolute" />
+                </div>
+              )}
 
-          {/* Primary Fluid Headline Typography with Content-Aware Sizing */}
-          <AnimatePresence mode="popLayout">
-            {lineWords.length > 0 ? (
-              <motion.div
-                key={`swiss-${activeLineIndex}`}
-                initial={{ opacity: 0, y: 12, scale: 0.99 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -12, scale: 1.01 }}
-                transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                className={`flex flex-wrap items-baseline justify-center gap-x-3 sm:gap-x-5 gap-y-2 sm:gap-y-3 max-w-full break-words ${
-                  isSingleWord ? 'py-4' : ''
-                }`}
+              {/* Previous lyric collapsing into horizontal editorial composition rule */}
+              {hwScene.previousLyric && editorialStudy.entryImpressionOpacity > 0.02 && (
+                <div
+                  className="absolute inset-x-[12%] top-1/2 -translate-y-1/2 border-y border-white/25 py-2 transition-all duration-500"
+                  style={{
+                    opacity: editorialStudy.entryImpressionOpacity,
+                    transform: `translateY(-50%) scaleY(${(1 - editorialStudy.collapseT * 0.72).toFixed(3)})`,
+                  }}
+                >
+                  <p className="text-lg sm:text-2xl font-black uppercase tracking-tight text-white/80 truncate">
+                    <MultilingualText text={hwScene.previousLyric.text} mode="swiss-editorial" />
+                  </p>
+                </div>
+              )}
+
+              {/* Sliding 12-Column Aligned Aperture Plate with Clean Corner Crop Marks & 60 FPS Vernier */}
+              <div
+                className="absolute border border-white/40 bg-white/[0.045] transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] shadow-[inset_0_0_40px_rgba(255,255,255,0.03)]"
+                style={{
+                  left: `${editorialStudy.activeBox.leftPct}%`,
+                  width: `${editorialStudy.activeBox.widthPct}%`,
+                  top: `${editorialStudy.activeBox.topPct}%`,
+                  height: `${editorialStudy.activeBox.heightPct}%`,
+                }}
               >
-                {lineWords.map((w, wIdx) => {
-                  const isCurrent = wIdx === activeWordIndex;
-                  const isPast = activeWordIndex >= 0 && wIdx < activeWordIndex;
+                {/* Clean Swiss crop marks */}
+                <span className="absolute -top-1.5 -left-1.5 w-3.5 h-3.5 border-t-2 border-l-2 border-[#FF3B30]" />
+                <span className="absolute -top-1.5 -right-1.5 w-3.5 h-3.5 border-t-2 border-r-2 border-white/80" />
+                <span className="absolute -bottom-1.5 -left-1.5 w-3.5 h-3.5 border-b-2 border-l-2 border-white/80" />
+                <span className="absolute -bottom-1.5 -right-1.5 w-3.5 h-3.5 border-b-2 border-r-2 border-[#FF3B30]" />
 
-                  return (
-                    <motion.span
-                      key={w.id}
-                      onClick={() => {
-                        if (onLineClick && activeLineIndex >= 0) {
-                          onLineClick(w.startMs);
-                        }
-                      }}
-                      className={`cursor-pointer pointer-events-auto uppercase transition-all duration-150 leading-[0.92] select-none break-words ${
-                        isCurrent
-                          ? 'font-black tracking-tighter bg-[#FF3B30] text-black px-3.5 sm:px-6 py-1 sm:py-1.5 shadow-2xl inline-block ring-4 ring-[#FF3B30]/30 z-10'
-                          : isPast
-                          ? 'font-black tracking-tighter text-white opacity-95 hover:text-[#FF3B30]'
-                          : 'font-extrabold tracking-tight text-neutral-400 opacity-40 hover:opacity-85'
-                      } ${
-                        isSingleWord
-                          ? isCurrent
-                            ? 'text-[clamp(3.5rem,11vw,9.5rem)]'
-                            : 'text-[clamp(3rem,9vw,8rem)]'
-                          : isShortStatement
-                          ? isCurrent
-                            ? 'text-[clamp(2.8rem,7.5vw,6.5rem)]'
-                            : 'text-[clamp(2.4rem,6vw,5.5rem)]'
-                          : isMediumPoetic
-                          ? isCurrent
-                            ? 'text-[clamp(2.2rem,5.5vw,4.8rem)]'
-                            : 'text-[clamp(1.9rem,4.5vw,4rem)]'
-                          : isCurrent
-                          ? 'text-[clamp(1.8rem,4vw,3.6rem)]'
-                          : 'text-[clamp(1.5rem,3.2vw,2.8rem)]'
-                      }`}
-                    >
-                      <MultilingualText text={w.text} mode="swiss-editorial" />
-                    </motion.span>
-                  );
-                })}
-              </motion.div>
-            ) : (
-              <div className="font-ibm-plex-mono text-sm uppercase tracking-[0.3em] text-[#FF3B30] border-l-4 border-[#FF3B30] pl-4 py-2 font-black">
-                [ EDITION READY // SWISS GRID ACTIVE ]
+                {/* 60 FPS GPU-composited vernier measurement rule driven by --hw-osc */}
+                <div
+                  className="absolute inset-y-0 w-px bg-[#FF3B30]/75"
+                  style={{
+                    left: 'calc(10% + var(--hw-osc, 0.5) * 80%)',
+                  }}
+                />
+                <div
+                  className="absolute inset-x-0 h-px bg-white/25"
+                  style={{
+                    top: 'calc(20% + (1 - var(--hw-osc, 0.5)) * 60%)',
+                  }}
+                />
+
+                {/* Top plate label & progress bar */}
+                <div className="absolute top-3 left-3.5 right-3.5 flex items-center justify-between text-[10px] font-ibm-plex-mono tracking-[0.2em] uppercase text-white/85">
+                  <span className="flex items-center gap-2">
+                    <span className="w-2 h-2 bg-[#FF3B30] inline-block" />
+                    PLATE § 0{hwScene.chapter + 1} · {hwScene.mode === 'GAP' ? 'REST' : 'INSTRUMENTAL'}
+                  </span>
+                  <span className="text-white/50">12-COL STUDY</span>
+                </div>
+
+                {/* Fine progress hairline along bottom plate rule */}
+                <div className="absolute inset-x-3.5 bottom-3 h-px bg-white/15">
+                  <div
+                    className="h-full bg-[#FF3B30]"
+                    style={{ width: 'calc(var(--hw-progress, 0) * 100%)' }}
+                  />
+                </div>
               </div>
-            )}
-          </AnimatePresence>
+            </div>
+          ) : (
+            <>
+              {/* Secondary Preceding Lyric Column */}
+              {prevLine && (
+                <motion.div
+                  initial={{ opacity: 0, y: -4 }}
+                  animate={{ opacity: 0.65, y: 0 }}
+                  onClick={() => {
+                    if (onLineClick && localActiveIndex > 0) {
+                      onLineClick(visibleLyrics[localActiveIndex - 1].timeMs);
+                    }
+                  }}
+                  className="mb-4 px-3 py-1 bg-white/[0.04] border-l-2 sm:border-l-4 border-[#FF3B30] text-xs sm:text-sm font-ibm-plex-mono uppercase tracking-widest text-neutral-400 max-w-full truncate cursor-pointer hover:opacity-100 transition-opacity text-center"
+                >
+                  <span className="text-[#FF3B30] font-black mr-2.5">[VERSETZUNG]</span>
+                  <span className="text-neutral-300 font-semibold">
+                    <MultilingualText text={prevLine} mode="swiss-editorial" />
+                  </span>
+                </motion.div>
+              )}
+
+              {/* Primary Fluid Headline Typography with Content-Aware Sizing */}
+              <AnimatePresence mode="popLayout">
+                {lineWords.length > 0 ? (
+                  <motion.div
+                    key={`swiss-${activeLineIndex}`}
+                    initial={{ opacity: 0, y: 12, scale: 0.99 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -12, scale: 1.01 }}
+                    transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                    className={`flex flex-wrap items-baseline justify-center gap-x-3 sm:gap-x-5 gap-y-2 sm:gap-y-3 max-w-full break-words ${
+                      isSingleWord ? 'py-4' : ''
+                    }`}
+                  >
+                    {lineWords.map((w, wIdx) => {
+                      const isCurrent = wIdx === activeWordIndex;
+                      const isPast = activeWordIndex >= 0 && wIdx < activeWordIndex;
+
+                      return (
+                        <motion.span
+                          key={w.id}
+                          onClick={() => {
+                            if (onLineClick && activeLineIndex >= 0) {
+                              onLineClick(w.startMs);
+                            }
+                          }}
+                          className={`cursor-pointer pointer-events-auto uppercase transition-all duration-150 leading-[0.92] select-none break-words ${
+                            isCurrent
+                              ? 'font-black tracking-tighter bg-[#FF3B30] text-black px-3.5 sm:px-6 py-1 sm:py-1.5 shadow-2xl inline-block ring-4 ring-[#FF3B30]/30 z-10'
+                              : isPast
+                              ? 'font-black tracking-tighter text-white opacity-95 hover:text-[#FF3B30]'
+                              : 'font-extrabold tracking-tight text-neutral-400 opacity-40 hover:opacity-85'
+                          } ${
+                            isSingleWord
+                              ? isCurrent
+                                ? 'text-[clamp(3.5rem,11vw,9.5rem)]'
+                                : 'text-[clamp(3rem,9vw,8rem)]'
+                              : isShortStatement
+                              ? isCurrent
+                                ? 'text-[clamp(2.8rem,7.5vw,6.5rem)]'
+                                : 'text-[clamp(2.4rem,6vw,5.5rem)]'
+                              : isMediumPoetic
+                              ? isCurrent
+                                ? 'text-[clamp(2.2rem,5.5vw,4.8rem)]'
+                                : 'text-[clamp(1.9rem,4.5vw,4rem)]'
+                              : isCurrent
+                              ? 'text-[clamp(1.8rem,4vw,3.6rem)]'
+                              : 'text-[clamp(1.5rem,3.2vw,2.8rem)]'
+                          }`}
+                        >
+                          <MultilingualText text={w.text} mode="swiss-editorial" />
+                        </motion.span>
+                      );
+                    })}
+                  </motion.div>
+                ) : null}
+              </AnimatePresence>
+            </>
+          )}
         </div>
 
         {/* Right Architectural Asymmetric Photo Column: High-contrast B&W Print with Figure Caption */}

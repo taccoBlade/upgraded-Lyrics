@@ -13,6 +13,16 @@ import {
   colorWithAlpha,
 } from './constellationGeometry';
 import { ConstellationPalette } from './paletteExtractor';
+import { isFeatureEntitledForCurrentIdentity } from '@/lib/account/entitlements';
+import {
+  resolveHiddenWorldScene,
+  createSeededRng,
+  clamp01,
+  easeOutCubic,
+  easeInOutSine,
+  smoothstep,
+  type HiddenWorldSceneState,
+} from '@/engine/hiddenWorlds';
 
 interface BackgroundStar {
   x: number;
@@ -82,6 +92,25 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
   const prevNodesRef = useRef<StarNode[]>(nodes);
   const prevWordsRef = useRef<LyricWord[]>(words);
   const enterStartTimeRef = useRef<number>(performance.now());
+  const prevSceneModeRef = useRef<string>('LYRICS_ACTIVE');
+  const hwAnchorRef = useRef<{ x: number; y: number } | null>(null);
+  const hwContractNodesRef = useRef<StarNode[]>([]);
+
+  // Bounded deterministic chart cache (max 2 charts stored for crossfade without allocation churn)
+  interface ChartPoint {
+    x: number;
+    y: number;
+    size: number;
+    tickAngle: number;
+  }
+  interface StellarChart {
+    key: string;
+    anchors: [ChartPoint, ChartPoint, ChartPoint];
+    points: ChartPoint[];
+    edges: [number, number][];
+    arcSplitIndex: number;
+  }
+  const chartCacheRef = useRef<Map<string, StellarChart>>(new Map());
 
   // Detect line changes: hand-off between constellations
   useEffect(() => {
@@ -150,6 +179,321 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
     const resizeObserver = new ResizeObserver(handleResize);
     resizeObserver.observe(canvas);
 
+    const buildChart = (
+      chartKey: string,
+      seed: number,
+      width: number,
+      height: number,
+      isReduced: boolean,
+      anchorOrigin: { x: number; y: number } | null
+    ): StellarChart => {
+      const existing = chartCacheRef.current.get(chartKey);
+      if (existing) return existing;
+
+      const rng = createSeededRng(seed);
+      const isMobile = width < 640;
+      const safeLeft = width * (isMobile ? 0.12 : 0.15);
+      const safeRight = width * (isMobile ? 0.88 : 0.85);
+      const safeTop = height * (isMobile ? 0.16 : 0.18);
+      const safeBottom = height * (isMobile ? 0.68 : 0.72);
+      const spanW = Math.max(120, safeRight - safeLeft);
+      const spanH = Math.max(120, safeBottom - safeTop);
+
+      // Three quiet distant triangulation anchors when opening without preceding lyrics
+      const anchors: [ChartPoint, ChartPoint, ChartPoint] = [
+        {
+          x: safeLeft + spanW * (0.14 + rng() * 0.18),
+          y: safeTop + spanH * (0.18 + rng() * 0.25),
+          size: isReduced ? 4 : 4.6,
+          tickAngle: rng() * Math.PI * 2,
+        },
+        {
+          x: safeLeft + spanW * (0.58 + rng() * 0.24),
+          y: safeTop + spanH * (0.14 + rng() * 0.26),
+          size: isReduced ? 4 : 4.2,
+          tickAngle: rng() * Math.PI * 2,
+        },
+        {
+          x: safeLeft + spanW * (0.32 + rng() * 0.3),
+          y: safeTop + spanH * (0.64 + rng() * 0.2),
+          size: isReduced ? 4 : 4.8,
+          tickAngle: rng() * Math.PI * 2,
+        },
+      ];
+
+      const pointCount = isReduced ? 5 : isMobile ? 6 : 8;
+      const points: ChartPoint[] = [];
+      const startPt = anchorOrigin
+        ? {
+            x: Math.max(safeLeft, Math.min(safeRight, anchorOrigin.x)),
+            y: Math.max(safeTop, Math.min(safeBottom, anchorOrigin.y)),
+            size: 5.2,
+            tickAngle: rng() * Math.PI * 2,
+          }
+        : anchors[0];
+      points.push(startPt);
+
+      let cursorX = startPt.x;
+      let cursorY = startPt.y;
+      let heading = rng() * Math.PI * 2;
+      for (let i = 1; i < pointCount; i++) {
+        // Asymmetric celestial survey steps (restrained negative-space jumps)
+        heading += (rng() < 0.5 ? -1 : 1) * (0.55 + rng() * 1.15);
+        const step = Math.min(spanW, spanH) * (0.18 + rng() * 0.18);
+        let nx = cursorX + Math.cos(heading) * step * 1.35;
+        let ny = cursorY + Math.sin(heading) * step * 0.85;
+        if (nx < safeLeft || nx > safeRight) {
+          heading = Math.PI - heading;
+          nx = Math.max(safeLeft, Math.min(safeRight, cursorX + Math.cos(heading) * step));
+        }
+        if (ny < safeTop || ny > safeBottom) {
+          heading = -heading;
+          ny = Math.max(safeTop, Math.min(safeBottom, cursorY + Math.sin(heading) * step));
+        }
+        points.push({
+          x: nx,
+          y: ny,
+          size: isMobile ? 3.4 + rng() * 1.6 : 4.0 + rng() * 2.0,
+          tickAngle: heading + Math.PI * 0.5,
+        });
+        cursorX = nx;
+        cursorY = ny;
+      }
+
+      const edges: [number, number][] = [];
+      for (let i = 1; i < points.length; i++) {
+        edges.push([i - 1, i]);
+      }
+      // Subtle triangulation cross-chord in larger atlas phase
+      if (points.length >= 6) {
+        edges.push([1, 4]);
+      }
+
+      const chart: StellarChart = {
+        key: chartKey,
+        anchors,
+        points,
+        edges,
+        arcSplitIndex: Math.max(2, Math.floor(points.length * 0.5)),
+      };
+
+      if (chartCacheRef.current.size > 6) {
+        chartCacheRef.current.clear();
+      }
+      chartCacheRef.current.set(chartKey, chart);
+      return chart;
+    };
+
+    const drawCartographyScene = (
+      scene: HiddenWorldSceneState,
+      width: number,
+      height: number,
+      now: number,
+      currentPalette: ConstellationPalette,
+      isMobile: boolean,
+      isReduced: boolean
+    ) => {
+      const elapsedSec = scene.elapsedMs / 1000;
+      const isFullTrack = scene.mode === 'INSTRUMENTAL' || scene.mode === 'NO_TIMED_LYRICS' || scene.mode === 'LOADING' || scene.mode === 'ERROR';
+
+      // Multi-chart progression inside extended instrumental breaks (>16s) or full-track chapters
+      const chartCycleMs = 16000;
+      const chartStage = isFullTrack ? scene.chapter : Math.min(3, Math.floor(scene.elapsedMs / chartCycleMs));
+      const stageLocalSec = isFullTrack
+        ? (scene.elapsedMs % 24000) / 1000
+        : (scene.elapsedMs % chartCycleMs) / 1000;
+
+      const chartKey = `${scene.intervalId}:w${Math.round(width)}:h${Math.round(height)}:c${chartStage}`;
+      const chartSeed = (scene.seed + chartStage * 7919) | 0;
+      const chart = buildChart(
+        chartKey,
+        chartSeed,
+        width,
+        height,
+        isReduced,
+        scene.hasPrecedingLyric && chartStage === 0 ? hwAnchorRef.current : null
+      );
+
+      // Virtual camera pullback revealing larger structure without any spinning sphere
+      const pullbackMax = isReduced ? 0 : 0.085;
+      const pullProgress = isFullTrack
+        ? smoothstep(0.05, 0.72, scene.trackProgress)
+        : smoothstep(1.5, Math.min(11, Math.max(3.2, (scene.gapDurationMs ?? 10000) / 1000)), elapsedSec);
+      const cameraScale = 1 - pullProgress * pullbackMax * (1 - scene.handoffProgress * 0.85);
+
+      const handoffFade = scene.phase === 'handoff' ? 1 - easeOutCubic(scene.handoffProgress) : 1;
+
+      // Full-track closing chapter (80–100%) gracefully folds toward single distant star
+      const convergenceT =
+        isFullTrack && scene.trackProgress > 0.82
+          ? easeInOutSine((scene.trackProgress - 0.82) / 0.18)
+          : 0;
+      const finalStarX = chart.points[0]?.x ?? width * 0.5;
+      const finalStarY = chart.points[0]?.y ?? height * 0.42;
+
+      ctx.save();
+      ctx.translate(width * 0.5, height * 0.44);
+      ctx.scale(cameraScale, cameraScale);
+      ctx.translate(-width * 0.5, -height * 0.44);
+
+      // 1. Entry contraction from previous lyric stars OR three distant anchor stars
+      const contractNodes = hwContractNodesRef.current;
+      const anchor = hwAnchorRef.current;
+      if (scene.hasPrecedingLyric && chartStage === 0 && contractNodes.length > 0 && anchor && elapsedSec < 2.4) {
+        const contractT = easeOutCubic(elapsedSec / 1.45);
+        const remnantAlpha = (1 - smoothstep(1.4, 2.3, elapsedSec)) * 0.55 * handoffFade;
+        if (remnantAlpha > 0.01) {
+          for (let i = 0; i < contractNodes.length; i++) {
+            const cn = contractNodes[i];
+            const px = cn.x + (anchor.x - cn.x) * contractT;
+            const py = cn.y + (anchor.y - cn.y) * contractT;
+            ctx.fillStyle = '#FFFFFF';
+            ctx.globalAlpha = remnantAlpha * 0.85;
+            ctx.beginPath();
+            ctx.arc(px, py, 2.1, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      } else if (!scene.hasPrecedingLyric || chartStage === 0) {
+        // Three distant quiet anchors present in dark space
+        const anchorIntro = smoothstep(0.0, 0.9, elapsedSec);
+        const anchorAlpha = 0.42 * anchorIntro * (1 - convergenceT * 0.85) * handoffFade;
+        if (anchorAlpha > 0.01) {
+          for (let a = 0; a < chart.anchors.length; a++) {
+            const ap = chart.anchors[a];
+            drawCelestialStar(ctx, ap.x, ap.y, ap.size * 2.1, currentPalette.starActive, false, anchorAlpha, 0);
+          }
+        }
+      }
+
+      // 2. Discover stars sequentially and reveal celestial navigation lines via stroke-length progression
+      const discoverWindowSec = scene.shotTier === 'micro' ? Math.max(1.4, ((scene.gapDurationMs ?? 3000) / 1000) * 0.7) : 9.0;
+      const chartT = clamp01((elapsedSec < 2.2 && chartStage === 0 ? elapsedSec * 0.35 : stageLocalSec) / discoverWindowSec);
+      const totalEdges = chart.edges.length;
+
+      // Single guide line out from anchor during initial entry
+      if (elapsedSec < 2.2 && chartStage === 0 && chart.points.length >= 2) {
+        const guideT = easeOutCubic(elapsedSec / 1.8);
+        const p0 = chart.points[0];
+        const p1 = chart.points[1];
+        const gx = p0.x + (p1.x - p0.x) * guideT;
+        const gy = p0.y + (p1.y - p0.y) * guideT;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.48)';
+        ctx.lineWidth = 1.05;
+        ctx.globalAlpha = guideT * handoffFade;
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(gx, gy);
+        ctx.stroke();
+      }
+
+      // Edges with incomplete-arc -> atlas -> retire oldest segments behavior
+      for (let eIdx = 0; eIdx < totalEdges; eIdx++) {
+        const [fromIdx, toIdx] = chart.edges[eIdx];
+        const p1 = chart.points[fromIdx];
+        const p2 = chart.points[toIdx];
+        if (!p1 || !p2) continue;
+
+        const segStart = (eIdx / totalEdges) * 0.82;
+        const segLen = Math.max(0.12, 1 / totalEdges);
+        const rawProgress = clamp01((chartT - segStart) / segLen);
+        if (rawProgress <= 0.005) continue;
+
+        // Retire oldest connections gently once chart progresses past extended midpoint
+        const retireFade =
+          chartStage >= 2 && eIdx < 2
+            ? 1 - smoothstep(0.45, 0.88, chartT) * 0.78
+            : 1;
+
+        const x1 = p1.x + (finalStarX - p1.x) * convergenceT;
+        const y1 = p1.y + (finalStarY - p1.y) * convergenceT;
+        const x2 = p2.x + (finalStarX - p2.x) * convergenceT;
+        const y2 = p2.y + (finalStarY - p2.y) * convergenceT;
+        const ex = x1 + (x2 - x1) * rawProgress;
+        const ey = y1 + (y2 - y1) * rawProgress;
+
+        const lineAlpha = 0.52 * retireFade * (1 - convergenceT * 0.9) * handoffFade;
+        if (lineAlpha <= 0.01) continue;
+
+        ctx.save();
+        ctx.strokeStyle = eIdx >= chart.arcSplitIndex - 1 ? '#FFFFFF' : currentPalette.starActive;
+        ctx.lineWidth = 1.1;
+        ctx.lineCap = 'round';
+        ctx.globalAlpha = lineAlpha;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+
+        // Astronomical tick at segment midpoint
+        if (rawProgress > 0.65 && !isMobile) {
+          const mx = (x1 + x2) * 0.5;
+          const my = (y1 + y2) * 0.5;
+          const ang = Math.atan2(y2 - y1, x2 - x1) + Math.PI * 0.5;
+          ctx.globalAlpha = lineAlpha * 0.55;
+          ctx.beginPath();
+          ctx.moveTo(mx - Math.cos(ang) * 3.5, my - Math.sin(ang) * 3.5);
+          ctx.lineTo(mx + Math.cos(ang) * 3.5, my + Math.sin(ang) * 3.5);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Discovered star vertices
+      for (let i = 0; i < chart.points.length; i++) {
+        const pt = chart.points[i];
+        const pointThreshold = (i / Math.max(1, chart.points.length - 1)) * 0.84;
+        const ptReveal = clamp01((chartT - pointThreshold + 0.14) / 0.16);
+        if (ptReveal <= 0.01) continue;
+
+        const px = pt.x + (finalStarX - pt.x) * convergenceT;
+        const py = pt.y + (finalStarY - pt.y) * convergenceT;
+        const retireFade =
+          chartStage >= 2 && i < 2
+            ? 1 - smoothstep(0.5, 0.9, chartT) * 0.65
+            : 1;
+        const isFirst = i === 0;
+        const isFinalSolitary = convergenceT > 0.02 && isFirst;
+        const ptAlpha =
+          (isFinalSolitary ? 0.9 : 0.78 * (1 - convergenceT * 0.92)) *
+          ptReveal *
+          retireFade *
+          handoffFade;
+
+        if (ptAlpha <= 0.01) continue;
+        const rayLen = (isFirst ? pt.size * 3.4 : pt.size * 2.4) * (0.75 + 0.25 * ptReveal);
+        drawCelestialStar(
+          ctx,
+          px,
+          py,
+          rayLen,
+          i % 2 === 0 ? '#FFFFFF' : currentPalette.starActive,
+          isFirst,
+          ptAlpha,
+          isReduced ? 0 : now * 0.00018 + pt.tickAngle * 0.2
+        );
+      }
+
+      // Handoff bridge guide line pointing cleanly toward upcoming vocal zone
+      if (scene.phase === 'handoff' && scene.nextLyric) {
+        const bridgeOrigin = chart.points[chart.points.length - 1] || chart.anchors[0];
+        const tx = width * 0.5;
+        const ty = height * 0.44;
+        const bT = easeInOutSine(scene.handoffProgress);
+        const bx = bridgeOrigin.x + (tx - bridgeOrigin.x) * bT;
+        const by = bridgeOrigin.y + (ty - bridgeOrigin.y) * bT;
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 1.0;
+        ctx.globalAlpha = Math.sin(bT * Math.PI) * 0.45;
+        ctx.beginPath();
+        ctx.moveTo(bridgeOrigin.x, bridgeOrigin.y);
+        ctx.lineTo(bx, by);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    };
+
     // 60fps Authoritative Celestial Render Loop
     const render = (now: number) => {
       if (!isTabVisible) {
@@ -162,16 +506,57 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
 
       // Authoritative playback clock directly from 60 FPS FrameBus snapshot
       const snap = latestSnapshotRef.current;
-      const { currentTimeMs, syncOffsetMs } = usePlayerStore.getState();
-      const effectiveTimeMs = (snap ? snap.timeMs : currentTimeMs) + syncOffsetMs;
+      const store = usePlayerStore.getState();
+      const rawTimeMs = snap ? snap.timeMs : store.currentTimeMs;
+      const effectiveTimeMs = rawTimeMs + store.syncOffsetMs;
 
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const width = canvas.width / dpr;
       const height = canvas.height / dpr;
+      const director = snap?.director;
+      const dropTension = director?.dropTension ?? 0;
+      const dropRelease = director?.dropRelease ?? 0;
+      const outroProgress = director?.outroProgress ?? 0;
+
+      const hwScene =
+        store.isHiddenWorldsEnabled && isFeatureEntitledForCurrentIdentity('hiddenWorlds')
+          ? resolveHiddenWorldScene({
+            trackKey: store.currentTrack.id || store.currentTrack.title || 'unselected',
+            playbackPositionMs: rawTimeMs,
+            durationMs: store.durationMs || store.currentTrack.durationMs || 0,
+            syncOffsetMs: store.syncOffsetMs,
+            lyrics: store.lyrics,
+            lyricsStatus: store.lyricsStatus,
+            viewport: { width, height, isMobile: width < 640 },
+            reducedMotion: reducedMotionRef.current,
+            isPlaying: snap ? snap.isPlaying : store.isPlaying,
+          })
+        : null;
+
+      const currentMode = hwScene ? hwScene.mode : 'LYRICS_ACTIVE';
+      if (prevSceneModeRef.current === 'LYRICS_ACTIVE' && currentMode === 'GAP') {
+        const srcNodes = prevNodesRef.current.length > 0 ? prevNodesRef.current : nodesRef.current;
+        if (srcNodes.length > 0) {
+          hwContractNodesRef.current = [...srcNodes];
+          const lastStar = srcNodes[srcNodes.length - 1];
+          hwAnchorRef.current = { x: lastStar.x, y: lastStar.y };
+        }
+      } else if (currentMode === 'LYRICS_ACTIVE') {
+        hwContractNodesRef.current = [];
+      }
+      prevSceneModeRef.current = currentMode;
 
       ctx.save();
       ctx.scale(dpr, dpr);
       ctx.clearRect(0, 0, width, height);
+
+      // Subtle inward pull on drop tension / collapse during track ending outro
+      if (dropTension > 0.01 || dropRelease > 0.01 || outroProgress > 0.01) {
+        const zoom = 1 - outroProgress * 0.36 - dropTension * 0.04 + dropRelease * 0.035;
+        ctx.translate(width * 0.5, height * 0.5);
+        ctx.scale(Math.max(0.4, zoom), Math.max(0.4, zoom));
+        ctx.translate(-width * 0.5, -height * 0.5);
+      }
 
       const currentPalette = paletteRef.current;
       const currentWords = wordsRef.current;
@@ -179,22 +564,31 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
       const isReduced = reducedMotionRef.current;
       const isMobile = width < 640;
       const nodeCount = currentNodes.length;
+      const isPlayingNow = snap ? snap.isPlaying : store.isPlaying;
 
-      // 1. Ambient Deep Space Twinkling Starfield
+      // 1. Ambient Deep Space Twinkling Starfield (pauses drift cleanly when track paused)
       for (let i = 0; i < stars.length; i++) {
         const s = stars[i];
-        if (!isReduced) {
+        if (!isReduced && isPlayingNow) {
           s.x = (s.x + s.vx * dt * 1000 + 1) % 1;
           s.y = (s.y + s.vy * dt * 1000 + 1) % 1;
         }
         const px = s.x * width;
         const py = s.y * height;
-        const twinkle = isReduced ? 1.0 : 0.6 + 0.4 * Math.sin(now * 0.0012 * s.twinkleSpeed + s.phase);
+        const twinkle = isReduced || !isPlayingNow ? 0.85 : 0.6 + 0.4 * Math.sin(now * 0.0012 * s.twinkleSpeed + s.phase);
         ctx.fillStyle = currentPalette.starInactive;
         ctx.globalAlpha = s.baseOpacity * twinkle;
         ctx.beginPath();
         ctx.arc(px, py, s.size, 0, Math.PI * 2);
         ctx.fill();
+      }
+
+      // STELLAR Hidden World Cartography during gaps / instrumental / no timed lyrics
+      if (hwScene && hwScene.mode !== 'LYRICS_ACTIVE' && Boolean(store.currentTrack.id || store.currentTrack.title)) {
+        drawCartographyScene(hwScene, width, height, now, currentPalette, isMobile, isReduced);
+        ctx.restore();
+        animationFrameId = requestAnimationFrame(render);
+        return;
       }
 
       // Background Meteors
@@ -269,9 +663,9 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
       }
       const maxCompletedIdx = activeIdx >= 0 ? activeIdx : 0;
 
-      // Entrance Progress (smooth 280ms fade)
+      // Entrance Progress (smooth 280ms fade) & Outro collapse fade
       const enterElapsed = now - enterStartTimeRef.current;
-      const enterAlpha = Math.min(1.0, enterElapsed / 280);
+      const enterAlpha = Math.min(1.0, enterElapsed / 280) * Math.max(0, 1 - outroProgress * 0.92);
 
       // 2. Render Exiting Constellation (Smooth 300ms Dissolve)
       const exiting = exitingConstellationRef.current;
