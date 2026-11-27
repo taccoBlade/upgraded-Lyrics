@@ -352,7 +352,7 @@ export function ControlBar() {
       </AnimatePresence>
 
       {/* Floating Bottom-Left Keyboard Shortcut Trigger */}
-      <div className={`fixed bottom-3 left-4 sm:left-8 z-30 pointer-events-auto transition-all duration-300 ${
+      <div className={`fixed bottom-[8.5rem] sm:bottom-3 left-4 sm:left-8 z-30 pointer-events-auto transition-all duration-300 ${
         isHudVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-95 pointer-events-none'
       }`}>
         <button
@@ -375,7 +375,7 @@ export function ControlBar() {
 
       {/* Mobile-only Bottom-Right Library & Search Controls above the Player Dock */}
       <div
-        className={`fixed bottom-[5.5rem] right-3 z-30 flex sm:hidden items-center gap-2 pointer-events-auto transition-all duration-300 ${
+        className={`fixed bottom-[8.25rem] right-3 z-30 flex sm:hidden items-center gap-2 pointer-events-auto transition-all duration-300 ${
           isHudVisible ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-2 scale-95 pointer-events-none'
         }`}
       >

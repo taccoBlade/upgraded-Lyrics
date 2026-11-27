@@ -518,8 +518,8 @@ export function TypeGardenTheme({
       const wordParams = (ws: number) => {
         const r = createRng(ws * 7 + 13);
         return {
-          roseP: 0.34 + r() * 0.28,
-          leafy: 0.6 + r() * 0.75,
+          roseP: 0.14 + r() * 0.14,
+          leafy: 0.5 + r() * 0.6,
           dens: 1,
           lean: (r() - 0.5) * 0.55,
           big: 0.85 + r() * 0.4,
@@ -606,7 +606,7 @@ export function TypeGardenTheme({
             layer,
             d0: td,
           });
-          if (r() < 0.22) {
+          if (r() < 0.08) {
             const oo = ta + (r() < 0.5 ? 1 : -1) * 1.3;
             E.push({
               t: 'rose',
@@ -651,7 +651,7 @@ export function TypeGardenTheme({
           });
         }
 
-        if (!o.depth && r() < 0.28) {
+        if (!o.depth && r() < 0.16) {
           const u = 0.35 + r() * 0.35;
           const [q, a] = sampleAt(P, u);
           growEls(r, E, nid, p, {
@@ -675,7 +675,7 @@ export function TypeGardenTheme({
         const inX = () => (r() - 0.5) * w * 0.7;
         p.w = w;
 
-        const nUp = 1 + (r() < 0.45 ? 1 : 0);
+        const nUp = r() < 0.72 ? 1 : 0;
         for (let i = 0; i < nUp; i++) {
           growEls(r, E, nid, p, {
             base: [inX(), -r() * 0.3],
