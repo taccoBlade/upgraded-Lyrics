@@ -57,6 +57,7 @@ suite('Tier 1 (F84): Floating Playback Dock Responsive Layout & Proportion', () 
     );
     expect(floraSrc).toContain('activeTrackKeyRef');
     expect(floraSrc).toContain('wallClockRef');
-    expect(floraSrc).toContain('coverCanvasRef');
+    expect(floraSrc).toContain('coverBoxRef');
+    expect(floraSrc).toContain('coverSpecRef');
   });
 });

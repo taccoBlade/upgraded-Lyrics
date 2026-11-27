@@ -9,10 +9,11 @@ import { getSharedFrameBus, ThrottledReactBridge, RUNTIME_CONSTANTS, clampDeltaT
 import { SyncCore } from '@/engine/sync';
 import type { FrameSnapshot } from '@/engine/types/runtime';
 import {
-  findExactAudiusFallback,
-  findMonochromeMirrorFallback,
+  findAlternateStreamFallback,
   resolveNextPreloadTrack,
 } from '@/engine/catalog/streamFallback';
+
+const STALL_ZERO_WATCHDOG_MS = 5000;
 
 export function AudioController() {
   const dspAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -24,7 +25,10 @@ export function AudioController() {
   const preloadedSrcRef = useRef<string>('');
   const preloadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stallWatchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const audiusFallbackTriedRef = useRef<boolean>(false);
+  const fallbackInFlightRef = useRef<boolean>(false);
+  const hasProgressedRef = useRef<boolean>(false);
   const routeRequestIdRef = useRef<number>(0);
   const isRoutingRef = useRef<boolean>(false);
   const lastTrackChangeTimeRef = useRef<number>(Date.now());
@@ -95,6 +99,11 @@ export function AudioController() {
       clearTimeout(retryTimerRef.current);
       retryTimerRef.current = null;
     }
+    if (stallWatchdogRef.current) {
+      clearTimeout(stallWatchdogRef.current);
+      stallWatchdogRef.current = null;
+    }
+    fallbackInFlightRef.current = false;
   }, []);
 
   const clearPreloadElement = useCallback(() => {
@@ -196,6 +205,123 @@ export function AudioController() {
     [setIsAutoplayBlocked, setIsBuffering]
   );
 
+  const recoverStreamUrl = useCallback(
+    async (
+      url: string,
+      expectedCORS: boolean,
+      trackId: string,
+      requestId: number,
+      resumePos = 0
+    ) => {
+      const soundCore = getSharedSoundCore();
+      const prevEl = soundCore.getActiveElement();
+      const prevSrc = prevEl?.src;
+      await soundCore.routeStream(url, expectedCORS);
+      const latest = usePlayerStore.getState();
+      if (
+        routeRequestIdRef.current !== requestId ||
+        latest.mode !== 'demo' ||
+        latest.currentTrack.id !== trackId
+      ) {
+        return;
+      }
+      routedSrcRef.current = url;
+      const nextEl = soundCore.getActiveElement();
+      if (!nextEl) return;
+      // Assigning a new src in routeStream starts loading; only call load() when retrying the same URL on the same element.
+      if (prevEl === nextEl && prevSrc === url && typeof nextEl.load === 'function') {
+        nextEl.load();
+      }
+      if (resumePos > 0.5 && nextEl.readyState >= 1) {
+        nextEl.currentTime = resumePos;
+        pendingResumeSecRef.current = 0;
+      }
+      if (latest.isPlaying) {
+        await nextEl.play().catch((err) => {
+          if (err?.name !== 'AbortError' && err?.name !== 'NotSupportedError') {
+            console.warn('[AudioController] Recovered play() failed:', err);
+          }
+        });
+      }
+    },
+    []
+  );
+
+  const armZeroStallWatchdog = useCallback(
+    (trackId: string, requestId: number) => {
+      if (hasProgressedRef.current || stallWatchdogRef.current) return;
+      stallWatchdogRef.current = setTimeout(() => {
+        stallWatchdogRef.current = null;
+        const latest = usePlayerStore.getState();
+        const active = getActiveAudio();
+        const currentSec = active?.currentTime || 0;
+        if (currentSec >= 0.35) {
+          hasProgressedRef.current = true;
+          return;
+        }
+        if (
+          routeRequestIdRef.current !== requestId ||
+          latest.mode !== 'demo' ||
+          latest.currentTrack.id !== trackId ||
+          !latest.isPlaying ||
+          hasProgressedRef.current ||
+          fallbackInFlightRef.current
+        ) {
+          return;
+        }
+
+        const qTrack = latest.queue.find((t) => t.id === trackId);
+        // If playback stayed stuck at 0:00 past 5s, immediately race alternate sources (JioSaavn 320 / HiFi mirrors / Audius)
+        if (!audiusFallbackTriedRef.current && latest.currentTrack.title && qTrack?.provider !== 'audius' && qTrack?.provider !== 'demo') {
+          audiusFallbackTriedRef.current = true;
+          fallbackInFlightRef.current = true;
+          latest.setIsBuffering(true);
+          if (retryTimerRef.current) {
+            clearTimeout(retryTimerRef.current);
+            retryTimerRef.current = null;
+          }
+          void (async () => {
+            try {
+              const alt = await findAlternateStreamFallback(latest.currentTrack);
+              const after = usePlayerStore.getState();
+              if (
+                routeRequestIdRef.current !== requestId ||
+                after.mode !== 'demo' ||
+                after.currentTrack.id !== trackId ||
+                !after.isPlaying ||
+                hasProgressedRef.current
+              ) {
+                return;
+              }
+              if (alt) {
+                await recoverStreamUrl(alt.url, alt.expectedCORS, trackId, requestId, 0);
+                return;
+              }
+              // No alternate catalog hit: nudge a single fresh primary reconnect if no retry timer is pending
+              const primarySrc = after.currentTrack.audioSrc || routedSrcRef.current;
+              if (!retryTimerRef.current && primarySrc) {
+                await recoverStreamUrl(primarySrc, false, trackId, requestId, 0);
+              }
+            } finally {
+              if (routeRequestIdRef.current === requestId) {
+                fallbackInFlightRef.current = false;
+              }
+            }
+          })();
+          return;
+        }
+
+        const primarySrc = latest.currentTrack.audioSrc || routedSrcRef.current;
+        if (!retryTimerRef.current && primarySrc && retryAttemptRef.current === 0) {
+          retryAttemptRef.current = 1;
+          latest.setIsBuffering(true);
+          void recoverStreamUrl(primarySrc, false, trackId, requestId, 0);
+        }
+      }, STALL_ZERO_WATCHDOG_MS);
+    },
+    [getActiveAudio, recoverStreamUrl]
+  );
+
   // Handle track changes in Demo / Online Catalog mode via dual-element SoundCore
   useEffect(() => {
     if (mode !== 'demo') {
@@ -223,6 +349,7 @@ export function AudioController() {
     fallbackIdxRef.current = 0;
     pendingResumeSecRef.current = 0;
     retryAttemptRef.current = 0;
+    hasProgressedRef.current = false;
     audiusFallbackTriedRef.current = false;
     clearPendingAudioTimers();
     clearPreloadElement();
@@ -230,6 +357,9 @@ export function AudioController() {
     const requestId = ++routeRequestIdRef.current;
     isRoutingRef.current = true;
     setIsBuffering(true);
+    if (usePlayerStore.getState().isPlaying) {
+      armZeroStallWatchdog(currentTrack.id, requestId);
+    }
 
     const matchingQueueTrack = usePlayerStore.getState().queue.find((t) => t.id === currentTrack.id);
     const expectedCORS = matchingQueueTrack?.stream?.requiresCORS ?? true;
@@ -317,6 +447,7 @@ export function AudioController() {
     clearPendingAudioTimers,
     clearPreloadElement,
     handlePlayError,
+    armZeroStallWatchdog,
   ]);
 
   // Handle Seek requests (deferred while async routeStream + load() is pending)
@@ -354,6 +485,9 @@ export function AudioController() {
     if (!activeAudio) return;
 
     if (isPlaying) {
+      if (!hasProgressedRef.current && activeAudio.currentTime < 0.35) {
+        armZeroStallWatchdog(currentTrack.id, routeRequestIdRef.current);
+      }
       if (!isRoutingRef.current && activeAudio.paused && activeAudio.src) {
         const requestId = routeRequestIdRef.current;
         void (async () => {
@@ -419,6 +553,10 @@ export function AudioController() {
         })();
       }
     } else {
+      if (stallWatchdogRef.current) {
+        clearTimeout(stallWatchdogRef.current);
+        stallWatchdogRef.current = null;
+      }
       if (dspAudioRef.current && !dspAudioRef.current.paused) {
         dspAudioRef.current.pause();
       }
@@ -429,12 +567,14 @@ export function AudioController() {
   }, [
     isPlaying,
     mode,
+    currentTrack.id,
     currentTrack.audioSrc,
     ensureSoundCoreInitialized,
     setIsAutoplayBlocked,
     setIsBuffering,
     setAudioAnalysisStatus,
     handlePlayError,
+    armZeroStallWatchdog,
   ]);
 
   // Mobile lock screen and background audio persistence (keeps playing when screen is locked)
@@ -597,33 +737,8 @@ export function AudioController() {
         pendingResumeSecRef.current = resumePos;
       }
 
-      const playRecovered = async (url: string, expectedCORS: boolean) => {
-        const prevEl = soundCore.getActiveElement();
-        const prevSrc = prevEl?.src;
-        await soundCore.routeStream(url, expectedCORS);
-        const latest = usePlayerStore.getState();
-        if (routeRequestIdRef.current !== requestIdAtError || latest.mode !== 'demo' || latest.currentTrack.id !== trackIdAtError) {
-          return;
-        }
-        routedSrcRef.current = url;
-        const nextEl = soundCore.getActiveElement();
-        if (!nextEl) return;
-        // Assigning a new src in routeStream starts loading; only call load() when retrying the same URL on the same element.
-        if (prevEl === nextEl && prevSrc === url && typeof nextEl.load === 'function') {
-          nextEl.load();
-        }
-        if (resumePos > 0.5 && nextEl.readyState >= 1) {
-          nextEl.currentTime = resumePos;
-          pendingResumeSecRef.current = 0;
-        }
-        if (latest.isPlaying) {
-          await nextEl.play().catch((err) => {
-            if (err?.name !== 'AbortError') {
-              console.warn('[AudioController] Recovered play() failed:', err);
-            }
-          });
-        }
-      };
+      const playRecovered = (url: string, expectedCORS: boolean) =>
+        recoverStreamUrl(url, expectedCORS, trackIdAtError, requestIdAtError, resumePos);
 
       if (audio === dspAudioRef.current && nativeAudioRef.current && audio.src) {
         console.warn('[AudioController] DSP audio error, seamlessly falling back to native audio:', audio.error?.message);
@@ -644,8 +759,8 @@ export function AudioController() {
 
       const primarySrc = state.currentTrack.audioSrc || routedSrcRef.current;
       const isMonochromePrimary = primarySrc.startsWith('https://tracks.monochrome.st');
-      // Spaced backoff (~29s total) clears short/medium 429 rate-limit windows on tracks.monochrome.st even at 0:00
-      const retryDelays = isMonochromePrimary ? [1500, 3000, 5000, 8000, 11000] : resumePos > 2 ? [800] : [];
+      // 1 fast retry (1.2s) for transient hiccups, then failover to JioSaavn/HiFi/Audius, else spaced cooldown retries
+      const retryDelays = isMonochromePrimary ? [1200, 2500, 4500, 8000] : resumePos > 2 ? [800] : [];
 
       const schedulePrimaryRetry = (attemptIdx: number) => {
         const delayMs = retryDelays[attemptIdx];
@@ -669,35 +784,38 @@ export function AudioController() {
         return true;
       };
 
-      // First two attempts recover quickly from momentary 429 bursts without downgrading source
-      if (retryAttemptRef.current < Math.min(2, retryDelays.length)) {
+      // Single fast attempt recovers momentary glitches without downgrading source
+      if (retryAttemptRef.current < Math.min(1, retryDelays.length)) {
         if (schedulePrimaryRetry(retryAttemptRef.current)) return;
       }
 
-      // Next try Monochrome HiFi mirrors and exact 320kbps Audius fallback in parallel
+      // Next race JioSaavn 320 kbps AAC, Monochrome HiFi mirrors, and Audius in parallel
       if (!audiusFallbackTriedRef.current && state.currentTrack.title && qTrack?.provider !== 'audius' && qTrack?.provider !== 'demo') {
         audiusFallbackTriedRef.current = true;
+        fallbackInFlightRef.current = true;
         state.setIsBuffering(true);
         void (async () => {
-          const [mirrorUrl, audiusUrl] = await Promise.all([
-            findMonochromeMirrorFallback(state.currentTrack),
-            findExactAudiusFallback(state.currentTrack),
-          ]);
-          const altUrl = mirrorUrl || audiusUrl;
-          const latest = usePlayerStore.getState();
-          if (routeRequestIdRef.current !== requestIdAtError || latest.mode !== 'demo' || latest.currentTrack.id !== trackIdAtError) {
-            return;
+          try {
+            const alt = await findAlternateStreamFallback(state.currentTrack);
+            const latest = usePlayerStore.getState();
+            if (routeRequestIdRef.current !== requestIdAtError || latest.mode !== 'demo' || latest.currentTrack.id !== trackIdAtError) {
+              return;
+            }
+            if (alt && latest.isPlaying) {
+              await playRecovered(alt.url, alt.expectedCORS);
+              return;
+            }
+            if (retryAttemptRef.current < retryDelays.length && latest.isPlaying) {
+              if (schedulePrimaryRetry(retryAttemptRef.current)) return;
+            }
+            latest.setIsBuffering(false);
+            latest.setIsPlaying(false);
+            latest.setPlaybackError('Audio stream is rate-limited or unavailable right now.');
+          } finally {
+            if (routeRequestIdRef.current === requestIdAtError) {
+              fallbackInFlightRef.current = false;
+            }
           }
-          if (altUrl && latest.isPlaying) {
-            await playRecovered(altUrl, !mirrorUrl);
-            return;
-          }
-          if (retryAttemptRef.current < retryDelays.length && latest.isPlaying) {
-            if (schedulePrimaryRetry(retryAttemptRef.current)) return;
-          }
-          latest.setIsBuffering(false);
-          latest.setIsPlaying(false);
-          latest.setPlaybackError('Audio stream is rate-limited or unavailable right now.');
         })();
         return;
       }
@@ -710,7 +828,7 @@ export function AudioController() {
       state.setIsPlaying(false);
       state.setPlaybackError('Audio stream is rate-limited or unavailable right now.');
     },
-    []
+    [recoverStreamUrl]
   );
 
   // Gently preload the single next track in the queue once the current track is actively playing
@@ -750,6 +868,14 @@ export function AudioController() {
       const activeAudio = soundCore.getActiveElement() ?? dspAudioRef.current;
       if (audio !== activeAudio || audio.seeking || audio.paused) return;
 
+      if (audio.currentTime >= 0.35 && !hasProgressedRef.current) {
+        hasProgressedRef.current = true;
+        if (stallWatchdogRef.current) {
+          clearTimeout(stallWatchdogRef.current);
+          stallWatchdogRef.current = null;
+        }
+      }
+
       const timeMs = Math.round(audio.currentTime * 1000);
       if (Math.abs(timeMs - lastSyncTimeMsRef.current) >= 200) {
         lastSyncTimeMsRef.current = timeMs;
@@ -786,7 +912,9 @@ export function AudioController() {
       if (audio !== activeAudio) return;
 
       const state = usePlayerStore.getState();
-      if (state.isBuffering) state.setIsBuffering(false);
+      if (state.isBuffering && (hasProgressedRef.current || !state.isPlaying)) {
+        state.setIsBuffering(false);
+      }
       if (state.mode === 'demo' && state.isPlaying && audio.paused) {
         audio.play().catch((err) => {
           if (err?.name !== 'AbortError') {
@@ -797,6 +925,30 @@ export function AudioController() {
     },
     []
   );
+
+  const handleAudioPlaying = useCallback(() => {
+    retryAttemptRef.current = 0;
+    audiusFallbackTriedRef.current = false;
+    fallbackInFlightRef.current = false;
+    const active = getActiveAudio();
+    if (active && active.currentTime >= 0.35) {
+      hasProgressedRef.current = true;
+      if (stallWatchdogRef.current) {
+        clearTimeout(stallWatchdogRef.current);
+        stallWatchdogRef.current = null;
+      }
+    }
+    const state = usePlayerStore.getState();
+    state.setIsBuffering(false);
+    state.setPlaybackError(null);
+    scheduleNextTrackPreload();
+  }, [getActiveAudio, scheduleNextTrackPreload]);
+
+  const handleAudioPause = useCallback(() => {
+    // Keep buffering indicator visible across retry/fallback reloads
+    if (retryTimerRef.current || isRoutingRef.current || fallbackInFlightRef.current) return;
+    usePlayerStore.getState().setIsBuffering(false);
+  }, []);
 
   const handleSeeked = useCallback(
     (e: React.SyntheticEvent<HTMLAudioElement, Event>) => {
@@ -829,15 +981,8 @@ export function AudioController() {
         onSeeked={handleSeeked}
         onWaiting={handleWaiting}
         onTimeUpdate={handleTimeUpdate}
-        onPlaying={() => {
-          retryAttemptRef.current = 0;
-          audiusFallbackTriedRef.current = false;
-          const state = usePlayerStore.getState();
-          state.setIsBuffering(false);
-          state.setPlaybackError(null);
-          scheduleNextTrackPreload();
-        }}
-        onPause={() => usePlayerStore.getState().setIsBuffering(false)}
+        onPlaying={handleAudioPlaying}
+        onPause={handleAudioPause}
         onCanPlay={handleCanPlay}
         onCanPlayThrough={handleCanPlay}
       />
@@ -850,15 +995,8 @@ export function AudioController() {
         onSeeked={handleSeeked}
         onWaiting={handleWaiting}
         onTimeUpdate={handleTimeUpdate}
-        onPlaying={() => {
-          retryAttemptRef.current = 0;
-          audiusFallbackTriedRef.current = false;
-          const state = usePlayerStore.getState();
-          state.setIsBuffering(false);
-          state.setPlaybackError(null);
-          scheduleNextTrackPreload();
-        }}
-        onPause={() => usePlayerStore.getState().setIsBuffering(false)}
+        onPlaying={handleAudioPlaying}
+        onPause={handleAudioPause}
         onCanPlay={handleCanPlay}
         onCanPlayThrough={handleCanPlay}
       />

@@ -168,6 +168,30 @@ export function resolveNextPreloadTrack(
 const audiusFallback = new AudiusProvider();
 
 /**
+ * Resolves a direct 320 kbps AAC stream via `/api/catalog/fallback-stream` (JioSaavn CDN metadata lookup).
+ */
+export async function findExactJioSaavnFallback(
+  track: { title: string; artist: string; durationMs?: number },
+  signal?: AbortSignal
+): Promise<string | null> {
+  if (typeof window === 'undefined' || !track.title || !track.artist) return null;
+  try {
+    const params = new URLSearchParams({ title: track.title, artist: track.artist });
+    if (track.durationMs && track.durationMs > 0) params.set('durationMs', String(Math.round(track.durationMs)));
+    const headers = await (await import('../../lib/account/client')).musicRequestHeaders();
+    const res = await fetch(`/api/catalog/fallback-stream?${params.toString()}`, {
+      headers,
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(4000)]) : AbortSignal.timeout(4000),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return typeof data?.streamUrl === 'string' && data.streamUrl.startsWith('https://') ? data.streamUrl : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Searches Audius (320 kbps MP3) for an exact title+artist+duration match
  * when the primary stream fails or rate-limits.
  */
@@ -200,5 +224,24 @@ export async function findExactAudiusFallback(
   } catch {
     // Fallback lookup is best-effort
   }
+  return null;
+}
+
+/**
+ * Races HiFi mirrors, JioSaavn 320 kbps AAC CDN, and Audius in parallel,
+ * returning the highest-fidelity available stream URL with its expected CORS flag.
+ */
+export async function findAlternateStreamFallback(
+  track: { title: string; artist: string; durationMs?: number },
+  signal?: AbortSignal
+): Promise<{ url: string; expectedCORS: boolean } | null> {
+  const [mirrorUrl, jiosaavnUrl, audiusUrl] = await Promise.all([
+    findMonochromeMirrorFallback(track, signal),
+    findExactJioSaavnFallback(track, signal),
+    findExactAudiusFallback(track, signal),
+  ]);
+  if (mirrorUrl) return { url: mirrorUrl, expectedCORS: false };
+  if (jiosaavnUrl) return { url: jiosaavnUrl, expectedCORS: true };
+  if (audiusUrl) return { url: audiusUrl, expectedCORS: true };
   return null;
 }

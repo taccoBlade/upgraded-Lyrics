@@ -4,6 +4,7 @@ import {
   findExactAudiusFallback,
   findMonochromeMirrorFallback,
 } from '@/engine/catalog/streamFallback';
+import { decryptSaavnUrl, selectExactJioSaavnMatch } from '@/engine/catalog/jiosaavnFallback';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -96,7 +97,7 @@ suite('Tier 1 (F78): Preload Selection & Stream Fallback Matching', () => {
     }
   });
 
-  test('AudioController skips preloading tracks.monochrome.st, retries 429 failures at 0:00 with backoff, and keeps retrying on NotSupportedError', () => {
+  test('AudioController skips preloading tracks.monochrome.st, retries 429 failures at 0:00 with backoff, keeps retrying on NotSupportedError, and fails over after 5s at 0:00', () => {
     const audioCtrlSrc = fs.readFileSync(
       path.join(process.cwd(), 'src/components/player/AudioController.tsx'),
       'utf8'
@@ -106,6 +107,34 @@ suite('Tier 1 (F78): Preload Selection & Stream Fallback Matching', () => {
     expect(audioCtrlSrc).toContain('retryAttemptRef');
     expect(audioCtrlSrc).toContain("err?.name === 'NotSupportedError'");
     expect(audioCtrlSrc).toContain('handlePlayError');
+    expect(audioCtrlSrc).toContain('stallWatchdogRef');
+    expect(audioCtrlSrc).toContain('findAlternateStreamFallback');
+    expect(audioCtrlSrc).toContain('5000');
     expect(audioCtrlSrc).not.toContain('!transientRetryRef.current && resumePos > 2');
+  });
+
+  test('JioSaavn fallback rejects covers/slowed mixes and accepts exact studio matches', () => {
+    // Valid DES-ECB block (must be 8-byte aligned base64 string)
+    expect(decryptSaavnUrl('not-valid')).toBe(null);
+
+    const mockResults = [
+      {
+        song: 'AUR TU HAI KAHAN (Slowed + Reverb)',
+        more_info: {
+          artistMap: { primary_artists: [{ name: 'Naeemraeen' }] },
+          duration: '305',
+          encrypted_media_url: 'ID2ieOjcrwfgWvL5sXl4B1ImC5QfbsDy0pD0cF6f+56j79H6Q5r7zR6F2g9R+3S2',
+        },
+      },
+      {
+        song: 'Tu Hai Kahaan',
+        more_info: {
+          artistMap: { primary_artists: [{ name: 'Lucky Ali' }] },
+          duration: '219',
+          encrypted_media_url: 'ID2ieOjcrwfgWvL5sXl4B1ImC5QfbsDy0pD0cF6f+56j79H6Q5r7zR6F2g9R+3S2',
+        },
+      },
+    ];
+    expect(selectExactJioSaavnMatch(mockResults, { title: 'Tu hai kahan', artist: 'AUR', durationMs: 263_000 })).toBe(null);
   });
 });

@@ -509,7 +509,7 @@ export function TypeGardenTheme({
   const reducedMotion = useReducedMotion() ?? false;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const coverBoxRef = useRef<HTMLDivElement | null>(null);
-  const coverCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const coverTiltRef = useRef<{ rx: number; ry: number; sc: number }>({ rx: 0, ry: 0, sc: 1 });
   const coverSpecRef = useRef<CoverBotanicalSpec | null>(null);
   const coverPetalsRef = useRef<CoverPetalParticle[]>([]);
   const coverFaRef = useRef<Record<number, [number, number]>>({});
@@ -657,10 +657,9 @@ export function TypeGardenTheme({
       st.wrapped = wrapped;
       const n = lines.length;
       const lh = LH * S;
-      const minCenterShift = st.W < 640 && activeTrackRef.current?.albumArt ? 18 : 0;
       lines.forEach((li, k) => {
         let x = st.W / 2 - lineW(li, S) / 2;
-        const y = st.H / 2 + minCenterShift + (k - (n - 1) / 2) * lh + 0.33 * S;
+        const y = st.H / 2 + (k - (n - 1) / 2) * lh + 0.33 * S;
         li.forEach((idx) => {
           const l = A[idx];
           const w = ws[idx] * S;
@@ -1162,10 +1161,9 @@ export function TypeGardenTheme({
       }
       lettersRef.current = lettersRef.current.filter((l) => !(l.dead && wallNow - l.dead > 320));
 
-      // 4. Canvas Clear (Pure obsidian #000000)
+      // 4. Clear transparent overlay canvas (root div holds obsidian #000000 & centered cover sanctuary behind canvas)
       g.setTransform(st.dpr, 0, 0, st.dpr, 0, 0);
-      g.fillStyle = ROSE_NOIR.bg;
-      g.fillRect(0, 0, st.W, st.H);
+      g.clearRect(0, 0, st.W, st.H);
 
       const L = lettersRef.current;
       const act = L.filter((l) => !l.dead);
@@ -1179,224 +1177,254 @@ export function TypeGardenTheme({
       const globalAlpha = Math.max(0.08, 1 - outro * 0.85);
       g.globalAlpha = globalAlpha;
 
-      // Render cover-bound FLORA vines, cobalt leaves, crimson roses & beat-reactive petals
-      const coverCanvas = coverCanvasRef.current;
+      // Render monumental centered Cover Sanctuary corona (cobalt thorn halo, perimeter roses, spores & drifting petals)
       const coverBox = coverBoxRef.current;
       const hasCover = Boolean(activeTrackRef.current?.albumArt);
-      if (coverCanvas && coverBox && hasCover) {
-        const cRect = coverCanvas.getBoundingClientRect();
-        const bRect = coverBox.getBoundingClientRect();
-        if (cRect.width > 10 && bRect.width > 10) {
-          const dpr = st.dpr;
-          const cw = Math.round(cRect.width * dpr);
-          const ch = Math.round(cRect.height * dpr);
-          if (coverCanvas.width !== cw || coverCanvas.height !== ch) {
-            coverCanvas.width = cw;
-            coverCanvas.height = ch;
+      if (coverBox && hasCover && st.W > 20 && st.H > 20) {
+        const audioDrive = snap.pulse.overall * 0.65 + snap.pulse.bass * 0.6 + release * 0.5;
+        const bassDrive = snap.pulse.bass ?? snap.pulse.overall;
+        const wallSec = wallNow / 1000;
+
+        // 60fps cursor 3D tilt + beat scale breathe directly on cover container
+        const targetRx = reduced || st.my == null ? 0 : ((st.H / 2 - st.my) / Math.max(1, st.H / 2)) * 7.5;
+        const targetRy = reduced || st.mx == null ? 0 : ((st.mx - st.W / 2) / Math.max(1, st.W / 2)) * 8.5;
+        const targetSc = reduced ? 1 : 1 + bassDrive * 0.042 + release * 0.048 - tension * 0.02;
+        const tilt = coverTiltRef.current;
+        const tiltK = 1 - Math.exp(-dt / 95);
+        tilt.rx += (targetRx - tilt.rx) * tiltK;
+        tilt.ry += (targetRy - tilt.ry) * tiltK;
+        tilt.sc += (targetSc - tilt.sc) * tiltK;
+        coverBox.style.transform = `perspective(1200px) rotateX(${tilt.rx.toFixed(2)}deg) rotateY(${tilt.ry.toFixed(2)}deg) scale(${tilt.sc.toFixed(4)})`;
+
+        const bx = st.W / 2;
+        const by = st.H / 2;
+        const boxW = coverBox.offsetWidth || Math.min(560, Math.min(st.W * 0.76, st.H * 0.56));
+        const specKey = `${trackKey}:${Math.round(boxW)}:${dailySeedRef.current}`;
+
+        if (!coverSpecRef.current || coverSpecRef.current.key !== specKey) {
+          const r = createRng((dailySeedRef.current ^ 0x51a7b3) | 0);
+          const vines: CoverBotanicalSpec['vines'] = [];
+          const leaves: CoverBotanicalSpec['leaves'] = [];
+          const roses: CoverBotanicalSpec['roses'] = [];
+
+          // Angular stations frame top & bottom crests while keeping 3 o'clock / 9 o'clock lyric lanes open
+          const stations = [
+            { ang: -Math.PI * 0.73, rMul: 0.555, roseR: boxW * 0.088, delay: 140 }, // Upper-left corner
+            { ang: -Math.PI * 0.5, rMul: 0.535, roseR: boxW * 0.105, delay: 60 },   // Top crown centerpiece
+            { ang: -Math.PI * 0.27, rMul: 0.555, roseR: boxW * 0.092, delay: 200 }, // Upper-right corner
+            { ang: Math.PI * 0.27, rMul: 0.555, roseR: boxW * 0.096, delay: 260 },  // Lower-right corner
+            { ang: Math.PI * 0.5, rMul: 0.535, roseR: boxW * 0.102, delay: 160 },   // Bottom crown centerpiece
+            { ang: Math.PI * 0.73, rMul: 0.555, roseR: boxW * 0.086, delay: 320 },  // Lower-left corner
+          ];
+
+          for (const [idx, stNode] of stations.entries()) {
+            const cx = bx + Math.cos(stNode.ang) * boxW * stNode.rMul;
+            const cy = by + Math.sin(stNode.ang) * boxW * stNode.rMul;
+            const tangent = stNode.ang + Math.PI / 2;
+
+            // Delicate hugging perimeter arc stem flanking each floral crest
+            const arcPts: [number, number][] = Array.from({ length: 12 }, (_, step) => {
+              const u = (step / 11 - 0.5) * 0.42;
+              const a = stNode.ang + u;
+              const rad = boxW * (0.505 + Math.abs(u) * 0.09);
+              return [bx + Math.cos(a) * rad, by + Math.sin(a) * rad];
+            });
+            vines.push({
+              pts: arcPts,
+              thorns: [{ u: 0.22, s: -1 }, { u: 0.78, s: 1 }],
+              delayMs: idx * 70,
+              durMs: 520,
+              width: Math.max(1.2, boxW * 0.0042),
+            });
+
+            // Symmetrical veined cobalt leaves flanking each rose
+            [-1, 1].forEach((side) => {
+              const lAng = stNode.ang + side * 0.13;
+              const lRad = boxW * 0.52;
+              leaves.push({
+                x: bx + Math.cos(lAng) * lRad,
+                y: by + Math.sin(lAng) * lRad,
+                a: tangent + (side > 0 ? 0.25 : Math.PI - 0.25),
+                L: boxW * (0.075 + r() * 0.025),
+                bend: side * 0.46,
+                delayMs: stNode.delay + 120,
+              });
+            });
+
+            roses.push({
+              x: cx,
+              y: cy,
+              R: stNode.roseR,
+              delayMs: stNode.delay,
+              el: {
+                t: 'rose',
+                id: 9200 + idx,
+                x: 0,
+                y: 0,
+                R: stNode.roseR,
+                rot: (r() - 0.5) * 0.7,
+                ph1: r() * 6.28,
+                ph2: r() * 6.28,
+                turns: 2.0 + r() * 0.5,
+                layer: 1,
+                d0: stNode.delay,
+              },
+            });
           }
-          const cg = coverCanvas.getContext('2d');
-          if (cg) {
-            cg.setTransform(dpr, 0, 0, dpr, 0, 0);
-            cg.clearRect(0, 0, cRect.width, cRect.height);
 
-            const bx = bRect.left - cRect.left;
-            const by = bRect.top - cRect.top;
-            const bw = bRect.width;
-            const bh = bRect.height;
-            const specKey = `${trackKey}:${Math.round(bw)}:${dailySeedRef.current}`;
+          coverSpecRef.current = { key: specKey, birthWallMs: wallNow, vines, leaves, roses };
+        }
 
-            if (!coverSpecRef.current || coverSpecRef.current.key !== specKey) {
-              const r = createRng((dailySeedRef.current ^ 0x51a7b3) | 0);
-              const vines: CoverBotanicalSpec['vines'] = [];
-              const leaves: CoverBotanicalSpec['leaves'] = [];
-              const roses: CoverBotanicalSpec['roses'] = [];
+        const cSpec = coverSpecRef.current;
+        const cAge = wallNow - cSpec.birthWallMs;
+        const sway = reduced ? 0 : Math.sin(wallSec * 1.25) * (0.045 + audioDrive * 0.07);
+        const outerR = boxW * (0.505 + bassDrive * 0.022);
+        const haloSpin = reduced ? 0 : wallSec * 0.055;
 
-              // Subtle perimeter-hugging corner stems (no crossing branches or dangling loops)
-              const topRightArc: [number, number][] = Array.from({ length: 14 }, (_, idx) => {
-                const t = idx / 13;
-                return [
-                  bx + bw * (0.64 + t * 0.42),
-                  by + bh * (0.01 + Math.pow(t, 1.8) * 0.24),
-                ];
-              });
-              const bottomLeftArc: [number, number][] = Array.from({ length: 14 }, (_, idx) => {
-                const t = idx / 13;
-                return [
-                  bx + bw * (0.01 + Math.pow(t, 1.7) * 0.34),
-                  by + bh * (0.68 + t * 0.34),
-                ];
-              });
-              const bottomRightArc: [number, number][] = Array.from({ length: 12 }, (_, idx) => {
-                const t = idx / 11;
-                return [
-                  bx + bw * (0.98 - Math.pow(t, 1.6) * 0.28),
-                  by + bh * (0.72 + t * 0.29),
-                ];
-              });
+        // 1. Dual counter-rotating cobalt botanical rings & audio-reactive radial thorns around cover rim
+        g.save();
+        g.strokeStyle = ROSE_NOIR.blue;
+        g.lineCap = 'round';
+        const segs = 6;
+        for (let i = 0; i < segs; i++) {
+          const a0 = haloSpin + (i * Math.PI * 2) / segs + 0.12;
+          const a1 = a0 + (Math.PI * 2) / segs - 0.24;
+          g.globalAlpha = globalAlpha * (0.34 + bassDrive * 0.28);
+          g.lineWidth = Math.max(1.1, boxW * 0.0028);
+          g.beginPath();
+          g.arc(bx, by, outerR, a0, a1);
+          g.stroke();
+        }
+        g.globalAlpha = globalAlpha * (0.18 + audioDrive * 0.2);
+        g.lineWidth = Math.max(0.9, boxW * 0.002);
+        g.setLineDash([4, 9]);
+        g.beginPath();
+        g.arc(bx, by, outerR + boxW * 0.026, -haloSpin * 0.7, Math.PI * 2 - haloSpin * 0.7);
+        g.stroke();
+        g.setLineDash([]);
 
-              const stemW = Math.max(1.05, bw * 0.014);
-              vines.push(
-                { pts: topRightArc, thorns: [{ u: 0.42, s: -1 }], delayMs: 0, durMs: 480, width: stemW },
-                { pts: bottomLeftArc, thorns: [{ u: 0.38, s: 1 }], delayMs: 120, durMs: 480, width: stemW },
-                { pts: bottomRightArc, thorns: [{ u: 0.5, s: -1 }], delayMs: 200, durMs: 460, width: stemW }
-              );
+        // 28 radial cobalt thorns pulsing dynamically around perimeter
+        const thornCount = 28;
+        g.globalAlpha = globalAlpha * (0.45 + bassDrive * 0.35);
+        g.lineWidth = Math.max(1.0, boxW * 0.0026);
+        for (let i = 0; i < thornCount; i++) {
+          const a = -haloSpin * 0.4 + (i * Math.PI * 2) / thornCount;
+          const wave = 0.4 + 0.6 * Math.abs(Math.sin(wallSec * 2.1 + i * 0.9));
+          const len = boxW * (0.014 + wave * (0.012 + audioDrive * 0.032));
+          const r0 = outerR;
+          const r1 = outerR + len;
+          g.beginPath();
+          g.moveTo(bx + Math.cos(a) * r0, by + Math.sin(a) * r0);
+          g.lineTo(bx + Math.cos(a) * r1, by + Math.sin(a) * r1);
+          g.stroke();
+        }
+        g.restore();
 
-              // Compact cobalt leaves tucked neatly alongside the corner blooms
-              const leafAnchors = [
-                { pt: [bx + bw * 0.78, by + bh * 0.02], ang: -0.35, side: -1, delay: 220 },
-                { pt: [bx + bw * 1.03, by + bh * 0.24], ang: 1.15, side: 1, delay: 280 },
-                { pt: [bx + bw * 0.01, by + bh * 0.78], ang: 2.35, side: -1, delay: 320 },
-                { pt: [bx + bw * 0.26, by + bh * 1.01], ang: 0.38, side: 1, delay: 360 },
-                { pt: [bx + bw * 1.01, by + bh * 0.76], ang: 0.75, side: -1, delay: 400 },
-                { pt: [bx + bw * 0.68, by + bh * 1.01], ang: 2.55, side: 1, delay: 440 },
-              ];
-              for (const la of leafAnchors) {
-                leaves.push({
-                  x: la.pt[0],
-                  y: la.pt[1],
-                  a: la.ang,
-                  L: bw * (0.13 + r() * 0.03),
-                  bend: la.side * 0.48,
-                  delayMs: la.delay,
-                });
-              }
+        // 2. Orbiting micro-spores outside the cobalt corona
+        if (!reduced) {
+          g.save();
+          const sporeCount = 18;
+          for (let i = 0; i < sporeCount; i++) {
+            const spA = haloSpin * (i % 2 ? 1.5 : -1.1) + i * 0.349;
+            const spR = outerR + boxW * (0.065 + (i % 4) * 0.026 + Math.sin(wallSec * 1.4 + i) * 0.012);
+            const sx = bx + Math.cos(spA) * spR;
+            const sy = by + Math.sin(spA) * spR;
+            g.globalAlpha = globalAlpha * (0.28 + audioDrive * 0.42);
+            g.fillStyle = i % 3 === 0 ? ROSE_NOIR.red : ROSE_NOIR.blue;
+            g.beginPath();
+            g.arc(sx, sy, i % 3 === 0 ? 1.8 : 1.35, 0, Math.PI * 2);
+            g.fill();
+          }
+          g.restore();
+        }
 
-              // Perfectly placed corner crimson roses (top-left left completely open under GATEKEEP. logo)
-              const roseAnchors = [
-                { pt: [bx + bw * 0.96, by + bh * 0.08], R: bw * 0.175, delay: 240 },
-                { pt: [bx + bw * 0.94, by + bh * 0.91], R: bw * 0.19, delay: 340 },
-                { pt: [bx + bw * 0.77, by + bh * 0.99], R: bw * 0.115, delay: 430 },
-                { pt: [bx + bw * 0.09, by + bh * 0.92], R: bw * 0.155, delay: 380 },
-              ];
-              roseAnchors.forEach((ra, idx) => {
-                roses.push({
-                  x: ra.pt[0],
-                  y: ra.pt[1],
-                  R: ra.R,
-                  delayMs: ra.delay,
-                  el: {
-                    t: 'rose',
-                    id: 9100 + idx,
-                    x: 0,
-                    y: 0,
-                    R: ra.R,
-                    rot: (r() - 0.5) * 0.85,
-                    ph1: r() * 6.28,
-                    ph2: r() * 6.28,
-                    turns: 1.9 + r() * 0.6,
-                    layer: 1,
-                    d0: ra.delay,
-                  },
-                });
-              });
+        // 3. Border-hugging cobalt stems + thorns
+        for (const vine of cSpec.vines) {
+          const frac = eo((cAge - vine.delayMs) / vine.durMs);
+          if (frac <= 0.01) continue;
+          const scaled = vine.pts.map((pt, idx): [number, number] => [
+            bx + (pt[0] - bx) * tilt.sc + (reduced ? 0 : Math.sin(wallSec * 1.1 + idx * 0.3) * (1.2 + audioDrive * 1.8)),
+            by + (pt[1] - by) * tilt.sc + (reduced ? 0 : Math.cos(wallSec * 0.95 + idx * 0.25) * 1.1),
+          ]);
+          strokeRange(g, scaled, 0, frac, ROSE_NOIR.blue, vine.width);
+        }
 
-              coverSpecRef.current = { key: specKey, birthWallMs: wallNow, vines, leaves, roses };
-            }
-
-            const cSpec = coverSpecRef.current;
-            const cAge = wallNow - cSpec.birthWallMs;
-            const audioDrive = snap.pulse.overall * 0.65 + snap.pulse.bass * 0.55 + release * 0.45;
-            const wallSec = wallNow / 1000;
-            const sway = reduced ? 0 : Math.sin(wallSec * 1.35) * (0.06 + audioDrive * 0.08);
-
-            // Spawn beat-reactive drifting crimson petals from the cover roses
-            if (!reduced && snap.isPlaying && (snap.pulse.overall > 0.36 || release > 0.25) && wallNow - lastPetalBurstRef.current > 420 && coverPetalsRef.current.length < 14) {
-              lastPetalBurstRef.current = wallNow;
-              const srcRose = cSpec.roses[Math.floor((wallNow / 137) % cSpec.roses.length)];
-              if (srcRose) {
-                coverPetalsRef.current.push({
-                  x: srcRose.x,
-                  y: srcRose.y,
-                  vx: 0.25 + Math.sin(wallSec * 3.1) * 0.35,
-                  vy: 0.35 + snap.pulse.bass * 0.45,
-                  rot: wallSec % (Math.PI * 2),
-                  vrot: (Math.sin(wallSec * 7.3) * 0.04),
-                  rx: Math.max(2.5, srcRose.R * 0.24),
-                  ry: Math.max(1.5, srcRose.R * 0.14),
-                  life: 0,
-                  maxLife: 2400,
-                  color: Math.sin(wallSec * 5.7) > -0.45 ? ROSE_NOIR.red : ROSE_NOIR.line,
-                });
-              }
-            }
-
-            // Draw cover cobalt vines + thorns
-            for (const vine of cSpec.vines) {
-              const frac = eo((cAge - vine.delayMs) / vine.durMs);
-              if (frac <= 0.01) continue;
-              const animated = reduced
-                ? vine.pts
-                : vine.pts.map((pt, idx): [number, number] => [
-                    pt[0] + Math.sin(wallSec * 1.2 + idx * 0.15) * (idx / vine.pts.length) * (2.5 + audioDrive * 3.5),
-                    pt[1] + Math.cos(wallSec * 0.9 + idx * 0.12) * (idx / vine.pts.length) * 1.4,
-                  ]);
-              strokeRange(cg, animated, 0, frac, ROSE_NOIR.blue, vine.width);
-              for (const th of vine.thorns) {
-                if (frac > th.u) {
-                  const [tp, ta] = sampleAt(animated, th.u);
-                  const d = ta + th.s * 2.25;
-                  const tLen = Math.max(3.5, bw * 0.05);
-                  strokePts(cg, [tp, [tp[0] + Math.cos(d) * tLen, tp[1] + Math.sin(d) * tLen]], ROSE_NOIR.blue, vine.width * 0.85);
-                }
-              }
-            }
-
-            // Draw cover cobalt leaves with black veins
-            for (const lf of cSpec.leaves) {
-              const sc = spr((cAge - lf.delayMs) / 900, 7, 15);
-              if (sc > 0.02) {
-                drawLeaf(cg, lf.x, lf.y, lf.a + sway, lf.L * sc * (1 + audioDrive * 0.06), lf.bend);
-              }
-            }
-
-            // Draw cover crimson roses reactive to beat & cursor
-            for (const rs of cSpec.roses) {
-              const age = cAge - rs.delayMs;
-              if (age < 0) continue;
-              const rx = cRect.left + rs.x;
-              const ry = cRect.top + rs.y;
-              const tl = computeFaceTurn(coverFaRef.current, rs.el.id, st.mx, st.my, rx, ry);
-              drawRose(
-                cg,
-                rs.x,
-                rs.y,
-                rs.R * (1 + audioDrive * 0.14),
-                rs.el.rot + sway + (tl ? tl[0] * 0.24 : 0),
-                rs.el,
-                age,
-                tl
-              );
-            }
-
-            // Update & draw drifting petals off cover roses
-            const nextPetals: CoverPetalParticle[] = [];
-            for (const p of coverPetalsRef.current) {
-              p.life += rawWallDt;
-              if (p.life >= p.maxLife) continue;
-              p.x += p.vx * (rawWallDt / 16.67);
-              p.y += p.vy * (rawWallDt / 16.67);
-              p.rot += p.vrot * (rawWallDt / 16.67);
-              const t = p.life / p.maxLife;
-              const alpha = Math.sin(t * Math.PI) * 0.85;
-              if (alpha > 0.02) {
-                cg.save();
-                cg.globalAlpha = alpha;
-                cg.translate(p.x, p.y);
-                cg.rotate(p.rot);
-                cg.fillStyle = p.color;
-                cg.beginPath();
-                cg.ellipse(0, 0, p.rx, p.ry, 0, 0, Math.PI * 2);
-                cg.fill();
-                cg.restore();
-              }
-              nextPetals.push(p);
-            }
-            coverPetalsRef.current = nextPetals;
+        // 4. Compound veined cobalt leaves
+        for (const lf of cSpec.leaves) {
+          const sc = spr((cAge - lf.delayMs) / 900, 7, 15);
+          if (sc > 0.02) {
+            const lx = bx + (lf.x - bx) * tilt.sc;
+            const ly = by + (lf.y - by) * tilt.sc;
+            drawLeaf(g, lx, ly, lf.a + sway, lf.L * sc * (1 + audioDrive * 0.08), lf.bend);
           }
         }
-      } else if (coverCanvas) {
-        const cg = coverCanvas.getContext('2d');
-        if (cg) cg.clearRect(0, 0, coverCanvas.width, coverCanvas.height);
+
+        // 5. Six cursor-tracking, beat-blooming crimson perimeter roses
+        for (const rs of cSpec.roses) {
+          const age = cAge - rs.delayMs;
+          if (age < 0) continue;
+          const rx = bx + (rs.x - bx) * tilt.sc;
+          const ry = by + (rs.y - by) * tilt.sc;
+          const tl = computeFaceTurn(coverFaRef.current, rs.el.id, st.mx, st.my, rx, ry);
+          drawRose(
+            g,
+            rx,
+            ry,
+            rs.R * (1 + audioDrive * 0.18),
+            rs.el.rot + sway + (tl ? tl[0] * 0.26 : 0),
+            rs.el,
+            age,
+            tl
+          );
+        }
+
+        // 6. Spawn & animate beat-reactive crimson petals shedding from perimeter blooms
+        if (!reduced && snap.isPlaying && (snap.pulse.overall > 0.34 || release > 0.24) && wallNow - lastPetalBurstRef.current > 360 && coverPetalsRef.current.length < 18) {
+          lastPetalBurstRef.current = wallNow;
+          const srcRose = cSpec.roses[Math.floor((wallNow / 137) % cSpec.roses.length)];
+          if (srcRose) {
+            const outAng = Math.atan2(srcRose.y - by, srcRose.x - bx);
+            coverPetalsRef.current.push({
+              x: bx + (srcRose.x - bx) * tilt.sc,
+              y: by + (srcRose.y - by) * tilt.sc,
+              vx: Math.cos(outAng) * (0.45 + audioDrive * 0.55) + Math.sin(wallSec * 2.9) * 0.2,
+              vy: Math.sin(outAng) * 0.35 + 0.35 + bassDrive * 0.4,
+              rot: wallSec % (Math.PI * 2),
+              vrot: Math.sin(wallSec * 6.7) * 0.045,
+              rx: Math.max(3, srcRose.R * 0.22),
+              ry: Math.max(1.8, srcRose.R * 0.13),
+              life: 0,
+              maxLife: 2800,
+              color: Math.sin(wallSec * 5.7) > -0.45 ? ROSE_NOIR.red : ROSE_NOIR.line,
+            });
+          }
+        }
+
+        const nextPetals: CoverPetalParticle[] = [];
+        for (const p of coverPetalsRef.current) {
+          p.life += rawWallDt;
+          if (p.life >= p.maxLife) continue;
+          p.x += p.vx * (rawWallDt / 16.67);
+          p.y += p.vy * (rawWallDt / 16.67);
+          p.rot += p.vrot * (rawWallDt / 16.67);
+          const t = p.life / p.maxLife;
+          const alpha = Math.sin(t * Math.PI) * 0.88;
+          if (alpha > 0.02) {
+            g.save();
+            g.globalAlpha = globalAlpha * alpha;
+            g.translate(p.x, p.y);
+            g.rotate(p.rot);
+            g.fillStyle = p.color;
+            g.beginPath();
+            g.ellipse(0, 0, p.rx, p.ry, 0, 0, Math.PI * 2);
+            g.fill();
+            g.restore();
+          }
+          nextPetals.push(p);
+        }
+        coverPetalsRef.current = nextPetals;
+      } else if (coverBox) {
+        coverBox.style.transform = '';
       }
 
       // Early exit only when neither lyrics nor Hidden World are active
@@ -1528,6 +1556,10 @@ export function TypeGardenTheme({
         g.font = `700 ${S}px ${FONT_STACK}`;
         g.textAlign = 'center';
         g.textBaseline = 'alphabetic';
+        if (hasCover) {
+          g.shadowColor = 'rgba(0, 0, 0, 0.94)';
+          g.shadowBlur = Math.max(10, S * 0.28);
+        }
         g.fillStyle = ROSE_NOIR.text;
         g.fillText(l.ch, l.x, l.y);
         g.restore();
@@ -1708,23 +1740,24 @@ export function TypeGardenTheme({
 
   return (
     <div className={`fixed inset-0 w-screen h-screen bg-black overflow-hidden select-none pointer-events-none ${className}`}>
-      <canvas ref={canvasRef} className="w-full h-full block" />
+      {/* Centered Monumental Rose-Noir Cover Sanctuary behind unified lyric & botanical canvas */}
       {activeTrack?.albumArt && (
         <div
           aria-hidden="true"
-          className="fixed top-20 left-4 sm:top-24 sm:left-8 z-10 pointer-events-none select-none w-16 h-16 sm:w-24 sm:h-24 md:w-[104px] md:h-[104px]"
+          className="fixed inset-0 z-0 flex items-center justify-center pointer-events-none select-none"
         >
-          {/* Rose-noir botanical backglow behind specimen frame */}
+          {/* Ambient cobalt-crimson atmospheric wash bleeding outward into obsidian void */}
           <div
-            className="absolute -inset-4 rounded-3xl blur-xl opacity-70"
+            className="absolute w-[min(96vw,78dvh)] h-[min(96vw,78dvh)] max-w-[740px] max-h-[740px] rounded-full blur-3xl opacity-65"
             style={{
               background:
-                'radial-gradient(circle at 25% 25%, rgba(255,20,0,0.28), transparent 58%), radial-gradient(circle at 80% 80%, rgba(50,87,255,0.34), transparent 62%)',
+                'radial-gradient(circle at 38% 36%, rgba(50,87,255,0.28), transparent 58%), radial-gradient(circle at 64% 66%, rgba(255,20,0,0.26), transparent 62%)',
             }}
           />
           <div
             ref={coverBoxRef}
-            className="relative w-full h-full rounded-xl overflow-hidden border border-[#3257FF]/45 bg-black shadow-[0_14px_40px_rgba(0,0,0,0.9),0_0_24px_rgba(50,87,255,0.22)] z-10"
+            style={{ willChange: 'transform' }}
+            className="relative w-[min(74vw,54dvh)] h-[min(74vw,54dvh)] max-w-[540px] max-h-[540px] min-w-[230px] min-h-[230px] rounded-[28px] overflow-hidden border border-[#3257FF]/35 bg-black shadow-[0_24px_80px_rgba(0,0,0,0.95),0_0_48px_rgba(50,87,255,0.2)]"
           >
             <AnimatePresence mode="wait">
               <motion.img
@@ -1732,32 +1765,32 @@ export function TypeGardenTheme({
                 src={activeTrack.albumArt}
                 alt=""
                 draggable={false}
-                initial={{ opacity: 0, scale: reducedMotion ? 1 : 0.88 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: reducedMotion ? 1 : 0.92 }}
-                transition={{ duration: reducedMotion ? 0.1 : 0.45, ease: [0.22, 1, 0.36, 1] }}
-                className="w-full h-full object-cover contrast-[1.08] saturate-[0.9] brightness-[0.94]"
+                initial={{ opacity: 0, scale: reducedMotion ? 1 : 0.92 }}
+                animate={{ opacity: 0.62, scale: 1 }}
+                exit={{ opacity: 0, scale: reducedMotion ? 1 : 1.04 }}
+                transition={{ duration: reducedMotion ? 0.12 : 0.55, ease: [0.22, 1, 0.36, 1] }}
+                className="w-full h-full object-cover contrast-[1.12] saturate-[0.95] brightness-[0.88]"
+                style={{
+                  maskImage: 'radial-gradient(circle at center, black 42%, rgba(0,0,0,0.72) 76%, transparent 100%)',
+                  WebkitMaskImage: 'radial-gradient(circle at center, black 42%, rgba(0,0,0,0.72) 76%, transparent 100%)',
+                }}
                 onError={(e) => {
                   (e.currentTarget as HTMLElement).style.display = 'none';
                 }}
               />
             </AnimatePresence>
-            {/* Obsidian floral vignette + cobalt/crimson rim sheen */}
+            {/* Obsidian optical center scrim so centered white typography stays razor sharp over any cover palette */}
             <div
               className="absolute inset-0 pointer-events-none"
               style={{
                 background:
-                  'radial-gradient(circle at center, transparent 44%, rgba(0,0,0,0.72) 100%), linear-gradient(135deg, rgba(50,87,255,0.22) 0%, transparent 45%, rgba(255,20,0,0.22) 100%)',
+                  'radial-gradient(ellipse at center, rgba(0,0,0,0.52) 0%, rgba(0,0,0,0.34) 48%, rgba(0,0,0,0.84) 100%), linear-gradient(135deg, rgba(50,87,255,0.16) 0%, transparent 45%, rgba(255,20,0,0.18) 100%)',
               }}
             />
           </div>
-          {/* Live 60fps FLORA corner roses & subtle botanical rim leaves around cover edges */}
-          <canvas
-            ref={coverCanvasRef}
-            className="pointer-events-none absolute -inset-10 sm:-inset-12 w-[calc(100%+5rem)] h-[calc(100%+5rem)] sm:w-[calc(100%+6rem)] sm:h-[calc(100%+6rem)] z-20"
-          />
         </div>
       )}
+      <canvas ref={canvasRef} className="relative z-10 w-full h-full block" />
     </div>
   );
 }
