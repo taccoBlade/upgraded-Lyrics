@@ -10,10 +10,12 @@ export function AmbientUnderglow({
   insetClass = 'inset-x-6 sm:inset-x-10',
   lineInsetClass = 'inset-x-10 sm:inset-x-14',
   subtle = false,
+  crimson = false,
 }: {
   insetClass?: string;
   lineInsetClass?: string;
   subtle?: boolean;
+  crimson?: boolean;
 }) {
   const albumArt = usePlayerStore((s) => s.currentTrack?.albumArt);
   const colors = useCoverColors(albumArt);
@@ -47,14 +49,22 @@ export function AmbientUnderglow({
     });
   }, []);
 
-  const paletteStyle = {
-    '--art-base': colors.base !== '#272727' ? colors.base : '#059669',
-    '--art-accent': colors.accent !== '#a7a7a7' ? colors.accent : '#10B981',
-    '--art-light': colors.light !== '#dedede' ? colors.light : '#6EE7B7',
-  } as CSSProperties;
+  const paletteStyle = (
+    crimson
+      ? {
+          '--art-base': '#7F1D1D',
+          '--art-accent': '#EF4444',
+          '--art-light': '#FCA5A5',
+        }
+      : {
+          '--art-base': colors.base !== '#272727' ? colors.base : '#059669',
+          '--art-accent': colors.accent !== '#a7a7a7' ? colors.accent : '#10B981',
+          '--art-light': colors.light !== '#dedede' ? colors.light : '#6EE7B7',
+        }
+  ) as CSSProperties;
 
   return (
-    <div style={paletteStyle} aria-hidden="true">
+    <div style={paletteStyle} aria-hidden="true" className="pointer-events-none">
       <div
         className={`absolute top-[calc(100%-1px)] ${insetClass} ${subtle ? 'h-3.5' : 'h-6'} pointer-events-none -z-10 overflow-hidden`}
         style={{

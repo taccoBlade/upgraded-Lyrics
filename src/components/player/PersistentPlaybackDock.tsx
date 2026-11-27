@@ -202,7 +202,9 @@ export function PersistentPlaybackDock() {
     };
   }, [isSyncPopoverOpen]);
 
-  if (!isHudVisible) return null;
+  useEffect(() => {
+    if (!isHudVisible) setIsSyncPopoverOpen(false);
+  }, [isHudVisible]);
 
   // Has an active playing song with a title
   const hasSelectedTrack = Boolean(currentTrack?.title && (mode === 'demo' ? currentTrack.audioSrc : currentTrack.spotifyUri));
@@ -299,12 +301,14 @@ export function PersistentPlaybackDock() {
         transition={{
           layout: {
             type: 'spring',
-            stiffness: 150,
-            damping: 22,
-            mass: 0.85,
+            stiffness: 170,
+            damping: 24,
+            mass: 0.9,
           },
         }}
-        className="relative pointer-events-auto select-none w-[calc(100%-1.5rem)] max-w-sm sm:max-w-lg"
+        className={`relative pointer-events-auto select-none ${
+          isHudVisible ? 'w-[calc(100%-1.5rem)] max-w-sm sm:max-w-lg' : 'w-auto'
+        }`}
         aria-label="Playback dock"
       >
         {/* SYNC CALIBRATION MICRO-POPOVER */}
@@ -440,12 +444,107 @@ export function PersistentPlaybackDock() {
 
         <motion.div
           layout
-          className="relative rounded-2xl bg-[#08090D]/90 backdrop-blur-2xl border border-white/15 px-3 py-1.5 sm:px-3 sm:py-2 shadow-[0_16px_50px_rgba(0,0,0,0.85)]"
+          transition={{
+            layout: { type: 'spring', stiffness: 170, damping: 24, mass: 0.9 },
+          }}
+          className={`relative bg-[#08090D]/88 backdrop-blur-2xl border shadow-[0_16px_50px_rgba(0,0,0,0.85)] ${
+            isHudVisible
+              ? 'rounded-2xl border-white/15 px-3 py-1.5 sm:px-3 sm:py-2'
+              : 'rounded-full border-white/10 px-3.5 py-1.5'
+          }`}
         >
           {/* Sound-Reactive Ambient Underglow Light */}
-          <AmbientUnderglow />
+          <AmbientUnderglow
+            subtle={!isHudVisible}
+            insetClass={isHudVisible ? 'inset-x-6 sm:inset-x-10' : 'inset-x-3'}
+            lineInsetClass={isHudVisible ? 'inset-x-10 sm:inset-x-14' : 'inset-x-6'}
+          />
           <AnimatePresence mode="wait">
-            {!hasSelectedTrack ? (
+            {!isHudVisible ? (
+              /* Collapsed Minimal Cinematic Pill (H) */
+              <motion.div
+                key="collapsed-pill"
+                initial={{ opacity: 0, scale: 0.92 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.92 }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                className="relative flex items-center gap-2.5"
+              >
+                {/* 1-Loop Perimeter Song Progress Tracker */}
+                <svg
+                  className="pointer-events-none absolute -inset-x-3.5 -inset-y-1.5 w-[calc(100%+1.75rem)] h-[calc(100%+0.75rem)] overflow-visible"
+                  aria-hidden="true"
+                >
+                  <defs>
+                    <linearGradient id="collapsed-loop-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+                      <stop offset="0%" stopColor="#10B981" />
+                      <stop offset="100%" stopColor="#1DB954" />
+                    </linearGradient>
+                  </defs>
+                  <rect
+                    x="1"
+                    y="1"
+                    width="calc(100% - 2px)"
+                    height="calc(100% - 2px)"
+                    rx="20"
+                    ry="20"
+                    fill="none"
+                    stroke="rgba(255,255,255,0.08)"
+                    strokeWidth="1.5"
+                  />
+                  <rect
+                    x="1"
+                    y="1"
+                    width="calc(100% - 2px)"
+                    height="calc(100% - 2px)"
+                    rx="20"
+                    ry="20"
+                    fill="none"
+                    stroke="url(#collapsed-loop-grad)"
+                    strokeWidth="1.75"
+                    strokeLinecap="round"
+                    pathLength={1}
+                    strokeDasharray="1"
+                    strokeDashoffset={1 - progressPct / 100}
+                    style={{ transition: 'stroke-dashoffset 120ms linear' }}
+                  />
+                </svg>
+
+                <span className="text-[10px] font-mono tabular-nums text-neutral-300 min-w-[2.2rem] text-right">
+                  {formatSec(Math.floor(displayedTimeMs / 1000))}
+                </span>
+
+                <button
+                  type="button"
+                  onClick={handleTogglePlay}
+                  className="w-7 h-7 rounded-full bg-[#1DB954] hover:bg-[#1ed760] text-black flex items-center justify-center transition cursor-pointer shadow-md shadow-[#1DB954]/25 hover:scale-105 active:scale-95"
+                  title={isBuffering && mode === 'demo' ? 'Loading audio...' : isPlaying ? 'Pause' : 'Play'}
+                  aria-label={isBuffering && mode === 'demo' ? 'Loading audio' : isPlaying ? 'Pause' : 'Play'}
+                >
+                  {isBuffering && mode === 'demo' ? (
+                    <Loader2 size={13} className="animate-spin text-black" />
+                  ) : isPlaying ? (
+                    <Pause size={12} className="fill-black" />
+                  ) : (
+                    <Play size={12} className="fill-black ml-0.5" />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleNext}
+                  className="w-7 h-7 rounded-full text-neutral-300 hover:text-white hover:bg-white/10 flex items-center justify-center transition cursor-pointer hover:scale-110 active:scale-95"
+                  title="Next Track"
+                  aria-label="Next track"
+                >
+                  <SkipForward size={13} />
+                </button>
+
+                <span className="text-[10px] font-mono tabular-nums text-neutral-400 min-w-[2.5rem] text-left">
+                  -{formatSec(Math.max(0, durationSec - Math.floor(displayedTimeMs / 1000)))}
+                </span>
+              </motion.div>
+            ) : !hasSelectedTrack ? (
               /* Centered Idle State: "Play song from Spotify" */
               <motion.div
                 key="idle-prompt"
