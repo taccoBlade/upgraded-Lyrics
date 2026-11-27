@@ -23,9 +23,25 @@ export const resolveSync = (choice: 'device' | 'cloud') => sync?.resolve(choice)
 export function listenForAccount() {
   if (!accountsEnabled) return () => {};
   let owner: string | null | undefined;
+  let accessToken: string | null = null;
   let stopCheckpoint = () => {};
-  const { data } = accountClient().auth.onAuthStateChange((_event, session) => {
+  const { data } = accountClient().auth.onAuthStateChange((event, session) => {
+    accessToken = session?.access_token ?? null;
     const id = session?.user.id ?? null;
+    if (event === 'SIGNED_IN' && id && accessToken) {
+      try {
+        if (sessionStorage.getItem('gatekeep.notified-login') !== id) {
+          sessionStorage.setItem('gatekeep.notified-login', id);
+          void fetch('/api/account/activity', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ type: 'login', token: accessToken }),
+          }).catch(() => {});
+        }
+      } catch {
+        // Ignore storage restrictions
+      }
+    }
     if (id === owner) return;
     const old = owner ?? localStorage.getItem('gatekeep.last-account');
     owner = id;
@@ -68,10 +84,12 @@ export function listenForAccount() {
         if (id === owner) useIdentity.setState({ status });
       });
       const stopPlayback = observePlayback(id),
-        stopPreferences = observePreferences(getLibraryDb());
+        stopPreferences = observePreferences(getLibraryDb()),
+        stopSessionTimer = observeSessionTime(() => accessToken);
       stopCheckpoint = () => {
         stopPlayback();
         stopPreferences();
+        stopSessionTimer();
       };
     }
   });
@@ -142,4 +160,42 @@ export async function resumeLibrarySession() {
   for (const item of queue) if (item.audioSrc) s.addToQueue(item);
   s.playGatekeepTrack(track);
   s.seekTo(Math.min(track.durationMs, Math.max(0, Number(position) || 0)));
+}
+
+function observeSessionTime(getToken: () => string | null) {
+  let startedAt: number | null = document.visibilityState === 'visible' ? Date.now() : null;
+  function flush() {
+    if (startedAt === null) return;
+    const durationSec = Math.round((Date.now() - startedAt) / 1000);
+    startedAt = null;
+    const token = getToken();
+    if (durationSec < 5 || !token) return;
+    const payload = JSON.stringify({ type: 'session', token, durationSec });
+    const sent =
+      typeof navigator !== 'undefined' &&
+      typeof navigator.sendBeacon === 'function' &&
+      navigator.sendBeacon('/api/account/activity', new Blob([payload], { type: 'application/json' }));
+    if (!sent) {
+      void fetch('/api/account/activity', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: payload,
+        keepalive: true,
+      }).catch(() => {});
+    }
+  }
+  const onVisibility = () => {
+    if (document.visibilityState === 'visible') {
+      if (startedAt === null) startedAt = Date.now();
+    } else {
+      flush();
+    }
+  };
+  document.addEventListener('visibilitychange', onVisibility);
+  window.addEventListener('pagehide', flush);
+  return () => {
+    flush();
+    document.removeEventListener('visibilitychange', onVisibility);
+    window.removeEventListener('pagehide', flush);
+  };
 }
