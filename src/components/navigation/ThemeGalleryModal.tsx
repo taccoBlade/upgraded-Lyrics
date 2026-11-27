@@ -26,7 +26,7 @@ export function ThemeGalleryModal({ open, onClose, restoreFocusTo }: ThemeGaller
   const setVisualizerMode = usePlayerStore((s) => s.setVisualizerMode);
   const startAuditionTheme = usePlayerStore((s) => s.startAuditionTheme);
 
-  const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const gridRef = useRef<HTMLDivElement | null>(null);
   const tileRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const dwellTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -42,41 +42,18 @@ export function ThemeGalleryModal({ open, onClose, restoreFocusTo }: ThemeGaller
     }
   }, []);
 
-  // Sync initial focus & top-layer modal presentation + restore trigger focus on close
+  // Sync inspected theme & cleanup timers on open/close
   useLayoutEffect(() => {
     if (!open) return;
     setClosing(false);
     setInspectedId(usePlayerStore.getState().visualizerMode);
     setPreviewId(null);
 
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-
-    const priorFocus = document.activeElement as HTMLElement | null;
-    if (!dialog.open) {
-      dialog.showModal();
-    }
-
-    const activeIdx = Math.max(
-      0,
-      VISUALIZER_THEMES.findIndex((t) => t.id === usePlayerStore.getState().visualizerMode)
-    );
-    requestAnimationFrame(() => {
-      tileRefs.current[activeIdx]?.focus({ preventScroll: true });
-    });
-
     return () => {
       clearDwellTimer();
       setPreviewId(null);
-      if (dialog.open) {
-        dialog.close();
-      }
-      const target = restoreFocusTo?.current ?? priorFocus;
-      if (target && target.isConnected) {
-        target.focus({ preventScroll: true });
-      }
     };
-  }, [open, restoreFocusTo, clearDwellTimer]);
+  }, [open, clearDwellTimer]);
 
   const requestClose = useCallback(() => {
     clearDwellTimer();
@@ -193,6 +170,29 @@ export function ThemeGalleryModal({ open, onClose, restoreFocusTo }: ThemeGaller
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, [open, clearDwellTimer]);
 
+  // Escape & outside-click dismissal for hoverable gallery panel
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        requestClose();
+        restoreFocusTo?.current?.focus({ preventScroll: true });
+      }
+    };
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (dialogRef.current?.contains(target) || restoreFocusTo?.current?.contains(target)) return;
+      requestClose();
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('mousedown', onPointerDown);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('mousedown', onPointerDown);
+    };
+  }, [open, requestClose, restoreFocusTo]);
+
   if (!open) return null;
 
   const featuredTheme: ThemeMeta =
@@ -201,27 +201,22 @@ export function ThemeGalleryModal({ open, onClose, restoreFocusTo }: ThemeGaller
   const isFeaturedActive = featuredTheme.id === visualizerMode;
 
   return (
-    <dialog
+    <div
       ref={dialogRef}
+      role="dialog"
+      aria-modal="false"
       className={styles.stage}
       data-closing={closing ? 'true' : 'false'}
       aria-labelledby="theme-gallery-heading"
       aria-describedby="theme-gallery-subhead"
-      onCancel={(e) => {
-        e.preventDefault();
-        requestClose();
-      }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) requestClose();
-      }}
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
           e.preventDefault();
           e.stopPropagation();
           requestClose();
+          restoreFocusTo?.current?.focus({ preventScroll: true });
           return;
         }
-        // Scope navigation keys within dialog so global ControlBar shortcuts never trigger
         if (e.key === ' ' || e.key.startsWith('Arrow')) {
           e.stopPropagation();
         }
@@ -424,6 +419,6 @@ export function ThemeGalleryModal({ open, onClose, restoreFocusTo }: ThemeGaller
           <span>[T] Cycle · ESC Close</span>
         </footer>
       </div>
-    </dialog>
+    </div>
   );
 }

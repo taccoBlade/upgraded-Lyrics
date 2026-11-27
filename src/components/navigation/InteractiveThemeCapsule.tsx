@@ -28,8 +28,33 @@ export function InteractiveThemeCapsule({ className = '' }: InteractiveThemeCaps
 
   const [isOpen, setIsOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const capsuleContainerRef = useRef<HTMLDivElement | null>(null);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const classicMenuRef = useRef<HTMLDivElement | null>(null);
   const shouldReduceMotion = useReducedMotion();
+
+  const handleMouseEnter = useCallback(() => {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    setIsOpen(true);
+  }, []);
+
+  const handleMouseLeave = useCallback(() => {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+    }
+    closeTimerRef.current = setTimeout(() => {
+      setIsOpen(false);
+    }, 260);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    };
+  }, []);
 
   const art = usePlayerStore((s) => s.currentTrack.albumArt);
   const colors = useCoverColors(art);
@@ -101,6 +126,10 @@ export function InteractiveThemeCapsule({ className = '' }: InteractiveThemeCaps
   }, [isAuditioning, isOpen, cancelAuditionTheme]);
 
   const toggleGallery = useCallback(() => {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
     triggerHaptic('light');
     playMechanicalClick();
     setIsOpen((prev) => !prev);
@@ -122,6 +151,9 @@ export function InteractiveThemeCapsule({ className = '' }: InteractiveThemeCaps
 
   return (
     <div
+      ref={capsuleContainerRef}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
       className={`relative select-none ${className}`}
       style={
         {
