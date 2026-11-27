@@ -29,30 +29,31 @@ const profileCss = fs.readFileSync(
 );
 
 suite('Tier 1 (F85): Account Feature Entitlements, AXIOM/EUPHONIA Hidden Worlds & Modal Overflow Fix', () => {
-  test('Only saumyaparekh937@gmail.com holds access to hiddenWorlds and cinematicThemeGallery', () => {
-    expect(hasAccountFeatureAccess('saumyaparekh937@gmail.com', 'hiddenWorlds')).toBe(true);
-    expect(hasAccountFeatureAccess('  SaumyaParekh937@GMAIL.com ', 'cinematicThemeGallery')).toBe(true);
+  test('Only saumyaparekh937@gmail.com holds access to theMoment; Hidden Worlds and Theme Gallery are open', () => {
+    expect(hasAccountFeatureAccess('saumyaparekh937@gmail.com', 'theMoment')).toBe(true);
+    expect(hasAccountFeatureAccess('  SaumyaParekh937@GMAIL.com ', 'theMoment')).toBe(true);
 
-    expect(hasAccountFeatureAccess('another.user@gmail.com', 'hiddenWorlds')).toBe(false);
-    expect(hasAccountFeatureAccess('another.user@gmail.com', 'cinematicThemeGallery')).toBe(false);
-    expect(hasAccountFeatureAccess(null, 'hiddenWorlds')).toBe(false);
-    expect(hasAccountFeatureAccess(undefined, 'cinematicThemeGallery')).toBe(false);
-    expect(hasAccountFeatureAccess('', 'hiddenWorlds')).toBe(false);
+    expect(hasAccountFeatureAccess('another.user@gmail.com', 'theMoment')).toBe(false);
+    expect(hasAccountFeatureAccess(null, 'theMoment')).toBe(false);
+    expect(hasAccountFeatureAccess(undefined, 'theMoment')).toBe(false);
+    expect(hasAccountFeatureAccess('', 'theMoment')).toBe(false);
+
+    expect(hasAccountFeatureAccess(null, 'hiddenWorlds')).toBe(true);
+    expect(hasAccountFeatureAccess('another.user@gmail.com', 'cinematicThemeGallery')).toBe(true);
   });
 
-  test('Reactive identity store cleanly reflects feature access switches', () => {
+  test('Reactive identity store cleanly reflects theMoment access switches', () => {
     const prev = useIdentity.getState().user;
     try {
       useIdentity.setState({ user: null });
-      expect(isFeatureEntitledForCurrentIdentity('hiddenWorlds')).toBe(false);
-      expect(isFeatureEntitledForCurrentIdentity('cinematicThemeGallery')).toBe(false);
+      expect(isFeatureEntitledForCurrentIdentity('theMoment')).toBe(false);
+      expect(isFeatureEntitledForCurrentIdentity('hiddenWorlds')).toBe(true);
 
       useIdentity.setState({ user: { id: 'u2', email: 'guest@example.com' } });
-      expect(isFeatureEntitledForCurrentIdentity('hiddenWorlds')).toBe(false);
+      expect(isFeatureEntitledForCurrentIdentity('theMoment')).toBe(false);
 
       useIdentity.setState({ user: { id: 'u1', email: 'saumyaparekh937@gmail.com' } });
-      expect(isFeatureEntitledForCurrentIdentity('hiddenWorlds')).toBe(true);
-      expect(isFeatureEntitledForCurrentIdentity('cinematicThemeGallery')).toBe(true);
+      expect(isFeatureEntitledForCurrentIdentity('theMoment')).toBe(true);
     } finally {
       useIdentity.setState({ user: prev });
     }

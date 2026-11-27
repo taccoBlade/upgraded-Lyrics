@@ -13,6 +13,7 @@ import { useLibraryStore } from '@/stores/useLibraryStore';
 import { saveTheme } from '@/lib/account/themes';
 import { getThemeMeta } from '@/components/visualizer/themes/ThemeRegistry';
 import { usePlayerStore, THEME_MODES } from '@/stores/usePlayerStore';
+import { useAccountFeatureAccess } from '@/lib/account/entitlements';
 import styles from './Profile.module.css';
 
 export function ProfileButton() {
@@ -66,6 +67,7 @@ export function LoginGateModal() {
   const isOledProtocol = usePlayerStore((s) => s.isOledProtocol);
   const toggleOledProtocol = usePlayerStore((s) => s.toggleOledProtocol);
   const setIsMomentsDrawerOpen = usePlayerStore((s) => s.setIsMomentsDrawerOpen);
+  const canUseTheMoment = useAccountFeatureAccess('theMoment');
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const show = () => {
@@ -149,22 +151,24 @@ export function LoginGateModal() {
   const accountToolsSection = (
     <section className={styles.section} aria-labelledby="account-studio-heading">
       <h2 id="account-studio-heading" className={styles.sectionTitle}>DISPLAY &amp; HIGHLIGHTS</h2>
-      <button
-        type="button"
-        className={styles.actionRow}
-        onClick={() => {
-          setOpen(false);
-          setIsMomentsDrawerOpen(true);
-        }}
-      >
-        <span>
-          <span>THE MOMENT · Predicted Highlights</span>
-          <span className={styles.actionMeta}>
-            Detect 10–30s chorus, drop &amp; vocal highlights across themes
+      {canUseTheMoment && (
+        <button
+          type="button"
+          className={styles.actionRow}
+          onClick={() => {
+            setOpen(false);
+            setIsMomentsDrawerOpen(true);
+          }}
+        >
+          <span>
+            <span>THE MOMENT · Predicted Highlights</span>
+            <span className={styles.actionMeta}>
+              Detect 10–30s chorus, drop &amp; vocal highlights across themes
+            </span>
           </span>
-        </span>
-        <span className={styles.actionRight}>Open</span>
-      </button>
+          <span className={styles.actionRight}>Open</span>
+        </button>
+      )}
       <button
         type="button"
         className={styles.actionRow}

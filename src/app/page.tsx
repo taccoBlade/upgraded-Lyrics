@@ -23,6 +23,7 @@ import { useLibraryStore } from '@/stores/useLibraryStore';
 import { OledProtocolController } from '@/components/oled/OledProtocolController';
 import { MomentsDrawer } from '@/components/moments/MomentsDrawer';
 import { MomentHudController } from '@/components/moments/MomentHudController';
+import { useAccountFeatureAccess } from '@/lib/account/entitlements';
 
 export default function HomePage() {
   const user = useIdentity(s => s.user);
@@ -42,6 +43,7 @@ function PlayerHome({ owner }: { owner: string }) {
   const isHudVisible = usePlayerStore((s) => s.isHudVisible);
   const isMomentsDrawerOpen = usePlayerStore((s) => s.isMomentsDrawerOpen);
   const setIsMomentsDrawerOpen = usePlayerStore((s) => s.setIsMomentsDrawerOpen);
+  const canUseTheMoment = useAccountFeatureAccess('theMoment');
 
   useEffect(() => {
     initAuth();
@@ -109,10 +111,12 @@ function PlayerHome({ owner }: { owner: string }) {
         {/* Background Audio Engine & Modals */}
         <OledProtocolController />
         <MomentHudController />
-        <MomentsDrawer
-          isOpen={isMomentsDrawerOpen}
-          onClose={() => setIsMomentsDrawerOpen(false)}
-        />
+        {canUseTheMoment && (
+          <MomentsDrawer
+            isOpen={isMomentsDrawerOpen}
+            onClose={() => setIsMomentsDrawerOpen(false)}
+          />
+        )}
         <AudioController />
         <MediaSessionSync />
         <SpotifyWebPlayer />

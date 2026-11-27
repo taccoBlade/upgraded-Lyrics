@@ -2,24 +2,26 @@
 
 import { useIdentity } from '@/lib/account/session';
 
-export type AccountFeature = 'hiddenWorlds' | 'cinematicThemeGallery';
+export type AccountFeature = 'hiddenWorlds' | 'cinematicThemeGallery' | 'theMoment';
 
-const FEATURE_EMAIL_ALLOWLIST: Record<AccountFeature, ReadonlySet<string>> = {
-  hiddenWorlds: new Set(['saumyaparekh937@gmail.com']),
-  cinematicThemeGallery: new Set(['saumyaparekh937@gmail.com']),
+const FEATURE_EMAIL_ALLOWLIST: Partial<Record<AccountFeature, ReadonlySet<string>>> = {
+  theMoment: new Set(['saumyaparekh937@gmail.com']),
 };
 
 /**
- * Checks whether a normalized account email holds access to a gated preview feature.
+ * Checks whether a normalized account email holds access to a gated feature.
+ * Features without an allowlist are open to all users.
  */
 export function hasAccountFeatureAccess(
   email: string | null | undefined,
   feature: AccountFeature
 ): boolean {
+  const allowlist = FEATURE_EMAIL_ALLOWLIST[feature];
+  if (!allowlist) return true;
   if (typeof email !== 'string') return false;
   const normalized = email.trim().toLowerCase();
   if (!normalized) return false;
-  return FEATURE_EMAIL_ALLOWLIST[feature].has(normalized);
+  return allowlist.has(normalized);
 }
 
 /**
