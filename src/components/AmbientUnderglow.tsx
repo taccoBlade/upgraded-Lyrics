@@ -37,13 +37,14 @@ export function AmbientUnderglow({
       const pos = `${(phase <= 100 ? phase : 200 - phase).toFixed(2)}% 50%`;
 
       if (haloRef.current) {
-        haloRef.current.style.backgroundPosition = pos;
+        const mixPct = subtle ? 16 + energy * 18 : 22 + energy * 22;
+        haloRef.current.style.setProperty('--glow-mix', `${mixPct.toFixed(1)}%`);
       }
       if (rimRef.current) {
         rimRef.current.style.backgroundPosition = pos;
       }
     });
-  }, []);
+  }, [subtle]);
 
   const paletteStyle = (
     crimson
@@ -53,26 +54,30 @@ export function AmbientUnderglow({
           '--art-light': '#FCA5A5',
         }
       : {
-          '--art-base': colors.base !== '#272727' ? colors.base : '#059669',
-          '--art-accent': colors.accent !== '#a7a7a7' ? colors.accent : '#10B981',
-          '--art-light': colors.light !== '#dedede' ? colors.light : '#6EE7B7',
+          '--art-base': colors.base !== '#272727' ? colors.base : '#18181B',
+          '--art-accent': colors.accent !== '#a7a7a7' ? colors.accent : '#52525B',
+          '--art-light': colors.light !== '#dedede' ? colors.light : '#D4D4D8',
         }
   ) as CSSProperties;
 
   return (
     <div style={paletteStyle} aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-[inherit]">
-      {/* Wrap-around ambient halo around the whole element */}
+      {/* Strictly outside-only border glow via outer box-shadow (never fills interior under translucent glass) */}
       <div
         ref={haloRef}
-        className={`pointer-events-none absolute ${subtle ? '-inset-[2px] blur-[9px]' : '-inset-[4px] blur-[14px]'} -z-10 rounded-[inherit] ${amber.light}`}
-        style={{ opacity: subtle ? 0.3 : 0.48 }}
+        className="pointer-events-none absolute inset-0 -z-10 rounded-[inherit]"
+        style={{
+          boxShadow: subtle
+            ? '0 0 14px -1px color-mix(in srgb, var(--art-accent) var(--glow-mix, 20%), transparent)'
+            : '0 0 22px 0px color-mix(in srgb, var(--art-accent) var(--glow-mix, 28%), transparent)',
+        }}
       />
-      {/* Full-perimeter subtle luminous rim matching element shape */}
+      {/* Crisp 1px perimeter border accent matching element contour */}
       <div
         ref={rimRef}
         className={`pointer-events-none absolute inset-0 rounded-[inherit] p-[1px] ${amber.light}`}
         style={{
-          opacity: subtle ? 0.42 : 0.58,
+          opacity: subtle ? 0.28 : 0.42,
           mask: 'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
           WebkitMask: 'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
           maskComposite: 'exclude',
