@@ -1,0 +1,23 @@
+name: Owner Telegram Alerts Poller
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+jobs:
+  dispatch-alerts:
+    runs-on: ubuntu-latest
+    if: ${{ vars.OWNER_ALERTS_ENABLED != 'false' }}
+    steps:
+      - name: Trigger GATEKEEP owner-alerts endpoint
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "CRON_SECRET GitHub Actions secret is not set; skipping."
+            exit 0
+          fi
+          curl --fail --silent --show-error \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            "https://gatekeep.saumya.space/api/internal/owner-alerts"
