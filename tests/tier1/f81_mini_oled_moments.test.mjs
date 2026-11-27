@@ -23,6 +23,7 @@ const {
 const { usePlayerStore } = await import('../../src/stores/usePlayerStore.ts');
 const { EngineOrchestrator } = await import('../../src/engine/runtime/EngineOrchestrator.ts');
 const { accountsEnabled, musicRequestHeaders } = await import('../../src/lib/account/client.ts');
+const { selectPeakMoment } = await import('../../src/components/moments/MomentHudController.tsx');
 
 function makeSyntheticTrackPCM(durationSec, sampleRate, profileFn) {
   const len = Math.floor(durationSec * sampleRate);
@@ -199,5 +200,21 @@ suite('OLED PROTOCOL & Moment Loop Session Safety', () => {
       const headers = await musicRequestHeaders();
       expect(headers).toEqual({});
     }
+  });
+
+  test('T1.MO.6: selectPeakMoment picks highest rankScore moment and setIsHudVisible transitions cleanly', () => {
+    const peak = selectPeakMoment([
+      { id: 'm1', startMs: 10000, endMs: 25000, durationMs: 15000, archetype: 'The Verse', signals: [], rankScore: 0.62, provenance: 'audio+lyrics' },
+      { id: 'm2', startMs: 45000, endMs: 65000, durationMs: 20000, archetype: 'The Drop', signals: [], rankScore: 0.91, provenance: 'audio+lyrics' },
+      { id: 'm3', startMs: 90000, endMs: 108000, durationMs: 18000, archetype: 'The Hook', signals: [], rankScore: 0.78, provenance: 'audio+lyrics' },
+    ]);
+    expect(peak?.id).toBe('m2');
+    expect(selectPeakMoment([])).toBe(null);
+
+    const store = usePlayerStore.getState();
+    store.setIsHudVisible(false);
+    expect(usePlayerStore.getState().isHudVisible).toBe(false);
+    store.setIsHudVisible(true);
+    expect(usePlayerStore.getState().isHudVisible).toBe(true);
   });
 });

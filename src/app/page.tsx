@@ -22,6 +22,7 @@ import { ThemeBackgroundCover } from '@/components/visualizer/ThemeBackgroundCov
 import { useLibraryStore } from '@/stores/useLibraryStore';
 import { OledProtocolController } from '@/components/oled/OledProtocolController';
 import { MomentsDrawer } from '@/components/moments/MomentsDrawer';
+import { MomentHudController } from '@/components/moments/MomentHudController';
 
 export default function HomePage() {
   const user = useIdentity(s => s.user);
@@ -86,7 +87,7 @@ function PlayerHome({ owner }: { owner: string }) {
         <PersistentPlaybackDock />
 
         {/* Minimal Footer Info with 10% Ambient Luminescence */}
-        <footer className={`fixed bottom-3 left-14 sm:left-[6.75rem] z-20 pointer-events-auto flex items-center gap-2.5 text-[9px] font-mono tracking-widest uppercase transition-all duration-300 ${
+        <footer className={`fixed bottom-3 left-14 sm:left-[6.75rem] z-20 pointer-events-auto flex items-center gap-2.5 text-[9px] font-mono tracking-widest uppercase transition-all duration-500 ease-out ${
           isHudVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-95 pointer-events-none'
         }`}>
           <Link
@@ -106,6 +107,7 @@ function PlayerHome({ owner }: { owner: string }) {
 
         {/* Background Audio Engine & Modals */}
         <OledProtocolController />
+        <MomentHudController />
         <MomentsDrawer
           isOpen={isMomentsDrawerOpen}
           onClose={() => setIsMomentsDrawerOpen(false)}

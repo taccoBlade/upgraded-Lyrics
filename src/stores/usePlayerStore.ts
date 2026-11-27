@@ -283,6 +283,7 @@ export interface PlayerState {
   setVisualizerMode: (mode: VisualizerMode) => void;
   cycleVisualizerMode: () => void;
   cycleTheme: () => void;
+  setIsHudVisible: (visible: boolean) => void;
   toggleHud: () => void;
   setVisualIntensity: (intensity: 'low' | 'medium' | 'high') => void;
   toggleThermalAlbumArt: () => void;
@@ -925,6 +926,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     set({ visualizerMode: THEME_MODES[nextIndex] });
   },
 
+  setIsHudVisible: (isHudVisible) => set({ isHudVisible }),
   toggleHud: () => set((state) => ({ isHudVisible: !state.isHudVisible })),
   setVisualIntensity: (visualIntensity) => set({ visualIntensity }),
   toggleThermalAlbumArt: () => set((state) => ({ isThermalAlbumArtMode: !state.isThermalAlbumArtMode })),

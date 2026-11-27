@@ -25,7 +25,7 @@ export function UpNextBento() {
   return (
     <aside
       aria-label="Up Next"
-      className={`fixed bottom-4 right-4 sm:right-8 z-30 hidden lg:block pointer-events-auto transition-all duration-300 ${
+      className={`fixed bottom-4 right-4 sm:right-8 z-30 hidden lg:block pointer-events-auto transition-all duration-500 ease-out ${
         isHudVisible ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-2 scale-95 pointer-events-none'
       }`}
     >

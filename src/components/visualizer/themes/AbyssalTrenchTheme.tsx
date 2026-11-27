@@ -1846,18 +1846,12 @@ export function AbyssalTrenchTheme({
                 onClick={() => onLineClick?.(item.timeMs)}
                 className="group relative cursor-pointer py-6 sm:py-8 px-6 sm:px-12 max-w-4xl"
               >
-                {/* Seamless Progressive / Eased Blur (Zero Chunky Box, Zero Hard Edges) */}
+                {/* Soft feathered abyssal contrast aura (no sharp rectangular backdrop box) */}
                 <div
-                  className="absolute -inset-8 sm:-inset-16 pointer-events-none -z-10"
+                  className="pointer-events-none absolute -inset-12 sm:-inset-20 -z-10 rounded-full"
                   style={{
-                    backdropFilter: 'blur(36px) saturate(160%)',
-                    WebkitBackdropFilter: 'blur(36px) saturate(160%)',
-                    maskImage:
-                      'radial-gradient(ellipse 70% 65% at 50% 50%, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.7) 40%, rgba(0, 0, 0, 0.2) 65%, transparent 100%)',
-                    WebkitMaskImage:
-                      'radial-gradient(ellipse 70% 65% at 50% 50%, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.7) 40%, rgba(0, 0, 0, 0.2) 65%, transparent 100%)',
                     background:
-                      'radial-gradient(ellipse 65% 60% at 50% 50%, rgba(2, 8, 14, 0.5) 0%, rgba(2, 8, 14, 0.25) 45%, transparent 80%)',
+                      'radial-gradient(closest-side at 50% 50%, rgba(2, 8, 14, 0.42) 0%, rgba(2, 8, 14, 0.16) 55%, transparent 100%)',
                   }}
                   aria-hidden="true"
                 />
