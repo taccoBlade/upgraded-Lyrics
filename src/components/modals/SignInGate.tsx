@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useState } from 'react';
 import { accountsEnabled, googleLogin } from '@/lib/account/client';
 import { EmailAccountForm } from './EmailAccountForm';
@@ -18,12 +19,19 @@ export function SignInGate() {
   return <main className={styles.gate}>
     <section aria-labelledby="gate-title" className={styles.entry}>
       <h1 id="gate-title">GATEKEEP.</h1>
+      <p className={styles.tagline}>
+        Real-time synced lyrics visualizer and personal music player with interactive visual themes.
+      </p>
       {accountsEnabled ? <>
         <button className={styles.google} disabled={busy} onClick={google}>Sign in with Google</button>
         <div className={styles.breaker} />
         {emailOpen ? <EmailAccountForm /> : <button className={styles.emailOption} onClick={() => setEmailOpen(true)}>Login/signup with email</button>}
       </> : <p role="status">Sign-in is unavailable on this installation.</p>}
       {message && <p role="alert">{message}</p>}
+      <nav aria-label="Legal" className={styles.legal}>
+        <Link href="/privacy">Privacy Policy</Link>
+        <Link href="/terms">Terms of Service</Link>
+      </nav>
     </section>
   </main>;
 }
