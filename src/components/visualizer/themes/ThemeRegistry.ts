@@ -114,6 +114,15 @@ export const VISUALIZER_THEMES: ThemeMeta[] = [
     accentColor: '#00F5FF',
     bgPreviewClass: 'bg-gradient-to-b from-[#020b18] via-[#010610] to-[#000205] border border-cyan-500/40',
   },
+  {
+    id: 'type-garden',
+    previewImage: '/themes/previews/type-garden.svg',
+    name: 'FLORA',
+    category: 'Minimal',
+    tagline: 'Playfair lyrics blooming word by word with stems & crimson roses',
+    accentColor: '#FF1400',
+    bgPreviewClass: 'bg-black border border-red-500/35',
+  },
 ];
 
 export const TESTING_VISUALIZER_THEMES: ThemeMeta[] = [];

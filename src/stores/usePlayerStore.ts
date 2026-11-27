@@ -33,7 +33,8 @@ export type VisualizerMode =
   | 'void'
   | 'riot-zone'
   | 'xerox-89'
-  | 'abyssal-trench';
+  | 'abyssal-trench'
+  | 'type-garden';
 
 export const THEME_MODES: VisualizerMode[] = [
   'constellation',
@@ -46,6 +47,7 @@ export const THEME_MODES: VisualizerMode[] = [
   'xerox-89',
   'overworld',
   'abyssal-trench',
+  'type-garden',
 ];
 
 export const TESTING_THEME_MODES: VisualizerMode[] = [];

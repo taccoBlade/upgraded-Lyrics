@@ -38,8 +38,12 @@ test('parseSpotifyUrl: successfully handles raw spotify: URI format', () => {
   expect(res.id).toBe('7qiZfU4dY1lWllzX7mPBI3');
 });
 
-test('ThemeRegistry: total theme count is 10 and getThemeMeta correctly looks up metadata', () => {
-  expect(VISUALIZER_THEMES).toHaveLength(10);
+test('ThemeRegistry: total theme count is 11 and getThemeMeta correctly looks up metadata', () => {
+  expect(VISUALIZER_THEMES).toHaveLength(11);
+  const flora = getThemeMeta('type-garden');
+  expect(flora).not.toBe(undefined);
+  expect(flora.name).toBe('FLORA');
+  expect(flora.accentColor).toBe('#FF1400');
   const abyssal = getThemeMeta('abyssal-trench');
   expect(abyssal).not.toBe(undefined);
   expect(abyssal.name).toBe('ABYSS');

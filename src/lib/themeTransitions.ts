@@ -105,6 +105,13 @@ export const THEME_COVER_TRANSITIONS: Record<VisualizerMode, ThemeCoverTransitio
     dockVariant: 'default',
     accentColor: '#55FF55',
   },
+  'type-garden': {
+    exitDurationMs: 320,
+    enterDurationMs: 480,
+    bgBehavior: 'none',
+    dockVariant: 'default',
+    accentColor: '#FF1400',
+  },
 };
 
 /**

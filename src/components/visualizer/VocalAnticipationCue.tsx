@@ -17,6 +17,7 @@ const THEME_ACCENTS: Record<VisualizerMode, string> = {
   'xerox-89': '#E7E5E4',
   overworld: '#FFBC00',
   'abyssal-trench': '#00F0FF',
+  'type-garden': '#FF1400',
 };
 
 const BAR_COUNT = 16;

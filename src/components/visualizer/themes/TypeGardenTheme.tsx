@@ -1,0 +1,1129 @@
+'use client';
+
+import React, { useEffect, useMemo, useRef } from 'react';
+import { usePlayerStore } from '@/stores/usePlayerStore';
+import { useThemeLifecycle } from '@/hooks/useThemeLifecycle';
+import type { VisualizerThemeProps } from './ThemeRegistry';
+import { useThemeTransition } from '../ThemeTransitionOrchestrator';
+import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
+import { getDailyVariation } from '@/engine/director';
+
+/**
+ * Type Garden — Minimal botanical typography theme inspired by Akshat Agarwal's Type Garden.
+ * As lyrics unfold word by word in Playfair Display Bold, royal-blue stems, compound leaves,
+ * tendrils, and crimson roses bloom smoothly out of the typed letters; spaces cut stems to
+ * crown new clusters while completed lines wither cleanly into obsidian darkness.
+ */
+
+const FONT_STACK = '"Playfair Display", Georgia, serif';
+
+const ROSE_NOIR = {
+  bg: '#000000',
+  red: '#FF1400',
+  blue: '#3257FF',
+  line: '#FFB4A8',
+  text: '#FFFFFF',
+  vein: '#000000',
+};
+
+interface VineSeg {
+  u0: number;
+  u1: number;
+  layer: number;
+}
+
+interface ThornEl {
+  u: number;
+  s: number;
+}
+
+interface StemEl {
+  t: 'stem';
+  id: number;
+  pts: [number, number][];
+  segs: VineSeg[];
+  d0: number;
+  dur: number;
+  w: number;
+  thorns: ThornEl[];
+}
+
+interface LeafEl {
+  t: 'leaf';
+  id: number;
+  x: number;
+  y: number;
+  a: number;
+  L: number;
+  bend: number;
+  layer: number;
+  d0: number;
+}
+
+interface RoseEl {
+  t: 'rose';
+  id: number;
+  x: number;
+  y: number;
+  R: number;
+  rot: number;
+  ph1: number;
+  ph2: number;
+  turns: number;
+  layer: number;
+  d0: number;
+}
+
+type GardenEl = StemEl | LeafEl | RoseEl;
+
+interface GardenLetter {
+  ch: string;
+  id: number;
+  birth: number;
+  tb: number;
+  ws: number;
+  wi: number;
+  prev: GardenLetter | null;
+  els: GardenEl[];
+  endEls: GardenEl[] | null;
+  tend?: StemEl[];
+  cut?: number | null;
+  dead?: number | null;
+  tx?: number;
+  ty?: number;
+  tw?: number;
+  line?: number;
+  x?: number;
+  y?: number;
+  lean?: [number, number];
+}
+
+function spr(t: number, k = 7, w = 16): number {
+  if (t <= 0) return 0;
+  return 1 - Math.exp(-t * k) * Math.cos(t * w);
+}
+
+function eo(t: number): number {
+  if (t <= 0) return 0;
+  if (t >= 1) return 1;
+  return 1 - Math.pow(1 - t, 3);
+}
+
+function createRng(seed: number): () => number {
+  let s = seed | 0;
+  return () => {
+    s = (s + 0x6d2b79f5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function bez(a: [number, number], b: [number, number], c: [number, number], d: [number, number], n: number): [number, number][] {
+  const P: [number, number][] = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    const u = 1 - t;
+    P.push([
+      u * u * u * a[0] + 3 * u * u * t * b[0] + 3 * u * t * t * c[0] + t * t * t * d[0],
+      u * u * u * a[1] + 3 * u * u * t * b[1] + 3 * u * t * t * c[1] + t * t * t * d[1],
+    ]);
+  }
+  return P;
+}
+
+function sampleAt(P: readonly [number, number][], u: number): [[number, number], number] {
+  const n = P.length;
+  const i = Math.min(n - 2, Math.max(1, Math.round(u * (n - 1))));
+  return [P[i], Math.atan2(P[i + 1][1] - P[i - 1][1], P[i + 1][0] - P[i - 1][0])];
+}
+
+function traceSmooth(c: CanvasRenderingContext2D, p: readonly [number, number][], closed: boolean): void {
+  const n = p.length;
+  if (n < 2) return;
+  const m = (a: [number, number], b: [number, number]) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as const;
+  if (closed) {
+    const s = m(p[n - 1], p[0]);
+    c.moveTo(s[0], s[1]);
+    for (let i = 0; i < n; i++) {
+      const q = m(p[i], p[(i + 1) % n]);
+      c.quadraticCurveTo(p[i][0], p[i][1], q[0], q[1]);
+    }
+    c.closePath();
+  } else {
+    c.moveTo(p[0][0], p[0][1]);
+    for (let i = 1; i < n - 1; i++) {
+      const q = m(p[i], p[i + 1]);
+      c.quadraticCurveTo(p[i][0], p[i][1], q[0], q[1]);
+    }
+    c.lineTo(p[n - 1][0], p[n - 1][1]);
+  }
+}
+
+function vinePts(
+  base: [number, number],
+  dir: number,
+  len: number,
+  amp: number,
+  waves: number,
+  ph: number,
+  bend: number,
+  n = 36
+): [number, number][] {
+  const P: [number, number][] = [[base[0], base[1]]];
+  const step = len / n;
+  let x = base[0];
+  let y = base[1];
+  for (let i = 1; i <= n; i++) {
+    const u = i / n;
+    const a = dir + bend * u + amp * Math.sin(u * Math.PI * waves + ph) * Math.min(1, u * 3);
+    x += Math.cos(a) * step;
+    y += Math.sin(a) * step;
+    P.push([x, y]);
+  }
+  return P;
+}
+
+function curlTip(P: [number, number][], sign: number, rad: number): [number, number][] {
+  const n = P.length;
+  const e = P[n - 1];
+  const a = Math.atan2(e[1] - P[n - 2][1], e[0] - P[n - 2][0]);
+  const c: [number, number] = [e[0] - Math.sin(a) * sign * rad, e[1] + Math.cos(a) * sign * rad];
+  const a0 = Math.atan2(e[1] - c[1], e[0] - c[0]);
+  for (let i = 1; i <= 14; i++) {
+    const u = i / 14;
+    const t = a0 + sign * u * Math.PI * 1.6;
+    const rr = rad * (1 - 0.5 * u);
+    P.push([c[0] + Math.cos(t) * rr, c[1] + Math.sin(t) * rr]);
+  }
+  return P;
+}
+
+function weaveSegments(r: () => number, startLayer: number): VineSeg[] {
+  const cuts: number[] = [];
+  const nc = 1 + Math.floor(r() * 3);
+  for (let i = 0; i < nc; i++) cuts.push(0.15 + r() * 0.7);
+  cuts.sort((a, b) => a - b);
+  const segs: VineSeg[] = [];
+  let u0 = 0;
+  let layer = startLayer;
+  for (const c of cuts) {
+    if (c <= u0) continue;
+    segs.push({ u0, u1: c, layer });
+    if (r() < 0.3) {
+      const g = 0.02 + r() * 0.03;
+      u0 = Math.min(0.98, c + g);
+    } else {
+      u0 = c;
+    }
+    layer = 1 - layer;
+  }
+  segs.push({ u0, u1: 1, layer });
+  return segs;
+}
+
+function layerAt(segs: readonly VineSeg[], u: number): number {
+  for (const s of segs) {
+    if (u >= s.u0 && u <= s.u1) return s.layer;
+  }
+  return segs[segs.length - 1].layer;
+}
+
+export function TypeGardenTheme({
+  lyrics: propLyrics,
+  className = '',
+}: VisualizerThemeProps) {
+  const storeLyrics = usePlayerStore((s) => s.lyrics);
+  const activeLineIndex = usePlayerStore((s) => s.activeLineIndex);
+  const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const durationMs = usePlayerStore((s) => s.durationMs || s.currentTrack.durationMs || 0);
+  const transition = useThemeTransition();
+  const activeTrack = transition?.displayedTrack || currentTrack;
+
+  const rawLyrics = propLyrics || storeLyrics;
+  const activeLine = activeLineIndex >= 0 && activeLineIndex < rawLyrics.length ? rawLyrics[activeLineIndex] : null;
+  const nextLine = activeLineIndex >= 0 && activeLineIndex + 1 < rawLyrics.length ? rawLyrics[activeLineIndex + 1] : null;
+
+  const lineWords = useMemo(
+    () => (activeLine ? computeLineWordTimings(activeLine, nextLine?.timeMs, durationMs) : []),
+    [activeLine, nextLine?.timeMs, durationMs]
+  );
+
+  const daily = useMemo(
+    () => getDailyVariation('type-garden', activeTrack?.id || 'default'),
+    [activeTrack?.id]
+  );
+
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const lettersRef = useRef<GardenLetter[]>([]);
+  const widthCacheRef = useRef<Record<string, number>>({});
+  const stateRef = useRef({
+    W: 0,
+    H: 0,
+    dpr: 1,
+    Sd: 64,
+    St: 64,
+    wrapped: false,
+    uid: 1,
+    fa: {} as Record<number, [number, number]>,
+    mx: null as number | null,
+    my: null as number | null,
+    typedLineKey: '',
+    typedCharCount: 0,
+    lastClock: 0,
+  });
+
+  const lineWordsRef = useRef(lineWords);
+  lineWordsRef.current = lineWords;
+  const activeLineRef = useRef(activeLine);
+  activeLineRef.current = activeLine;
+  const dailySeedRef = useRef(daily.seed);
+  dailySeedRef.current = daily.seed;
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || typeof window === 'undefined') return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const measureChar = (ch: string): number => {
+      const cache = widthCacheRef.current;
+      if (cache[ch] != null) return cache[ch];
+      ctx.font = `700 100px ${FONT_STACK}`;
+      let w = ctx.measureText(ch).width / 100;
+      if (ch === ' ') w *= 1.4;
+      cache[ch] = w;
+      return w;
+    };
+
+    const layoutGarden = (snap: boolean) => {
+      const st = stateRef.current;
+      if (!st.W) return;
+      const A = lettersRef.current.filter((l) => !l.dead);
+      const maxW = st.W * 0.78;
+      // Balanced editorial lyric sizing: never overwhelming, always leaves lush stem headroom
+      const S0 = Math.max(30, Math.min(92, st.H * 0.135));
+      const LH = 1.95;
+      const ws = A.map((l) => measureChar(l.ch));
+
+      const words: { sp?: boolean; idx: number[] }[] = [];
+      let cur: { idx: number[] } | null = null;
+      A.forEach((l, i) => {
+        if (l.ch === ' ') {
+          if (cur) {
+            words.push(cur);
+            cur = null;
+          }
+          words.push({ sp: true, idx: [i] });
+        } else {
+          if (!cur) cur = { idx: [] };
+          cur.idx.push(i);
+        }
+      });
+      if (cur) words.push(cur);
+
+      const lineW = (li: number[], S: number) => {
+        let e = li.length;
+        while (e > 0 && A[li[e - 1]].ch === ' ') e--;
+        let w = 0;
+        for (let k = 0; k < e; k++) w += ws[li[k]];
+        return w * S;
+      };
+
+      const wrapLines = (S: number) => {
+        const lines: number[][] = [[]];
+        let lw = 0;
+        for (const w of words) {
+          const ww = w.idx.reduce((s, i) => s + ws[i], 0) * S;
+          if (!w.sp && lw > 0 && lw + ww > maxW) {
+            lines.push([]);
+            lw = 0;
+          }
+          lines[lines.length - 1].push(...w.idx);
+          lw += ww;
+        }
+        return lines;
+      };
+
+      let lines = [A.map((_, i) => i)];
+      const unit = lineW(lines[0], 1);
+      let S = unit > 0 ? Math.min(S0, maxW / unit) : S0;
+      const minComfort = Math.max(24, Math.min(44, st.H * 0.058));
+      const multi = words.filter((w) => !w.sp).length > 1;
+      let wrapped = multi && (S < minComfort || (st.wrapped && S < minComfort * 1.28));
+
+      if (wrapped) {
+        let lo = Math.max(22, st.H * 0.032);
+        let hi = Math.min(S0, st.H * 0.095);
+        for (let k = 0; k < 20; k++) {
+          const mid = (lo + hi) / 2;
+          const ls = wrapLines(mid);
+          const ok = ls.every((li) => lineW(li, mid) <= maxW) && ls.length * LH * mid <= st.H * 0.64;
+          if (ok) lo = mid;
+          else hi = mid;
+        }
+        S = lo;
+        lines = wrapLines(S);
+        if (lines.length < 2) wrapped = false;
+      }
+
+      st.wrapped = wrapped;
+      const n = lines.length;
+      const lh = LH * S;
+      lines.forEach((li, k) => {
+        let x = st.W / 2 - lineW(li, S) / 2;
+        const y = st.H / 2 + (k - (n - 1) / 2) * lh + 0.33 * S;
+        li.forEach((idx) => {
+          const l = A[idx];
+          const w = ws[idx] * S;
+          l.tx = x + w / 2;
+          l.ty = y;
+          l.tw = w;
+          l.line = k;
+          if (l.x == null || snap) {
+            l.x = l.tx;
+            l.y = l.ty;
+          }
+          x += w;
+        });
+      });
+
+      st.St = S;
+      if (snap || !st.Sd) st.Sd = S;
+    };
+
+    const resize = () => {
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      stateRef.current.W = rect.width;
+      stateRef.current.H = rect.height;
+      stateRef.current.dpr = dpr;
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+      layoutGarden(true);
+    };
+
+    resize();
+    window.addEventListener('resize', resize);
+
+    const onMove = (e: PointerEvent) => {
+      stateRef.current.mx = e.clientX;
+      stateRef.current.my = e.clientY;
+    };
+    const onLeave = () => {
+      stateRef.current.mx = null;
+      stateRef.current.my = null;
+    };
+    window.addEventListener('pointermove', onMove);
+    document.addEventListener('pointerleave', onLeave);
+
+    if (document.fonts) {
+      document.fonts
+        .load(`700 72px ${FONT_STACK}`)
+        .then(() => {
+          widthCacheRef.current = {};
+          layoutGarden(true);
+        })
+        .catch(() => {});
+    }
+
+    (canvas as unknown as { _layoutGarden?: (snap: boolean) => void })._layoutGarden = layoutGarden;
+
+    return () => {
+      window.removeEventListener('resize', resize);
+      window.removeEventListener('pointermove', onMove);
+      document.removeEventListener('pointerleave', onLeave);
+    };
+  }, []);
+
+  useThemeLifecycle({
+    onFrame: (snap) => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const g = canvas.getContext('2d');
+      if (!g) return;
+
+      const st = stateRef.current;
+      if (!st.W) return;
+
+      const clockNow = snap.clockTimeMs;
+      const dt = st.lastClock > 0 ? Math.min(48, Math.max(8, clockNow - st.lastClock)) : 16.67;
+      st.lastClock = clockNow;
+
+      const reduced =
+        typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      const curLine = activeLineRef.current;
+      const words = lineWordsRef.current;
+      const lineKey = curLine ? `${curLine.timeMs}|${curLine.text}` : '';
+
+      const measureChar = (ch: string): number => {
+        const cache = widthCacheRef.current;
+        if (cache[ch] != null) return cache[ch];
+        g.font = `700 100px ${FONT_STACK}`;
+        let w = g.measureText(ch).width / 100;
+        if (ch === ' ') w *= 1.4;
+        cache[ch] = w;
+        return w;
+      };
+
+      const wordParams = (ws: number) => {
+        const r = createRng(ws * 7 + 13);
+        return {
+          roseP: 0.34 + r() * 0.28,
+          leafy: 0.6 + r() * 0.75,
+          dens: 1,
+          lean: (r() - 0.5) * 0.55,
+          big: 0.85 + r() * 0.4,
+          curvy: 0.8 + r() * 0.55,
+          bridgeP: 0.45 + r() * 0.35,
+          w: 0.5,
+        };
+      };
+
+      const growEls = (
+        r: () => number,
+        E: GardenEl[],
+        nid: () => number,
+        p: ReturnType<typeof wordParams>,
+        o: {
+          base?: [number, number];
+          dir?: number;
+          len?: number;
+          pts?: [number, number][];
+          d0: number;
+          tip?: string | null;
+          depth?: number;
+          layer0?: number;
+        }
+      ) => {
+        const tip = o.tip || (r() < p.roseP ? 'rose' : r() < 0.45 ? 'fan' : r() < 0.6 ? 'leaf' : 'curl');
+        let P =
+          o.pts ||
+          vinePts(
+            o.base ?? [0, 0],
+            o.dir ?? -Math.PI / 2,
+            o.len ?? 0.7,
+            (0.35 + r() * 0.42) * p.curvy,
+            1 + r() * 1.5,
+            r() * 6.28,
+            (r() - 0.5) * 1.15,
+            34
+          );
+        if (tip === 'curl') P = curlTip(P, r() < 0.5 ? -1 : 1, 0.05 + r() * 0.05);
+        const segs = weaveSegments(r, o.layer0 != null ? o.layer0 : r() < 0.5 ? 0 : 1);
+        const dur = Math.max(300, (o.len || 0.75) * 560);
+        const thorns: ThornEl[] = [];
+        const nt = Math.floor(r() * 2.2);
+        for (let i = 0; i < nt; i++) thorns.push({ u: 0.15 + r() * 0.65, s: r() < 0.5 ? -1 : 1 });
+        E.push({ t: 'stem', id: nid(), pts: P, segs, d0: o.d0, dur, w: o.depth ? 0.82 : 1, thorns });
+
+        const nl = Math.floor(r() * 2.6 * p.leafy);
+        let sd = r() < 0.5 ? -1 : 1;
+        for (let i = 0; i < nl; i++) {
+          const u = 0.25 + r() * 0.6;
+          const [q, a] = sampleAt(P, u);
+          sd = -sd;
+          E.push({
+            t: 'leaf',
+            id: nid(),
+            x: q[0],
+            y: q[1],
+            a: a + sd * (0.55 + r() * 0.5),
+            L: (0.13 + r() * 0.18) * (o.depth ? 0.8 : 1),
+            bend: (r() - 0.5) * 1.15,
+            layer: layerAt(segs, u),
+            d0: o.d0 + dur * u,
+          });
+        }
+
+        const [tp, ta] = sampleAt(P, 1);
+        const td = o.d0 + dur * 0.78;
+        const tl = layerAt(segs, 1);
+
+        if (tip === 'rose') {
+          const R = (0.12 + r() * 0.14) * p.big * (o.depth ? 0.75 : 1);
+          const over = tp[1] > -0.78 && tp[1] < 0.05 && Math.abs(tp[0]) < p.w * 0.5;
+          const layer = over ? (r() < 0.22 ? 1 : 0) : r() < 0.6 ? 1 : tl;
+          E.push({
+            t: 'rose',
+            id: nid(),
+            x: tp[0],
+            y: tp[1],
+            R,
+            rot: (r() - 0.5) * 1.0,
+            ph1: r() * 6.28,
+            ph2: r() * 6.28,
+            turns: 1.8 + r(),
+            layer,
+            d0: td,
+          });
+          if (r() < 0.22) {
+            const oo = ta + (r() < 0.5 ? 1 : -1) * 1.3;
+            E.push({
+              t: 'rose',
+              id: nid(),
+              x: tp[0] + Math.cos(oo) * R * 1.35,
+              y: tp[1] + Math.sin(oo) * R * 1.35,
+              R: R * (0.58 + r() * 0.28),
+              rot: (r() - 0.5) * 1.2,
+              ph1: r() * 6.28,
+              ph2: r() * 6.28,
+              turns: 1.8 + r(),
+              layer,
+              d0: td + 110,
+            });
+          }
+        } else if (tip === 'fan') {
+          const spread = 0.6 + r() * 0.3;
+          for (let j = 0; j < 2; j++) {
+            E.push({
+              t: 'leaf',
+              id: nid(),
+              x: tp[0],
+              y: tp[1],
+              a: ta + (j - 0.5) * spread,
+              L: 0.18 + r() * 0.18,
+              bend: (j - 0.5) * 0.8,
+              layer: tl,
+              d0: td + j * 60,
+            });
+          }
+        } else if (tip === 'leaf') {
+          E.push({
+            t: 'leaf',
+            id: nid(),
+            x: tp[0],
+            y: tp[1],
+            a: ta + (r() - 0.5) * 0.3,
+            L: 0.15 + r() * 0.15,
+            bend: r() - 0.5,
+            layer: tl,
+            d0: td,
+          });
+        }
+
+        if (!o.depth && r() < 0.28) {
+          const u = 0.35 + r() * 0.35;
+          const [q, a] = sampleAt(P, u);
+          growEls(r, E, nid, p, {
+            base: q,
+            dir: a + (r() < 0.5 ? -1 : 1) * (0.7 + r() * 0.4),
+            len: (o.len || 0.75) * (0.35 + r() * 0.2),
+            d0: o.d0 + dur * u,
+            depth: 1,
+            layer0: layerAt(segs, u),
+          });
+        }
+      };
+
+      const populateLetter = (l: GardenLetter) => {
+        const r = createRng((l.ws ^ Math.imul(l.wi + 1, 2654435761)) + (dailySeedRef.current & 0xffff));
+        const p = wordParams(l.ws);
+        const E: GardenEl[] = [];
+        let k0 = 0;
+        const nid = () => l.id * 100 + k0++;
+        const w = measureChar(l.ch);
+        const inX = () => (r() - 0.5) * w * 0.7;
+        p.w = w;
+
+        const nUp = 1 + (r() < 0.45 ? 1 : 0);
+        for (let i = 0; i < nUp; i++) {
+          growEls(r, E, nid, p, {
+            base: [inX(), -r() * 0.3],
+            dir: -Math.PI / 2 + p.lean * 0.5 + (r() - 0.5) * 0.7,
+            len: 0.55 + r() * 0.45,
+            d0: 35 + i * 110,
+            tip: l.wi === 0 && i === 0 ? 'rose' : null,
+          });
+        }
+        if (r() < 0.38) {
+          growEls(r, E, nid, p, {
+            base: [inX(), -0.1 - r() * 0.32],
+            dir: Math.PI / 2 + (r() - 0.5) * 0.8,
+            len: 0.32 + r() * 0.32,
+            d0: 140,
+          });
+        }
+        if (l.prev && r() < p.bridgeP) {
+          const px = -(measureChar(l.prev.ch) + w) / 2;
+          const a: [number, number] = [inX(), -0.05 - r() * 0.5];
+          const b: [number, number] = [px + (r() - 0.5) * 0.25, -0.05 - r() * 0.5];
+          const bulge = (r() < 0.55 ? -1 : 1) * (0.35 + r() * 0.35);
+          const dx = b[0] - a[0];
+          let P = bez(a, [a[0] + dx * 0.15, a[1] + bulge], [b[0] - dx * 0.15, b[1] + bulge * 0.9], b, 34);
+          if (r() < 0.45) P = P.slice(0, Math.floor(P.length * (0.7 + r() * 0.2)));
+          growEls(r, E, nid, p, {
+            pts: P,
+            len: Math.abs(dx) + Math.abs(bulge),
+            d0: 80,
+            tip: r() < 0.5 ? 'curl' : r() < 0.5 ? 'leaf' : 'rose',
+          });
+        }
+        if (l.wi === 0) {
+          growEls(r, E, nid, p, {
+            base: [-w * 0.3, -0.15 - r() * 0.35],
+            dir: Math.PI + (r() - 0.5) * 1.1,
+            len: 0.4 + r() * 0.28,
+            d0: 100,
+            tip: 'curl',
+          });
+        }
+        l.els = E;
+        l.endEls = null;
+
+        const T: GardenEl[] = [];
+        const tr = createRng(l.id * 977 + (dailySeedRef.current & 0xff));
+        growEls(tr, T, () => l.id * 100 + 90 + T.length, p, {
+          base: [w * 0.25, -0.1 - tr() * 0.4],
+          dir: (tr() - 0.5) * 1.3,
+          len: 0.42 + tr() * 0.22,
+          d0: 0,
+          tip: 'curl',
+          depth: 1,
+        });
+        l.tend = T.filter((e): e is StemEl => e.t === 'stem').slice(0, 1);
+      };
+
+      const cutEndGarden = (l: GardenLetter, rel: number) => {
+        const r = createRng(l.ws + l.wi * 31 + (dailySeedRef.current & 0xffff));
+        const p = wordParams(l.ws);
+        const E: GardenEl[] = [];
+        let k0 = 50;
+        const nid = () => l.id * 100 + k0++;
+        const w = measureChar(l.ch);
+        const n = 1 + Math.floor(r() * 2.2);
+        p.w = w;
+        for (let i = 0; i < n; i++) {
+          const dir = -Math.PI / 2 + 0.55 + (i - (n - 1) / 2) * 0.85 + (r() - 0.5) * 0.4;
+          growEls(r, E, nid, p, {
+            base: [(r() - 0.2) * w * 0.55, -r() * 0.45],
+            dir,
+            len: 0.38 + r() * 0.4,
+            d0: rel + 35 + i * 85,
+            depth: 1,
+            tip: i === 0 || r() < 0.5 ? 'rose' : 'fan',
+          });
+        }
+        l.endEls = E;
+      };
+
+      const pushChar = (ch: string) => {
+        const active = lettersRef.current.filter((l) => !l.dead);
+        const prev = active[active.length - 1];
+        if (ch === ' ') {
+          if (prev && prev.ch !== ' ') {
+            prev.cut = clockNow;
+            cutEndGarden(prev, clockNow - prev.birth);
+          }
+          lettersRef.current.push({
+            ch: ' ',
+            id: st.uid++,
+            birth: clockNow,
+            tb: clockNow,
+            ws: 0,
+            wi: 0,
+            prev: null,
+            els: [],
+            endEls: null,
+          });
+          return;
+        }
+        const sameWord = Boolean(prev && prev.ch !== ' ');
+        const letter: GardenLetter = {
+          ch,
+          id: st.uid++,
+          birth: clockNow,
+          tb: clockNow,
+          ws: sameWord && prev ? prev.ws : ((dailySeedRef.current + st.uid * 7919) >>> 0),
+          wi: sameWord && prev ? prev.wi + 1 : 0,
+          prev: sameWord && prev ? prev : null,
+          els: [],
+          endEls: null,
+        };
+        populateLetter(letter);
+        lettersRef.current.push(letter);
+      };
+
+      // 1. Line switch -> smoothly wither old line & begin word-by-word typing of new line
+      if (st.typedLineKey !== lineKey) {
+        st.typedLineKey = lineKey;
+        st.typedCharCount = 0;
+        for (const l of lettersRef.current) {
+          if (!l.dead) l.dead = clockNow;
+        }
+      }
+
+      // 2. Determine target characters revealed so far based on word-by-word sync
+      if (curLine && curLine.text) {
+        const sync = resolveWordSyncState(words, snap.timeMs + usePlayerStore.getState().syncOffsetMs);
+        let targetChars = 0;
+
+        if (words.length > 0 && sync.activeWordIndex >= 0) {
+          // Build exact character end offsets per synced word
+          const wordCharProgress = Math.min(1, Math.max(0.28, sync.wordProgress * 1.35));
+          let searchStart = 0;
+          for (let wi = 0; wi <= sync.activeWordIndex; wi++) {
+            const wText = words[wi].text;
+            const foundIdx = curLine.text.indexOf(wText, searchStart);
+            if (foundIdx >= 0) {
+              if (wi < sync.activeWordIndex) {
+                searchStart = foundIdx + wText.length;
+                targetChars = searchStart;
+              } else {
+                const charsInActive = Math.max(1, Math.ceil(wText.length * wordCharProgress));
+                targetChars = foundIdx + charsInActive;
+              }
+            }
+          }
+        } else if (sync.activeWordIndex < 0 && words.length === 0) {
+          // Fallback if word timings unavailable: type smoothly across 1.2s
+          targetChars = curLine.text.length;
+        }
+
+        // Smooth cadence cap (~1 char per ~28ms minimum so long skips still ripple like typing)
+        if (targetChars > st.typedCharCount) {
+          const stepChars = Math.min(targetChars, st.typedCharCount + Math.max(1, Math.ceil(dt / 26)));
+          const slice = curLine.text.slice(st.typedCharCount, stepChars);
+          for (const ch of slice) pushChar(ch);
+          st.typedCharCount = stepChars;
+          const layoutFn = (canvas as unknown as { _layoutGarden?: (s: boolean) => void })._layoutGarden;
+          if (layoutFn) layoutFn(false);
+        }
+      }
+
+      // 3. Smooth spring positioning & wither cleanup
+      const lerpK = 1 - Math.exp(-dt / 85);
+      st.Sd += (st.St - st.Sd) * lerpK;
+      for (const l of lettersRef.current) {
+        if (!l.dead && l.tx != null && l.ty != null) {
+          l.x = (l.x ?? l.tx) + (l.tx - (l.x ?? l.tx)) * lerpK;
+          l.y = (l.y ?? l.ty) + (l.ty - (l.y ?? l.ty)) * lerpK;
+        }
+      }
+      lettersRef.current = lettersRef.current.filter((l) => !(l.dead && clockNow - l.dead > 320));
+
+      // 4. Canvas Clear (Pure obsidian #000000)
+      g.setTransform(st.dpr, 0, 0, st.dpr, 0, 0);
+      g.fillStyle = ROSE_NOIR.bg;
+      g.fillRect(0, 0, st.W, st.H);
+
+      const L = lettersRef.current;
+      if (L.length === 0) return;
+
+      const act = L.filter((l) => !l.dead);
+      const S = st.Sd;
+      const tension = snap.director?.dropTension ?? 0;
+      const release = snap.director?.dropRelease ?? 0;
+      const outro = snap.director?.outroProgress ?? 0;
+      const clockSec = clockNow / 1000;
+
+      // Director cinematic outro calm settle + gentle release pulse
+      const globalAlpha = Math.max(0.08, 1 - outro * 0.85);
+      g.globalAlpha = globalAlpha;
+
+      // Smooth breeze + mouse leaning per letter
+      for (const l of L) {
+        let tx = 0;
+        let ty = 0;
+        if (!l.dead && l.ch !== ' ' && st.mx != null && st.my != null && l.x != null && l.y != null) {
+          const dx = st.mx - l.x;
+          const dy = st.my - (l.y - S * 0.6);
+          const dist = Math.hypot(dx, dy);
+          const reach = Math.max(240, S * 3.0);
+          if (dist < reach && dist > 1) {
+            const w = 1 - dist / reach;
+            const s = w * w * (3 - 2 * w);
+            tx = (dx / dist) * s;
+            ty = (dy / dist) * s;
+          }
+        }
+        const lean = l.lean || (l.lean = [0, 0]);
+        lean[0] += (tx - lean[0]) * 0.08;
+        lean[1] += (ty - lean[1]) * 0.08;
+      }
+
+      const warpPt = (l: GardenLetter, x: number, y: number): [number, number] => {
+        if (l.x == null || l.y == null) return [x, y];
+        const hh = Math.min(2.5, Math.max(0, (l.y - y) / S));
+        if (!reduced) {
+          const t = (clockNow - l.birth) / 1000;
+          if (t > 0 && t < 2.4) {
+            const dmp = Math.exp(-t * 3.1);
+            const dir = l.id % 2 ? 1 : -1;
+            x += S * 0.065 * hh * dmp * Math.sin(t * 10.5) * dir;
+            y += S * 0.03 * hh * dmp * Math.sin(t * 10.5 + 1.2);
+          }
+          // Gentle continuous botanical breeze (restrained during drop tension, swells softly on release)
+          const breezeAmp = (0.018 + release * 0.025) * (1 - tension * 0.65);
+          x += Math.sin(clockSec * 1.15 + l.x * 0.004 + hh * 1.1) * S * breezeAmp * hh;
+          y += Math.cos(clockSec * 0.9 + l.x * 0.003) * S * 0.005 * hh;
+        }
+        if (l.lean) {
+          const f = hh * hh * 0.5 + hh * 0.5;
+          x += l.lean[0] * S * 0.09 * f;
+          y += l.lean[1] * S * 0.045 * f;
+        }
+        return [x, y];
+      };
+
+      const strokePts = (pts: readonly [number, number][], col: string, w: number) => {
+        if (pts.length < 2) return;
+        g.beginPath();
+        traceSmooth(g, pts, false);
+        g.strokeStyle = col;
+        g.lineWidth = w;
+        g.lineCap = 'round';
+        g.lineJoin = 'round';
+        g.stroke();
+      };
+
+      const fillPts = (pts: readonly [number, number][], col: string) => {
+        if (pts.length < 3) return;
+        g.beginPath();
+        traceSmooth(g, pts, true);
+        g.fillStyle = col;
+        g.fill();
+      };
+
+      const strokeRange = (P: readonly [number, number][], a: number, b: number, col: string, w: number) => {
+        const n = P.length - 1;
+        const ia = a * n;
+        const ib = b * n;
+        const lerp = (t: number): [number, number] => {
+          const i = Math.min(n - 1, Math.floor(t));
+          const f = t - i;
+          return [P[i][0] + (P[i + 1][0] - P[i][0]) * f, P[i][1] + (P[i + 1][1] - P[i][1]) * f];
+        };
+        const pts: [number, number][] = [lerp(ia)];
+        for (let i = Math.floor(ia) + 1; i < ib; i++) pts.push(P[i]);
+        pts.push(lerp(ib));
+        strokePts(pts, col, w);
+      };
+
+      const drawLeaf = (bx: number, by: number, a: number, Llen: number, bend: number) => {
+        if (Llen < 0.5) return;
+        const ca = Math.cos(a);
+        const sa = Math.sin(a);
+        const px = -sa;
+        const py = ca;
+        const ax = (u: number): [number, number] => {
+          const b = Math.sin(Math.PI * u) * bend * 0.15 * Llen;
+          return [bx + ca * u * Llen + px * b, by + sa * u * Llen + py * b];
+        };
+        const hw = (u: number) => Llen * 0.18 * Math.sin(Math.PI * Math.pow(u, 0.8));
+        const N = 12;
+        const s1: [number, number][] = [];
+        const s2: [number, number][] = [];
+        for (let i = 0; i <= N; i++) {
+          const u = i / N;
+          const c = ax(u);
+          const w = hw(u);
+          s1.push([c[0] + px * w, c[1] + py * w]);
+          s2.push([c[0] - px * w, c[1] - py * w]);
+        }
+        const tip = ax(1);
+        const base = ax(0);
+        fillPts([base, ...s1.slice(1, N), tip, tip, ...s2.slice(1, N).reverse(), base], ROSE_NOIR.blue);
+        if (Llen > 6) {
+          const v: [number, number][] = [];
+          for (let i = 0; i <= 8; i++) v.push(ax(0.08 + (0.72 * i) / 8));
+          strokePts(v, ROSE_NOIR.vein, Math.max(0.8, Llen * 0.03));
+        }
+      };
+
+      const drawRose = (cx: number, cy: number, R: number, rot: number, e: RoseEl, age: number, tl: [number, number] | null) => {
+        const cr = Math.cos(rot);
+        const sr = Math.sin(rot);
+        const tm = tl ? Math.hypot(tl[0], tl[1]) : 0;
+        const ux = tm ? tl![0] / tm : 0;
+        const uy = tm ? tl![1] / tm : 0;
+        const sq = -0.28 * tm;
+        const T = (x: number, y: number, z = 0): [number, number] => {
+          let dx = x * cr - y * sr;
+          let dy = x * sr + y * cr;
+          if (tm && tl) {
+            const k = (dx * ux + dy * uy) * sq;
+            dx += k * ux + tl[0] * R * z;
+            dy += k * uy + tl[1] * R * z;
+          }
+          return [cx + dx, cy + dy];
+        };
+
+        const petals = [
+          [0, -0.36, 0.56, 0.54, 0, 0, 0],
+          [-0.5, -0.06, 0.6, 0.6, -0.35, 0, 0],
+          [0.52, -0.06, 0.6, 0.6, 0.35, 0, 0],
+          [-0.42, 0.3, 0.62, 0.48, 0.2, 0.12, 1],
+          [0.47, 0.3, 0.62, 0.48, -0.2, 0.12, 1],
+          [0.05, 0.42, 0.56, 0.38, 0, 0.14, 0],
+        ];
+        const lw = Math.max(0.8, R * 0.045);
+        const stDelay = 85;
+        petals.forEach((q, i) => {
+          const s = spr((age - i * stDelay) / 1000, 8, 14);
+          if (s <= 0.001) return;
+          const open = (1 - Math.min(1, s)) * (q[0] < 0 ? 0.5 : -0.5);
+          const ang = q[4] + open;
+          const ca = Math.cos(ang);
+          const sa = Math.sin(ang);
+          const pt = (th: number) => {
+            const rr = 1 + 0.08 * Math.sin(3 * th + e.ph1 + i) + 0.04 * Math.sin(5 * th + e.ph2);
+            const lx = Math.cos(th) * q[2] * rr;
+            const ly = Math.sin(th) * q[3] * rr;
+            const px = q[0] + lx * ca - ly * sa;
+            const py = q[1] + lx * sa + ly * ca;
+            return T(px * s * R, (0.5 + (py - 0.5) * s) * R, q[5]);
+          };
+          const pts: [number, number][] = [];
+          for (let k = 0; k < 24; k++) pts.push(pt((k / 24) * Math.PI * 2));
+          fillPts(pts, ROSE_NOIR.red);
+          if (q[6] && R >= 10 && s > 0.4) {
+            const arc: [number, number][] = [];
+            for (let k = 0; k <= 12; k++) arc.push(pt(Math.PI * (1.18 + (0.64 * k) / 12)));
+            strokeRange(arc, 0, Math.min(1, (s - 0.4) / 0.5), ROSE_NOIR.line, lw * 0.8);
+          }
+        });
+
+        const fr = eo((age - petals.length * stDelay - 80) / 500);
+        if (fr > 0 && R > 3) {
+          const sp: [number, number][] = [];
+          const scl: [number, number][] = [];
+          const turns = R < 18 ? Math.min(e.turns, 1.3) : R < 30 ? e.turns * 0.8 : e.turns;
+          for (let i = 0; i <= 60; i++) {
+            const u = i / 60;
+            const th = e.ph1 + u * turns * Math.PI * 2;
+            const rr = R * (0.08 + 0.57 * u);
+            sp.push(T(Math.cos(th) * rr * 1.05, Math.sin(th) * rr * 0.72 - 0.12 * R, 0.34 - 0.24 * u));
+          }
+          strokeRange(sp, 0, fr, ROSE_NOIR.line, lw);
+          if (R >= 12) {
+            for (let i = 0; i <= 30; i++) {
+              const u = i / 30;
+              scl.push(T((-0.72 + 1.5 * u) * R, 0.36 * R + 0.16 * R * Math.abs(Math.sin(u * Math.PI * 3)), 0.18));
+            }
+            strokeRange(scl, 0, fr, ROSE_NOIR.line, lw);
+          }
+        }
+      };
+
+      const faceTurn = (e: RoseEl, x: number, y: number): [number, number] | null => {
+        if (st.mx == null || st.my == null) return null;
+        const dx = st.mx - x;
+        const dy = st.my - y;
+        const d = Math.hypot(dx, dy);
+        let wx = 0;
+        let wy = 0;
+        if (d < 280 && d > 0.001) {
+          const w = 1 - d / 280;
+          const s = w * w * (3 - 2 * w) * Math.min(1, d / 40);
+          wx = (dx / d) * s;
+          wy = (dy / d) * s;
+        }
+        const c = st.fa[e.id] || [0, 0];
+        c[0] += (wx - c[0]) * 0.09;
+        c[1] += (wy - c[1]) * 0.09;
+        st.fa[e.id] = c;
+        return c;
+      };
+
+      const kd = (l: GardenLetter) => (l.dead ? 1 - eo((clockNow - l.dead) / 280) : 1);
+
+      const drawStem = (e: StemEl, l: GardenLetter, age: number, kk: number, layer: number, frO?: number) => {
+        if (l.x == null || l.y == null) return;
+        const fr = frO != null ? frO : eo((age - e.d0) / e.dur) * kk;
+        if (fr <= 0) return;
+        const P = e.pts.map((p) => warpPt(l, l.x! + p[0] * S, l.y! + p[1] * S));
+        for (const sg of e.segs) {
+          if (sg.layer !== layer) continue;
+          const b = Math.min(sg.u1, fr);
+          if (b <= sg.u0) continue;
+          strokeRange(P, sg.u0, b, ROSE_NOIR.blue, S * 0.022 * (e.w || 1));
+        }
+        for (const th of e.thorns) {
+          if (fr > th.u && layerAt(e.segs, th.u) === layer) {
+            const [p, a] = sampleAt(P, th.u);
+            const d = a + th.s * 2.3;
+            const tLen = S * 0.045;
+            strokePts([p, [p[0] + Math.cos(d) * tLen, p[1] + Math.sin(d) * tLen]], ROSE_NOIR.blue, S * 0.022);
+          }
+        }
+      };
+
+      const drawEl = (e: GardenEl, l: GardenLetter, age: number, kk: number) => {
+        if (l.x == null || l.y == null) return;
+        const sway = reduced ? 0 : Math.sin(clockSec * 1.4 + e.id * 0.7) * (0.09 + release * 0.14);
+        if (e.t === 'leaf') {
+          const sc = spr((age - e.d0) / 1000, 7, 15) * kk;
+          if (sc <= 0) return;
+          const p = warpPt(l, l.x + e.x * S, l.y + e.y * S);
+          drawLeaf(p[0], p[1], e.a + sway, e.L * S * sc, e.bend);
+        } else if (e.t === 'rose') {
+          const a = age - e.d0;
+          if (a < 0 || kk <= 0.001) return;
+          const p = warpPt(l, l.x + e.x * S, l.y + e.y * S);
+          const tl = faceTurn(e, p[0], p[1]);
+          drawRose(
+            p[0],
+            p[1],
+            e.R * S * kk * (1 + release * 0.08),
+            e.rot + sway + (tl ? tl[0] * 0.22 : 0),
+            e,
+            a,
+            tl
+          );
+        }
+      };
+
+      const drawLayer = (layer: number) => {
+        for (const l of L) {
+          if (l.ch === ' ' || !l.els) continue;
+          const age = clockNow - l.birth;
+          const kk = kd(l);
+          const each = (e: GardenEl) => {
+            if (e.t === 'stem') drawStem(e, l, age, kk, layer);
+            else if (e.layer === layer) drawEl(e, l, age, kk);
+          };
+          l.els.forEach(each);
+          if (l.endEls) l.endEls.forEach(each);
+
+          const idx = act.indexOf(l);
+          const nx = idx >= 0 ? act[idx + 1] : null;
+          if (l.tend && (l.dead || !nx || nx.ch === ' ')) {
+            let fr = eo((clockNow - l.tb - 140) / 420);
+            if (l.cut != null) fr *= 1 - eo((clockNow - l.cut) / 150) * 0.55;
+            for (const e of l.tend) drawStem(e, l, age, kk, layer, fr * kk);
+          }
+        }
+      };
+
+      drawLayer(0);
+
+      for (const l of L) {
+        if (l.ch === ' ' || l.x == null || l.y == null) continue;
+        const alpha = l.dead ? kd(l) : Math.min(1, eo((clockNow - l.birth) / 140));
+        g.save();
+        g.globalAlpha = globalAlpha * Math.max(0, alpha);
+        g.font = `700 ${S}px ${FONT_STACK}`;
+        g.textAlign = 'center';
+        g.textBaseline = 'alphabetic';
+        g.fillStyle = ROSE_NOIR.text;
+        g.fillText(l.ch, l.x, l.y);
+        g.restore();
+      }
+
+      drawLayer(1);
+      g.globalAlpha = 1;
+    },
+  });
+
+  return (
+    <div className={`fixed inset-0 w-screen h-screen bg-black overflow-hidden select-none pointer-events-none ${className}`}>
+      <canvas ref={canvasRef} className="w-full h-full block" />
+    </div>
+  );
+}
+
+export default TypeGardenTheme;

@@ -203,6 +203,19 @@ export const THEME_TYPOGRAPHY_CONFIG: Partial<Record<VisualizerMode, ThemeTypogr
     textTransform: 'none',
     description: 'Clean crisp off-white oceanic typography',
   },
+  'type-garden': {
+    id: 'type-garden',
+    name: 'FLORA',
+    lyricsFont: 'Playfair Display',
+    metadataFont: 'DM Mono',
+    fontWeight: 700,
+    fontStyle: 'normal',
+    letterSpacing: '0em',
+    wordSpacing: '0.04em',
+    lineHeight: '1.25',
+    textTransform: 'none',
+    description: 'Minimal Playfair serif typography with blooming stems & roses',
+  },
 };
 
 export const SCRIPT_REGEX_MAP: Array<[SupportedScript, RegExp]> = [

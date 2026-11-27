@@ -59,6 +59,7 @@ function PlayerHome({ owner }: { owner: string }) {
     'riot-zone',
     'xerox-89',
     'abyssal-trench',
+    'type-garden',
   ].includes(visualizerMode);
 
   // Player centered when stopped or no track playing
