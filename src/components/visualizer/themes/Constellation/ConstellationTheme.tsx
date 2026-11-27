@@ -9,6 +9,7 @@ import { generateNodeLayout } from './constellationLayout';
 import { resolvePaletteFromTrack, ConstellationPalette } from './paletteExtractor';
 import { ConstellationCanvas } from './ConstellationCanvas';
 import { useVirtualizedLyrics } from '@/hooks/useVirtualizedLyrics';
+import { getDailyVariation } from '@/engine/director';
 
 export const ConstellationTheme: React.FC<VisualizerThemeProps> = ({
   lyrics = [],
@@ -56,7 +57,8 @@ export const ConstellationTheme: React.FC<VisualizerThemeProps> = ({
 
   const words: LyricWord[] = lineWords;
   const currentSeed = useMemo(() => {
-    let seed = activeLineIndex + 1;
+    const daily = getDailyVariation('constellation', currentTrack.id || 'default');
+    let seed = (activeLineIndex + 1 + daily.constellationSeedOffset) | 0;
     for (const char of currentTrack.id) seed = (Math.imul(seed, 31) + char.charCodeAt(0)) | 0;
     return seed;
   }, [currentTrack.id, activeLineIndex]);

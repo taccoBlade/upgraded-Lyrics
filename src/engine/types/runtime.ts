@@ -5,6 +5,7 @@
 
 import type { AudioEnergy } from './sound';
 import type { WordSyncState } from './sync';
+import type { DirectorFrameState } from '../director/types';
 
 /**
  * Atomic 60 FPS frame snapshot distributed directly to visualizers.
@@ -29,6 +30,8 @@ export interface FrameSnapshot {
   readonly clockTimeMs: number;
   /** Whether audio transport is actively playing */
   readonly isPlaying: boolean;
+  /** Cinematic Drop anticipation, track outro, and chapter-enter envelope */
+  readonly director?: DirectorFrameState;
 }
 
 /**

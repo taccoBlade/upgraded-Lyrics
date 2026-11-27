@@ -41,6 +41,7 @@ export function ControlBar() {
   const toggleSearchDrawer = usePlayerStore((s) => s.toggleSearchDrawer);
   const isSoundLabOpen = usePlayerStore((s) => s.isSoundLabOpen);
   const toggleSoundLab = usePlayerStore((s) => s.toggleSoundLab);
+  const toggleOledProtocol = usePlayerStore((s) => s.toggleOledProtocol);
   const eqBandsDb = usePlayerStore((s) => s.eqBandsDb);
   const preampGainDb = usePlayerStore((s) => s.preampGainDb);
   const stereoBalance = usePlayerStore((s) => s.stereoBalance);
@@ -134,6 +135,15 @@ export function ControlBar() {
       } else if (e.key === 'f' || e.key === 'F') {
         e.preventDefault();
         toggleFullscreen();
+      } else if ((e.key === 'm' || e.key === 'M') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        triggerHaptic('light');
+        window.dispatchEvent(new CustomEvent('gatekeep:toggle-mini'));
+      } else if ((e.key === 'o' || e.key === 'O') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        triggerHaptic('light');
+        playMechanicalClick();
+        toggleOledProtocol();
       } else if (e.key === '?' || (e.shiftKey && e.key === '/')) {
         e.preventDefault();
         triggerHaptic('light');
@@ -227,6 +237,7 @@ export function ControlBar() {
     prevTrack,
     toggleSearchDrawer,
     toggleSoundLab,
+    toggleOledProtocol,
   ]);
 
   return (
@@ -349,13 +360,13 @@ export function ControlBar() {
             triggerHaptic('light');
             setIsShortcutsOpen(true);
           }}
-          className="group flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/40 hover:bg-white/10 border border-white/10 hover:border-white/20 text-neutral-400 hover:text-white transition-all backdrop-blur-xl shadow-[0_2px_10px_rgba(0,0,0,0.4)] cursor-pointer text-[10px] font-mono tracking-wider"
+          className="group flex items-center gap-1.5 text-neutral-400 hover:text-white transition-colors cursor-pointer text-[10px] font-mono tracking-wider drop-shadow-[0_1px_6px_rgba(0,0,0,0.65)]"
           title="Keyboard Shortcuts (?)"
           aria-label="Keyboard Shortcuts"
         >
           <Command size={11} className="text-neutral-400 group-hover:text-white transition-colors" />
           <span className="hidden sm:inline">KEYS</span>
-          <span className="text-[9px] text-neutral-500 group-hover:text-neutral-300 transition-colors px-1 py-0.2 bg-white/5 rounded border border-white/10">?</span>
+          <span className="text-neutral-500 group-hover:text-neutral-300 transition-colors">?</span>
         </button>
       </div>
 

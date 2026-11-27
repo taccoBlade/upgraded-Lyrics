@@ -25,6 +25,8 @@ export function AudioController() {
   const lastTrackChangeTimeRef = useRef<number>(Date.now());
   const lastSyncTimeMsRef = useRef<number>(0);
   const fallbackIdxRef = useRef<number>(0);
+  const pendingResumeSecRef = useRef<number>(0);
+  const transientRetryRef = useRef<boolean>(false);
   const throttledBridgeRef = useRef<ThrottledReactBridge>(new ThrottledReactBridge(RUNTIME_CONSTANTS.REACT_BRIDGE_INTERVAL_MS));
   const syncCoreRef = useRef<SyncCore>(new SyncCore());
   const frameIndexRef = useRef<number>(0);
@@ -170,6 +172,8 @@ export function AudioController() {
     currentTrackIdRef.current = currentTrack.id;
     routedSrcRef.current = rawSrc;
     fallbackIdxRef.current = 0;
+    pendingResumeSecRef.current = 0;
+    transientRetryRef.current = false;
     audiusFallbackTriedRef.current = false;
     if (preloadTimerRef.current) {
       clearTimeout(preloadTimerRef.current);
@@ -326,6 +330,10 @@ export function AudioController() {
           const targetAudio = core?.getActiveElement() ?? activeAudio;
           if (!targetAudio.src) return;
           if (targetAudio.error) {
+            const resumeSec = Math.max(targetAudio.currentTime || 0, usePlayerStore.getState().currentTimeMs / 1000);
+            if (resumeSec > 0.5) {
+              pendingResumeSecRef.current = resumeSec;
+            }
             setIsBuffering(true);
             targetAudio.load();
           }
@@ -516,15 +524,22 @@ export function AudioController() {
       if (audio !== activeAudio) return;
 
       console.warn('Demo audio error encountered:', e);
+      const resumePos = Math.max(audio.currentTime || 0, usePlayerStore.getState().currentTimeMs / 1000);
+      if (resumePos > 0.5) {
+        pendingResumeSecRef.current = resumePos;
+      }
+
       if (audio === dspAudioRef.current && nativeAudioRef.current && audio.src) {
         console.warn('[AudioController] DSP audio error, seamlessly falling back to native audio:', audio.error?.message);
         const streamSrc = audio.src;
-        const currentPos = audio.currentTime;
         void (async () => {
           await soundCore.routeStream(streamSrc, false);
           const native = nativeAudioRef.current;
           if (native) {
-            native.currentTime = currentPos;
+            if (resumePos > 0.5 && native.readyState >= 1) {
+              native.currentTime = resumePos;
+              pendingResumeSecRef.current = 0;
+            }
             if (usePlayerStore.getState().isPlaying) {
               await native.play().catch(() => {});
             }
@@ -546,10 +561,38 @@ export function AudioController() {
           if (usePlayerStore.getState().currentTrack.id !== trackIdAtError) return;
           routedSrcRef.current = nextUrl;
           const nextEl = soundCore.getActiveElement();
-          if (nextEl && usePlayerStore.getState().isPlaying) {
-            await nextEl.play().catch(() => {});
+          if (nextEl) {
+            if (resumePos > 0.5 && nextEl.readyState >= 1) {
+              nextEl.currentTime = resumePos;
+              pendingResumeSecRef.current = 0;
+            }
+            if (usePlayerStore.getState().isPlaying) {
+              await nextEl.play().catch(() => {});
+            }
           }
         })();
+        return;
+      }
+
+      // 1-time transient network retry mid-song before falling back or failing
+      if (!transientRetryRef.current && resumePos > 2 && routedSrcRef.current) {
+        transientRetryRef.current = true;
+        const retrySrc = routedSrcRef.current;
+        setTimeout(() => {
+          const latest = usePlayerStore.getState();
+          if (latest.mode !== 'demo' || latest.currentTrack.id !== trackIdAtError || !latest.isPlaying) return;
+          void (async () => {
+            await soundCore.routeStream(retrySrc, false);
+            const nextEl = soundCore.getActiveElement();
+            if (nextEl) {
+              if (resumePos > 0.5 && nextEl.readyState >= 1) {
+                nextEl.currentTime = resumePos;
+                pendingResumeSecRef.current = 0;
+              }
+              await nextEl.play().catch(() => {});
+            }
+          })();
+        }, 800);
         return;
       }
 
@@ -564,11 +607,17 @@ export function AudioController() {
             routedSrcRef.current = altUrl;
             await soundCore.routeStream(altUrl, true);
             const nextEl = soundCore.getActiveElement();
-            if (nextEl && usePlayerStore.getState().isPlaying) {
-              await nextEl.play().catch(() => {
-                usePlayerStore.getState().setIsBuffering(false);
-                usePlayerStore.getState().setIsPlaying(false);
-              });
+            if (nextEl) {
+              if (resumePos > 0.5 && nextEl.readyState >= 1) {
+                nextEl.currentTime = resumePos;
+                pendingResumeSecRef.current = 0;
+              }
+              if (usePlayerStore.getState().isPlaying) {
+                await nextEl.play().catch(() => {
+                  usePlayerStore.getState().setIsBuffering(false);
+                  usePlayerStore.getState().setIsPlaying(false);
+                });
+              }
             }
             return;
           }
@@ -604,6 +653,10 @@ export function AudioController() {
   const handleMetadata = useCallback((event: React.SyntheticEvent<HTMLAudioElement>) => {
     const audio = event.currentTarget;
     const state = usePlayerStore.getState();
+    if (audio === getActiveAudio() && pendingResumeSecRef.current > 0.5) {
+      audio.currentTime = pendingResumeSecRef.current;
+      pendingResumeSecRef.current = 0;
+    }
     if (state.mode === 'demo' && !state.currentTrack.durationMs && audio === getActiveAudio() &&
         state.currentTrack.audioSrc === routedSrcRef.current && Number.isFinite(audio.duration)) {
       state.setDurationMs(Math.round(audio.duration * 1000));

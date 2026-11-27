@@ -156,3 +156,37 @@ body {
 html:has(main[data-visualizer='void']) {
   filter: grayscale(1);
 }
+
+/* OLED PROTOCOL — Global Pure-Black Display Profile */
+html[data-oled='true'],
+html[data-oled='true'] body,
+html[data-oled='true'] main {
+  background-color: #000000 !important;
+  background-image: none !important;
+}
+
+html[data-oled='true'] #lyrics-viewport {
+  filter: brightness(0.76) contrast(1.06);
+  transition: opacity 1.5s ease, filter 1.2s ease;
+}
+
+html[data-oled='true'] main > div[aria-hidden='true'] {
+  background-color: #000000 !important;
+}
+
+html[data-oled='true'] header,
+html[data-oled='true'] aside,
+html[data-oled='true'] footer {
+  transform: translate3d(var(--oled-shift-x, 0px), var(--oled-shift-y, 0px), 0);
+  transition: transform 2.4s ease-in-out, opacity 1.5s ease;
+}
+
+html[data-oled='true'][data-oled-idle='true'] header,
+html[data-oled='true'][data-oled-idle='true'] aside,
+html[data-oled='true'][data-oled-idle='true'] footer {
+  opacity: 0.25 !important;
+}
+
+html[data-oled='true'][data-oled-idle='true'] #lyrics-viewport {
+  opacity: 0.64;
+}

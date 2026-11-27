@@ -29,5 +29,9 @@ export * from './queue/index';
 // Layer 3: Runtime 60 FPS Frame Bus Subsystem
 export * from './runtime/index';
 
+// Layer 3+: Cinematic Director (The Drop, Outros, Daily Everchanging)
+export * from './director/index';
+export * from './moments/index';
+
 // Layer 4: Backward-Compatibility Adapters
 export * from './adapters/index';

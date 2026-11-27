@@ -5,6 +5,7 @@ import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useThemeLifecycle } from '@/hooks/useThemeLifecycle';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
 import type { LyricLine } from '@/lib/lrclib';
+import { getDailyVariation } from '@/engine/director';
 import styles from './Xerox89Lyrics.module.css';
 
 export interface Xerox89LyricsProps {
@@ -24,6 +25,7 @@ export function Xerox89Lyrics({ className = '', customLyrics }: Xerox89LyricsPro
   const previous = lyrics[index - 1];
   const nextTime = lyrics[index + 1]?.timeMs;
   const words = useMemo(() => computeLineWordTimings(line, nextTime, duration), [line, nextTime, duration]);
+  const dailyXerox = useMemo(() => getDailyVariation('xerox-89', track.id || 'default'), [track.id]);
   useThemeLifecycle();
   const characterCount = usePlayerStore((state) => {
     if (!line || !words.length) return line?.text.length ?? 0;
@@ -55,7 +57,7 @@ export function Xerox89Lyrics({ className = '', customLyrics }: Xerox89LyricsPro
     <div className={`${styles.world} ${className}`} data-playing={playing}>
       <div className={styles.paper} aria-hidden="true" />
       <div className={styles.light} aria-hidden="true" />
-      <aside aria-hidden="true" className={styles.scrap} style={{ '--scrap-angle': `${-9 + (track.id.charCodeAt(0) || 0) % 13}deg` } as React.CSSProperties}>
+      <aside aria-hidden="true" className={styles.scrap} style={{ '--scrap-angle': `${(-9 + (track.id.charCodeAt(0) || 0) % 13 + dailyXerox.scrapAngleOffsetDeg).toFixed(2)}deg` } as React.CSSProperties}>
         {track.artist}<br />{track.title.slice(0, Math.ceil(track.title.length / 2))}
         {track.albumArt && (
           <div className={styles.proofs}>

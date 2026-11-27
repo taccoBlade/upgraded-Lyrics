@@ -8,6 +8,8 @@ import { useThemeTransition } from './ThemeTransitionOrchestrator';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
 import { useVirtualizedLyrics } from '@/hooks/useVirtualizedLyrics';
 import { MultilingualText } from '@/lib/typographyEngine';
+import { useThemeLifecycle } from '@/hooks/useThemeLifecycle';
+import { getDailyVariation } from '@/engine/director';
 
 export interface ThermalFlirLyricsProps {
   className?: string;
@@ -129,8 +131,32 @@ export function ThermalFlirLyrics({
   const albumTextureRef = useRef<WebGLTexture | null>(null);
   const loadTextureRef = useRef<((url?: string | null) => void) | null>(null);
 
-  // Stable thermal heat intensity without aggressive flashing
+  // Stable thermal heat intensity + Director drop/outro modulation
   const heatIntensityRef = useRef<number>(1.0);
+  const shockProgressRef = useRef<number>(0.0);
+  const dailyFlir = useMemo(
+    () => getDailyVariation('thermal-flir', activeTrack?.id || 'default'),
+    [activeTrack?.id]
+  );
+
+  useThemeLifecycle({
+    onFrame: (snap) => {
+      const d = snap.director;
+      if (!d) return;
+      if (d.outroProgress > 0.01) {
+        heatIntensityRef.current = Math.max(0.18, 1.0 - d.outroProgress * 0.82);
+      } else if (d.dropRelease > 0.05) {
+        heatIntensityRef.current = 1.0 + d.dropRelease * 0.65;
+        shockProgressRef.current = Math.min(1, (1 - d.dropRelease) * 1.15);
+      } else if (d.dropTension > 0.05) {
+        heatIntensityRef.current = 1.0 - d.dropTension * 0.35;
+        shockProgressRef.current = 0;
+      } else {
+        heatIntensityRef.current = 1.0;
+        shockProgressRef.current = 0;
+      }
+    },
+  });
 
   // Synchronize album artwork texture and heat bloom when track changes
   useEffect(() => {
@@ -299,9 +325,9 @@ export function ThermalFlirLyrics({
     const renderLoop = (timeMs: number) => {
       if (!glRef.current) return;
       gl.viewport(0, 0, canvas.width, canvas.height);
-      if (uTime) gl.uniform1f(uTime, timeMs * 0.001);
+      if (uTime) gl.uniform1f(uTime, timeMs * 0.001 * dailyFlir.rippleFreqBias);
       if (uRes) gl.uniform2f(uRes, canvas.width, canvas.height);
-      if (uShock) gl.uniform3f(uShock, 0.5, 0.5, 0.0);
+      if (uShock) gl.uniform3f(uShock, 0.5, 0.5, shockProgressRef.current);
       if (uHeat) gl.uniform1f(uHeat, heatIntensityRef.current);
 
       if (albumTextureRef.current) {

@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useThemeLifecycle } from '@/hooks/useThemeLifecycle';
+import { getDailyVariation } from '@/engine/director';
 import { MultilingualText } from '@/lib/typographyEngine';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
 import amber from '../../AmberLight.module.css';
@@ -26,21 +27,30 @@ export function SpotifyCard3d({ lyrics: supplied, className = '' }: VisualizerTh
   const previous = lyrics[index - 1];
   const next = lyrics[index + 1];
   const words = useMemo(() => line ? computeLineWordTimings(line, next?.timeMs, track.durationMs) : [], [line, next, track.durationMs]);
-  // Milestone 10: 60 FPS FrameBus subscription for selective word sync
+  // Milestone 10: 60 FPS FrameBus subscription for selective word sync + Director outro/drop
+  const roomRef = useRef<HTMLDivElement | null>(null);
+  const daily = useMemo(() => getDailyVariation('spotify-card-3d', track.id || 'default'), [track.id]);
   const [activeWord, setActiveWord] = useState(-1);
   useThemeLifecycle({
     onFrame: (snap) => {
       const nextIdx = resolveWordSyncState(words, snap.timeMs + usePlayerStore.getState().syncOffsetMs).activeWordIndex;
       setActiveWord((prev) => (prev !== nextIdx ? nextIdx : prev));
+      const el = roomRef.current;
+      if (el && snap.director) {
+        el.style.setProperty('--outro-progress', snap.director.outroProgress.toFixed(3));
+        el.style.setProperty('--drop-tension', snap.director.dropTension.toFixed(3));
+        el.style.setProperty('--drop-release', snap.director.dropRelease.toFixed(3));
+      }
     },
   });
 
-  return <div className={`${styles.room} fixed inset-0 overflow-hidden text-white ${className}`} data-playing={playing} style={{
+  return <div ref={roomRef} className={`${styles.room} fixed inset-0 overflow-hidden text-white ${className}`} data-playing={playing} style={{
     '--foil': accent,
     '--pearl': light,
     '--art-base': base,
     '--art-accent': accent,
     '--art-light': light,
+    '--spotlight-angle': `${daily.spotlightAngleDeg}deg`,
   } as React.CSSProperties}>
     <div aria-hidden="true" className={styles.spotlight} />
     <div className="absolute inset-x-5 bottom-28 top-20 mx-auto flex max-w-7xl flex-col items-center justify-center gap-6 md:inset-x-12 md:bottom-32 md:top-24 md:flex-row md:gap-[11%]" style={{ perspective: '1200px' }}>

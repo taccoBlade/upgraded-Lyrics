@@ -168,10 +168,22 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const width = canvas.width / dpr;
       const height = canvas.height / dpr;
+      const director = snap?.director;
+      const dropTension = director?.dropTension ?? 0;
+      const dropRelease = director?.dropRelease ?? 0;
+      const outroProgress = director?.outroProgress ?? 0;
 
       ctx.save();
       ctx.scale(dpr, dpr);
       ctx.clearRect(0, 0, width, height);
+
+      // Subtle inward pull on drop tension / collapse during track ending outro
+      if (dropTension > 0.01 || dropRelease > 0.01 || outroProgress > 0.01) {
+        const zoom = 1 - outroProgress * 0.36 - dropTension * 0.04 + dropRelease * 0.035;
+        ctx.translate(width * 0.5, height * 0.5);
+        ctx.scale(Math.max(0.4, zoom), Math.max(0.4, zoom));
+        ctx.translate(-width * 0.5, -height * 0.5);
+      }
 
       const currentPalette = paletteRef.current;
       const currentWords = wordsRef.current;
@@ -269,9 +281,9 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
       }
       const maxCompletedIdx = activeIdx >= 0 ? activeIdx : 0;
 
-      // Entrance Progress (smooth 280ms fade)
+      // Entrance Progress (smooth 280ms fade) & Outro collapse fade
       const enterElapsed = now - enterStartTimeRef.current;
-      const enterAlpha = Math.min(1.0, enterElapsed / 280);
+      const enterAlpha = Math.min(1.0, enterElapsed / 280) * Math.max(0, 1 - outroProgress * 0.92);
 
       // 2. Render Exiting Constellation (Smooth 300ms Dissolve)
       const exiting = exitingConstellationRef.current;

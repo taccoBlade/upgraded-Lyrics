@@ -9,6 +9,7 @@ import { useThemeTransition } from '../ThemeTransitionOrchestrator';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
 import { useVirtualizedLyrics } from '@/hooks/useVirtualizedLyrics';
 import { MultilingualText } from '@/lib/typographyEngine';
+import { getDailyVariation } from '@/engine/director';
 
 // =========================================================================
 // GLSL Shaders for Cinematic Volumetric Deep-Ocean Atmosphere
@@ -299,7 +300,23 @@ export function AbyssalTrenchTheme({
 
   // Strictly ±1 window size: 1 previous line, 1 active line, 1 upcoming line (3 lines max)
   const { visibleLyrics, localActiveIndex } = useVirtualizedLyrics(rawLyrics, 1);
-  useThemeLifecycle();
+  const abyssStageRef = useRef<HTMLDivElement | null>(null);
+  const dailyAbyss = useMemo(
+    () => getDailyVariation('abyssal-trench', activeTrack?.id || 'default'),
+    [activeTrack?.id]
+  );
+
+  useThemeLifecycle({
+    onFrame: (snap) => {
+      const el = abyssStageRef.current;
+      const d = snap.director;
+      if (!el || !d) return;
+      const outroDarkness = 1 - d.outroProgress * 0.85;
+      const dropLuminance = 1 - d.dropTension * 0.25 + d.dropRelease * 0.35;
+      const brightness = Math.max(0.08, Math.min(1.4, outroDarkness * dropLuminance));
+      el.style.filter = `brightness(${brightness.toFixed(3)})`;
+    },
+  });
 
   const glCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -1577,11 +1594,13 @@ export function AbyssalTrenchTheme({
 
   return (
     <div
+      ref={abyssStageRef}
       onPointerMove={handlePointerMove}
       onPointerDown={handlePointerDown}
       className={`fixed inset-0 w-screen h-screen overflow-hidden text-white flex flex-col items-center justify-center select-none pt-20 sm:pt-24 pb-24 sm:pb-28 px-6 bg-[#02080E] ${className}`}
       style={{
         background: 'radial-gradient(ellipse at 50% 30%, #071D25 0%, #04141B 45%, #02080E 80%, #010408 100%)',
+        transform: `rotate(${(dailyAbyss.cameraAngleDeg * 0.2).toFixed(3)}deg)`,
       }}
     >
       {/* Framer Liquid Glass Chromatic Dispersion & Refraction Filter (LiquidGlass-Prod) */}

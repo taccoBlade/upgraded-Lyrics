@@ -233,6 +233,9 @@ export interface PlayerState {
   isHudVisible: boolean;
   visualIntensity: 'low' | 'medium' | 'high';
   isThermalAlbumArtMode: boolean;
+  isOledProtocol: boolean;
+  isMomentsDrawerOpen: boolean;
+  activeMomentLoop: { id: string; startMs: number; endMs: number } | null;
 
   // Actions
   setMode: (mode: PlaybackMode) => void;
@@ -270,6 +273,10 @@ export interface PlayerState {
   toggleHud: () => void;
   setVisualIntensity: (intensity: 'low' | 'medium' | 'high') => void;
   toggleThermalAlbumArt: () => void;
+  toggleOledProtocol: () => void;
+  setIsMomentsDrawerOpen: (open: boolean) => void;
+  toggleMomentsDrawer: () => void;
+  setActiveMomentLoop: (loop: { id: string; startMs: number; endMs: number } | null) => void;
 }
 
 export const EMPTY_TRACK: CurrentTrack = {
@@ -402,6 +409,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   isHudVisible: true,
   visualIntensity: 'medium',
   isThermalAlbumArtMode: true,
+  isOledProtocol: typeof window !== 'undefined' ? (() => { try { return localStorage.getItem('gatekeep_oled_protocol_v1') === '1'; } catch { return false; } })() : false,
+  isMomentsDrawerOpen: false,
+  activeMomentLoop: null,
 
   setIsSearchDrawerOpen: (isSearchDrawerOpen) => set({ isSearchDrawerOpen }),
   toggleSearchDrawer: () => set((state) => ({ isSearchDrawerOpen: !state.isSearchDrawerOpen })),
@@ -920,4 +930,17 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   toggleHud: () => set((state) => ({ isHudVisible: !state.isHudVisible })),
   setVisualIntensity: (visualIntensity) => set({ visualIntensity }),
   toggleThermalAlbumArt: () => set((state) => ({ isThermalAlbumArtMode: !state.isThermalAlbumArtMode })),
+  toggleOledProtocol: () =>
+    set((state) => {
+      const next = !state.isOledProtocol;
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.setItem('gatekeep_oled_protocol_v1', next ? '1' : '0');
+        } catch {}
+      }
+      return { isOledProtocol: next };
+    }),
+  setIsMomentsDrawerOpen: (isMomentsDrawerOpen) => set({ isMomentsDrawerOpen }),
+  toggleMomentsDrawer: () => set((state) => ({ isMomentsDrawerOpen: !state.isMomentsDrawerOpen })),
+  setActiveMomentLoop: (activeMomentLoop) => set({ activeMomentLoop }),
 }));

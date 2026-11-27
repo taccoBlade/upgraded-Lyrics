@@ -27,9 +27,20 @@ import { MediaSessionManager } from '../playback/MediaSessionManager';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
 import { registerSoundCore } from '@/lib/audioAnalysis';
+import {
+  ensureTrackTimelineAnalysis,
+  evaluateDropEnvelope,
+  evaluateTrackOutro,
+  getCachedTrackTimeline,
+} from '../director';
 
 // Progressive blob cache for zero-buffer instant audio streaming
 const engineAudioBlobCache = new Map<string, string>();
+const preloadingNextTrackIds = new Set<string>();
+
+export function getCachedEngineBlobUrl(rawSrc: string): string | undefined {
+  return engineAudioBlobCache.get(rawSrc);
+}
 
 export class EngineOrchestrator {
   private static instance: EngineOrchestrator | null = null;
@@ -52,6 +63,12 @@ export class EngineOrchestrator {
   private routeRequestId = 0;
   private isRouting = false;
   private lastTrackChangeEpoch = 0;
+  private lastMomentLoopSeekAt = 0;
+  private preMomentSnapshot: {
+    trackId: string;
+    timeMs: number;
+    wasPlaying: boolean;
+  } | null = null;
 
   // Active theme lifecycle registry for leak-free WebGL context disposal
   private activeThemeLifecycle: IThemeLifecycle | null = null;
@@ -91,6 +108,40 @@ export class EngineOrchestrator {
   public getActiveAudio(): HTMLAudioElement | null {
     const soundCore = getSharedSoundCore();
     return soundCore.getActiveElement() ?? this.dspAudio;
+  }
+
+  /**
+   * Preserves pre-preview playback position and play state before entering THE MOMENT preview.
+   */
+  public beginMomentSession(): void {
+    if (this.preMomentSnapshot) return;
+    const s = usePlayerStore.getState();
+    this.preMomentSnapshot = {
+      trackId: s.currentTrack.id,
+      timeMs: s.currentTimeMs,
+      wasPlaying: s.isPlaying,
+    };
+  }
+
+  /**
+   * Clears any active moment loop and restores pre-preview state cleanly on exit.
+   */
+  public endMomentSession(): void {
+    const s = usePlayerStore.getState();
+    s.setActiveMomentLoop(null);
+    const snap = this.preMomentSnapshot;
+    this.preMomentSnapshot = null;
+    if (!snap) return;
+
+    if (s.currentTrack.id === snap.trackId) {
+      if (s.mode === 'demo') {
+        this.seek(snap.timeMs);
+      }
+      if (!snap.wasPlaying && s.isPlaying) {
+        s.setIsPlaying(false);
+        this.pause();
+      }
+    }
   }
 
   /**
@@ -192,12 +243,81 @@ export class EngineOrchestrator {
     // 1. Audio Energy Pulse
     const pulse: AudioEnergy = soundCore.getAudioEnergy();
 
+    // 1b. THE MOMENT accurate loop boundary enforcement (with cooldown to prevent duplicate seek race)
+    const momentLoop = playerState.activeMomentLoop;
+    if (momentLoop && isPlaying && playerState.isMomentsDrawerOpen) {
+      const nowPerf = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const activeAudio = soundCore.getActiveElement() ?? this.dspAudio;
+      const isSeeking = Boolean(activeAudio?.seeking);
+      if (
+        !isSeeking &&
+        currentTimeMs >= momentLoop.endMs &&
+        nowPerf - this.lastMomentLoopSeekAt > 450
+      ) {
+        this.lastMomentLoopSeekAt = nowPerf;
+        currentTimeMs = momentLoop.startMs;
+        if (playerState.mode === 'demo' && activeAudio) {
+          activeAudio.currentTime = Math.max(0, momentLoop.startMs) / 1000;
+        } else if (playerState.mode === 'spotify') {
+          useSpotifyStore.getState().executePlaybackCommand('seek', momentLoop.startMs);
+        }
+        this.reactBridge.forceUpdate(momentLoop.startMs, (t) => playerState.setCurrentTimeMs(t));
+      }
+    }
+
     // 2. Word-Level Sync State
     this.syncCore.setSyncOffsetMs(playerState.syncOffsetMs);
     const sync: WordSyncState = this.syncCore.resolveWordSyncState(
       currentTimeMs,
       playerState.activeLineIndex
     );
+
+    // 2b. Cinematic Director Envelope (The Drop + Duration-Aware Outro)
+    const activeTrackId = playerState.currentTrack.id;
+    const timeline = activeTrackId ? getCachedTrackTimeline(activeTrackId) : undefined;
+    const dropEnv = evaluateDropEnvelope(timeline, currentTimeMs, pulse, isPlaying);
+    const trackDurationMs = playerState.durationMs || playerState.currentTrack.durationMs || 0;
+    const outroEnv = evaluateTrackOutro(currentTimeMs, trackDurationMs, isPlaying);
+
+    // Gapless next-track pre-buffering during ending outro
+    if (
+      isPlaying &&
+      outroEnv.outroProgress > 0.15 &&
+      playerState.mode === 'demo' &&
+      playerState.queue.length > 1
+    ) {
+      const nextIdx =
+        playerState.queueIndex + 1 < playerState.queue.length
+          ? playerState.queueIndex + 1
+          : playerState.repeatMode === 'queue'
+          ? 0
+          : -1;
+      const upcoming = nextIdx >= 0 ? playerState.queue[nextIdx] : undefined;
+      const upcomingSrc = upcoming?.stream?.streamUrl || upcoming?.audioSrc;
+      if (
+        upcoming &&
+        upcomingSrc &&
+        !engineAudioBlobCache.has(upcomingSrc) &&
+        !preloadingNextTrackIds.has(upcoming.id) &&
+        typeof fetch !== 'undefined'
+      ) {
+        preloadingNextTrackIds.add(upcoming.id);
+        void (async () => {
+          try {
+            const res = await fetch(upcomingSrc);
+            if (res.ok) {
+              const blob = await res.blob();
+              engineAudioBlobCache.set(upcomingSrc, URL.createObjectURL(blob));
+              void ensureTrackTimelineAnalysis(upcoming.id, engineAudioBlobCache.get(upcomingSrc));
+            }
+          } catch {
+            // Best-effort preload
+          } finally {
+            preloadingNextTrackIds.delete(upcoming.id);
+          }
+        })();
+      }
+    }
 
     // 3. Assemble and Broadcast 60 FPS FrameSnapshot
     const snapshot: FrameSnapshot = {
@@ -208,6 +328,13 @@ export class EngineOrchestrator {
       frameIndex: this.frameIndex,
       clockTimeMs: this.animationClockMs,
       isPlaying,
+      director: {
+        anticipationMode: dropEnv.anticipationMode,
+        dropTension: dropEnv.dropTension,
+        dropRelease: dropEnv.dropRelease,
+        outroProgress: outroEnv.outroProgress,
+        outroPhase: outroEnv.outroPhase,
+      },
     };
 
     this.frameBus.broadcast(snapshot);
@@ -247,6 +374,9 @@ export class EngineOrchestrator {
     this.currentTrackId = trackId;
     this.currentRoutedSrc = rawSrc;
     this.lastTrackChangeEpoch = Date.now();
+    if (trackChanged && usePlayerStore.getState().activeMomentLoop) {
+      usePlayerStore.getState().setActiveMomentLoop(null);
+    }
     const requestId = ++this.routeRequestId;
     this.isRouting = true;
 
@@ -259,6 +389,11 @@ export class EngineOrchestrator {
 
       const effectiveSrc = engineAudioBlobCache.get(rawSrc) ?? rawSrc;
       await soundCore.routeStream(effectiveSrc, requiresCORS);
+
+      // Compute full audio timeline drops when CORS-accessible or same-origin
+      if (requiresCORS || rawSrc.startsWith('/') || rawSrc.startsWith('blob:')) {
+        void ensureTrackTimelineAnalysis(trackId, effectiveSrc);
+      }
 
       // Pre-buffer into memory blob for instant replay
       if (requiresCORS && !rawSrc.startsWith('blob:') && !engineAudioBlobCache.has(rawSrc) && typeof fetch !== 'undefined') {

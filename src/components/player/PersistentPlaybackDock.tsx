@@ -26,11 +26,14 @@ import {
   ListMusic,
   SlidersHorizontal,
   Loader2,
+  PictureInPicture2,
 } from 'lucide-react';
 import { VolumeControl } from './VolumeControl';
 import { QueueDrawer } from './QueueDrawer';
 import { SearchDiscoveryDrawer } from '@/components/catalog/SearchDiscoveryDrawer';
 import { SoundLabDrawer } from '@/components/sound/SoundLabDrawer';
+import { useMiniWindow } from '@/components/mini/useMiniWindow';
+import { MiniLyricsPortal } from '@/components/mini/MiniLyricsPortal';
 
 // Isolated Elapsed Time Display: only this micro-component re-renders on 10 Hz time ticks
 const DockElapsedTime = React.memo(function DockElapsedTime({ totalTime }: { totalTime: string }) {
@@ -110,6 +113,7 @@ export function PersistentPlaybackDock() {
   const executePlaybackCommand = useSpotifyStore((s) => s.executePlaybackCommand);
   const pollCurrentlyPlaying = useSpotifyStore((s) => s.pollCurrentlyPlaying);
   const { isFullscreen, toggleFullscreen } = useFullscreen();
+  const { isMiniOpen, toggleMini, pipContainer } = useMiniWindow();
 
   // Scrubber drag & debounce state
   const [isDraggingScrubber, setIsDraggingScrubber] = useState(false);
@@ -836,7 +840,21 @@ export function PersistentPlaybackDock() {
                         <ListMusic size={13} />
                       </button>
 
-
+                      {/* GATEKEEP MINI Floating Window Button */}
+                      <button
+                        onClick={() => {
+                          triggerHaptic('light');
+                          playMechanicalClick();
+                          toggleMini();
+                        }}
+                        className={`w-7 h-7 flex items-center justify-center transition cursor-pointer hover:scale-110 active:scale-95 ${
+                          isMiniOpen ? 'text-sky-400' : 'text-neutral-400 hover:text-white'
+                        }`}
+                        title="GATEKEEP MINI — Always-on-top floating lyrics (M)"
+                        aria-label="Toggle floating mini lyrics window"
+                      >
+                        <PictureInPicture2 size={13} />
+                      </button>
 
                       <button
                         onClick={toggleFullscreen}
@@ -869,6 +887,7 @@ export function PersistentPlaybackDock() {
         isOpen={isSoundLabOpen}
         onClose={() => setIsSoundLabOpen(false)}
       />
+      <MiniLyricsPortal container={pipContainer} />
     </>
   );
 }

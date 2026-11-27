@@ -10,6 +10,7 @@ import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngi
 import { getAlbumArtConfig } from '@/lib/albumArtDirectionEngine';
 import { useVirtualizedLyrics } from '@/hooks/useVirtualizedLyrics';
 import { MultilingualText } from '@/lib/typographyEngine';
+import { getDailyVariation } from '@/engine/director';
 import { Terminal, Cpu, Play, Activity, Binary, Disc3, ShieldAlert, Sparkles, Hash } from 'lucide-react';
 
 interface TerminalLogEntry {
@@ -72,12 +73,49 @@ export function JsTerminalLyrics({
     return lineWords.length > 0 && lineWords.some((w) => !w.isEstimated);
   }, [lineWords]);
 
-  // Milestone 10: 60 FPS FrameBus subscription for selective word sync
+  // Milestone 10: 60 FPS FrameBus subscription for selective word sync + Director outro EOF log
   const [activeWordIndex, setActiveWordIndex] = useState(-1);
+  const outroLoggedTrackRef = useRef<string>('');
+  const dropLoggedRef = useRef<number>(0);
+  const dailyVariation = useMemo(
+    () => getDailyVariation('js-terminal', activeTrack?.id || 'default'),
+    [activeTrack?.id]
+  );
+
   useThemeLifecycle({
     onFrame: (snap) => {
       const nextIdx = resolveWordSyncState(lineWords, snap.timeMs + syncOffsetMs).activeWordIndex;
       setActiveWordIndex((prev) => (prev !== nextIdx ? nextIdx : prev));
+
+      const director = snap.director;
+      const trackId = activeTrack?.id || 'stream';
+      if (director && director.outroProgress > 0.25 && outroLoggedTrackRef.current !== trackId) {
+        outroLoggedTrackRef.current = trackId;
+        setLogHistory((prev) => [
+          ...prev.slice(-8),
+          {
+            id: `eof-${trackId}-${Date.now()}`,
+            timestamp: formatTerminalTime(snap.timeMs),
+            type: 'event',
+            content: `process.exit(0) // stream EOF [${dailyVariation.sessionHex}]`,
+          },
+        ]);
+      } else if (
+        director &&
+        director.dropRelease > 0.78 &&
+        snap.timeMs - dropLoggedRef.current > 4000
+      ) {
+        dropLoggedRef.current = snap.timeMs;
+        setLogHistory((prev) => [
+          ...prev.slice(-8),
+          {
+            id: `irq-${trackId}-${Date.now()}`,
+            timestamp: formatTerminalTime(snap.timeMs),
+            type: 'info',
+            content: `SIGDROP(${director.anticipationMode}) :: energy surge [${dailyVariation.sessionHex}]`,
+          },
+        ]);
+      }
     },
   });
 
