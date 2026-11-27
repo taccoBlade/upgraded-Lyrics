@@ -376,15 +376,15 @@ export function PersistentPlaybackDock() {
         transition={{
           layout: {
             type: 'spring',
-            stiffness: 170,
-            damping: 24,
-            mass: 0.9,
+            stiffness: 280,
+            damping: 28,
+            mass: 0.75,
           },
         }}
         className={`relative pointer-events-auto select-none ${
           isHudVisible
             ? hasSelectedTrack
-              ? 'w-[calc(100%-1.5rem)] max-w-[660px]'
+              ? 'w-[calc(100%-1.5rem)] sm:w-fit max-w-[min(calc(100vw-1.5rem),640px)]'
               : 'w-auto max-w-[calc(100%-1.5rem)]'
             : 'w-auto'
         }`}
@@ -524,7 +524,7 @@ export function PersistentPlaybackDock() {
         <motion.div
           layout
           transition={{
-            layout: { type: 'spring', stiffness: 170, damping: 24, mass: 0.9 },
+            layout: { type: 'spring', stiffness: 280, damping: 28, mass: 0.75 },
           }}
           className={`relative bg-black/70 backdrop-blur-2xl border shadow-[0_16px_50px_rgba(0,0,0,0.85)] ${
             isHudVisible

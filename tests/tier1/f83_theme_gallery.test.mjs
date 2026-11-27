@@ -124,11 +124,10 @@ suite('Tier 1 (F83): Cinematic Theme Gallery & Audition Architecture', () => {
     store.setVisualizerMode('constellation');
   });
 
-  test('Gallery renders editorial exhibition header, controlled near-opaque surface, and audition sync guard', () => {
-    expect(modalSrc).toContain('Choose your world.');
-    expect(modalSrc).toContain('11 interpretations of sound.');
+  test('Gallery renders compact 5-col black exhibition header and audition sync guard', () => {
+    expect(modalSrc).toContain('THEMES');
     expect(modalSrc).toContain('SURPRISE ME');
-    expect(cssSrc).toContain('rgba(10, 10, 12, 0.97)');
+    expect(cssSrc).toContain('rgba(6, 6, 8, 0.96)');
     expect(cssSrc).toContain('repeat(5, minmax(0, 1fr))');
     expect(themesAccountSrc).toContain('auditionOriginMode !== null');
   });

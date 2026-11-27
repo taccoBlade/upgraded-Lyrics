@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Eye, Play, Pause, Shuffle, X } from 'lucide-react';
-import { VISUALIZER_THEMES, getThemeMeta, type ThemeMeta } from '@/components/visualizer/themes/ThemeRegistry';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { Check, Shuffle, X } from 'lucide-react';
+import { VISUALIZER_THEMES, getThemeMeta } from '@/components/visualizer/themes/ThemeRegistry';
 import { usePlayerStore, type VisualizerMode } from '@/stores/usePlayerStore';
 import { triggerHaptic } from '@/lib/haptics';
 import { playMechanicalClick, playModeWhoosh } from '@/lib/soundFx';
@@ -21,19 +22,24 @@ interface ThemeGalleryModalProps {
   restoreFocusTo?: React.RefObject<HTMLElement | null>;
 }
 
+const GALLERY_SPRING = {
+  type: 'spring' as const,
+  stiffness: 360,
+  damping: 30,
+  mass: 0.7,
+};
+
 export function ThemeGalleryModal({ open, onClose, restoreFocusTo }: ThemeGalleryModalProps) {
   const visualizerMode = usePlayerStore((s) => s.visualizerMode);
   const setVisualizerMode = usePlayerStore((s) => s.setVisualizerMode);
-  const startAuditionTheme = usePlayerStore((s) => s.startAuditionTheme);
+  const shouldReduceMotion = useReducedMotion();
 
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const gridRef = useRef<HTMLDivElement | null>(null);
   const tileRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const dwellTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const [inspectedId, setInspectedId] = useState<VisualizerMode>(visualizerMode);
   const [previewId, setPreviewId] = useState<VisualizerMode | null>(null);
-  const [closing, setClosing] = useState(false);
 
   const clearDwellTimer = useCallback(() => {
     if (dwellTimerRef.current !== null) {
@@ -42,39 +48,20 @@ export function ThemeGalleryModal({ open, onClose, restoreFocusTo }: ThemeGaller
     }
   }, []);
 
-  // Sync inspected theme & cleanup timers on open/close
   useLayoutEffect(() => {
-    if (!open) return;
-    setClosing(false);
-    setInspectedId(usePlayerStore.getState().visualizerMode);
-    setPreviewId(null);
-
+    if (!open) {
+      clearDwellTimer();
+      setPreviewId(null);
+      return;
+    }
     return () => {
       clearDwellTimer();
       setPreviewId(null);
     };
   }, [open, clearDwellTimer]);
 
-  const requestClose = useCallback(() => {
-    clearDwellTimer();
-    setPreviewId(null);
-    const reduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduced) {
-      onClose();
-      return;
-    }
-    setClosing(true);
-    window.setTimeout(() => {
-      setClosing(false);
-      onClose();
-    }, 175);
-  }, [clearDwellTimer, onClose]);
-
   const handlePointerEnterCard = useCallback(
     (themeId: VisualizerMode, pointerType?: string) => {
-      setInspectedId(themeId);
       if (pointerType === 'touch') return;
       clearDwellTimer();
       dwellTimerRef.current = setTimeout(() => {
@@ -96,9 +83,9 @@ export function ThemeGalleryModal({ open, onClose, restoreFocusTo }: ThemeGaller
       triggerHaptic('medium');
       playModeWhoosh();
       setVisualizerMode(themeId);
-      requestClose();
+      onClose();
     },
-    [clearDwellTimer, setVisualizerMode, requestClose]
+    [clearDwellTimer, setVisualizerMode, onClose]
   );
 
   const handleSurpriseMe = useCallback(() => {
@@ -108,24 +95,12 @@ export function ThemeGalleryModal({ open, onClose, restoreFocusTo }: ThemeGaller
     triggerHaptic('medium');
     playModeWhoosh();
     setVisualizerMode(picked.id);
-    requestClose();
-  }, [clearDwellTimer, setVisualizerMode, requestClose]);
-
-  const handleAudition = useCallback(
-    (themeId: VisualizerMode) => {
-      clearDwellTimer();
-      setPreviewId(null);
-      triggerHaptic('light');
-      playMechanicalClick();
-      startAuditionTheme(themeId);
-      requestClose();
-    },
-    [clearDwellTimer, startAuditionTheme, requestClose]
-  );
+    onClose();
+  }, [clearDwellTimer, setVisualizerMode, onClose]);
 
   const getGridColumnCount = useCallback(() => {
     const grid = gridRef.current;
-    if (!grid || typeof window === 'undefined') return 4;
+    if (!grid || typeof window === 'undefined') return 5;
     const cols = getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length;
     return Math.max(1, cols);
   }, []);
@@ -151,214 +126,161 @@ export function ThemeGalleryModal({ open, onClose, restoreFocusTo }: ThemeGaller
         getGridColumnCount()
       );
       tileRefs.current[nextIdx]?.focus();
-      const targetTheme = VISUALIZER_THEMES[nextIdx];
-      if (targetTheme) setInspectedId(targetTheme.id);
     },
     [getGridColumnCount]
   );
 
-  // Stop previews cleanly if document becomes hidden
-  useEffect(() => {
-    if (!open) return;
-    const onVisibility = () => {
-      if (document.hidden) {
-        clearDwellTimer();
-        setPreviewId(null);
-      }
-    };
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => document.removeEventListener('visibilitychange', onVisibility);
-  }, [open, clearDwellTimer]);
-
-  // Escape & outside-click dismissal for hoverable gallery panel
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        requestClose();
+        onClose();
         restoreFocusTo?.current?.focus({ preventScroll: true });
       }
     };
     const onPointerDown = (e: MouseEvent) => {
       const target = e.target as Node;
       if (dialogRef.current?.contains(target) || restoreFocusTo?.current?.contains(target)) return;
-      requestClose();
+      onClose();
+    };
+    const onVisibility = () => {
+      if (document.hidden) {
+        clearDwellTimer();
+        setPreviewId(null);
+      }
     };
     window.addEventListener('keydown', onKey);
     window.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [open, requestClose, restoreFocusTo]);
+  }, [open, onClose, restoreFocusTo, clearDwellTimer]);
 
-  if (!open) return null;
+  const activeName = getThemeMeta(visualizerMode)?.name || 'STELLAR';
 
   return (
-    <div
-      ref={dialogRef}
-      role="dialog"
-      aria-modal="false"
-      className={styles.stage}
-      data-closing={closing ? 'true' : 'false'}
-      aria-labelledby="theme-gallery-heading"
-      aria-describedby="theme-gallery-subhead"
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') {
-          e.preventDefault();
-          e.stopPropagation();
-          requestClose();
-          restoreFocusTo?.current?.focus({ preventScroll: true });
-          return;
-        }
-        if (e.key === ' ' || e.key.startsWith('Arrow')) {
-          e.stopPropagation();
-        }
-      }}
-    >
-      <div className={styles.frame}>
-        <header className={styles.header}>
-          <div className={styles.headerCopy}>
-            <span className={styles.brand}>GATEKEEP.</span>
-            <h1 id="theme-gallery-heading" className={styles.title}>
-              Choose your world.
-            </h1>
-            <p id="theme-gallery-subhead" className={styles.subtitle}>
-              11 interpretations of sound.
-            </p>
-          </div>
-          <button
-            type="button"
-            className={styles.closeBtn}
-            onClick={requestClose}
-            aria-label="Close theme gallery"
-            title="Close (Esc)"
+    <AnimatePresence>
+      {open && (
+        <div
+          ref={dialogRef}
+          role="dialog"
+          aria-modal="false"
+          aria-label="Theme Gallery"
+          className={styles.stage}
+          onKeyDown={(e) => {
+            if (e.key === ' ' || e.key.startsWith('Arrow')) {
+              e.stopPropagation();
+            }
+          }}
+        >
+          <motion.div
+            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: -10, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.98 }}
+            transition={shouldReduceMotion ? { duration: 0.08 } : GALLERY_SPRING}
+            className={styles.frame}
+            style={{ transformOrigin: 'top center' }}
           >
-            <X size={17} strokeWidth={1.75} />
-          </button>
-        </header>
-
-        <div className={styles.body}>
-          {/* 4x3 Minimal Grid (11 Worlds + Surprise Me) */}
-          <div ref={gridRef} className={styles.grid} role="region" aria-label="Visual themes">
-            {VISUALIZER_THEMES.map((theme, index) => {
-              const isSelected = theme.id === visualizerMode;
-              const isPreviewActive = previewId === theme.id;
-              const numLabel = String(index + 1).padStart(2, '0');
-
-              return (
-                <div
-                  key={theme.id}
-                  className={styles.cardWrap}
-                  onPointerEnter={(e) => handlePointerEnterCard(theme.id, e.pointerType)}
-                  onPointerLeave={handlePointerLeaveCard}
-                >
-                  <button
-                    ref={(el) => {
-                      tileRefs.current[index] = el;
-                    }}
-                    type="button"
-                    aria-pressed={isSelected}
-                    aria-label={`${numLabel} ${theme.name} — ${theme.exhibitionNote}${isSelected ? ' (Active)' : ''}`}
-                    onClick={() => handleSelectTheme(theme.id)}
-                    onFocus={() => setInspectedId(theme.id)}
-                    onKeyDown={(e) => handleGridKeyDown(e, index)}
-                    className={styles.cardBtn}
-                  >
-                    <div className={styles.thumb}>
-                      <img
-                        src={theme.previewImage}
-                        alt=""
-                        loading="lazy"
-                        decoding="async"
-                        className={styles.thumbImg}
-                      />
-                      <ThemeGalleryPreview
-                        themeId={theme.id}
-                        active={isPreviewActive}
-                        accentColor={theme.accentColor}
-                      />
-                    </div>
-
-                    <div className={styles.cardFooter}>
-                      <span className={styles.cardLabel}>
-                        <span className={styles.cardNum}>{numLabel}</span>
-                        <span className={styles.cardName}>{theme.name}</span>
-                      </span>
-                      {isSelected && (
-                        <span className={styles.activeDot} aria-hidden="true" title="Active" />
-                      )}
-                    </div>
-                  </button>
-
-                  <div className={styles.cardActions}>
-                    <button
-                      type="button"
-                      className={styles.miniAction}
-                      aria-pressed={isPreviewActive}
-                      aria-label={
-                        isPreviewActive ? `Stop ${theme.name} preview` : `Animate ${theme.name} preview`
-                      }
-                      title={isPreviewActive ? 'Stop preview' : 'Preview motion'}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        clearDwellTimer();
-                        setInspectedId(theme.id);
-                        setPreviewId((curr) => (curr === theme.id ? null : theme.id));
-                      }}
-                    >
-                      {isPreviewActive ? <Pause size={11} /> : <Play size={11} />}
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.miniAction}
-                      aria-label={`Audition ${theme.name} live`}
-                      title="Audition with current track"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleAudition(theme.id);
-                      }}
-                    >
-                      <Eye size={11} />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-
-            {/* 12th Slot: Surprise Me */}
-            <div className={styles.cardWrap}>
+            <header className={styles.header}>
+              <div className={styles.headerLeft}>
+                <span className={styles.headerDot} aria-hidden="true" />
+                <span className={styles.headerCount}>{VISUALIZER_THEMES.length} THEMES</span>
+                <span className={styles.activePill}>Active: {activeName}</span>
+              </div>
               <button
-                ref={(el) => {
-                  tileRefs.current[VISUALIZER_THEMES.length] = el;
-                }}
                 type="button"
-                aria-label="Surprise Me — select a random theme"
-                onClick={handleSurpriseMe}
-                onKeyDown={(e) => handleGridKeyDown(e, VISUALIZER_THEMES.length)}
-                className={styles.cardBtn}
+                className={styles.closeBtn}
+                onClick={() => {
+                  playMechanicalClick();
+                  onClose();
+                }}
+                aria-label="Close theme gallery"
+                title="Close (Esc)"
               >
-                <div className={styles.surpriseTile}>
-                  <Shuffle size={18} strokeWidth={1.6} />
-                  <span className={styles.surpriseSub}>Random world</span>
-                </div>
-                <div className={styles.cardFooter}>
-                  <span className={styles.cardLabel}>
-                    <span className={styles.cardNum}>12</span>
-                    <span className={styles.cardName}>SURPRISE ME</span>
-                  </span>
-                </div>
+                <X size={13} strokeWidth={2} />
               </button>
-            </div>
-          </div>
-        </div>
+            </header>
 
-        <footer className={styles.footer}>
-          <span>Arrows navigate · Enter select · Hover previews motion</span>
-          <span>[T] Cycle · ESC Close</span>
-        </footer>
-      </div>
-    </div>
+            <div className={styles.body}>
+              <div ref={gridRef} className={styles.grid} role="region" aria-label="Visual themes">
+                {VISUALIZER_THEMES.map((theme, index) => {
+                  const isSelected = theme.id === visualizerMode;
+                  const isPreviewActive = previewId === theme.id;
+
+                  return (
+                    <motion.button
+                      key={theme.id}
+                      ref={(el) => {
+                        tileRefs.current[index] = el;
+                      }}
+                      type="button"
+                      whileHover={shouldReduceMotion ? undefined : { y: -2, scale: 1.02 }}
+                      whileTap={shouldReduceMotion ? undefined : { scale: 0.97 }}
+                      transition={{ duration: 0.14, ease: 'easeOut' }}
+                      aria-pressed={isSelected}
+                      aria-label={`${theme.name}${isSelected ? ' (Active)' : ''}`}
+                      onClick={() => handleSelectTheme(theme.id)}
+                      onPointerEnter={(e) => handlePointerEnterCard(theme.id, e.pointerType)}
+                      onPointerLeave={handlePointerLeaveCard}
+                      onKeyDown={(e) => handleGridKeyDown(e, index)}
+                      className={styles.cardBtn}
+                    >
+                      <div className={styles.thumb}>
+                        <img
+                          src={theme.previewImage}
+                          alt=""
+                          loading="lazy"
+                          decoding="async"
+                          className={styles.thumbImg}
+                        />
+                        <ThemeGalleryPreview
+                          themeId={theme.id}
+                          active={isPreviewActive}
+                          accentColor={theme.accentColor}
+                        />
+                        {isSelected && (
+                          <span className={styles.checkBadge} aria-hidden="true">
+                            <Check size={10} strokeWidth={3} />
+                          </span>
+                        )}
+                      </div>
+                      <span className={styles.cardName}>{theme.name}</span>
+                    </motion.button>
+                  );
+                })}
+
+                <motion.button
+                  ref={(el) => {
+                    tileRefs.current[VISUALIZER_THEMES.length] = el;
+                  }}
+                  type="button"
+                  whileHover={shouldReduceMotion ? undefined : { y: -2, scale: 1.02 }}
+                  whileTap={shouldReduceMotion ? undefined : { scale: 0.97 }}
+                  transition={{ duration: 0.14, ease: 'easeOut' }}
+                  aria-label="Surprise Me — select a random theme"
+                  onClick={handleSurpriseMe}
+                  onKeyDown={(e) => handleGridKeyDown(e, VISUALIZER_THEMES.length)}
+                  className={styles.cardBtn}
+                >
+                  <div className={styles.surpriseTile}>
+                    <Shuffle size={16} strokeWidth={1.6} />
+                  </div>
+                  <span className={styles.cardName}>SURPRISE ME</span>
+                </motion.button>
+              </div>
+            </div>
+
+            <footer className={styles.footer}>
+              <span>Press [T] to cycle themes</span>
+              <span>ESC to close</span>
+            </footer>
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
   );
 }

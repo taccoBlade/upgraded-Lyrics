@@ -12,8 +12,8 @@ const dockCss = fs.readFileSync(
 );
 
 suite('Tier 1 (F84): Floating Playback Dock Responsive Layout & Proportion', () => {
-  test('Desktop player width expands cleanly to ~660px centered without hard 512px clamping', () => {
-    expect(dockSrc).toContain('max-w-[660px]');
+  test('Desktop player width hugs content cleanly up to 640px without hard 512px clamping', () => {
+    expect(dockSrc).toContain('640px');
     expect(dockSrc).not.toContain('sm:max-w-lg');
   });
 
@@ -27,8 +27,8 @@ suite('Tier 1 (F84): Floating Playback Dock Responsive Layout & Proportion', () 
   });
 
   test('Track info uses flexible non-rigid sizing and controls prevent shrinking', () => {
-    expect(dockCss).toContain('flex: 1 1 180px');
-    expect(dockCss).toContain('min-width: 150px');
+    expect(dockCss).toContain('flex: 1 1 auto');
+    expect(dockCss).toContain('min-width: 110px');
     expect(dockCss).toContain('flex-shrink: 0');
   });
 

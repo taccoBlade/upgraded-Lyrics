@@ -411,7 +411,7 @@ export function TypeGardenTheme({
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
       if (!rect.width) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       stateRef.current.W = rect.width;
       stateRef.current.H = rect.height;
       stateRef.current.dpr = dpr;

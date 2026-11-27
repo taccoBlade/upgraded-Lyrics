@@ -74,14 +74,28 @@ export function AmbientUnderglow({
       />
       {/* Crisp 1px perimeter border accent matching element contour */}
       <div
-        ref={rimRef}
         className={`pointer-events-none absolute inset-0 rounded-[inherit] p-[1px] ${amber.light}`}
         style={{
-          opacity: subtle ? 0.28 : 0.42,
+          opacity: subtle ? 0.24 : 0.36,
           mask: 'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
           WebkitMask: 'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
           maskComposite: 'exclude',
           WebkitMaskComposite: 'xor',
+        }}
+      />
+      {/* Cinematic side-to-side sweeping bottom ambient light strip in cover art palette */}
+      <div
+        ref={rimRef}
+        className="pointer-events-none absolute inset-x-4 bottom-0 h-[1.5px] rounded-full"
+        style={{
+          opacity: subtle ? 0.65 : 0.92,
+          backgroundImage:
+            'linear-gradient(90deg, transparent 0%, var(--art-base) 22%, var(--art-accent) 50%, var(--art-light) 78%, transparent 100%)',
+          backgroundSize: '200% 100%',
+          backgroundPosition: '50% 50%',
+          boxShadow: subtle
+            ? '0 2px 10px color-mix(in srgb, var(--art-accent) 40%, transparent)'
+            : '0 2px 16px color-mix(in srgb, var(--art-accent) 60%, transparent)',
         }}
       />
     </div>
