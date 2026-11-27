@@ -1,0 +1,223 @@
+.dockContainer {
+  container-type: inline-size;
+  container-name: dock;
+  overflow: visible;
+}
+
+.dockRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.trackSection {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex: 1 1 180px;
+  min-width: 150px;
+}
+
+.trackIdentity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 0%;
+  min-width: 0;
+}
+
+.trackText {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  flex: 1 1 0%;
+  min-width: 0;
+}
+
+.controlsCluster {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.transportGroup {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.syncGroup {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.utilityGroup {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.syncText {
+  display: inline;
+}
+
+.mobileTime {
+  display: none;
+}
+
+.desktopTime {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.secondaryUtil {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.overflowBtnWrap {
+  display: none;
+  position: relative;
+  flex-shrink: 0;
+}
+
+/* Hover/Focus only subtle marquee for exceptionally long titles */
+.marqueeWrap {
+  position: relative;
+  overflow: hidden;
+  white-space: nowrap;
+  min-width: 0;
+  outline: none;
+}
+
+.marqueeText {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .trackText:hover .marqueeWrap[data-overflow='true'] .marqueeText,
+  .trackText:focus-within .marqueeWrap[data-overflow='true'] .marqueeText {
+    max-width: none;
+    overflow: visible;
+    text-overflow: clip;
+    animation: dockTitleMarquee var(--marquee-duration, 6s) linear 0.25s infinite alternate;
+  }
+}
+
+@keyframes dockTitleMarquee {
+  0%,
+  12% {
+    transform: translateX(0);
+  }
+  88%,
+  100% {
+    transform: translateX(var(--marquee-shift, 0px));
+  }
+}
+
+/* Narrower laptop / split viewport container: tighten gaps & convert Sync to icon-only */
+@container dock (max-width: 720px) {
+  .dockRow {
+    gap: 8px;
+  }
+
+  .trackSection {
+    flex: 1 1 130px;
+    min-width: 120px;
+  }
+
+  .controlsCluster {
+    gap: 6px;
+  }
+
+  .syncText {
+    display: none;
+  }
+}
+
+/* Tablet / small panel container: tuck secondary utilities (Mini + Fullscreen) into overflow menu */
+@container dock (max-width: 579px) {
+  .utilityGroup {
+    gap: 4px;
+  }
+
+  .secondaryUtil {
+    display: none;
+  }
+
+  .overflowBtnWrap {
+    display: inline-flex;
+  }
+}
+
+/* Narrow mobile container: preserve clean 2-row mobile dock */
+@container dock (max-width: 460px) {
+  .dockRow {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .trackSection {
+    flex: 0 0 auto;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .trackIdentity {
+    gap: 8px;
+  }
+
+  .mobileTime {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .desktopTime {
+    display: none;
+  }
+
+  .controlsCluster {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    width: 100%;
+    gap: 8px;
+  }
+
+  .syncGroup {
+    justify-content: flex-start;
+  }
+
+  .transportGroup {
+    gap: 8px;
+  }
+
+  .utilityGroup {
+    justify-content: flex-end;
+  }
+}
