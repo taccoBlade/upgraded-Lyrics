@@ -1,5 +1,5 @@
-const CACHE_NAME = 'gatekeep-assets-v2';
-const shell = ['/manifest.json', '/icon.svg'];
+const CACHE_NAME = 'gatekeep-assets-v3';
+const shell = ['/manifest.json', '/icon-192.png', '/icon-512.png'];
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
@@ -9,7 +9,11 @@ self.addEventListener('install', (event) => {
   );
 });
 self.addEventListener('activate', (event) => {
-  event.waitUntil(caches.delete('vibesync-cache-v1').then(() => self.clients.claim()));
+  event.waitUntil(
+    Promise.all([caches.delete('vibesync-cache-v1'), caches.delete('gatekeep-assets-v2')]).then(() =>
+      self.clients.claim(),
+    ),
+  );
 });
 self.addEventListener('fetch', (event) => {
   const req = event.request,
