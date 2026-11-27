@@ -129,7 +129,7 @@ suite('Tier 1 (F83): Cinematic Theme Gallery & Audition Architecture', () => {
     expect(modalSrc).toContain('11 interpretations of sound.');
     expect(modalSrc).toContain('SURPRISE ME');
     expect(cssSrc).toContain('rgba(10, 10, 12, 0.97)');
-    expect(cssSrc).toContain('repeat(4, minmax(0, 1fr))');
+    expect(cssSrc).toContain('repeat(5, minmax(0, 1fr))');
     expect(themesAccountSrc).toContain('auditionOriginMode !== null');
   });
 });

@@ -8,7 +8,11 @@ import { getSharedSoundCore } from '@/engine/sound';
 import { getSharedFrameBus, ThrottledReactBridge, RUNTIME_CONSTANTS, clampDeltaTime } from '@/engine/runtime';
 import { SyncCore } from '@/engine/sync';
 import type { FrameSnapshot } from '@/engine/types/runtime';
-import { findExactAudiusFallback, resolveNextPreloadTrack } from '@/engine/catalog/streamFallback';
+import {
+  findExactAudiusFallback,
+  findMonochromeMirrorFallback,
+  resolveNextPreloadTrack,
+} from '@/engine/catalog/streamFallback';
 
 export function AudioController() {
   const dspAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -604,16 +608,17 @@ export function AudioController() {
         return;
       }
 
-      // Try exact 320kbps Audius match once when external lossless stream is rate-limited/unavailable
+      // Try Monochrome HiFi mirrors first, then exact 320kbps Audius fallback when primary stream is rate-limited/unavailable
       if (!audiusFallbackTriedRef.current && state.currentTrack.title && qTrack?.provider !== 'audius' && qTrack?.provider !== 'demo') {
         audiusFallbackTriedRef.current = true;
         void (async () => {
-          const altUrl = await findExactAudiusFallback(state.currentTrack);
+          const mirrorUrl = await findMonochromeMirrorFallback(state.currentTrack);
+          const altUrl = mirrorUrl || (await findExactAudiusFallback(state.currentTrack));
           const latest = usePlayerStore.getState();
           if (latest.mode !== 'demo' || latest.currentTrack.id !== trackIdAtError) return;
           if (altUrl) {
             routedSrcRef.current = altUrl;
-            await soundCore.routeStream(altUrl, true);
+            await soundCore.routeStream(altUrl, !mirrorUrl);
             const nextEl = soundCore.getActiveElement();
             if (nextEl) {
               if (resumePos > 0.5 && nextEl.readyState >= 1) {
