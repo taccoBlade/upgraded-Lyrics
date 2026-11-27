@@ -42,8 +42,20 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: 'Super Arcade';
+  src: url('/fonts/SuperArcade.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 .font-pacifico {
   font-family: 'Pacifico', cursive, sans-serif;
+}
+
+.font-super-arcade {
+  font-family: 'Super Arcade', sans-serif;
 }
 
 /* Authentic Minecraft in-game typography and text shadows */

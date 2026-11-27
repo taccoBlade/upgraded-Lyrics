@@ -1856,12 +1856,11 @@ export function AbyssalTrenchTheme({
                   aria-hidden="true"
                 />
 
-                {/* Active Text: Flowing Pacifico with Framer LiquidGlass Chromatic Shader Filter */}
+                {/* Active Text: Clean whitish Super Arcade typography without mirror/liquid distortion */}
                 <div
-                  className="relative font-pacifico text-3xl sm:text-5xl md:text-6xl tracking-wide text-[#F0F8F8] leading-relaxed select-none"
+                  className="relative font-super-arcade text-3xl sm:text-5xl md:text-6xl tracking-wide text-[#F8FAFC] leading-relaxed select-none"
                   style={{
-                    filter: 'url(#framer-liquid-glass)',
-                    textShadow: '0 0 25px rgba(0, 240, 255, 0.45), 0 2px 14px rgba(2, 8, 14, 0.95)',
+                    textShadow: '0 0 22px rgba(248, 250, 252, 0.35), 0 2px 14px rgba(2, 8, 14, 0.92)',
                   }}
                 >
                   {wordTimings.length > 0 ? (
@@ -1875,16 +1874,16 @@ export function AbyssalTrenchTheme({
                             key={wIdx}
                             className={`transition-all duration-200 inline-block ${
                               isWordActive
-                                ? 'text-[#00F0FF] scale-[1.06] drop-shadow-[0_0_24px_rgba(0,240,255,0.95)]'
+                                ? 'text-white scale-[1.05] drop-shadow-[0_0_20px_rgba(255,255,255,0.85)]'
                                 : isWordSung
-                                  ? 'text-[#F0F8F8] drop-shadow-[0_0_12px_rgba(240,248,248,0.5)]'
-                                  : 'text-[#A5C4D4]/50'
+                                  ? 'text-[#E2E8F0] drop-shadow-[0_0_10px_rgba(241,245,249,0.45)]'
+                                  : 'text-[#CBD5E1]/50'
                             }`}
                           >
                             <MultilingualText
                               text={w.text}
                               mode="abyssal-trench"
-                              style={{ fontFamily: "'Pacifico', cursive" }}
+                              style={{ fontFamily: "'Super Arcade', sans-serif" }}
                             />
                           </span>
                         );
@@ -1894,7 +1893,7 @@ export function AbyssalTrenchTheme({
                     <MultilingualText
                       text={item.text}
                       mode="abyssal-trench"
-                      style={{ fontFamily: "'Pacifico', cursive" }}
+                      style={{ fontFamily: "'Super Arcade', sans-serif" }}
                     />
                   )}
                 </div>
@@ -1902,7 +1901,7 @@ export function AbyssalTrenchTheme({
             );
           }
 
-          // Supporting Lines: Exactly 1 previous and 1 upcoming line in Pacifico cursive
+          // Supporting Lines: Clean muted off-white Super Arcade context
           const opacity = dist === 1 ? 0.45 : 0.16;
           const scale = dist === 1 ? 0.94 : 0.86;
 
@@ -1911,7 +1910,7 @@ export function AbyssalTrenchTheme({
               key={`${item.timeMs}-${idx}`}
               layout
               onClick={() => onLineClick?.(item.timeMs)}
-              className="cursor-pointer transition-all duration-300 select-none font-pacifico text-[#8CB4BA] hover:text-[#00D5D8] hover:opacity-85 text-xl sm:text-2xl md:text-3xl tracking-wide drop-shadow-[0_2px_12px_rgba(2,8,14,0.9)]"
+              className="cursor-pointer transition-all duration-300 select-none font-super-arcade text-[#CBD5E1] hover:text-white hover:opacity-85 text-xl sm:text-2xl md:text-3xl tracking-wide drop-shadow-[0_2px_12px_rgba(2,8,14,0.9)]"
               style={{
                 opacity,
                 transform: `scale(${scale})`,
@@ -1920,7 +1919,7 @@ export function AbyssalTrenchTheme({
               <MultilingualText
                 text={item.text}
                 mode="abyssal-trench"
-                style={{ fontFamily: "'Pacifico', cursive" }}
+                style={{ fontFamily: "'Super Arcade', sans-serif" }}
               />
             </motion.div>
           );

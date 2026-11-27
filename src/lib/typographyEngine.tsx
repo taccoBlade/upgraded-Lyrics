@@ -193,15 +193,15 @@ export const THEME_TYPOGRAPHY_CONFIG: Partial<Record<VisualizerMode, ThemeTypogr
   'abyssal-trench': {
     id: 'abyssal-trench',
     name: 'THALASSION',
-    lyricsFont: 'Pacifico',
+    lyricsFont: 'Super Arcade',
     metadataFont: 'DM Mono',
     fontWeight: 400,
     fontStyle: 'normal',
-    letterSpacing: '0.02em',
-    wordSpacing: '0.04em',
+    letterSpacing: '0.03em',
+    wordSpacing: '0.06em',
     lineHeight: '1.25',
     textTransform: 'none',
-    description: 'Flowing cursive liquid glass oceanic typography',
+    description: 'Clean crisp off-white oceanic typography',
   },
 };
 
