@@ -39,4 +39,24 @@ suite('Tier 1 (F84): Floating Playback Dock Responsive Layout & Proportion', () 
     expect(dockCss).toContain('.trackText:focus-within');
     expect(dockCss).toContain('prefers-reduced-motion: no-preference');
   });
+
+  test('Dock collapse/expand avoids FLIP layout distortion, ControlBar renders Music label, and FLORA clears stale lyrics', () => {
+    expect(dockSrc).not.toContain('layout={{');
+    expect(dockSrc).not.toMatch(/<motion\.(aside|div)[^>]*\slayout[\s>]/);
+
+    const controlBarSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/components/navigation/ControlBar.tsx'),
+      'utf8'
+    );
+    expect(controlBarSrc).toContain('>·<');
+    expect(controlBarSrc).toContain('>Music<');
+
+    const floraSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/components/visualizer/themes/TypeGardenTheme.tsx'),
+      'utf8'
+    );
+    expect(floraSrc).toContain('activeTrackKeyRef');
+    expect(floraSrc).toContain('wallClockRef');
+    expect(floraSrc).toContain('coverCanvasRef');
+  });
 });

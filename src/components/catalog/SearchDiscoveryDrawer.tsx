@@ -95,19 +95,23 @@ export const SearchDiscoveryDrawer = memo(function SearchDiscoveryDrawer({ isOpe
       return;
     }
     const terms = [...new Set([track.artist, track.album].filter(Boolean))];
-    void Promise.all(terms.map((term, i) => catalog.search({ query: term, limit: i ? 8 : 12 })))
-      .then(results => {
-        const state = usePlayerStore.getState();
-        if (state.mode !== 'demo' || state.currentTrack.id !== track.id || !state.queue.some(t => t.id === track.id)) return;
-        const seen = new Set(state.queue.map(t => t.id));
-        let added = 0;
-        for (const t of results.flatMap(result => result.tracks)) {
-          if (seen.has(t.id)) continue;
-          seen.add(t.id);
-          state.addToQueue(t);
-          if (++added === 8) break;
-        }
-      }).catch(() => {});
+    window.setTimeout(() => {
+      const current = usePlayerStore.getState();
+      if (current.mode !== 'demo' || current.currentTrack.id !== track.id) return;
+      void Promise.all(terms.map((term, i) => catalog.search({ query: term, limit: i ? 8 : 12 })))
+        .then(results => {
+          const state = usePlayerStore.getState();
+          if (state.mode !== 'demo' || state.currentTrack.id !== track.id || !state.queue.some(t => t.id === track.id)) return;
+          const seen = new Set(state.queue.map(t => t.id));
+          let added = 0;
+          for (const t of results.flatMap(result => result.tracks)) {
+            if (seen.has(t.id)) continue;
+            seen.add(t.id);
+            state.addToQueue(t);
+            if (++added === 8) break;
+          }
+        }).catch(() => {});
+    }, 1500);
   }, [tab, onClose]);
 
   const playAllPreset = useCallback(() => {

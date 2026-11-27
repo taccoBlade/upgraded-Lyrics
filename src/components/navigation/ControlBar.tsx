@@ -272,12 +272,14 @@ export function ControlBar() {
             </div>
 
               <button type="button" onClick={() => { triggerHaptic('light'); toggleSearchDrawer(); }}
-                className={`relative hidden sm:flex items-center justify-center h-9 w-9 rounded-full text-neutral-200 bg-black/70 backdrop-blur-2xl ring-1 ring-white/15 shadow-[0_0_16px_rgba(255,255,255,0.06)] hover:text-white hover:ring-white/30 hover:shadow-[0_0_20px_rgba(255,255,255,0.12)] transition-all duration-500 ease-out ${
+                className={`relative hidden sm:flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-full text-neutral-200 bg-black/70 backdrop-blur-2xl ring-1 ring-white/15 shadow-[0_0_16px_rgba(255,255,255,0.06)] hover:text-white hover:ring-white/30 hover:shadow-[0_0_20px_rgba(255,255,255,0.12)] transition-all duration-500 ease-out cursor-pointer ${
                   isHudVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-95 pointer-events-none'
                 }`}
                 title="Frequencies (/)" aria-label="Search Online Catalog" aria-haspopup="dialog" tabIndex={isHudVisible ? 0 : -1}>
-                <Music size={16} strokeWidth={1.6} />
-                <AmbientUnderglow insetClass="inset-x-1" lineInsetClass="inset-x-2" />
+                <Music size={14} strokeWidth={1.7} className="shrink-0" />
+                <span aria-hidden="true" className="text-neutral-400">·</span>
+                <span className="text-[11px] font-mono font-semibold tracking-wider uppercase">Music</span>
+                <AmbientUnderglow insetClass="inset-x-2" lineInsetClass="inset-x-3" />
               </button>
           </div>
         </div>
@@ -401,13 +403,15 @@ export function ControlBar() {
             triggerHaptic('light');
             toggleSearchDrawer();
           }}
-          className="relative flex items-center justify-center h-9 w-9 rounded-full text-neutral-200 bg-black/70 backdrop-blur-2xl ring-1 ring-white/15 shadow-[0_0_16px_rgba(255,255,255,0.06)] hover:text-white hover:ring-white/30 transition-all duration-200"
+          className="relative flex items-center justify-center gap-1.5 h-9 px-3 rounded-full text-neutral-200 bg-black/70 backdrop-blur-2xl ring-1 ring-white/15 shadow-[0_0_16px_rgba(255,255,255,0.06)] hover:text-white hover:ring-white/30 transition-all duration-200"
           title="Frequencies (/)"
           aria-label="Search Online Catalog"
           aria-haspopup="dialog"
         >
-          <Music size={16} strokeWidth={1.6} />
-          <AmbientUnderglow insetClass="inset-x-1" lineInsetClass="inset-x-2" />
+          <Music size={14} strokeWidth={1.7} className="shrink-0" />
+          <span aria-hidden="true" className="text-neutral-400">·</span>
+          <span className="text-[10px] font-mono font-semibold tracking-wider uppercase">Music</span>
+          <AmbientUnderglow insetClass="inset-x-2" lineInsetClass="inset-x-3" />
         </button>
       </div>
 

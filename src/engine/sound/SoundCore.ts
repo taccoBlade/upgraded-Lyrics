@@ -340,12 +340,19 @@ export class SoundCore implements ISoundCore {
       // Route through DSP pipeline
       if (this.nativeAudio) {
         this.nativeAudio.pause();
-        this.nativeAudio.src = '';
+        if (typeof this.nativeAudio.removeAttribute === 'function') {
+          this.nativeAudio.removeAttribute('src');
+          if (typeof this.nativeAudio.load === 'function') this.nativeAudio.load();
+        } else {
+          this.nativeAudio.src = '';
+        }
       }
       this.dspAudio.crossOrigin = 'anonymous';
       this.dspAudio.volume = 1.0;
       this.dspAudio.muted = false;
-      this.dspAudio.src = streamUrl;
+      if (this.dspAudio.src !== streamUrl) {
+        this.dspAudio.src = streamUrl;
+      }
       this.activeElement = this.dspAudio;
       this.analysisAvailable = true;
       this.degradationReason = undefined;
@@ -353,7 +360,12 @@ export class SoundCore implements ISoundCore {
       // Non-CORS / failing stream: Route to unattached native audio element (Direct to Hardware)
       if (this.dspAudio) {
         this.dspAudio.pause();
-        this.dspAudio.src = '';
+        if (typeof this.dspAudio.removeAttribute === 'function') {
+          this.dspAudio.removeAttribute('src');
+          if (typeof this.dspAudio.load === 'function') this.dspAudio.load();
+        } else {
+          this.dspAudio.src = '';
+        }
       }
       if (typeof this.nativeAudio.removeAttribute === 'function') {
         this.nativeAudio.removeAttribute('crossOrigin');
@@ -361,7 +373,9 @@ export class SoundCore implements ISoundCore {
         (this.nativeAudio as any).crossOrigin = null;
       }
       this.nativeAudio.volume = this.masterVolume;
-      this.nativeAudio.src = streamUrl;
+      if (this.nativeAudio.src !== streamUrl) {
+        this.nativeAudio.src = streamUrl;
+      }
       this.activeElement = this.nativeAudio;
       this.analysisAvailable = false;
       this.degradationReason = this.sourceAttachFailed ? 'UNSUPPORTED' : 'CORS_RESTRICTION';

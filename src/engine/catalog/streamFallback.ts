@@ -75,16 +75,20 @@ export async function findMonochromeMirrorFallback(
   const startIdx = mirrorRotationCursor % total;
   mirrorRotationCursor = (mirrorRotationCursor + 1) % total;
 
-  for (let i = 0; i < total; i++) {
-    if (signal?.aborted) return null;
-    const mirror = HIFI_STREAMING_MIRRORS[(startIdx + i) % total];
+  // Probe mirrors in parallel with a tight timeout so dead mirrors fail fast (~2.2s max, not 32s sequential).
+  const probeMirror = async (mirror: string): Promise<string> => {
+    if (signal?.aborted) throw new Error('Aborted');
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timeoutId = ctrl ? setTimeout(() => ctrl.abort(), 4000) : null;
+    const timeoutId = ctrl ? setTimeout(() => ctrl.abort(), 2200) : null;
+    const reqSignal =
+      signal && ctrl && typeof AbortSignal.any === 'function'
+        ? AbortSignal.any([signal, ctrl.signal])
+        : (signal ?? ctrl?.signal);
     try {
       const searchRes = await fetch(`${mirror}/search/?s=${encodeURIComponent(query)}`, {
-        signal: signal ?? ctrl?.signal,
+        signal: reqSignal,
       });
-      if (!searchRes.ok) continue;
+      if (!searchRes.ok) throw new Error(`Mirror search ${searchRes.status}`);
       const searchJson = await searchRes.json();
       const items: any[] = Array.isArray(searchJson?.data?.items)
         ? searchJson.data.items
@@ -120,24 +124,29 @@ export async function findMonochromeMirrorFallback(
         }
       }
 
-      if (!matchedId) continue;
+      if (!matchedId) throw new Error('No match');
 
       for (const quality of ['LOSSLESS', 'HIGH'] as const) {
         const trackRes = await fetch(`${mirror}/track/?id=${matchedId}&quality=${quality}`, {
-          signal: signal ?? ctrl?.signal,
+          signal: reqSignal,
         });
         if (!trackRes.ok) continue;
         const trackJson = await trackRes.json();
         const streamUrl = extractStreamUrlFromHifiPayload(trackJson);
         if (streamUrl) return streamUrl;
       }
-    } catch {
-      // Try next mirror cleanly
+      throw new Error('No stream url');
     } finally {
       if (timeoutId) clearTimeout(timeoutId);
     }
+  };
+
+  try {
+    const orderedMirrors = Array.from({ length: total }, (_, i) => HIFI_STREAMING_MIRRORS[(startIdx + i) % total]);
+    return await Promise.any(orderedMirrors.map(probeMirror));
+  } catch {
+    return null;
   }
-  return null;
 }
 
 /**

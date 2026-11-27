@@ -1,5 +1,11 @@
 import { suite, test, expect } from '../helpers/test-harness.mjs';
-import { resolveNextPreloadTrack, findExactAudiusFallback } from '@/engine/catalog/streamFallback';
+import {
+  resolveNextPreloadTrack,
+  findExactAudiusFallback,
+  findMonochromeMirrorFallback,
+} from '@/engine/catalog/streamFallback';
+import fs from 'node:fs';
+import path from 'node:path';
 
 const makeTrack = (id, title = id, artist = 'Artist') => ({
   id,
@@ -53,5 +59,53 @@ suite('Tier 1 (F78): Preload Selection & Stream Fallback Matching', () => {
     } finally {
       globalThis.fetch = origFetch;
     }
+  });
+
+  test('findMonochromeMirrorFallback probes mirrors in parallel and returns healthy mirror URL quickly', async () => {
+    const origFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = async (url) => {
+        const s = String(url);
+        if (s.startsWith('https://wolf.qqdl.site/search/')) {
+          return new Response(
+            JSON.stringify({
+              data: {
+                items: [{ id: 99, title: 'The Abyss (feat. Lana Del Rey)', artist: { name: 'The Weeknd' }, duration: 282 }],
+              },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        if (s.startsWith('https://wolf.qqdl.site/track/')) {
+          return new Response(
+            JSON.stringify({ data: { OriginalTrackUrl: 'https://cdn.example.com/abyss.flac' } }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        throw new Error('Mirror offline');
+      };
+
+      const url = await findMonochromeMirrorFallback({
+        title: 'The Abyss (feat. Lana Del Rey)',
+        artist: 'The Weeknd',
+        durationMs: 282_000,
+      });
+      expect(url).toBe('https://cdn.example.com/abyss.flac');
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  test('AudioController skips preloading tracks.monochrome.st, retries 429 failures at 0:00 with backoff, and keeps retrying on NotSupportedError', () => {
+    const audioCtrlSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/components/player/AudioController.tsx'),
+      'utf8'
+    );
+    expect(audioCtrlSrc).toContain("nextSrc?.startsWith('https://tracks.monochrome.st')");
+    expect(audioCtrlSrc).toContain('retryDelays');
+    expect(audioCtrlSrc).toContain('retryAttemptRef');
+    expect(audioCtrlSrc).toContain("err?.name === 'NotSupportedError'");
+    expect(audioCtrlSrc).toContain('handlePlayError');
+    expect(audioCtrlSrc).not.toContain('!transientRetryRef.current && resumePos > 2');
   });
 });

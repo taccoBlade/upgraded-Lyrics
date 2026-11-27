@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useThemeLifecycle } from '@/hooks/useThemeLifecycle';
 import type { VisualizerThemeProps } from './ThemeRegistry';
@@ -267,6 +268,219 @@ function layerAt(segs: readonly VineSeg[], u: number): number {
   return segs[segs.length - 1].layer;
 }
 
+function strokePts(g: CanvasRenderingContext2D, pts: readonly [number, number][], col: string, w: number): void {
+  if (pts.length < 2) return;
+  g.beginPath();
+  traceSmooth(g, pts, false);
+  g.strokeStyle = col;
+  g.lineWidth = w;
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  g.stroke();
+}
+
+function fillPts(g: CanvasRenderingContext2D, pts: readonly [number, number][], col: string): void {
+  if (pts.length < 3) return;
+  g.beginPath();
+  traceSmooth(g, pts, true);
+  g.fillStyle = col;
+  g.fill();
+}
+
+function strokeRange(
+  g: CanvasRenderingContext2D,
+  P: readonly [number, number][],
+  a: number,
+  b: number,
+  col: string,
+  w: number
+): void {
+  const n = P.length - 1;
+  if (n <= 0) return;
+  const ia = a * n;
+  const ib = b * n;
+  const lerp = (t: number): [number, number] => {
+    const i = Math.min(n - 1, Math.max(0, Math.floor(t)));
+    const f = t - i;
+    return [P[i][0] + (P[i + 1][0] - P[i][0]) * f, P[i][1] + (P[i + 1][1] - P[i][1]) * f];
+  };
+  const pts: [number, number][] = [lerp(ia)];
+  for (let i = Math.floor(ia) + 1; i < ib; i++) pts.push(P[i]);
+  pts.push(lerp(ib));
+  strokePts(g, pts, col, w);
+}
+
+function drawLeaf(
+  g: CanvasRenderingContext2D,
+  bx: number,
+  by: number,
+  a: number,
+  Llen: number,
+  bend: number
+): void {
+  if (Llen < 0.5) return;
+  const ca = Math.cos(a);
+  const sa = Math.sin(a);
+  const px = -sa;
+  const py = ca;
+  const ax = (u: number): [number, number] => {
+    const b = Math.sin(Math.PI * u) * bend * 0.15 * Llen;
+    return [bx + ca * u * Llen + px * b, by + sa * u * Llen + py * b];
+  };
+  const hw = (u: number) => Llen * 0.18 * Math.sin(Math.PI * Math.pow(u, 0.8));
+  const N = 12;
+  const s1: [number, number][] = [];
+  const s2: [number, number][] = [];
+  for (let i = 0; i <= N; i++) {
+    const u = i / N;
+    const c = ax(u);
+    const w = hw(u);
+    s1.push([c[0] + px * w, c[1] + py * w]);
+    s2.push([c[0] - px * w, c[1] - py * w]);
+  }
+  const tip = ax(1);
+  const base = ax(0);
+  fillPts(g, [base, ...s1.slice(1, N), tip, tip, ...s2.slice(1, N).reverse(), base], ROSE_NOIR.blue);
+  if (Llen > 6) {
+    const v: [number, number][] = [];
+    for (let i = 0; i <= 8; i++) v.push(ax(0.08 + (0.72 * i) / 8));
+    strokePts(g, v, ROSE_NOIR.vein, Math.max(0.8, Llen * 0.03));
+  }
+}
+
+function drawRose(
+  g: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  R: number,
+  rot: number,
+  e: RoseEl,
+  age: number,
+  tl: [number, number] | null
+): void {
+  const cr = Math.cos(rot);
+  const sr = Math.sin(rot);
+  const tm = tl ? Math.hypot(tl[0], tl[1]) : 0;
+  const ux = tm ? tl![0] / tm : 0;
+  const uy = tm ? tl![1] / tm : 0;
+  const sq = -0.28 * tm;
+  const T = (x: number, y: number, z = 0): [number, number] => {
+    let dx = x * cr - y * sr;
+    let dy = x * sr + y * cr;
+    if (tm && tl) {
+      const k = (dx * ux + dy * uy) * sq;
+      dx += k * ux + tl[0] * R * z;
+      dy += k * uy + tl[1] * R * z;
+    }
+    return [cx + dx, cy + dy];
+  };
+
+  const petals = [
+    [0, -0.36, 0.56, 0.54, 0, 0, 0],
+    [-0.5, -0.06, 0.6, 0.6, -0.35, 0, 0],
+    [0.52, -0.06, 0.6, 0.6, 0.35, 0, 0],
+    [-0.42, 0.3, 0.62, 0.48, 0.2, 0.12, 1],
+    [0.47, 0.3, 0.62, 0.48, -0.2, 0.12, 1],
+    [0.05, 0.42, 0.56, 0.38, 0, 0.14, 0],
+  ];
+  const lw = Math.max(0.8, R * 0.045);
+  const stDelay = 85;
+  petals.forEach((q, i) => {
+    const s = spr((age - i * stDelay) / 1000, 8, 14);
+    if (s <= 0.001) return;
+    const open = (1 - Math.min(1, s)) * (q[0] < 0 ? 0.5 : -0.5);
+    const ang = q[4] + open;
+    const ca = Math.cos(ang);
+    const sa = Math.sin(ang);
+    const pt = (th: number) => {
+      const rr = 1 + 0.08 * Math.sin(3 * th + e.ph1 + i) + 0.04 * Math.sin(5 * th + e.ph2);
+      const lx = Math.cos(th) * q[2] * rr;
+      const ly = Math.sin(th) * q[3] * rr;
+      const px = q[0] + lx * ca - ly * sa;
+      const py = q[1] + lx * sa + ly * ca;
+      return T(px * s * R, (0.5 + (py - 0.5) * s) * R, q[5]);
+    };
+    const pts: [number, number][] = [];
+    for (let k = 0; k < 24; k++) pts.push(pt((k / 24) * Math.PI * 2));
+    fillPts(g, pts, ROSE_NOIR.red);
+    if (q[6] && R >= 10 && s > 0.4) {
+      const arc: [number, number][] = [];
+      for (let k = 0; k <= 12; k++) arc.push(pt(Math.PI * (1.18 + (0.64 * k) / 12)));
+      strokeRange(g, arc, 0, Math.min(1, (s - 0.4) / 0.5), ROSE_NOIR.line, lw * 0.8);
+    }
+  });
+
+  const fr = eo((age - petals.length * stDelay - 80) / 500);
+  if (fr > 0 && R > 3) {
+    const sp: [number, number][] = [];
+    const scl: [number, number][] = [];
+    const turns = R < 18 ? Math.min(e.turns, 1.3) : R < 30 ? e.turns * 0.8 : e.turns;
+    for (let i = 0; i <= 60; i++) {
+      const u = i / 60;
+      const th = e.ph1 + u * turns * Math.PI * 2;
+      const rr = R * (0.08 + 0.57 * u);
+      sp.push(T(Math.cos(th) * rr * 1.05, Math.sin(th) * rr * 0.72 - 0.12 * R, 0.34 - 0.24 * u));
+    }
+    strokeRange(g, sp, 0, fr, ROSE_NOIR.line, lw);
+    if (R >= 12) {
+      for (let i = 0; i <= 30; i++) {
+        const u = i / 30;
+        scl.push(T((-0.72 + 1.5 * u) * R, 0.36 * R + 0.16 * R * Math.abs(Math.sin(u * Math.PI * 3)), 0.18));
+      }
+      strokeRange(g, scl, 0, fr, ROSE_NOIR.line, lw);
+    }
+  }
+}
+
+function computeFaceTurn(
+  fa: Record<number, [number, number]>,
+  id: number,
+  mx: number | null,
+  my: number | null,
+  x: number,
+  y: number
+): [number, number] | null {
+  if (mx == null || my == null) return null;
+  const dx = mx - x;
+  const dy = my - y;
+  const d = Math.hypot(dx, dy);
+  let wx = 0;
+  let wy = 0;
+  if (d < 280 && d > 0.001) {
+    const w = 1 - d / 280;
+    const s = w * w * (3 - 2 * w) * Math.min(1, d / 40);
+    wx = (dx / d) * s;
+    wy = (dy / d) * s;
+  }
+  const c = fa[id] || [0, 0];
+  c[0] += (wx - c[0]) * 0.09;
+  c[1] += (wy - c[1]) * 0.09;
+  fa[id] = c;
+  return c;
+}
+
+interface CoverPetalParticle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  rot: number;
+  vrot: number;
+  rx: number;
+  ry: number;
+  life: number;
+  maxLife: number;
+  color: string;
+}
+
+interface CoverBotanicalSpec {
+  key: string;
+  birthWallMs: number;
+  vines: Array<{ pts: [number, number][]; thorns: ThornEl[]; delayMs: number; durMs: number; width: number }>;
+  leaves: Array<{ x: number; y: number; a: number; L: number; bend: number; delayMs: number }>;
+  roses: Array<{ el: RoseEl; x: number; y: number; R: number; delayMs: number }>;
+}
+
 export function TypeGardenTheme({
   lyrics: propLyrics,
   className = '',
@@ -276,7 +490,7 @@ export function TypeGardenTheme({
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const durationMs = usePlayerStore((s) => s.durationMs || s.currentTrack.durationMs || 0);
   const transition = useThemeTransition();
-  const activeTrack = transition?.displayedTrack || currentTrack;
+  const activeTrack = currentTrack?.id || currentTrack?.albumArt ? currentTrack : transition?.displayedTrack || currentTrack;
 
   const rawLyrics = propLyrics || storeLyrics;
   const activeLine = activeLineIndex >= 0 && activeLineIndex < rawLyrics.length ? rawLyrics[activeLineIndex] : null;
@@ -292,11 +506,20 @@ export function TypeGardenTheme({
     [activeTrack?.id]
   );
 
+  const reducedMotion = useReducedMotion() ?? false;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const coverBoxRef = useRef<HTMLDivElement | null>(null);
+  const coverCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const coverSpecRef = useRef<CoverBotanicalSpec | null>(null);
+  const coverPetalsRef = useRef<CoverPetalParticle[]>([]);
+  const coverFaRef = useRef<Record<number, [number, number]>>({});
   const lettersRef = useRef<GardenLetter[]>([]);
   const widthCacheRef = useRef<Record<string, number>>({});
   const retainedAnchorsRef = useRef<Array<{ nx: number; ny: number }>>([]);
   const prevHwModeRef = useRef<string>('LYRICS_ACTIVE');
+  const activeTrackKeyRef = useRef<string>('');
+  const wallClockRef = useRef<number>(0);
+  const lastPetalBurstRef = useRef<number>(0);
   const gardenSpecRef = useRef<{
     key: string;
     stems: Array<{ pts: [number, number][]; segs: VineSeg[]; thorns: ThornEl[]; w: number; start: number; span: number; pruneAt: number }>;
@@ -323,8 +546,26 @@ export function TypeGardenTheme({
   lineWordsRef.current = lineWords;
   const activeLineRef = useRef(activeLine);
   activeLineRef.current = activeLine;
+  const activeTrackRef = useRef(activeTrack);
+  activeTrackRef.current = activeTrack;
   const dailySeedRef = useRef(daily.seed);
   dailySeedRef.current = daily.seed;
+
+  // Clear residual letters immediately on track change so previous-song words never linger
+  useEffect(() => {
+    const trackKey = activeTrack?.id || activeTrack?.title || '';
+    if (activeTrackKeyRef.current !== trackKey) {
+      activeTrackKeyRef.current = trackKey;
+      lettersRef.current = [];
+      retainedAnchorsRef.current = [];
+      gardenSpecRef.current = null;
+      coverSpecRef.current = null;
+      coverPetalsRef.current = [];
+      prevHwModeRef.current = 'LYRICS_ACTIVE';
+      stateRef.current.typedLineKey = '';
+      stateRef.current.typedCharCount = 0;
+    }
+  }, [activeTrack?.id, activeTrack?.title]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -416,9 +657,10 @@ export function TypeGardenTheme({
       st.wrapped = wrapped;
       const n = lines.length;
       const lh = LH * S;
+      const minCenterShift = st.W < 640 && activeTrackRef.current?.albumArt ? 18 : 0;
       lines.forEach((li, k) => {
         let x = st.W / 2 - lineW(li, S) / 2;
-        const y = st.H / 2 + (k - (n - 1) / 2) * lh + 0.33 * S;
+        const y = st.H / 2 + minCenterShift + (k - (n - 1) / 2) * lh + 0.33 * S;
         li.forEach((idx) => {
           const l = A[idx];
           const w = ws[idx] * S;
@@ -494,6 +736,9 @@ export function TypeGardenTheme({
       if (!st.W) return;
 
       const clockNow = snap.clockTimeMs;
+      const rawWallDt = Math.min(48, Math.max(8, snap.deltaTimeMs || 16.67));
+      wallClockRef.current += rawWallDt;
+      const wallNow = wallClockRef.current;
       const dt = st.lastClock > 0 ? Math.min(48, Math.max(8, clockNow - st.lastClock)) : 16.67;
       st.lastClock = clockNow;
 
@@ -795,10 +1040,23 @@ export function TypeGardenTheme({
 
       // 0. Check Hidden World state (Protected Minimalism: Unfinished Garden on pure #000000 canvas)
       const store = usePlayerStore.getState();
+      const trackKey = store.currentTrack.id || store.currentTrack.title || '';
+      if (activeTrackKeyRef.current !== trackKey) {
+        activeTrackKeyRef.current = trackKey;
+        lettersRef.current = [];
+        retainedAnchorsRef.current = [];
+        gardenSpecRef.current = null;
+        coverSpecRef.current = null;
+        coverPetalsRef.current = [];
+        prevHwModeRef.current = 'LYRICS_ACTIVE';
+        st.typedLineKey = '';
+        st.typedCharCount = 0;
+      }
+
       const hwScene: HiddenWorldSceneState | null =
         store.isHiddenWorldsEnabled && isFeatureEntitledForCurrentIdentity('hiddenWorlds')
           ? resolveHiddenWorldScene({
-            trackKey: store.currentTrack.id || store.currentTrack.title || 'unselected',
+            trackKey: trackKey || 'unselected',
             playbackPositionMs: snap.timeMs,
             durationMs: store.durationMs || store.currentTrack.durationMs || 0,
             syncOffsetMs: store.syncOffsetMs,
@@ -814,20 +1072,23 @@ export function TypeGardenTheme({
       const hwMode = hwScene ? hwScene.mode : 'LYRICS_ACTIVE';
       const inHiddenWorld = Boolean(hwScene && hwMode !== 'LYRICS_ACTIVE' && (store.currentTrack.id || store.currentTrack.title));
 
-      if (prevHwModeRef.current === 'LYRICS_ACTIVE' && hwMode === 'GAP') {
-        // Capture real vine attachment points from the final living letters before they fade
-        const live = lettersRef.current.filter((l) => !l.dead && l.ch !== ' ' && l.x != null && l.y != null);
-        if (live.length > 0) {
-          const chosen = live.slice(-2);
-          retainedAnchorsRef.current = chosen.map((l) => ({
-            nx: clamp01(l.x! / Math.max(1, st.W)),
-            ny: clamp01((l.y! - st.Sd * 0.45) / Math.max(1, st.H)),
-          }));
+      if (prevHwModeRef.current === 'LYRICS_ACTIVE' && hwMode !== 'LYRICS_ACTIVE') {
+        if (hwMode === 'GAP') {
+          // Capture real vine attachment points from the final living letters before they fade
+          const live = lettersRef.current.filter((l) => !l.dead && l.ch !== ' ' && l.x != null && l.y != null);
+          if (live.length > 0) {
+            const chosen = live.slice(-2);
+            retainedAnchorsRef.current = chosen.map((l) => ({
+              nx: clamp01(l.x! / Math.max(1, st.W)),
+              ny: clamp01((l.y! - st.Sd * 0.45) / Math.max(1, st.H)),
+            }));
+          }
         }
         for (const l of lettersRef.current) {
-          if (!l.dead) l.dead = clockNow;
+          if (!l.dead) l.dead = wallNow;
         }
-        st.typedLineKey = '__hw_gap__';
+        st.typedLineKey = hwMode === 'GAP' ? '__hw_gap__' : '';
+        st.typedCharCount = 0;
       } else if (prevHwModeRef.current !== 'LYRICS_ACTIVE' && hwMode === 'LYRICS_ACTIVE') {
         st.typedLineKey = '';
       }
@@ -839,7 +1100,7 @@ export function TypeGardenTheme({
           st.typedLineKey = lineKey;
           st.typedCharCount = 0;
           for (const l of lettersRef.current) {
-            if (!l.dead) l.dead = clockNow;
+            if (!l.dead) l.dead = wallNow;
           }
         }
 
@@ -899,7 +1160,7 @@ export function TypeGardenTheme({
           l.y = (l.y ?? l.ty) + (l.ty - (l.y ?? l.ty)) * lerpK;
         }
       }
-      lettersRef.current = lettersRef.current.filter((l) => !(l.dead && clockNow - l.dead > 320));
+      lettersRef.current = lettersRef.current.filter((l) => !(l.dead && wallNow - l.dead > 320));
 
       // 4. Canvas Clear (Pure obsidian #000000)
       g.setTransform(st.dpr, 0, 0, st.dpr, 0, 0);
@@ -917,6 +1178,226 @@ export function TypeGardenTheme({
       // Director cinematic outro calm settle + gentle release pulse
       const globalAlpha = Math.max(0.08, 1 - outro * 0.85);
       g.globalAlpha = globalAlpha;
+
+      // Render cover-bound FLORA vines, cobalt leaves, crimson roses & beat-reactive petals
+      const coverCanvas = coverCanvasRef.current;
+      const coverBox = coverBoxRef.current;
+      const hasCover = Boolean(activeTrackRef.current?.albumArt);
+      if (coverCanvas && coverBox && hasCover) {
+        const cRect = coverCanvas.getBoundingClientRect();
+        const bRect = coverBox.getBoundingClientRect();
+        if (cRect.width > 10 && bRect.width > 10) {
+          const dpr = st.dpr;
+          const cw = Math.round(cRect.width * dpr);
+          const ch = Math.round(cRect.height * dpr);
+          if (coverCanvas.width !== cw || coverCanvas.height !== ch) {
+            coverCanvas.width = cw;
+            coverCanvas.height = ch;
+          }
+          const cg = coverCanvas.getContext('2d');
+          if (cg) {
+            cg.setTransform(dpr, 0, 0, dpr, 0, 0);
+            cg.clearRect(0, 0, cRect.width, cRect.height);
+
+            const bx = bRect.left - cRect.left;
+            const by = bRect.top - cRect.top;
+            const bw = bRect.width;
+            const bh = bRect.height;
+            const specKey = `${trackKey}:${Math.round(bw)}:${dailySeedRef.current}`;
+
+            if (!coverSpecRef.current || coverSpecRef.current.key !== specKey) {
+              const r = createRng((dailySeedRef.current ^ 0x51a7b3) | 0);
+              const vines: CoverBotanicalSpec['vines'] = [];
+              const leaves: CoverBotanicalSpec['leaves'] = [];
+              const roses: CoverBotanicalSpec['roses'] = [];
+
+              // Subtle perimeter-hugging corner stems (no crossing branches or dangling loops)
+              const topRightArc: [number, number][] = Array.from({ length: 14 }, (_, idx) => {
+                const t = idx / 13;
+                return [
+                  bx + bw * (0.64 + t * 0.42),
+                  by + bh * (0.01 + Math.pow(t, 1.8) * 0.24),
+                ];
+              });
+              const bottomLeftArc: [number, number][] = Array.from({ length: 14 }, (_, idx) => {
+                const t = idx / 13;
+                return [
+                  bx + bw * (0.01 + Math.pow(t, 1.7) * 0.34),
+                  by + bh * (0.68 + t * 0.34),
+                ];
+              });
+              const bottomRightArc: [number, number][] = Array.from({ length: 12 }, (_, idx) => {
+                const t = idx / 11;
+                return [
+                  bx + bw * (0.98 - Math.pow(t, 1.6) * 0.28),
+                  by + bh * (0.72 + t * 0.29),
+                ];
+              });
+
+              const stemW = Math.max(1.05, bw * 0.014);
+              vines.push(
+                { pts: topRightArc, thorns: [{ u: 0.42, s: -1 }], delayMs: 0, durMs: 480, width: stemW },
+                { pts: bottomLeftArc, thorns: [{ u: 0.38, s: 1 }], delayMs: 120, durMs: 480, width: stemW },
+                { pts: bottomRightArc, thorns: [{ u: 0.5, s: -1 }], delayMs: 200, durMs: 460, width: stemW }
+              );
+
+              // Compact cobalt leaves tucked neatly alongside the corner blooms
+              const leafAnchors = [
+                { pt: [bx + bw * 0.78, by + bh * 0.02], ang: -0.35, side: -1, delay: 220 },
+                { pt: [bx + bw * 1.03, by + bh * 0.24], ang: 1.15, side: 1, delay: 280 },
+                { pt: [bx + bw * 0.01, by + bh * 0.78], ang: 2.35, side: -1, delay: 320 },
+                { pt: [bx + bw * 0.26, by + bh * 1.01], ang: 0.38, side: 1, delay: 360 },
+                { pt: [bx + bw * 1.01, by + bh * 0.76], ang: 0.75, side: -1, delay: 400 },
+                { pt: [bx + bw * 0.68, by + bh * 1.01], ang: 2.55, side: 1, delay: 440 },
+              ];
+              for (const la of leafAnchors) {
+                leaves.push({
+                  x: la.pt[0],
+                  y: la.pt[1],
+                  a: la.ang,
+                  L: bw * (0.13 + r() * 0.03),
+                  bend: la.side * 0.48,
+                  delayMs: la.delay,
+                });
+              }
+
+              // Perfectly placed corner crimson roses (top-left left completely open under GATEKEEP. logo)
+              const roseAnchors = [
+                { pt: [bx + bw * 0.96, by + bh * 0.08], R: bw * 0.175, delay: 240 },
+                { pt: [bx + bw * 0.94, by + bh * 0.91], R: bw * 0.19, delay: 340 },
+                { pt: [bx + bw * 0.77, by + bh * 0.99], R: bw * 0.115, delay: 430 },
+                { pt: [bx + bw * 0.09, by + bh * 0.92], R: bw * 0.155, delay: 380 },
+              ];
+              roseAnchors.forEach((ra, idx) => {
+                roses.push({
+                  x: ra.pt[0],
+                  y: ra.pt[1],
+                  R: ra.R,
+                  delayMs: ra.delay,
+                  el: {
+                    t: 'rose',
+                    id: 9100 + idx,
+                    x: 0,
+                    y: 0,
+                    R: ra.R,
+                    rot: (r() - 0.5) * 0.85,
+                    ph1: r() * 6.28,
+                    ph2: r() * 6.28,
+                    turns: 1.9 + r() * 0.6,
+                    layer: 1,
+                    d0: ra.delay,
+                  },
+                });
+              });
+
+              coverSpecRef.current = { key: specKey, birthWallMs: wallNow, vines, leaves, roses };
+            }
+
+            const cSpec = coverSpecRef.current;
+            const cAge = wallNow - cSpec.birthWallMs;
+            const audioDrive = snap.pulse.overall * 0.65 + snap.pulse.bass * 0.55 + release * 0.45;
+            const wallSec = wallNow / 1000;
+            const sway = reduced ? 0 : Math.sin(wallSec * 1.35) * (0.06 + audioDrive * 0.08);
+
+            // Spawn beat-reactive drifting crimson petals from the cover roses
+            if (!reduced && snap.isPlaying && (snap.pulse.overall > 0.36 || release > 0.25) && wallNow - lastPetalBurstRef.current > 420 && coverPetalsRef.current.length < 14) {
+              lastPetalBurstRef.current = wallNow;
+              const srcRose = cSpec.roses[Math.floor((wallNow / 137) % cSpec.roses.length)];
+              if (srcRose) {
+                coverPetalsRef.current.push({
+                  x: srcRose.x,
+                  y: srcRose.y,
+                  vx: 0.25 + Math.sin(wallSec * 3.1) * 0.35,
+                  vy: 0.35 + snap.pulse.bass * 0.45,
+                  rot: wallSec % (Math.PI * 2),
+                  vrot: (Math.sin(wallSec * 7.3) * 0.04),
+                  rx: Math.max(2.5, srcRose.R * 0.24),
+                  ry: Math.max(1.5, srcRose.R * 0.14),
+                  life: 0,
+                  maxLife: 2400,
+                  color: Math.sin(wallSec * 5.7) > -0.45 ? ROSE_NOIR.red : ROSE_NOIR.line,
+                });
+              }
+            }
+
+            // Draw cover cobalt vines + thorns
+            for (const vine of cSpec.vines) {
+              const frac = eo((cAge - vine.delayMs) / vine.durMs);
+              if (frac <= 0.01) continue;
+              const animated = reduced
+                ? vine.pts
+                : vine.pts.map((pt, idx): [number, number] => [
+                    pt[0] + Math.sin(wallSec * 1.2 + idx * 0.15) * (idx / vine.pts.length) * (2.5 + audioDrive * 3.5),
+                    pt[1] + Math.cos(wallSec * 0.9 + idx * 0.12) * (idx / vine.pts.length) * 1.4,
+                  ]);
+              strokeRange(cg, animated, 0, frac, ROSE_NOIR.blue, vine.width);
+              for (const th of vine.thorns) {
+                if (frac > th.u) {
+                  const [tp, ta] = sampleAt(animated, th.u);
+                  const d = ta + th.s * 2.25;
+                  const tLen = Math.max(3.5, bw * 0.05);
+                  strokePts(cg, [tp, [tp[0] + Math.cos(d) * tLen, tp[1] + Math.sin(d) * tLen]], ROSE_NOIR.blue, vine.width * 0.85);
+                }
+              }
+            }
+
+            // Draw cover cobalt leaves with black veins
+            for (const lf of cSpec.leaves) {
+              const sc = spr((cAge - lf.delayMs) / 900, 7, 15);
+              if (sc > 0.02) {
+                drawLeaf(cg, lf.x, lf.y, lf.a + sway, lf.L * sc * (1 + audioDrive * 0.06), lf.bend);
+              }
+            }
+
+            // Draw cover crimson roses reactive to beat & cursor
+            for (const rs of cSpec.roses) {
+              const age = cAge - rs.delayMs;
+              if (age < 0) continue;
+              const rx = cRect.left + rs.x;
+              const ry = cRect.top + rs.y;
+              const tl = computeFaceTurn(coverFaRef.current, rs.el.id, st.mx, st.my, rx, ry);
+              drawRose(
+                cg,
+                rs.x,
+                rs.y,
+                rs.R * (1 + audioDrive * 0.14),
+                rs.el.rot + sway + (tl ? tl[0] * 0.24 : 0),
+                rs.el,
+                age,
+                tl
+              );
+            }
+
+            // Update & draw drifting petals off cover roses
+            const nextPetals: CoverPetalParticle[] = [];
+            for (const p of coverPetalsRef.current) {
+              p.life += rawWallDt;
+              if (p.life >= p.maxLife) continue;
+              p.x += p.vx * (rawWallDt / 16.67);
+              p.y += p.vy * (rawWallDt / 16.67);
+              p.rot += p.vrot * (rawWallDt / 16.67);
+              const t = p.life / p.maxLife;
+              const alpha = Math.sin(t * Math.PI) * 0.85;
+              if (alpha > 0.02) {
+                cg.save();
+                cg.globalAlpha = alpha;
+                cg.translate(p.x, p.y);
+                cg.rotate(p.rot);
+                cg.fillStyle = p.color;
+                cg.beginPath();
+                cg.ellipse(0, 0, p.rx, p.ry, 0, 0, Math.PI * 2);
+                cg.fill();
+                cg.restore();
+              }
+              nextPetals.push(p);
+            }
+            coverPetalsRef.current = nextPetals;
+          }
+        }
+      } else if (coverCanvas) {
+        const cg = coverCanvas.getContext('2d');
+        if (cg) cg.clearRect(0, 0, coverCanvas.width, coverCanvas.height);
+      }
 
       // Early exit only when neither lyrics nor Hidden World are active
       if (L.length === 0 && !inHiddenWorld) return;
@@ -966,167 +1447,7 @@ export function TypeGardenTheme({
         return [x, y];
       };
 
-      const strokePts = (pts: readonly [number, number][], col: string, w: number) => {
-        if (pts.length < 2) return;
-        g.beginPath();
-        traceSmooth(g, pts, false);
-        g.strokeStyle = col;
-        g.lineWidth = w;
-        g.lineCap = 'round';
-        g.lineJoin = 'round';
-        g.stroke();
-      };
-
-      const fillPts = (pts: readonly [number, number][], col: string) => {
-        if (pts.length < 3) return;
-        g.beginPath();
-        traceSmooth(g, pts, true);
-        g.fillStyle = col;
-        g.fill();
-      };
-
-      const strokeRange = (P: readonly [number, number][], a: number, b: number, col: string, w: number) => {
-        const n = P.length - 1;
-        const ia = a * n;
-        const ib = b * n;
-        const lerp = (t: number): [number, number] => {
-          const i = Math.min(n - 1, Math.floor(t));
-          const f = t - i;
-          return [P[i][0] + (P[i + 1][0] - P[i][0]) * f, P[i][1] + (P[i + 1][1] - P[i][1]) * f];
-        };
-        const pts: [number, number][] = [lerp(ia)];
-        for (let i = Math.floor(ia) + 1; i < ib; i++) pts.push(P[i]);
-        pts.push(lerp(ib));
-        strokePts(pts, col, w);
-      };
-
-      const drawLeaf = (bx: number, by: number, a: number, Llen: number, bend: number) => {
-        if (Llen < 0.5) return;
-        const ca = Math.cos(a);
-        const sa = Math.sin(a);
-        const px = -sa;
-        const py = ca;
-        const ax = (u: number): [number, number] => {
-          const b = Math.sin(Math.PI * u) * bend * 0.15 * Llen;
-          return [bx + ca * u * Llen + px * b, by + sa * u * Llen + py * b];
-        };
-        const hw = (u: number) => Llen * 0.18 * Math.sin(Math.PI * Math.pow(u, 0.8));
-        const N = 12;
-        const s1: [number, number][] = [];
-        const s2: [number, number][] = [];
-        for (let i = 0; i <= N; i++) {
-          const u = i / N;
-          const c = ax(u);
-          const w = hw(u);
-          s1.push([c[0] + px * w, c[1] + py * w]);
-          s2.push([c[0] - px * w, c[1] - py * w]);
-        }
-        const tip = ax(1);
-        const base = ax(0);
-        fillPts([base, ...s1.slice(1, N), tip, tip, ...s2.slice(1, N).reverse(), base], ROSE_NOIR.blue);
-        if (Llen > 6) {
-          const v: [number, number][] = [];
-          for (let i = 0; i <= 8; i++) v.push(ax(0.08 + (0.72 * i) / 8));
-          strokePts(v, ROSE_NOIR.vein, Math.max(0.8, Llen * 0.03));
-        }
-      };
-
-      const drawRose = (cx: number, cy: number, R: number, rot: number, e: RoseEl, age: number, tl: [number, number] | null) => {
-        const cr = Math.cos(rot);
-        const sr = Math.sin(rot);
-        const tm = tl ? Math.hypot(tl[0], tl[1]) : 0;
-        const ux = tm ? tl![0] / tm : 0;
-        const uy = tm ? tl![1] / tm : 0;
-        const sq = -0.28 * tm;
-        const T = (x: number, y: number, z = 0): [number, number] => {
-          let dx = x * cr - y * sr;
-          let dy = x * sr + y * cr;
-          if (tm && tl) {
-            const k = (dx * ux + dy * uy) * sq;
-            dx += k * ux + tl[0] * R * z;
-            dy += k * uy + tl[1] * R * z;
-          }
-          return [cx + dx, cy + dy];
-        };
-
-        const petals = [
-          [0, -0.36, 0.56, 0.54, 0, 0, 0],
-          [-0.5, -0.06, 0.6, 0.6, -0.35, 0, 0],
-          [0.52, -0.06, 0.6, 0.6, 0.35, 0, 0],
-          [-0.42, 0.3, 0.62, 0.48, 0.2, 0.12, 1],
-          [0.47, 0.3, 0.62, 0.48, -0.2, 0.12, 1],
-          [0.05, 0.42, 0.56, 0.38, 0, 0.14, 0],
-        ];
-        const lw = Math.max(0.8, R * 0.045);
-        const stDelay = 85;
-        petals.forEach((q, i) => {
-          const s = spr((age - i * stDelay) / 1000, 8, 14);
-          if (s <= 0.001) return;
-          const open = (1 - Math.min(1, s)) * (q[0] < 0 ? 0.5 : -0.5);
-          const ang = q[4] + open;
-          const ca = Math.cos(ang);
-          const sa = Math.sin(ang);
-          const pt = (th: number) => {
-            const rr = 1 + 0.08 * Math.sin(3 * th + e.ph1 + i) + 0.04 * Math.sin(5 * th + e.ph2);
-            const lx = Math.cos(th) * q[2] * rr;
-            const ly = Math.sin(th) * q[3] * rr;
-            const px = q[0] + lx * ca - ly * sa;
-            const py = q[1] + lx * sa + ly * ca;
-            return T(px * s * R, (0.5 + (py - 0.5) * s) * R, q[5]);
-          };
-          const pts: [number, number][] = [];
-          for (let k = 0; k < 24; k++) pts.push(pt((k / 24) * Math.PI * 2));
-          fillPts(pts, ROSE_NOIR.red);
-          if (q[6] && R >= 10 && s > 0.4) {
-            const arc: [number, number][] = [];
-            for (let k = 0; k <= 12; k++) arc.push(pt(Math.PI * (1.18 + (0.64 * k) / 12)));
-            strokeRange(arc, 0, Math.min(1, (s - 0.4) / 0.5), ROSE_NOIR.line, lw * 0.8);
-          }
-        });
-
-        const fr = eo((age - petals.length * stDelay - 80) / 500);
-        if (fr > 0 && R > 3) {
-          const sp: [number, number][] = [];
-          const scl: [number, number][] = [];
-          const turns = R < 18 ? Math.min(e.turns, 1.3) : R < 30 ? e.turns * 0.8 : e.turns;
-          for (let i = 0; i <= 60; i++) {
-            const u = i / 60;
-            const th = e.ph1 + u * turns * Math.PI * 2;
-            const rr = R * (0.08 + 0.57 * u);
-            sp.push(T(Math.cos(th) * rr * 1.05, Math.sin(th) * rr * 0.72 - 0.12 * R, 0.34 - 0.24 * u));
-          }
-          strokeRange(sp, 0, fr, ROSE_NOIR.line, lw);
-          if (R >= 12) {
-            for (let i = 0; i <= 30; i++) {
-              const u = i / 30;
-              scl.push(T((-0.72 + 1.5 * u) * R, 0.36 * R + 0.16 * R * Math.abs(Math.sin(u * Math.PI * 3)), 0.18));
-            }
-            strokeRange(scl, 0, fr, ROSE_NOIR.line, lw);
-          }
-        }
-      };
-
-      const faceTurn = (e: RoseEl, x: number, y: number): [number, number] | null => {
-        if (st.mx == null || st.my == null) return null;
-        const dx = st.mx - x;
-        const dy = st.my - y;
-        const d = Math.hypot(dx, dy);
-        let wx = 0;
-        let wy = 0;
-        if (d < 280 && d > 0.001) {
-          const w = 1 - d / 280;
-          const s = w * w * (3 - 2 * w) * Math.min(1, d / 40);
-          wx = (dx / d) * s;
-          wy = (dy / d) * s;
-        }
-        const c = st.fa[e.id] || [0, 0];
-        c[0] += (wx - c[0]) * 0.09;
-        c[1] += (wy - c[1]) * 0.09;
-        st.fa[e.id] = c;
-        return c;
-      };
-
-      const kd = (l: GardenLetter) => (l.dead ? 1 - eo((clockNow - l.dead) / 280) : 1);
+      const kd = (l: GardenLetter) => (l.dead ? 1 - eo((wallNow - l.dead) / 280) : 1);
 
       const drawStem = (e: StemEl, l: GardenLetter, age: number, kk: number, layer: number, frO?: number) => {
         if (l.x == null || l.y == null) return;
@@ -1137,14 +1458,14 @@ export function TypeGardenTheme({
           if (sg.layer !== layer) continue;
           const b = Math.min(sg.u1, fr);
           if (b <= sg.u0) continue;
-          strokeRange(P, sg.u0, b, ROSE_NOIR.blue, S * 0.022 * (e.w || 1));
+          strokeRange(g, P, sg.u0, b, ROSE_NOIR.blue, S * 0.022 * (e.w || 1));
         }
         for (const th of e.thorns) {
           if (fr > th.u && layerAt(e.segs, th.u) === layer) {
             const [p, a] = sampleAt(P, th.u);
             const d = a + th.s * 2.3;
             const tLen = S * 0.045;
-            strokePts([p, [p[0] + Math.cos(d) * tLen, p[1] + Math.sin(d) * tLen]], ROSE_NOIR.blue, S * 0.022);
+            strokePts(g, [p, [p[0] + Math.cos(d) * tLen, p[1] + Math.sin(d) * tLen]], ROSE_NOIR.blue, S * 0.022);
           }
         }
       };
@@ -1156,13 +1477,14 @@ export function TypeGardenTheme({
           const sc = spr((age - e.d0) / 1000, 7, 15) * kk;
           if (sc <= 0) return;
           const p = warpPt(l, l.x + e.x * S, l.y + e.y * S);
-          drawLeaf(p[0], p[1], e.a + sway, e.L * S * sc, e.bend);
+          drawLeaf(g, p[0], p[1], e.a + sway, e.L * S * sc, e.bend);
         } else if (e.t === 'rose') {
           const a = age - e.d0;
           if (a < 0 || kk <= 0.001) return;
           const p = warpPt(l, l.x + e.x * S, l.y + e.y * S);
-          const tl = faceTurn(e, p[0], p[1]);
+          const tl = computeFaceTurn(st.fa, e.id, st.mx, st.my, p[0], p[1]);
           drawRose(
+            g,
             p[0],
             p[1],
             e.R * S * kk * (1 + release * 0.08),
@@ -1324,12 +1646,12 @@ export function TypeGardenTheme({
           );
           const n = animatedPts.length - 1;
           const endIdx = Math.max(1, Math.min(n, Math.floor(visibleFrac * n)));
-          strokePts(animatedPts.slice(0, endIdx + 1), ROSE_NOIR.blue, Math.max(1.15, S * 0.021 * stItem.w));
+          strokePts(g, animatedPts.slice(0, endIdx + 1), ROSE_NOIR.blue, Math.max(1.15, S * 0.021 * stItem.w));
           for (const th of stItem.thorns) {
             if (visibleFrac > th.u) {
               const [tp, ta] = sampleAt(animatedPts, th.u);
               const d = ta + th.s * 2.25;
-              strokePts([tp, [tp[0] + Math.cos(d) * S * 0.042, tp[1] + Math.sin(d) * S * 0.042]], ROSE_NOIR.blue, Math.max(1.0, S * 0.018));
+              strokePts(g, [tp, [tp[0] + Math.cos(d) * S * 0.042, tp[1] + Math.sin(d) * S * 0.042]], ROSE_NOIR.blue, Math.max(1.0, S * 0.018));
             }
           }
         });
@@ -1338,7 +1660,7 @@ export function TypeGardenTheme({
         for (const lf of spec.leaves) {
           const lfScale = spr(Math.max(0, sec - lf.at), 6, 12) * (1 - dormancyPrune) * openingFade;
           if (lfScale > 0.02) {
-            drawLeaf(lf.x + breeze * 0.45, lf.y, lf.a + breeze * 0.012, lf.L * Math.min(1.05, lfScale), lf.bend);
+            drawLeaf(g, lf.x + breeze * 0.45, lf.y, lf.a + breeze * 0.012, lf.L * Math.min(1.05, lfScale), lf.bend);
           }
         }
 
@@ -1348,6 +1670,7 @@ export function TypeGardenTheme({
           const roseScale = (1 - dormancyPrune) * openingFade;
           if (ageMs >= 0 && roseScale > 0.02) {
             drawRose(
+              g,
               rItem.el.x + breeze,
               rItem.el.y,
               rItem.el.R * roseScale,
@@ -1386,6 +1709,55 @@ export function TypeGardenTheme({
   return (
     <div className={`fixed inset-0 w-screen h-screen bg-black overflow-hidden select-none pointer-events-none ${className}`}>
       <canvas ref={canvasRef} className="w-full h-full block" />
+      {activeTrack?.albumArt && (
+        <div
+          aria-hidden="true"
+          className="fixed top-20 left-4 sm:top-24 sm:left-8 z-10 pointer-events-none select-none w-16 h-16 sm:w-24 sm:h-24 md:w-[104px] md:h-[104px]"
+        >
+          {/* Rose-noir botanical backglow behind specimen frame */}
+          <div
+            className="absolute -inset-4 rounded-3xl blur-xl opacity-70"
+            style={{
+              background:
+                'radial-gradient(circle at 25% 25%, rgba(255,20,0,0.28), transparent 58%), radial-gradient(circle at 80% 80%, rgba(50,87,255,0.34), transparent 62%)',
+            }}
+          />
+          <div
+            ref={coverBoxRef}
+            className="relative w-full h-full rounded-xl overflow-hidden border border-[#3257FF]/45 bg-black shadow-[0_14px_40px_rgba(0,0,0,0.9),0_0_24px_rgba(50,87,255,0.22)] z-10"
+          >
+            <AnimatePresence mode="wait">
+              <motion.img
+                key={activeTrack.albumArt}
+                src={activeTrack.albumArt}
+                alt=""
+                draggable={false}
+                initial={{ opacity: 0, scale: reducedMotion ? 1 : 0.88 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: reducedMotion ? 1 : 0.92 }}
+                transition={{ duration: reducedMotion ? 0.1 : 0.45, ease: [0.22, 1, 0.36, 1] }}
+                className="w-full h-full object-cover contrast-[1.08] saturate-[0.9] brightness-[0.94]"
+                onError={(e) => {
+                  (e.currentTarget as HTMLElement).style.display = 'none';
+                }}
+              />
+            </AnimatePresence>
+            {/* Obsidian floral vignette + cobalt/crimson rim sheen */}
+            <div
+              className="absolute inset-0 pointer-events-none"
+              style={{
+                background:
+                  'radial-gradient(circle at center, transparent 44%, rgba(0,0,0,0.72) 100%), linear-gradient(135deg, rgba(50,87,255,0.22) 0%, transparent 45%, rgba(255,20,0,0.22) 100%)',
+              }}
+            />
+          </div>
+          {/* Live 60fps FLORA corner roses & subtle botanical rim leaves around cover edges */}
+          <canvas
+            ref={coverCanvasRef}
+            className="pointer-events-none absolute -inset-10 sm:-inset-12 w-[calc(100%+5rem)] h-[calc(100%+5rem)] sm:w-[calc(100%+6rem)] sm:h-[calc(100%+6rem)] z-20"
+          />
+        </div>
+      )}
     </div>
   );
 }

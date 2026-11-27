@@ -372,22 +372,7 @@ export function PersistentPlaybackDock() {
         className="fixed inset-x-0 z-30 pointer-events-none flex justify-center transition-all duration-500 ease-out bottom-4 sm:bottom-6"
       >
       <motion.aside
-        layout
-        transition={{
-          layout: {
-            type: 'spring',
-            stiffness: 280,
-            damping: 28,
-            mass: 0.75,
-          },
-        }}
-        className={`relative pointer-events-auto select-none ${
-          isHudVisible
-            ? hasSelectedTrack
-              ? 'w-[calc(100%-1.5rem)] max-w-[640px]'
-              : 'w-auto max-w-[calc(100%-1.5rem)]'
-            : 'w-auto'
-        }`}
+        className="relative w-[calc(100%-1.5rem)] max-w-[640px] flex justify-center pointer-events-none select-none"
         aria-label="Playback dock"
       >
         {/* SYNC CALIBRATION MICRO-POPOVER */}
@@ -521,35 +506,25 @@ export function PersistentPlaybackDock() {
           )}
         </AnimatePresence>
 
-        <motion.div
-          layout
-          transition={{
-            layout: { type: 'spring', stiffness: 280, damping: 28, mass: 0.75 },
-          }}
-          className={`relative bg-black/70 backdrop-blur-2xl border shadow-[0_16px_50px_rgba(0,0,0,0.85)] ${
-            isHudVisible
-              ? 'rounded-2xl border-white/15 px-3 py-1.5 sm:px-3 sm:py-2'
-              : 'rounded-full border-white/10 px-3.5 py-1.5'
-          }`}
-        >
-          {/* Sound-Reactive Ambient Underglow Light */}
-          <AmbientUnderglow
-            subtle={!isHudVisible}
-            bottomStrip={isHudVisible}
-            insetClass={isHudVisible ? 'inset-x-6 sm:inset-x-10' : 'inset-x-3'}
-            lineInsetClass={isHudVisible ? 'inset-x-10 sm:inset-x-14' : 'inset-x-6'}
-          />
-          <AnimatePresence mode="wait">
-            {!isHudVisible ? (
-              /* Collapsed Minimal Cinematic Pill (H) */
-              <motion.div
-                key="collapsed-pill"
-                initial={{ opacity: 0, scale: 0.92 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.92 }}
-                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                className="relative flex items-center gap-2.5"
-              >
+        {/* Keep surface inside each animated state so container-query dock never squishes during collapse/expand */}
+        <AnimatePresence mode="wait" initial={false}>
+          {!isHudVisible ? (
+            /* Collapsed Minimal Cinematic Pill (H) */
+            <motion.div
+              key="collapsed-pill"
+              initial={{ opacity: 0, scale: 0.92, y: 6 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.92, y: 6 }}
+              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+              className="pointer-events-auto relative bg-black/70 backdrop-blur-2xl border rounded-full border-white/10 px-3.5 py-1.5 shadow-[0_16px_50px_rgba(0,0,0,0.85)]"
+            >
+              <AmbientUnderglow
+                subtle
+                bottomStrip={false}
+                insetClass="inset-x-3"
+                lineInsetClass="inset-x-6"
+              />
+              <div className="relative flex items-center gap-2.5">
                 {/* 1-Loop Perimeter Song Progress Tracker */}
                 <svg
                   className="pointer-events-none absolute -inset-x-3.5 -inset-y-1.5 w-[calc(100%+1.75rem)] h-[calc(100%+0.75rem)] overflow-visible"
@@ -623,18 +598,25 @@ export function PersistentPlaybackDock() {
                 <span className="text-[10px] font-mono tabular-nums text-neutral-400 min-w-[2.5rem] text-left">
                   -{formatSec(Math.max(0, durationSec - Math.floor(displayedTimeMs / 1000)))}
                 </span>
-              </motion.div>
-            ) : !hasSelectedTrack ? (
-              /* Centered Idle State: "Play song from Spotify" */
-              <motion.div
-                key="idle-prompt"
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.92 }}
-                transition={{ duration: 0.25, ease: 'easeOut' }}
-                onClick={handleIdleClick}
-                className="flex items-center gap-3 py-1 px-1 cursor-pointer group"
-              >
+              </div>
+            </motion.div>
+          ) : !hasSelectedTrack ? (
+            /* Centered Idle State: "Play song from Spotify" */
+            <motion.div
+              key="idle-prompt"
+              initial={{ opacity: 0, scale: 0.95, y: 6 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 6 }}
+              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+              onClick={handleIdleClick}
+              className="pointer-events-auto relative bg-black/70 backdrop-blur-2xl border rounded-2xl border-white/15 px-4 py-2 shadow-[0_16px_50px_rgba(0,0,0,0.85)] flex items-center gap-3 cursor-pointer group"
+            >
+              <AmbientUnderglow
+                subtle={false}
+                bottomStrip
+                insetClass="inset-x-6 sm:inset-x-10"
+                lineInsetClass="inset-x-10 sm:inset-x-14"
+              />
                 {/* Cinematic Pulsing Spotify Icon */}
                 <div className="relative w-9 h-9 rounded-xl bg-[#1DB954]/15 border border-[#1DB954]/30 flex items-center justify-center shrink-0 shadow-[0_0_20px_rgba(29,185,84,0.3)] group-hover:scale-105 transition-transform">
                   <span className="absolute inset-0 rounded-xl bg-[#1DB954]/25 animate-ping opacity-60 pointer-events-none" />
@@ -651,16 +633,23 @@ export function PersistentPlaybackDock() {
                     <span>Waiting for playback...</span>
                   </span>
                 </div>
-              </motion.div>
-            ) : (
-              /* Active Playback Dock State */
-              <motion.div
-                key="active-dock"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.25 }}
-              >
+            </motion.div>
+          ) : (
+            /* Active Playback Dock State */
+            <motion.div
+              key="active-dock"
+              initial={{ opacity: 0, scale: 0.97, y: 6 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.97, y: 6 }}
+              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+              className="pointer-events-auto w-full relative bg-black/70 backdrop-blur-2xl border rounded-2xl border-white/15 px-3 py-1.5 sm:px-3 sm:py-2 shadow-[0_16px_50px_rgba(0,0,0,0.85)]"
+            >
+              <AmbientUnderglow
+                subtle={false}
+                bottomStrip
+                insetClass="inset-x-6 sm:inset-x-10"
+                lineInsetClass="inset-x-10 sm:inset-x-14"
+              />
                 {/* Curved Integrated Progress Bar hugging the dock's rounded top contour */}
                 <div
                   ref={scrubberRef}
@@ -1021,12 +1010,11 @@ export function PersistentPlaybackDock() {
                         </div>
                       </div>
                     </div>
-                  </div>
                 </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </motion.div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </motion.aside>
       </div>
 
