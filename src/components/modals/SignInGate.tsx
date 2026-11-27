@@ -28,10 +28,10 @@ export function SignInGate() {
         {emailOpen ? <EmailAccountForm /> : <button className={styles.emailOption} onClick={() => setEmailOpen(true)}>Login/signup with email</button>}
       </> : <p role="status">Sign-in is unavailable on this installation.</p>}
       {message && <p role="alert">{message}</p>}
-      <nav aria-label="Legal" className={styles.legal}>
-        <Link href="/privacy">Privacy Policy</Link>
-        <Link href="/terms">Terms of Service</Link>
-      </nav>
     </section>
+    <nav aria-label="Legal" className={styles.legal}>
+      <Link href="/privacy">Privacy Policy</Link>
+      <Link href="/terms">Terms of Service</Link>
+    </nav>
   </main>;
 }
