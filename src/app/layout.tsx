@@ -5,6 +5,7 @@ import { AuthProvider } from '@/components/auth/AuthProvider';
 import { ServiceWorkerRegister } from '@/components/pwa/ServiceWorkerRegister';
 import { ThemeTypographySync } from '@/components/visualizer/ThemeTypographySync';
 import { DynamicAlbumArtWatcher } from '@/components/visualizer/DynamicAlbumArtWatcher';
+import { SpeedInsights } from '@vercel/speed-insights/next';
 
 const inter = Inter({
   subsets: ['latin'],
@@ -74,6 +75,7 @@ export default function RootLayout({
           <ServiceWorkerRegister />
           {children}
         </AuthProvider>
+        <SpeedInsights />
       </body>
     </html>
   );
