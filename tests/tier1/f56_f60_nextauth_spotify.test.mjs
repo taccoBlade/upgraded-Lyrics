@@ -119,7 +119,7 @@ suite('Feature 58: JWT and Session Callbacks & State Mapping', () => {
     });
 
     expect(session.accessToken).toBe('token_stream_xyz');
-    expect(session.refreshToken).toBe('refresh_stream_abc');
+    expect(session.refreshToken).toBe(undefined);
     expect(session.expiresAt).toBe(1850000000000);
     expect(session.user.name).toBe('Vibe Listener');
   });

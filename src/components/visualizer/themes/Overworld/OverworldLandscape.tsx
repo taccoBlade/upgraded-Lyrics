@@ -1,4 +1,5 @@
 'use client';
+import { useCoverDissolve } from '@/components/visualizer/useCoverDissolve';
 
 import React, { useEffect, useMemo, useRef } from 'react';
 import { smoothstep, easeInOutSine, type HiddenWorldSceneState } from '@/engine/hiddenWorlds';
@@ -14,6 +15,7 @@ export const OverworldLandscape: React.FC<OverworldLandscapeProps> = ({
   albumName,
   lucidScene,
 }) => {
+  const cover = useCoverDissolve(albumArt);
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
   useEffect(() => {
@@ -155,7 +157,8 @@ export const OverworldLandscape: React.FC<OverworldLandscapeProps> = ({
             <div aria-hidden="true" className="absolute -z-10" style={{ inset: '-28% -32%', background: 'radial-gradient(ellipse, rgba(255, 166, 75, .4) 0%, rgba(242, 116, 42, .18) 35%, transparent 73%)', filter: 'blur(12px)' }} />
             <div className="relative border-[3px] sm:border-[5px] border-[#3c291d] bg-[#291b14] p-[2px]" style={{ boxShadow: 'inset 1px 1px #89634a, inset -2px -2px #130d0a, 3px 4px 6px #080408a0' }}>
               <div className="relative overflow-hidden aspect-square bg-[#db965b]" style={{ boxShadow: '0 0 9px #ffaf5b88' }}>
-                <img src={albumArt} alt="" className="w-full h-full object-cover" style={{ filter: 'brightness(1.16) sepia(.14) saturate(.87)' }} />
+                <img src={cover.source} alt="" className="w-full h-full object-cover" style={{ filter: 'brightness(1.16) sepia(.14) saturate(.87)' }} />
+                {cover.overlay("w-full h-full object-cover")}
                 <div aria-hidden="true" className="absolute inset-0 pointer-events-none" style={{ background: 'radial-gradient(ellipse at 50% 44%, rgba(255, 214, 148, .24), rgba(255, 156, 75, .06) 70%, rgba(73, 34, 14, .14))', boxShadow: 'inset 0 0 9px #ffd19a55' }} />
               </div>
             </div>

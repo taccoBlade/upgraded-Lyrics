@@ -1,4 +1,5 @@
 'use client';
+import { useCoverDissolve } from '@/components/visualizer/useCoverDissolve';
 
 import React, { useMemo, useRef } from 'react';
 import { usePlayerStore } from '@/stores/usePlayerStore';
@@ -21,6 +22,7 @@ export function Xerox89Lyrics({ className = '', customLyrics }: Xerox89LyricsPro
   const index = usePlayerStore((state) => state.activeLineIndex);
   const duration = usePlayerStore((state) => state.currentTrack.durationMs);
   const track = usePlayerStore((state) => state.currentTrack);
+  const cover = useCoverDissolve(track.albumArt);
   const playing = usePlayerStore((state) => state.isPlaying);
   const lyrics = customLyrics || storeLyrics;
   const worldRef = useRef<HTMLDivElement | null>(null);
@@ -110,15 +112,17 @@ export function Xerox89Lyrics({ className = '', customLyrics }: Xerox89LyricsPro
         {track.albumArt && (
           <div className={styles.proofs}>
             {[0, 1, 2].map((frame) => (
-              <span key={frame}><img src={track.albumArt} alt="" /></span>
+              <span key={frame} className="relative"><img src={cover.source} alt="" />
+              {cover.overlay("w-full h-full object-cover")}</span>
             ))}
           </div>
         )}
       </aside>
       {track.albumArt && (
         <figure className={styles.cover}>
-          <div className={styles.print}>
-            <img src={track.albumArt} alt={`Album artwork for ${track.album || track.title}`} />
+          <div className={styles.print} style={{position: "relative"}}>
+            <img src={cover.source} alt={`Album artwork for ${track.album || track.title}`} />
+            {cover.overlay("w-full h-full object-cover")}
           </div>
           <figcaption><small className={styles.exposure}>35 MM {index >= 0 && ` / FRAME ${String(index + 1).padStart(2, '0')}`}</small>{track.title}<br /><span>{track.artist}</span></figcaption>
         </figure>

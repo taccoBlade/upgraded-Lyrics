@@ -130,7 +130,7 @@ suite('Adversarial Stress 1: Rapid Token Rotation & Expiry Boundary Precision', 
           token: nextToken,
         });
         expect(session.accessToken).toBe(nextToken.accessToken);
-        expect(session.refreshToken).toBe(nextToken.refreshToken);
+        expect(session.refreshToken).toBe(undefined);
         expect(session.expiresAt).toBe(nextToken.accessTokenExpires);
         expect(session.error).toBe(undefined);
 

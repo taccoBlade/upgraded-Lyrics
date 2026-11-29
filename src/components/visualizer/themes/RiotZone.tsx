@@ -1,4 +1,5 @@
 'use client';
+import { useCoverDissolve } from '@/components/visualizer/useCoverDissolve';
 
 import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -24,6 +25,7 @@ export function RiotZone({
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const transition = useThemeTransition();
   const activeTrack = transition.displayedTrack || currentTrack;
+  const cover = useCoverDissolve(activeTrack.albumArt);
   const rawLyrics = propLyrics || storeLyrics;
   const riotRootRef = useRef<HTMLDivElement | null>(null);
   const { scene: hwScene, isHiddenWorldActive } = useHiddenWorld('riot-zone', rawLyrics, riotRootRef);
@@ -188,7 +190,7 @@ export function RiotZone({
       <AnimatePresence mode="wait">
         {Boolean(activeTrack?.albumArt) && (
           <motion.div
-            key={activeTrack.albumArt}
+            key={cover.key}
             initial={{ scale: 1.45, rotate: -12, opacity: 0, y: 30 }}
             animate={{ scale: 1, rotate: -4, opacity: 1, y: 0 }}
             exit={{
@@ -206,11 +208,12 @@ export function RiotZone({
 
             <div className="relative w-full aspect-square overflow-hidden bg-black border-2 border-black">
               <img
-                src={activeTrack.albumArt}
+                src={cover.source}
                 alt=""
                 crossOrigin="anonymous"
                 className="w-full h-full object-cover filter contrast-[280%] grayscale brightness-90"
               />
+              {cover.overlay("w-full h-full object-cover filter contrast-[280%] grayscale brightness-90")}
               <div className="absolute inset-0 bg-[#FF3028] mix-blend-color-burn opacity-45" />
               {/* Flash burst impact on enter */}
               <motion.div

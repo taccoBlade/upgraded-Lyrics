@@ -78,7 +78,7 @@ async function records(db: GatekeepDatabase): Promise<LibraryRecord[]> {
       return rows.flatMap((row) => {
         if (
           collection === 'preferences' &&
-          !['visualizer', 'volume', 'themeOverrides'].includes(row.key)
+          !['visualizer', 'volume', 'themeOverrides', 'crossfadeSeconds'].includes(row.key)
         )
           return [];
         if (collection === 'playbackSession' && row.key !== 'resume') return [];
@@ -199,7 +199,7 @@ export function startLibrarySync(owner: string, report: (status: SyncStatus) => 
               if (collection === 'preferences')
                 await db.preferences
                   .where('key')
-                  .anyOf('volume', 'visualizer', 'themeOverrides')
+                  .anyOf('volume', 'visualizer', 'themeOverrides', 'crossfadeSeconds')
                   .delete();
               else await db.table(collection).clear();
               await db
@@ -261,7 +261,7 @@ export function startLibrarySync(owner: string, report: (status: SyncStatus) => 
     Promise.all(
       collections.map((c) =>
         c === 'preferences'
-          ? db.preferences.where('key').anyOf('volume', 'visualizer', 'themeOverrides').toArray()
+          ? db.preferences.where('key').anyOf('volume', 'visualizer', 'themeOverrides', 'crossfadeSeconds').toArray()
           : db.table(c).toArray(),
       ),
     ),

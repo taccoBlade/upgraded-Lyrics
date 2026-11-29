@@ -10,7 +10,7 @@ const nextConfig = {
       {key:'X-Frame-Options',value:'DENY'},
       {key:'Referrer-Policy',value:'strict-origin-when-cross-origin'},
       {key:'Permissions-Policy',value:'camera=(), microphone=(), geolocation=()'},
-      {key:'Content-Security-Policy',value:"frame-ancestors 'none'; base-uri 'self'; object-src 'none'"},
+      {key:'Content-Security-Policy',value:"frame-ancestors 'none'; base-uri 'self'; object-src 'none'; script-src-attr 'none'; form-action 'self'"},
       {key:'Content-Security-Policy-Report-Only',value:"default-src 'self'; script-src 'self' https://sdk.scdn.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' https: wss:; font-src 'self' https://fonts.gstatic.com; worker-src 'self' blob:; frame-src https://sdk.scdn.co https://accounts.spotify.com"},
     ];
     if(process.env.VERCEL_ENV==='production') security.push({key:'Strict-Transport-Security',value:'max-age=31536000'});

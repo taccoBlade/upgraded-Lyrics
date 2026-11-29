@@ -1,4 +1,5 @@
 'use client';
+import { useCoverDissolve } from '@/components/visualizer/useCoverDissolve';
 
 import React, { useMemo, useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -23,6 +24,7 @@ export function SwissEditorial({
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const transition = useThemeTransition();
   const activeTrack = transition.displayedTrack || currentTrack;
+  const cover = useCoverDissolve(activeTrack.albumArt);
   const isHudVisible = usePlayerStore((s) => s.isHudVisible);
   const rawLyrics = propLyrics || storeLyrics;
   const axiomRootRef = useRef<HTMLDivElement | null>(null);
@@ -284,7 +286,7 @@ export function SwissEditorial({
           <div className="hidden lg:flex lg:col-span-3 flex-col items-end justify-center pointer-events-none select-none">
             <AnimatePresence mode="wait">
               <motion.div
-                key={activeTrack.albumArt}
+                key={cover.key}
                 initial={{ x: 60, opacity: 0, scale: 0.96 }}
                 animate={{ x: 0, opacity: 1, scale: 1 }}
                 exit={{
@@ -297,11 +299,12 @@ export function SwissEditorial({
               >
                 <div className="relative w-full aspect-square overflow-hidden bg-neutral-900 border border-white/10">
                   <img
-                    src={activeTrack.albumArt}
+                    src={cover.source}
                     alt={activeTrack.album || activeTrack.title}
                     crossOrigin="anonymous"
                     className="w-full h-full object-cover filter grayscale contrast-[220%] brightness-90"
                   />
+                  {cover.overlay("w-full h-full object-cover filter grayscale contrast-[220%] brightness-90")}
                   {/* Vermillion Stamp Flash on Print Impact */}
                   <motion.div
                     initial={{ opacity: 1 }}

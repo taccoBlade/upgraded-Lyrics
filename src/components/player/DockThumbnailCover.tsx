@@ -1,4 +1,5 @@
 'use client';
+import { useCoverDissolve } from '@/components/visualizer/useCoverDissolve';
 
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -8,6 +9,7 @@ import { Music } from 'lucide-react';
 export function DockThumbnailCover() {
   const { displayedTrack, displayedMode, phase } = useThemeTransition();
   const albumArt = displayedTrack?.albumArt;
+  const cover = useCoverDissolve(albumArt);
 
   if (!albumArt) {
     return (
@@ -23,7 +25,7 @@ export function DockThumbnailCover() {
     >
       <AnimatePresence>
         <motion.div
-          key={`${albumArt}-${displayedMode}`}
+          key={`${cover.key}-${displayedMode}`}
           className="absolute inset-0 w-full h-full"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -31,11 +33,12 @@ export function DockThumbnailCover() {
           transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
         >
           <img
-            src={albumArt}
+            src={cover.source}
             alt={displayedTrack?.album || displayedTrack?.title || ''}
             crossOrigin="anonymous"
             className="w-full h-full object-cover select-none"
           />
+            {cover.overlay("h-full w-full object-cover select-none")}
         </motion.div>
       </AnimatePresence>
     </div>

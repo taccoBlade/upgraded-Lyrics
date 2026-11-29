@@ -93,6 +93,88 @@ export class SoundCore implements ISoundCore {
     return this.activeElement;
   }
 
+  private deckGains = new Map<HTMLAudioElement, GainNode>();
+  private standbySource: MediaElementAudioSourceNode | null = null;
+  private spare: HTMLAudioElement | null = null;
+
+  public standby(fallback: HTMLAudioElement | null) {
+    return this.spare ?? fallback;
+  }
+
+  public mixDecks(incoming: HTMLAudioElement, seconds: number, progress = 0): boolean {
+    const ctx = this.audioCtx;
+    const outgoing = this.dspAudio;
+    if (!ctx || ctx.state !== 'running' || !outgoing || this.activeElement !== outgoing ||
+        !this.sourceNode || !this.preampGainNode || seconds <= 0) return false;
+
+    if (!this.deckGains.size) {
+      const cached = mediaElementSourceCache.get(incoming);
+      const source = cached?.ctx === ctx ? cached.source : ctx.createMediaElementSource(incoming);
+      mediaElementSourceCache.set(incoming, { ctx, source });
+      this.standbySource = source;
+      const outgoingGain = ctx.createGain();
+      const incomingGain = ctx.createGain();
+      incomingGain.gain.value = 0;
+      this.sourceNode.disconnect();
+      this.sourceNode.connect(outgoingGain);
+      source.connect(incomingGain);
+      outgoingGain.connect(this.preampGainNode);
+      incomingGain.connect(this.preampGainNode);
+      this.deckGains.set(outgoing, outgoingGain);
+      this.deckGains.set(incoming, incomingGain);
+    }
+    const now = ctx.currentTime;
+    for (const [element, node] of this.deckGains) {
+      const curve = Float32Array.from({length: 129}, (_, i) => {
+        const t = progress + (1 - progress) * i / 128;
+        // Reserve 3 dB for two fully correlated tracks at equal power.
+        const angle = t * Math.PI / 2;
+        const headroom = Math.SQRT1_2;
+        return headroom * (element === incoming ? Math.sin(angle) : Math.cos(angle));
+      });
+      node.gain.cancelScheduledValues(0);
+      const lead = progress === 0 ? Math.min(0.025, seconds / 8) : 0;
+      if (lead) {
+        node.gain.setValueAtTime(element === incoming ? 0 : 1, now);
+        node.gain.linearRampToValueAtTime(curve[0], now + lead);
+      }
+      node.gain.setValueCurveAtTime(curve, now + lead, seconds - lead);
+    }
+    if (this.dspAudio !== incoming) this.spare = incoming;
+    return true;
+  }
+
+  public promoteDeck(incoming: HTMLAudioElement) {
+    this.spare = this.dspAudio;
+    this.dspAudio = incoming;
+    this.activeElement = incoming;
+    this.consecutiveSilentFrames = 0;
+  }
+
+  public freezeMix(incoming: HTMLAudioElement, progress: number) {
+    const angle = Math.max(0, Math.min(1, progress)) * Math.PI / 2;
+    for (const [element, node] of this.deckGains) {
+      node.gain.cancelScheduledValues(0);
+      node.gain.setValueAtTime(Math.SQRT1_2 * (element === incoming ? Math.sin(angle) : Math.cos(angle)), this.audioCtx!.currentTime);
+      element.pause();
+    }
+  }
+
+  public canMix() {
+    return !!this.sourceNode && this.activeElement === this.dspAudio && this.audioCtx?.state === 'running';
+  }
+
+  public settleDecks() {
+    for (const [el, gain] of this.deckGains) {
+      const now = this.audioCtx!.currentTime;
+      const held = gain.gain.value;
+      gain.gain.cancelScheduledValues(0);
+      gain.gain.setValueAtTime(el === this.dspAudio ? held : 0, now);
+      if (el === this.dspAudio) gain.gain.linearRampToValueAtTime(1, now + 0.035);
+      if (el !== this.dspAudio) el.pause();
+    }
+  }
+
   public getAnalyserNode(): AnalyserNode | null {
     return this.analyserNode;
   }
@@ -272,14 +354,7 @@ export class SoundCore implements ISoundCore {
       };
     }
 
-    if (typeof document !== 'undefined') {
-      document.addEventListener('visibilitychange', () => {
-        if (!document.hidden && this.audioCtx && this.audioCtx.state === 'suspended') {
-          void this.audioCtx.resume().catch(() => {});
-        }
-      });
-    }
-
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.onVisibility);
     this.isInitialized = true;
   }
 
@@ -659,13 +734,27 @@ export class SoundCore implements ISoundCore {
     }
   }
 
+  private onVisibility = () => {
+    if (!document.hidden && this.audioCtx?.state === 'suspended') void this.audioCtx.resume().catch(() => {});
+  };
+
   public dispose(): void {
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.onVisibility);
+    if (this.audioCtx) this.audioCtx.onstatechange = null;
     this.routeSeq += 1;
     if (this.routeAbortController) {
       this.routeAbortController.abort();
       this.routeAbortController = null;
     }
 
+    this.settleDecks();
+    this.dspAudio?.pause();
+    this.nativeAudio?.pause();
+    this.standbySource?.disconnect();
+    this.standbySource = null;
+    this.spare = null;
+    for (const gain of this.deckGains.values()) gain.disconnect();
+    this.deckGains.clear();
     if (this.sourceNode) {
       try { this.sourceNode.disconnect(); } catch {}
       this.sourceNode = null;

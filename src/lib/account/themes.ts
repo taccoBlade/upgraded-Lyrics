@@ -28,7 +28,7 @@ export function observePreferences(db: GatekeepDatabase) {
     ready = false;
   function apply() {
     const s = usePlayerStore.getState();
-    if (s.auditionOriginMode !== null) return;
+    if (s.auditionOriginMode !== null || s.crossfadeOwner === s.currentTrack.id) return;
     const mode =
         overrides['song/' + s.currentTrack.id] ||
         (s.playingPlaylistId && overrides['playlist/' + s.playingPlaylistId]) ||

@@ -65,6 +65,7 @@ export interface Database {
     Enums: Record<never, never>;
     CompositeTypes: Record<never, never>;
     Functions: {
+      gk_allow_activity: { Args: Record<never, never>; Returns: boolean };
       gk_ack_alert: { Args: { event_key: string; lease_id: string }; Returns: undefined };
       gk_claim_alerts: {
         Args: Record<never, never>;

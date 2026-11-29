@@ -1,4 +1,5 @@
 'use client';
+import { useCoverDissolve } from '@/components/visualizer/useCoverDissolve';
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { useReducedMotion } from 'framer-motion';
@@ -19,6 +20,7 @@ export const ConstellationTheme: React.FC<VisualizerThemeProps> = ({
 }) => {
   const activeLineIndex = usePlayerStore((s) => s.activeLineIndex);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const cover = useCoverDissolve(currentTrack.albumArt);
   const prefersReducedMotion = useReducedMotion() ?? false;
   const { visibleLyrics, localActiveIndex } = useVirtualizedLyrics(lyrics, 2);
 
@@ -84,17 +86,10 @@ export const ConstellationTheme: React.FC<VisualizerThemeProps> = ({
             background: `radial-gradient(ellipse at center, color-mix(in srgb, ${currentTrack.palette[1]} 50%, #090b11), #06080d 72%, #020305)`,
           }}
         >
-          <img
-            src={currentTrack.albumArt}
-            alt=""
-            draggable={false}
-            className="block h-auto w-auto max-h-[86%] max-w-[92%] object-contain opacity-[.35]"
-            style={{
-              width: 'min(92vw, 86dvh)',
-              maskImage: 'linear-gradient(to right, transparent, black 14%, black 86%, transparent), linear-gradient(to bottom, transparent, black 14%, black 86%, transparent)',
-              maskComposite: 'intersect',
-            }}
-          />
+          <div className="relative max-h-[86%] max-w-[92%] opacity-[.35]" style={{width: "min(92vw, 86dvh)", maskImage: "linear-gradient(to right, transparent, black 14%, black 86%, transparent), linear-gradient(to bottom, transparent, black 14%, black 86%, transparent)", maskComposite: "intersect"}}>
+            <img src={cover.source} alt="" className="block max-h-[86dvh] w-full object-contain" />
+            {cover.overlay("h-full w-full object-contain")}
+          </div>
         </div>
       )}
 

@@ -98,6 +98,11 @@ export function ThemeTransitionOrchestrator({ children }: ThemeTransitionOrchest
 
     // Handle track changes within same theme (song cover transitions)
     if (trackChanged) {
+      if (usePlayerStore.getState().crossfadeOwner === currentTrack.id) {
+        setDisplayedTrack(currentTrack);
+        setPhase('idle');
+        return;
+      }
       const currentConfig = THEME_COVER_TRANSITIONS[displayedMode] || THEME_COVER_TRANSITIONS['void'];
       const exitMs = displayedMode === 'constellation' ? 100 : currentConfig.exitDurationMs;
       const enterMs = displayedMode === 'constellation' ? 100 : currentConfig.enterDurationMs;

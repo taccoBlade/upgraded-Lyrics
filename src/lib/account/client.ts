@@ -54,7 +54,11 @@ export async function googleLogin() {
   if (error || !data.url) throw new Error('Google sign-in is unavailable. Try again.');
   const { captureRedirectPlayback } = await import('./redirectPlayback');
   captureRedirectPlayback();
-  window.location.assign(data.url);
+  const destination = new URL(data.url);
+  if (destination.origin !== new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).origin ||
+      destination.pathname !== '/auth/v1/authorize')
+    throw new Error('Unexpected sign-in destination.');
+  window.location.assign(destination.href);
 }
 
 export async function musicRequestHeaders(): Promise<HeadersInit> {

@@ -3,6 +3,10 @@
 import { useEffect, useRef, useCallback } from 'react';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
+import { liveQuery } from 'dexie';
+import { useIdentity } from '@/lib/account/session';
+import { getLibraryDb } from '@/engine/library/db';
+import { useQueueCrossfade } from './useQueueCrossfade';
 import { registerSoundCore } from '@/lib/audioAnalysis';
 import { getSharedSoundCore } from '@/engine/sound';
 import { getSharedFrameBus, ThrottledReactBridge, RUNTIME_CONSTANTS, clampDeltaTime } from '@/engine/runtime';
@@ -41,6 +45,29 @@ export function AudioController() {
   const frameIndexRef = useRef<number>(0);
   const clockTimeMsRef = useRef<number>(0);
   const lastRafTimeRef = useRef<number>(0);
+
+  const adoptDeck = useCallback((id: string, src: string) => {
+    currentTrackIdRef.current = id;
+    routedSrcRef.current = src;
+    preloadedSrcRef.current = '';
+    lastTrackChangeTimeRef.current = Date.now();
+    hasProgressedRef.current = true;
+    fallbackIdxRef.current = 0;
+    audiusFallbackTriedRef.current = false;
+  }, []);
+  const tickCrossfade = useQueueCrossfade(preloadAudioRef, adoptDeck);
+  const owner = useIdentity(s => s.user?.id);
+  useEffect(() => {
+    const db = getLibraryDb();
+    usePlayerStore.setState({crossfadeSeconds: 0});
+    const sub = liveQuery(() => db.preferences.get('crossfadeSeconds')).subscribe(row => {
+      const value = row?.value;
+      if (db === getLibraryDb()) usePlayerStore.setState({
+        crossfadeSeconds: Number.isInteger(value) && value >= 0 && value <= 12 ? value : 0,
+      });
+    });
+    return () => sub.unsubscribe();
+  }, [owner]);
 
   const mode = usePlayerStore((s) => s.mode);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
@@ -108,7 +135,7 @@ export function AudioController() {
 
   const clearPreloadElement = useCallback(() => {
     preloadedSrcRef.current = '';
-    const el = preloadAudioRef.current;
+    const el = getSharedSoundCore().standby(preloadAudioRef.current);
     if (!el) return;
     if (typeof el.removeAttribute === 'function') {
       el.removeAttribute('src');
@@ -144,10 +171,7 @@ export function AudioController() {
       nativeAudioRef.current.volume = targetVolume;
       nativeAudioRef.current.muted = isMuted;
     }
-    if (dspAudioRef.current) {
-      dspAudioRef.current.volume = 1.0;
-      dspAudioRef.current.muted = false;
-    }
+    // Both DSP decks remain at unit volume. Their shared master controls mute.
   }, [volume, isMuted]);
 
   // Sync DSP parameters to SoundCore when updated
@@ -174,6 +198,7 @@ export function AudioController() {
       if (dspAudioRef.current && !dspAudioRef.current.paused) {
         dspAudioRef.current.pause();
       }
+      if (preloadAudioRef.current && !preloadAudioRef.current.paused) preloadAudioRef.current.pause();
       if (nativeAudioRef.current && !nativeAudioRef.current.paused) {
         nativeAudioRef.current.pause();
       }
@@ -335,6 +360,7 @@ export function AudioController() {
       routeRequestIdRef.current += 1;
       isRoutingRef.current = false;
       if (dspAudioRef.current && !dspAudioRef.current.paused) dspAudioRef.current.pause();
+      if (preloadAudioRef.current && !preloadAudioRef.current.paused) preloadAudioRef.current.pause();
       if (nativeAudioRef.current && !nativeAudioRef.current.paused) nativeAudioRef.current.pause();
       routedSrcRef.current = '';
       return;
@@ -476,6 +502,7 @@ export function AudioController() {
   useEffect(() => {
     if (mode !== 'demo' || !currentTrack.audioSrc) {
       if (dspAudioRef.current && !dspAudioRef.current.paused) dspAudioRef.current.pause();
+      if (preloadAudioRef.current && !preloadAudioRef.current.paused) preloadAudioRef.current.pause();
       if (nativeAudioRef.current && !nativeAudioRef.current.paused) nativeAudioRef.current.pause();
       return;
     }
@@ -560,6 +587,7 @@ export function AudioController() {
       if (dspAudioRef.current && !dspAudioRef.current.paused) {
         dspAudioRef.current.pause();
       }
+      if (preloadAudioRef.current && !preloadAudioRef.current.paused) preloadAudioRef.current.pause();
       if (nativeAudioRef.current && !nativeAudioRef.current.paused) {
         nativeAudioRef.current.pause();
       }
@@ -608,6 +636,7 @@ export function AudioController() {
       return;
     }
 
+    tickCrossfade();
     const playerState = usePlayerStore.getState();
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const rawDelta = lastRafTimeRef.current > 0 ? now - lastRafTimeRef.current : RUNTIME_CONSTANTS.FRAME_BUDGET_MS;
@@ -661,8 +690,11 @@ export function AudioController() {
     // 1. Broadcast direct 60 FPS snapshot to all visualizer subscribers
     const soundCore = getSharedSoundCore();
     const pulse = soundCore.getAudioEnergy();
-    syncCoreRef.current.setSyncOffsetMs(playerState.syncOffsetMs);
-    const sync = syncCoreRef.current.resolveWordSyncState(timeMs, playerState.activeLineIndex);
+    if (syncCoreRef.current.config.syncOffsetMs !== playerState.syncOffsetMs) {
+      syncCoreRef.current.setSyncOffsetMs(playerState.syncOffsetMs);
+    }
+    syncCoreRef.current.loadLyrics(playerState.lyrics, playerState.durationMs);
+    const sync = syncCoreRef.current.resolveWordSyncState(timeMs, syncCoreRef.current.findActiveLineIndex(timeMs));
 
     const snapshot: FrameSnapshot = {
       timeMs,
@@ -683,7 +715,7 @@ export function AudioController() {
     });
 
     rafIdRef.current = requestAnimationFrame(syncLoop);
-  }, []);
+  }, [tickCrossfade]);
 
   useEffect(() => {
     rafIdRef.current = requestAnimationFrame(syncLoop);
@@ -702,22 +734,27 @@ export function AudioController() {
       const audio = e.currentTarget;
       if (!activeAudio || audio !== activeAudio) return;
 
+      tickCrossfade();
+      if (audio !== soundCore.getActiveElement()) return;
       // Cooldown guard: prevent spurious skips right after track load
-      if (Date.now() - lastTrackChangeTimeRef.current < 2500) {
+      if (!audio.ended && Date.now() - lastTrackChangeTimeRef.current < 2500) {
         return;
       }
 
       // Progress guard: ignore ended event if audio played less than 2s (spurious browser event)
-      if (audio.currentTime < 2) {
+      if (!audio.ended && audio.currentTime < 2) {
         return;
       }
 
       // Only advance when audio actually reached the end of the track
       if (audio.duration && audio.currentTime >= audio.duration - 1.5) {
-        nextTrack();
+        const state = usePlayerStore.getState();
+        if ((!state.queue.length || state.queueIndex >= 0) && state.repeatMode === 'off' && state.queueIndex === state.queue.length - 1) {
+          state.setIsPlaying(false);
+        } else nextTrack();
       }
     },
-    [nextTrack]
+    [nextTrack, tickCrossfade]
   );
 
   const handleError = useCallback(
@@ -836,12 +873,12 @@ export function AudioController() {
     if (preloadTimerRef.current) clearTimeout(preloadTimerRef.current);
     preloadTimerRef.current = setTimeout(() => {
       const state = usePlayerStore.getState();
-      if (state.mode !== 'demo' || !state.isPlaying) return;
+      if (state.mode !== 'demo' || !state.isPlaying || state.crossfadeSeconds) return;
       const next = resolveNextPreloadTrack(state.queue, state.queueIndex, state.repeatMode);
       const nextSrc = next?.audioSrc || next?.stream?.streamUrl;
       // Avoid parallel full-file preloads against tracks.monochrome.st, which triggers 429 rate limits
       if (nextSrc?.startsWith('https://tracks.monochrome.st')) return;
-      const el = preloadAudioRef.current;
+      const el = getSharedSoundCore().standby(preloadAudioRef.current);
       if (!el || !nextSrc || nextSrc === routedSrcRef.current || nextSrc === preloadedSrcRef.current) return;
       preloadedSrcRef.current = nextSrc;
       el.src = nextSrc;
@@ -876,13 +913,15 @@ export function AudioController() {
         }
       }
 
+      tickCrossfade();
+      if (audio !== soundCore.getActiveElement()) return;
       const timeMs = Math.round(audio.currentTime * 1000);
       if (Math.abs(timeMs - lastSyncTimeMsRef.current) >= 200) {
         lastSyncTimeMsRef.current = timeMs;
         usePlayerStore.getState().setCurrentTimeMs(timeMs);
       }
     },
-    []
+    [tickCrossfade]
   );
 
   const handleWaiting = useCallback(
@@ -893,13 +932,7 @@ export function AudioController() {
       if (audio !== activeAudio) return;
 
       usePlayerStore.getState().setIsBuffering(true);
-      // Resilient buffer recovery: if stream underruns, resume when buffer recovers
-      setTimeout(() => {
-        const state = usePlayerStore.getState();
-        if (state.mode === 'demo' && state.isPlaying && audio.paused && audio.readyState >= 2) {
-          audio.play().catch(() => {});
-        }
-      }, 1000);
+      // The active element's canplay listener resumes playback when the buffer recovers.
     },
     []
   );
@@ -926,7 +959,8 @@ export function AudioController() {
     []
   );
 
-  const handleAudioPlaying = useCallback(() => {
+  const handleAudioPlaying = useCallback((e: React.SyntheticEvent<HTMLAudioElement>) => {
+    if (e.currentTarget !== getActiveAudio()) return;
     retryAttemptRef.current = 0;
     audiusFallbackTriedRef.current = false;
     fallbackInFlightRef.current = false;
@@ -1002,15 +1036,20 @@ export function AudioController() {
       />
       <audio
         ref={preloadAudioRef}
+        onLoadedMetadata={handleMetadata}
         preload="auto"
-        muted
-        aria-hidden="true"
-        onError={() => {
-          if (preloadAudioRef.current) {
-            preloadAudioRef.current.removeAttribute('src');
-          }
-        }}
+        crossOrigin="anonymous"
+        onEnded={handleEnded}
+        onError={handleError}
+        onSeeked={handleSeeked}
+        onWaiting={handleWaiting}
+        onTimeUpdate={handleTimeUpdate}
+        onPlaying={handleAudioPlaying}
+        onPause={handleAudioPause}
+        onCanPlay={handleCanPlay}
+        onCanPlayThrough={handleCanPlay}
       />
+
     </>
   );
 }

@@ -1,4 +1,5 @@
 'use client';
+import { useCoverDissolve } from '@/components/visualizer/useCoverDissolve';
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -35,6 +36,7 @@ export function JsTerminalLyrics({
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const transition = useThemeTransition();
   const activeTrack = transition.displayedTrack || currentTrack;
+  const cover = useCoverDissolve(activeTrack.albumArt);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
 
   const rawLyrics = propLyrics || storeLyrics;
@@ -357,7 +359,7 @@ export function JsTerminalLyrics({
                   <AnimatePresence mode="wait">
                     {activeTrack.albumArt ? (
                       <motion.div
-                        key={activeTrack.albumArt}
+                        key={cover.key}
                         initial={{ opacity: 0, clipPath: 'inset(0 100% 0 0)', filter: 'contrast(300%) brightness(0.2)' }}
                         animate={{ opacity: 0.85, clipPath: 'inset(0 0% 0 0)', filter: 'contrast(125%) brightness(1)' }}
                         exit={{
@@ -370,12 +372,13 @@ export function JsTerminalLyrics({
                         className="absolute inset-0 w-full h-full"
                       >
                         <img
-                          src={activeTrack.albumArt}
+                          src={cover.source}
                           alt={activeTrack.album || activeTrack.title}
                           crossOrigin="anonymous"
                           className="w-full h-full object-cover grayscale contrast-150 saturate-0 transition-transform duration-700 group-hover:scale-105"
                           style={{ imageRendering: 'pixelated' }}
                         />
+                        {cover.overlay("w-full h-full object-cover grayscale contrast-150 saturate-0 transition-transform duration-700 group-hover:scale-105")}
                         {/* Terminal Micro Scan Beam on Enter */}
                         <motion.div
                           initial={{ top: '0%' }}

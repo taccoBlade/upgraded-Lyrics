@@ -20,7 +20,7 @@ export async function refreshAccessToken(token: JWT): Promise<JWT> {
     try {
       throw new Error('No refresh token available');
     } catch (error) {
-      console.error('NextAuth: Failed to refresh Spotify access token:', error);
+      console.error('NextAuth: Spotify token refresh failed');
       return {
         ...token,
         error: 'RefreshAccessTokenError',
@@ -66,7 +66,7 @@ export async function refreshAccessToken(token: JWT): Promise<JWT> {
         error: undefined,
       };
     } catch (error) {
-      console.error('NextAuth: Failed to refresh Spotify access token:', error);
+      console.error('NextAuth: Spotify token refresh failed');
       return {
         ...token,
         error: 'RefreshAccessTokenError',
@@ -120,7 +120,7 @@ export const authOptions: NextAuthOptions = {
 
     async session({ session, token }) {
       session.accessToken = token.accessToken as string;
-      session.refreshToken = token.refreshToken as string;
+      // The long-lived refresh credential stays inside the encrypted session cookie.
       session.expiresAt = token.accessTokenExpires as number;
       session.error = token.error as string | undefined;
       if (token.user) {

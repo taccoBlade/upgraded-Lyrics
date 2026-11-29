@@ -299,6 +299,10 @@ export interface PlayerState {
   selectDemoTrack: (index: number) => void;
   loadCustomTrack: (track: DemoTrack) => void;
   nextTrack: () => void;
+  advanceQueue: (positionMs?: number) => void;
+  crossfadeSeconds: number;
+  crossfadeOwner: string | null;
+  crossfadeArtwork: {from: string; url: string; seconds: number} | null;
   prevTrack: () => void;
   seekTo: (timeMs: number) => void;
   clearSeekTarget: () => void;
@@ -872,7 +876,11 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     }
   },
 
-  nextTrack: () => {
+  crossfadeSeconds: 0,
+  crossfadeOwner: null,
+  crossfadeArtwork: null,
+  nextTrack: () => get().advanceQueue(),
+  advanceQueue: (positionMs) => {
     const qTrack = queueManager.next();
     if (qTrack) {
       const current = mapGatekeepTrackToCurrentTrack(qTrack);
@@ -884,11 +892,12 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         lyrics: initialLyrics,
         lyricsStatus: initialLyrics.length > 0 ? 'loaded' : qTrack.title ? 'loading' : 'unavailable',
         durationMs: qTrack.durationMs,
-        currentTimeMs: 0,
-        activeLineIndex: findActiveLineIndex(initialLyrics, get().syncOffsetMs),
+        currentTimeMs: positionMs ?? 0,
+        crossfadeOwner: positionMs === undefined ? null : current.id,
+        activeLineIndex: findActiveLineIndex(initialLyrics, (positionMs ?? 0) + get().syncOffsetMs),
         isPlaying: true,
-        isBuffering: true,
-        seekTarget: 0,
+        isBuffering: positionMs === undefined,
+        seekTarget: positionMs === undefined ? 0 : null,
         queue: [...queueManager.state.queue],
         queueIndex: queueManager.state.currentIndex,
       });

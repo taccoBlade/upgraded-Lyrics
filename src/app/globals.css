@@ -218,3 +218,18 @@ html[data-oled='true'][data-oled-idle='true'] footer {
 html[data-oled='true'][data-oled-idle='true'] #lyrics-viewport {
   opacity: 0.64;
 }
+
+/* Interpolate artwork colors without React frame updates. */
+@property --dynamic-accent { syntax: '<color>'; inherits: true; initial-value: #1ed760; }
+@property --dynamic-highlight { syntax: '<color>'; inherits: true; initial-value: #ffffff; }
+@property --dynamic-primary { syntax: '<color>'; inherits: true; initial-value: #202020; }
+@property --dynamic-secondary { syntax: '<color>'; inherits: true; initial-value: #151515; }
+@property --dynamic-bg { syntax: '<color>'; inherits: true; initial-value: #080808; }
+@property --dynamic-glow { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@media (prefers-reduced-motion: no-preference) {
+  :root.cover-dissolve {
+    transition-property: --dynamic-accent, --dynamic-highlight, --dynamic-primary, --dynamic-secondary, --dynamic-bg, --dynamic-glow;
+    transition-duration: var(--cover-dissolve-duration);
+    transition-timing-function: linear;
+  }
+}

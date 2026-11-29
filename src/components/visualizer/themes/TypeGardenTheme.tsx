@@ -1,4 +1,5 @@
 'use client';
+import { useCoverDissolve } from '@/components/visualizer/useCoverDissolve';
 
 import React, { useEffect, useMemo, useRef } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
@@ -491,6 +492,7 @@ export function TypeGardenTheme({
   const durationMs = usePlayerStore((s) => s.durationMs || s.currentTrack.durationMs || 0);
   const transition = useThemeTransition();
   const activeTrack = currentTrack?.id || currentTrack?.albumArt ? currentTrack : transition?.displayedTrack || currentTrack;
+  const cover = useCoverDissolve(activeTrack?.albumArt);
 
   const rawLyrics = propLyrics || storeLyrics;
   const activeLine = activeLineIndex >= 0 && activeLineIndex < rawLyrics.length ? rawLyrics[activeLineIndex] : null;
@@ -1690,11 +1692,8 @@ export function TypeGardenTheme({
             className="relative w-[min(70vw,50dvh)] h-[min(70vw,50dvh)] max-w-[490px] max-h-[490px] min-w-[220px] min-h-[220px] rounded-[24px] overflow-hidden border border-[#3257FF]/12 bg-black"
           >
             <AnimatePresence mode="wait">
-              <motion.img
-                key={activeTrack.albumArt}
-                src={activeTrack.albumArt}
-                alt=""
-                draggable={false}
+              <motion.div
+                key={cover.key}
                 initial={{ opacity: 0, scale: reducedMotion ? 1 : 0.94 }}
                 animate={{ opacity: 0.28, scale: 1 }}
                 exit={{ opacity: 0, scale: reducedMotion ? 1 : 1.03 }}
@@ -1704,10 +1703,10 @@ export function TypeGardenTheme({
                   maskImage: 'radial-gradient(circle at center, black 28%, rgba(0,0,0,0.52) 66%, transparent 98%)',
                   WebkitMaskImage: 'radial-gradient(circle at center, black 28%, rgba(0,0,0,0.52) 66%, transparent 98%)',
                 }}
-                onError={(e) => {
-                  (e.currentTarget as HTMLElement).style.display = 'none';
-                }}
-              />
+              >
+                <img src={cover.source} alt="" draggable={false} className="w-full h-full object-cover" />
+                {cover.overlay("w-full h-full object-cover")}
+              </motion.div>
             </AnimatePresence>
             {/* Deep obsidian radial scrim keeps foreground serif lyrics unmistakably dominant */}
             <div

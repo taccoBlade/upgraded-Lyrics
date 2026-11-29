@@ -24,8 +24,21 @@ import { extractPaletteFromImage, Palette } from '@/lib/colorExtractor';
 export function DynamicAlbumArtWatcher() {
   const currentTrack = usePlayerStore((s) => s.currentTrack);
 
+  const mix = usePlayerStore(s => s.crossfadeArtwork);
+  const artUrl = mix?.url || currentTrack?.albumArt;
+
   useEffect(() => {
-    const artUrl = currentTrack?.albumArt;
+    if (!mix) return;
+    const root = document.documentElement;
+    root.style.setProperty('--cover-dissolve-duration', mix.seconds + 's');
+    root.classList.add('cover-dissolve');
+    return () => {
+      root.classList.remove('cover-dissolve');
+      root.style.removeProperty('--cover-dissolve-duration');
+    };
+  }, [mix]);
+
+  useEffect(() => {
     if (!artUrl) return;
 
     let isCancelled = false;
@@ -81,7 +94,7 @@ export function DynamicAlbumArtWatcher() {
     return () => {
       isCancelled = true;
     };
-  }, [currentTrack?.albumArt, currentTrack?.id]);
+  }, [artUrl, currentTrack?.id]);
 
   return null;
 }

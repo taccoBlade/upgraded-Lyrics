@@ -50,6 +50,10 @@ export async function GET(req: NextRequest) {
   const durationParam = searchParams.get('duration');
   const durationSeconds = durationParam ? parseInt(durationParam, 10) : undefined;
 
+  if (trackName.length > 512 || artistName.length > 512 ||
+      (durationParam && (!Number.isFinite(Number(durationParam)) || Number(durationParam) < 0))) {
+    return NextResponse.json({ error: 'Invalid track metadata' }, { status: 400 });
+  }
   if (!trackName.trim()) {
     return NextResponse.json({ error: 'Missing track_name parameter' }, { status: 400 });
   }

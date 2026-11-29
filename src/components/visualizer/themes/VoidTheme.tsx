@@ -1,4 +1,5 @@
 'use client';
+import { useCoverDissolve } from '@/components/visualizer/useCoverDissolve';
 
 import React, { useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -21,6 +22,7 @@ export function VoidTheme({
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const transition = useThemeTransition();
   const activeTrack = transition.displayedTrack || currentTrack;
+  const cover = useCoverDissolve(activeTrack?.albumArt);
   const phase = transition.phase;
   const rawLyrics = propLyrics || storeLyrics;
   const voidRootRef = useRef<HTMLDivElement | null>(null);
@@ -93,7 +95,7 @@ export function VoidTheme({
             )}
 
             <motion.div
-              key={activeTrack.albumArt}
+              key={cover.key}
               initial={{ scale: 0.08, opacity: 0, filter: 'brightness(300%) contrast(200%)' }}
               animate={{
                 scale: 1,
@@ -111,11 +113,12 @@ export function VoidTheme({
               className="relative w-80 h-80 sm:w-[500px] sm:h-[500px] md:w-[540px] md:h-[540px] rounded-3xl overflow-hidden border border-white/10 shadow-[0_0_80px_rgba(0,0,0,0.95)]"
             >
               <img
-                src={activeTrack.albumArt}
+                src={cover.source}
                 alt={activeTrack.album || activeTrack.title}
                 crossOrigin="anonymous"
                 className="w-full h-full object-cover filter grayscale blur-[1.5px]"
               />
+              {cover.overlay("w-full h-full object-cover filter grayscale blur-[1.5px]")}
               {/* Deep void radial black fade */}
               <div
                 className="absolute inset-0"

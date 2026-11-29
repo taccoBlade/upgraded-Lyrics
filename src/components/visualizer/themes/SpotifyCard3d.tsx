@@ -1,4 +1,5 @@
 'use client';
+import { useCoverDissolve } from '@/components/visualizer/useCoverDissolve';
 
 import React, { useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
@@ -21,6 +22,7 @@ export function SpotifyCard3d({ lyrics: supplied, className = '' }: VisualizerTh
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const { displayedTrack } = useThemeTransition();
   const track = displayedTrack || currentTrack;
+  const cover = useCoverDissolve(track.albumArt);
   const reduced = useReducedMotion();
   const playing = usePlayerStore((s) => s.isPlaying);
   const { base, accent, light } = useCoverColors(track.albumArt);
@@ -128,8 +130,9 @@ export function SpotifyCard3d({ lyrics: supplied, className = '' }: VisualizerTh
         </div>
         <div aria-hidden="true" className={`${amber.light} ${styles.sleeveHalo}`} />
         <div aria-hidden="true" className={`${amber.light} ${styles.sleeveRim}`} />
-        <AnimatePresence mode="wait"><motion.div key={track.albumArt || 'empty'} initial={{ opacity: 0, rotateY: reduced ? 0 : -20 }} animate={{ opacity: 1, rotateY: 0 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? 0.1 : 0.55 }} className="absolute inset-0 overflow-hidden rounded-md border border-white/25 bg-[#171820] shadow-[0_30px_80px_rgba(0,0,0,.7)]" style={{ transformStyle: 'preserve-3d' }}>
-          {track.albumArt && <img src={track.albumArt} alt={track.album || track.title} className="h-full w-full object-cover" />}
+        <AnimatePresence mode="wait"><motion.div key={cover.key || 'empty'} initial={{ opacity: 0, rotateY: reduced ? 0 : -20 }} animate={{ opacity: 1, rotateY: 0 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? 0.1 : 0.55 }} className="absolute inset-0 overflow-hidden rounded-md border border-white/25 bg-[#171820] shadow-[0_30px_80px_rgba(0,0,0,.7)]" style={{ transformStyle: 'preserve-3d' }}>
+          {track.albumArt && <><img src={cover.source} alt={track.album || track.title} className="h-full w-full object-cover" />
+          {cover.overlay("h-full w-full object-cover")}</>}
           <div aria-hidden="true" className={styles.edge} />
           {isHiddenWorldActive && euphonicaObs && !reduced && (
             <div

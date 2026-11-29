@@ -18,7 +18,7 @@ function cleanName(raw: unknown) {
     .replace(/[\u0000-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/g, ' ')
     .trim()
     .slice(0, 80);
-  return cleaned || 'Listener';
+  return /@|https?:/i.test(cleaned) ? 'Listener' : cleaned || 'Listener';
 }
 
 export async function POST(req: Request) {
@@ -30,13 +30,26 @@ export async function POST(req: Request) {
 
   const site = process.env.NEXT_PUBLIC_SITE_URL;
   const origin = req.headers.get('origin');
-  if (site && origin && origin !== new URL(site).origin) return result(403);
+  if (!site || origin !== new URL(site).origin) return result(403);
 
   let body: { type?: unknown; token?: unknown; durationSec?: unknown };
   try {
-    const raw = await req.text();
+    const reader = req.body?.getReader();
+    if (!reader) return result(400);
+    const decoder = new TextDecoder();
+    let raw = '';
+    let size = 0;
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      size += chunk.value.byteLength;
+      if (size > 16384) { await reader.cancel(); return result(400); }
+      raw += decoder.decode(chunk.value, {stream: true});
+    }
+    raw += decoder.decode();
     if (!raw || raw.length > 16384) return result(400);
     body = JSON.parse(raw);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return result(400);
   } catch {
     return result(400);
   }
@@ -56,13 +69,17 @@ export async function POST(req: Request) {
 
   try {
     const supabase = createClient(url, anon, {
+      global: { headers: { Authorization: 'Bearer ' + jwt } },
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     });
     const { data, error } = await supabase.auth.getUser(jwt);
     const user = data.user;
     if (error || !user) return result(401);
 
-    const name = cleanName(user.user_metadata?.full_name || user.user_metadata?.name || user.email);
+    const admission = await supabase.rpc('gk_allow_activity');
+    if (admission.error) return result(503);
+    if (!admission.data) return result(429);
+    const name = cleanName(user.user_metadata?.full_name || user.user_metadata?.name);
     const providerRaw = String(user.app_metadata?.provider || 'account').trim();
     const provider = providerRaw ? providerRaw.charAt(0).toUpperCase() + providerRaw.slice(1) : 'Account';
 

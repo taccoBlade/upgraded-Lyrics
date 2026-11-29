@@ -1,4 +1,5 @@
 'use client';
+import { CrossfadeSetting } from '@/components/player/CrossfadeSetting';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, UserRound, X } from 'lucide-react';
 import { accountClient, googleLogin } from '@/lib/account/client';
@@ -293,6 +294,10 @@ export function LoginGateModal() {
                     </div>
                   </section>
 
+                  <section className="space-y-2">
+                    <h2 className="text-xs font-semibold text-neutral-400">Playback</h2>
+                    <CrossfadeSetting />
+                  </section>
                   <section className={styles.section} aria-labelledby="lib-heading">
                     <h2 id="lib-heading" className={styles.sectionTitle}>LIBRARY</h2>
                     <button className={styles.actionRow} onClick={() => setView('merge')}>

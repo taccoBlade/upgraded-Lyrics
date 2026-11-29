@@ -16,6 +16,9 @@ select pg_temp.denied('insert into public.gk_library_records default values');
 select pg_temp.denied('update public.gk_library_records set data=data');
 select pg_temp.denied('delete from public.gk_library_records');
 select pg_temp.denied('select public.gk_claim_alerts()');
+select pg_temp.denied('select public.gk_allow_activity()');
+select pg_temp.denied('select * from public.gk_library_versions');
+select pg_temp.denied('select * from public.gk_profiles');
 reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
@@ -58,4 +61,27 @@ begin
 end $$;
 select pg_temp.denied('select * from gatekeep_private.outbox');
 select pg_temp.denied('select public.gk_claim_alerts()');
+do $$
+declare me uuid:=auth.uid(); rev bigint; value jsonb;
+begin
+  if exists(select 1 from public.gk_profiles where owner_id<>me)
+    or exists(select 1 from public.gk_library_versions where owner_id<>me)
+    then raise exception 'Foreign account metadata visible'; end if;
+  if not public.gk_allow_activity() or public.gk_allow_activity()
+    then raise exception 'Activity rate limit failed'; end if;
+  select revision into strict rev from public.gk_library_versions where owner_id=me;
+  foreach value in array array['0','1','3','6','9','12']::jsonb[] loop
+    rev:=public.gk_commit_library(me,rev,gen_random_uuid(),jsonb_build_array(jsonb_build_object(
+      'collection','preferences','id','crossfadeSeconds','data',jsonb_build_object('key','crossfadeSeconds','value',value))));
+  end loop;
+  foreach value in array array['-1','13','1.5','null','"6"']::jsonb[] loop
+    begin
+      perform public.gk_commit_library(me,rev,gen_random_uuid(),jsonb_build_array(jsonb_build_object(
+        'collection','preferences','id','crossfadeSeconds','data',jsonb_build_object('key','crossfadeSeconds','value',value))));
+      raise exception 'Invalid crossfade accepted';
+    exception when raise_exception then
+      if sqlerrm <> 'Invalid library record' then raise; end if;
+    end;
+  end loop;
+end $$;
 rollback;

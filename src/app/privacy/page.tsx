@@ -24,7 +24,7 @@ export default function PrivacyPage() {
             stores your profile and private library, including playlists, likes, recent listening,
             playback position, queue and preferences. The browser stores a session and an offline
             library copy. Guest imports require your confirmation. Spotify Connect uses a separate
-            authorization that you can revoke in Spotify.
+            authorization that you can revoke in Spotify. GATEKEEP keeps accounts until deletion is requested, including during periods of inactivity.
           </p>
         </section>
         <section>
@@ -32,7 +32,7 @@ export default function PrivacyPage() {
           <p>
             Where configured, a private Telegram bot tells the operator when someone creates an account.
             The notice contains the display name, provider and time. Returning sign-in notices are
-            optional. The delivery queue retains events for up to 30 days when its scheduled worker
+            optional. When activity notifications are enabled, the operator also receives your display name, sign-in provider and session duration. The delivery queue retains events for up to 30 days when its scheduled worker
             runs. Delivered messages are subject to the operator’s Telegram retention settings.
           </p>
         </section>

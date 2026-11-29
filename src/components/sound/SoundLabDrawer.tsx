@@ -1,4 +1,5 @@
 'use client';
+import { CrossfadeSetting } from '@/components/player/CrossfadeSetting';
 
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
@@ -439,6 +440,10 @@ export function SoundLabDrawer({ isOpen, onClose }: SoundLabDrawerProps) {
               </div>
             </div>
 
+            <section className="space-y-2">
+              <h2 className="text-xs font-semibold text-neutral-400">Playback</h2>
+              <CrossfadeSetting />
+            </section>
             {/* Stage & Output Controls: Preamp, Stereo Balance, Mono Toggle */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {/* Preamp Gain */}

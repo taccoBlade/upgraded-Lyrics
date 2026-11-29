@@ -1,4 +1,5 @@
 'use client';
+import { useCoverDissolve } from '@/components/visualizer/useCoverDissolve';
 
 import React, { useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -22,6 +23,7 @@ export function ThemeBackgroundCover() {
   ].includes(displayedMode);
 
   const albumArt = displayedTrack?.albumArt;
+  const cover = useCoverDissolve(albumArt);
 
   // Background blur opacity depending on theme
   const bgOpacity = useMemo(() => {
@@ -48,7 +50,7 @@ export function ThemeBackgroundCover() {
       <AnimatePresence>
         {Boolean(albumArt) && (
           <motion.div
-            key={`${albumArt}-${displayedMode}`}
+            key={`${cover.key}-${displayedMode}`}
             initial={{ opacity: 0, scale: 1.05 }}
             animate={{ opacity: bgOpacity, scale: 1.0 }}
             exit={{ opacity: 0, scale: 1.0, transition: { duration: 0.6, ease: [0.22, 1, 0.36, 1] } }}
@@ -56,13 +58,14 @@ export function ThemeBackgroundCover() {
             className="absolute inset-0 w-full h-full"
           >
             <img
-              src={albumArt}
+              src={cover.source}
               alt=""
               className="h-full w-full object-cover blur-[80px] saturate-125 scale-110 pointer-events-none"
               onError={(e) => {
                 (e.currentTarget as HTMLElement).style.display = 'none';
               }}
             />
+            {cover.overlay("h-full w-full object-cover blur-[80px] saturate-125 scale-110")}
           </motion.div>
         )}
       </AnimatePresence>

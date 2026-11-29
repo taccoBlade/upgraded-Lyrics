@@ -1,4 +1,5 @@
 'use client';
+import { useCoverDissolve } from '@/components/visualizer/useCoverDissolve';
 
 import React, { useEffect, useRef, useMemo, useState, useCallback, memo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -305,6 +306,7 @@ export function AbyssalTrenchTheme({
   const transition = useThemeTransition();
 
   const activeTrack = transition?.displayedTrack || currentTrack;
+  const cover = useCoverDissolve(activeTrack.albumArt);
   const phase = transition?.phase || 'idle';
   const rawLyrics = propLyrics || storeLyrics;
 
@@ -2002,7 +2004,7 @@ export function AbyssalTrenchTheme({
             )}
 
             <motion.div
-              key={activeTrack.albumArt}
+              key={cover.key}
               initial={{ scale: 0.15, opacity: 0, scaleY: 2.2, y: 80 }}
               animate={{ scale: 1, opacity: 0.03, scaleY: 1.0, y: 0 }}
               exit={{
@@ -2016,13 +2018,14 @@ export function AbyssalTrenchTheme({
               className="relative w-96 h-96 rounded-full overflow-hidden blur-[120px]"
             >
               <img
-                src={activeTrack.albumArt}
+                src={cover.source}
                 alt=""
                 className="w-full h-full object-cover"
                 onError={(e) => {
                   (e.currentTarget as HTMLElement).style.display = 'none';
                 }}
               />
+              {cover.overlay("w-full h-full object-cover")}
             </motion.div>
           </div>
         )}

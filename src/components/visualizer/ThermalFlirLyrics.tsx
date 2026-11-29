@@ -1,4 +1,5 @@
 'use client';
+import { useCoverDissolve } from '@/components/visualizer/useCoverDissolve';
 
 import React, { useEffect, useRef, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -149,6 +150,7 @@ export function ThermalFlirLyrics({
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const transition = useThemeTransition();
   const activeTrack = transition.displayedTrack || currentTrack;
+  const cover = useCoverDissolve(activeTrack.albumArt);
   const phase = transition.phase;
 
   const rawLyrics = customLyrics || storeLyrics;
@@ -479,7 +481,7 @@ export function ThermalFlirLyrics({
       <AnimatePresence mode="wait">
         {Boolean(activeTrack?.albumArt) && (
           <motion.div
-            key={activeTrack.albumArt}
+            key={cover.key}
             initial={{ scale: 0.8, opacity: 0, filter: 'blur(10px) brightness(2.5)' }}
             animate={{ scale: 1, opacity: 1, filter: 'blur(0px) brightness(1)' }}
             exit={{
@@ -515,11 +517,12 @@ export function ThermalFlirLyrics({
               >
                 {/* Cryogenic Inverted Heat-Sink Filter Bleeding Directly into Background */}
                 <img
-                  src={activeTrack.albumArt}
+                  src={cover.source}
                   alt={activeTrack.album || activeTrack.title}
                   crossOrigin="anonymous"
                   className="w-full h-full object-cover filter invert hue-rotate-[185deg] contrast-[175%] saturate-[150%] brightness-[1.05] mix-blend-screen transition-all duration-700"
                 />
+                {cover.overlay("w-full h-full object-cover filter invert hue-rotate-[185deg] contrast-[175%] saturate-[150%] brightness-[1.05] mix-blend-screen transition-all duration-700")}
 
                 {/* Sub-Zero Cryogenic Core Glow */}
                 <div className="absolute inset-0 bg-gradient-to-tr from-cyan-500/25 via-transparent to-blue-600/30 mix-blend-color-dodge pointer-events-none" />
