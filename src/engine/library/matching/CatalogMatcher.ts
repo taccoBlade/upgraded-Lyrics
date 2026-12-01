@@ -12,13 +12,14 @@
  * Zero LLMs. 100% deterministic, reproducible, and tested.
  */
 
+import type { ICatalogProvider } from '../../types/catalog';
 import type { GatekeepTrack } from '../../types/track';
 import type { RawImportTrack, MatchedImportTrack, MatchStatus } from '../types';
-import { MonochromeProvider } from '../../catalog/MonochromeProvider';
+import { getNexusRuntime, RecordingMatcher } from '../../nexus';
 
 export interface MatchingOptions {
   concurrency?: number;
-  provider?: MonochromeProvider;
+  provider?: ICatalogProvider;
   signal?: AbortSignal;
   onProgress?: (progress: {
     current: number;
@@ -31,11 +32,11 @@ export interface MatchingOptions {
 }
 
 export class CatalogMatcher {
-  private readonly provider: MonochromeProvider;
+  private readonly provider?: ICatalogProvider;
   private readonly concurrency: number;
 
-  constructor(provider?: MonochromeProvider, concurrency = 3) {
-    this.provider = provider || new MonochromeProvider();
+  constructor(provider?: ICatalogProvider, concurrency = 3) {
+    this.provider = provider;
     this.concurrency = Math.max(1, Math.min(5, concurrency));
   }
 
@@ -219,13 +220,11 @@ export class CatalogMatcher {
     const searchQuery = `${track.title} ${track.artist}`.trim();
 
     try {
-      const searchResult = await this.provider.search({
-        query: searchQuery,
-        limit: 8,
-        signal,
-      });
+      const rawCandidates: readonly GatekeepTrack[] = this.provider
+        ? (await this.provider.search({ query: searchQuery, limit: 8, signal })).tracks
+        : (await getNexusRuntime().discovery.search(searchQuery, { limit: 8, signal })).tracks;
 
-      const candidates = searchResult.tracks as GatekeepTrack[];
+      const candidates = rawCandidates as GatekeepTrack[];
       if (!candidates || candidates.length === 0) {
         return {
           original: track,
@@ -235,12 +234,27 @@ export class CatalogMatcher {
         };
       }
 
-      // Rank all candidates
+      // Rank candidates through both legacy scoreCandidate and strict NEXUS RecordingMatcher guards
       const scored = candidates.map((cand) => {
-        const evaluation = CatalogMatcher.scoreCandidate(track, cand);
+        const legacyEval = CatalogMatcher.scoreCandidate(track, cand);
+        const nexusEval = RecordingMatcher.evaluate(
+          {
+            title: track.title,
+            artist: track.artist,
+            album: track.album,
+            durationMs: track.durationMs,
+            isrc: track.isrc,
+            spotifyId: track.spotifyId,
+          },
+          cand
+        );
+        const versionConflict =
+          legacyEval.versionConflict ||
+          (!nexusEval.accepted && nexusEval.rejectReason ? nexusEval.rejectReason : null);
         return {
           candidate: cand,
-          ...evaluation,
+          score: Math.max(legacyEval.score, nexusEval.accepted ? nexusEval.confidence : 0),
+          versionConflict,
         };
       });
 

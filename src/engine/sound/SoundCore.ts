@@ -292,20 +292,20 @@ export class SoundCore implements ISoundCore {
 
     let corsValid = expectedCORS && !this.sourceAttachFailed;
 
-    // Fast-path for same-origin & trusted origins; preflight abortable check for untrusted CDN streams
+    // Fast-path for same-origin & known non-CORS legacy origins; preflight abortable check for CDN streams
     if (corsValid && typeof fetch !== 'undefined' && typeof window !== 'undefined') {
       let isSameOrigin = false;
-      let nativeCatalog = false;
+      let nonCorsLegacyHost = false;
       try {
         const parsed = new URL(streamUrl, window.location.origin);
         isSameOrigin = parsed.origin === window.location.origin;
-        nativeCatalog = parsed.origin === 'https://tracks.monochrome.st';
+        nonCorsLegacyHost = parsed.hostname === 'tracks.monochrome.st';
       } catch {
         isSameOrigin = streamUrl.startsWith('/');
       }
 
-      if (nativeCatalog) {
-        // This host serves playable media without cross-origin analysis headers.
+      if (nonCorsLegacyHost) {
+        // Known un-headered host uses native audio path to prevent Web Audio zeroing.
         corsValid = false;
       } else if (isSameOrigin) {
         corsValid = true;

@@ -12,6 +12,7 @@ import {
   findAlternateStreamFallback,
   resolveNextPreloadTrack,
 } from '@/engine/catalog/streamFallback';
+import { getNexusRuntime } from '@/engine/nexus';
 
 const STALL_ZERO_WATCHDOG_MS = 5000;
 
@@ -271,7 +272,7 @@ export function AudioController() {
         }
 
         const qTrack = latest.queue.find((t) => t.id === trackId);
-        // If playback stayed stuck at 0:00 past 5s, immediately race alternate sources (JioSaavn 320 / HiFi mirrors / Audius)
+        // If playback stayed stuck at 0:00 past 5s, resolve through NEXUS first before legacy fallbacks
         if (!audiusFallbackTriedRef.current && latest.currentTrack.title && qTrack?.provider !== 'audius' && qTrack?.provider !== 'demo') {
           audiusFallbackTriedRef.current = true;
           fallbackInFlightRef.current = true;
@@ -282,7 +283,21 @@ export function AudioController() {
           }
           void (async () => {
             try {
-              const alt = await findAlternateStreamFallback(latest.currentTrack);
+              const trackForNexus = qTrack ?? {
+                id: latest.currentTrack.id,
+                title: latest.currentTrack.title,
+                artist: latest.currentTrack.artist,
+                album: latest.currentTrack.album,
+                albumArt: latest.currentTrack.albumArt,
+                durationMs: latest.durationMs || 0,
+                palette: ['#18181b', '#27272a', '#3f3f46', '#52525b'] as [string, string, string, string],
+                provider: latest.currentTrack.id.startsWith('monochrome:') ? 'monochrome' : 'audius',
+                audioSrc: latest.currentTrack.audioSrc,
+              };
+              const nexusRes = await getNexusRuntime().resolver.resolvePlayableStream(trackForNexus);
+              const alt = nexusRes.ok
+                ? { url: nexusRes.stream.streamUrl, expectedCORS: nexusRes.stream.requiresCORS }
+                : await findAlternateStreamFallback(latest.currentTrack);
               const after = usePlayerStore.getState();
               if (
                 routeRequestIdRef.current !== requestId ||
@@ -297,11 +312,13 @@ export function AudioController() {
                 await recoverStreamUrl(alt.url, alt.expectedCORS, trackId, requestId, 0);
                 return;
               }
-              // No alternate catalog hit: nudge a single fresh primary reconnect if no retry timer is pending
-              const primarySrc = after.currentTrack.audioSrc || routedSrcRef.current;
-              if (!retryTimerRef.current && primarySrc) {
-                await recoverStreamUrl(primarySrc, false, trackId, requestId, 0);
-              }
+              after.setIsBuffering(false);
+              after.setIsPlaying(false);
+              after.setPlaybackError(
+                !nexusRes.ok
+                  ? nexusRes.message
+                  : 'Upstream catalog temporarily unavailable — track preserved safely.'
+              );
             } finally {
               if (routeRequestIdRef.current === requestId) {
                 fallbackInFlightRef.current = false;
@@ -366,13 +383,50 @@ export function AudioController() {
 
     void (async () => {
       try {
+        const nexusRuntime = getNexusRuntime();
+        let resolvedSrc = rawSrc;
+        let resolvedCORS = expectedCORS;
+
+        // Guard quarantined/offline legacy Monochrome tracks before stalling the media element
+        const isQuarantinedLegacy =
+          rawSrc.startsWith('https://tracks.monochrome.st') ||
+          currentTrack.id.startsWith('monochrome:');
+        if (isQuarantinedLegacy && !nexusRuntime.healthMonitor.canAttempt('monochrome')) {
+          const storeSnapshot = usePlayerStore.getState();
+          const curTrack = storeSnapshot.currentTrack;
+          const resolved = await nexusRuntime.resolver.resolvePlayableStream(
+            matchingQueueTrack ?? {
+              id: curTrack.id,
+              title: curTrack.title,
+              artist: curTrack.artist,
+              album: curTrack.album,
+              albumArt: curTrack.albumArt,
+              durationMs: storeSnapshot.durationMs || 0,
+              palette: ['#18181b', '#27272a', '#3f3f46', '#52525b'],
+              provider: 'monochrome',
+              audioSrc: rawSrc,
+            }
+          );
+          if (routeRequestIdRef.current !== requestId) return;
+          if (!resolved.ok) {
+            const latest = usePlayerStore.getState();
+            latest.setIsBuffering(false);
+            latest.setIsPlaying(false);
+            latest.setPlaybackError(resolved.message);
+            return;
+          }
+          resolvedSrc = resolved.stream.streamUrl;
+          resolvedCORS = resolved.stream.requiresCORS;
+          routedSrcRef.current = resolvedSrc;
+        }
+
         const soundCore = await ensureSoundCoreInitialized();
         if (!soundCore || routeRequestIdRef.current !== requestId) return;
         if (usePlayerStore.getState().mode !== 'demo') return;
 
         // Give the media element exclusive use of the connection during startup.
         // Its range requests support progressive playback and browser caching.
-        await soundCore.routeStream(rawSrc, expectedCORS);
+        await soundCore.routeStream(resolvedSrc, resolvedCORS);
         if (routeRequestIdRef.current !== requestId) return;
         if (usePlayerStore.getState().mode !== 'demo') return;
 
@@ -759,8 +813,12 @@ export function AudioController() {
 
       const primarySrc = state.currentTrack.audioSrc || routedSrcRef.current;
       const isMonochromePrimary = primarySrc.startsWith('https://tracks.monochrome.st');
-      // 1 fast retry (1.2s) for transient hiccups, then failover to JioSaavn/HiFi/Audius, else spaced cooldown retries
-      const retryDelays = isMonochromePrimary ? [1200, 2500, 4500, 8000] : resumePos > 2 ? [800] : [];
+      // Guard dead Monochrome origins with NEXUS circuit breaker while retaining transient backoff contract
+      const retryDelays = isMonochromePrimary
+        ? (getNexusRuntime().healthMonitor.canAttempt('monochrome') ? [1200, 2500, 4500, 8000] : [])
+        : resumePos > 2
+          ? [800]
+          : [];
 
       const schedulePrimaryRetry = (attemptIdx: number) => {
         const delayMs = retryDelays[attemptIdx];
@@ -789,14 +847,28 @@ export function AudioController() {
         if (schedulePrimaryRetry(retryAttemptRef.current)) return;
       }
 
-      // Next race JioSaavn 320 kbps AAC, Monochrome HiFi mirrors, and Audius in parallel
+      // Resolve alternate stream through approved NEXUS providers first
       if (!audiusFallbackTriedRef.current && state.currentTrack.title && qTrack?.provider !== 'audius' && qTrack?.provider !== 'demo') {
         audiusFallbackTriedRef.current = true;
         fallbackInFlightRef.current = true;
         state.setIsBuffering(true);
         void (async () => {
           try {
-            const alt = await findAlternateStreamFallback(state.currentTrack);
+            const trackForNexus = qTrack ?? {
+              id: state.currentTrack.id,
+              title: state.currentTrack.title,
+              artist: state.currentTrack.artist,
+              album: state.currentTrack.album,
+              albumArt: state.currentTrack.albumArt,
+              durationMs: state.durationMs || 0,
+              palette: ['#18181b', '#27272a', '#3f3f46', '#52525b'] as [string, string, string, string],
+              provider: state.currentTrack.id.startsWith('monochrome:') ? 'monochrome' : 'audius',
+              audioSrc: state.currentTrack.audioSrc,
+            };
+            const nexusRes = await getNexusRuntime().resolver.resolvePlayableStream(trackForNexus);
+            const alt = nexusRes.ok
+              ? { url: nexusRes.stream.streamUrl, expectedCORS: nexusRes.stream.requiresCORS }
+              : await findAlternateStreamFallback(state.currentTrack);
             const latest = usePlayerStore.getState();
             if (routeRequestIdRef.current !== requestIdAtError || latest.mode !== 'demo' || latest.currentTrack.id !== trackIdAtError) {
               return;
@@ -810,7 +882,11 @@ export function AudioController() {
             }
             latest.setIsBuffering(false);
             latest.setIsPlaying(false);
-            latest.setPlaybackError('Audio stream is rate-limited or unavailable right now.');
+            latest.setPlaybackError(
+              !nexusRes.ok
+                ? nexusRes.message
+                : 'Audio stream is rate-limited or unavailable right now.'
+            );
           } finally {
             if (routeRequestIdRef.current === requestIdAtError) {
               fallbackInFlightRef.current = false;

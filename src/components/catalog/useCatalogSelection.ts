@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { BATHROOM_VIBES_TRACKS } from '@/data/demoTracks';
 import { MonochromeProvider, type MonochromeRelease } from '@/engine/catalog/MonochromeProvider';
+import { getNexusRuntime } from '@/engine/nexus';
 import type { GatekeepTrack } from '@/engine/types';
 
 export const catalog = new MonochromeProvider();
@@ -56,37 +57,38 @@ export function useCatalogSelection(open: boolean, query: string, presetIndex: n
     setSelection(empty);
     async function search() {
       const { signal } = controller;
+      const runtime = getNexusRuntime();
       const terms = query ? [query] : presets[presetIndex].queries;
-      const results = await Promise.allSettled(terms.map(term =>
-        catalog.search({ query: term, limit: query ? 24 : 8, signal }, true)));
+      const results = await Promise.allSettled(
+        terms.map((term) => runtime.discovery.search(term, { limit: query ? 24 : 8, signal }))
+      );
       if (signal.aborted) return;
-      const found = results.flatMap(r => r.status === 'fulfilled' ? [r.value] : []);
+      const found = results.flatMap((r) => (r.status === 'fulfilled' && r.value.tracks.length > 0 ? [r.value] : []));
       if (!found.length) {
         const key = query.toLowerCase();
-        const tracks = localTracks.filter(t => [t.title, t.album, t.artist].some(v => v.toLowerCase().includes(key)));
+        const tracks = localTracks.filter((t) =>
+          [t.title, t.album, t.artist].some((v) => v.toLowerCase().includes(key))
+        );
         setSelection({ tracks, albums: [], total: tracks.length, local: true });
       } else {
         const mixed = new Map<string, GatekeepTrack>();
-        const longest = Math.max(...found.map(r => r.tracks.length));
+        const longest = Math.max(...found.map((r) => r.tracks.length));
         for (let index = 0; index < longest; index++) {
           for (const result of found) {
             const track = result.tracks[index];
             if (track && !mixed.has(track.id)) mixed.set(track.id, track);
           }
         }
-        const sortedReleases = terms
-          .flatMap(term => catalog.getCachedReleases(term))
-          .sort((a, b) => {
-            const da = a.releaseDate ? Date.parse(a.releaseDate) || 0 : 0;
-            const db = b.releaseDate ? Date.parse(b.releaseDate) || 0 : 0;
-            return db - da;
-          });
-        const albums = new Map<string, MonochromeRelease>();
-        for (const rel of sortedReleases) {
-          if (!albums.has(rel.id)) albums.set(rel.id, rel);
-          if (!query && albums.size >= 16) break;
-        }
-        setSelection({ tracks: query ? found[0].tracks : [...mixed.values()], albums: [...albums.values()], total: query ? found[0].total : mixed.size, local: false });
+        const onlyDemoHits = [...mixed.values()].every((t) => t.provider === 'demo');
+        const hasOfflineBanner = results.some(
+          (r) => r.status === 'fulfilled' && r.value.availabilityStatus === 'provider_unavailable'
+        );
+        setSelection({
+          tracks: query ? found[0].tracks : [...mixed.values()],
+          albums: [],
+          total: query ? found[0].total : mixed.size,
+          local: onlyDemoHits && hasOfflineBanner,
+        });
       }
       setLoading(false);
     }
@@ -101,11 +103,18 @@ export function useCatalogSelection(open: boolean, query: string, presetIndex: n
     setPaging(true);
     setPageError(false);
     try {
-      const result = await catalog.search({ query, offset: selection.tracks.length, limit: 24, signal }, true);
-      if (!signal.aborted) setSelection(prev => ({
-        ...prev, tracks: [...prev.tracks, ...result.tracks],
-        total: result.tracks.length ? result.total : prev.tracks.length,
-      }));
+      const result = await getNexusRuntime().discovery.search(query, {
+        offset: selection.tracks.length,
+        limit: 24,
+        signal,
+      });
+      if (!signal.aborted) {
+        setSelection((prev) => ({
+          ...prev,
+          tracks: [...prev.tracks, ...result.tracks],
+          total: result.tracks.length ? result.total : prev.tracks.length,
+        }));
+      }
     } catch {
       if (!signal.aborted) setPageError(true);
     } finally {

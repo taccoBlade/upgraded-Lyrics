@@ -14,6 +14,7 @@ import { saveTheme } from '@/lib/account/themes';
 import { getThemeMeta } from '@/components/visualizer/themes/ThemeRegistry';
 import { usePlayerStore, THEME_MODES } from '@/stores/usePlayerStore';
 import { useAccountFeatureAccess } from '@/lib/account/entitlements';
+import { OwnerNexusDiagnosticsPanel } from './OwnerNexusDiagnosticsPanel';
 import styles from './Profile.module.css';
 
 export function ProfileButton() {
@@ -57,7 +58,7 @@ export function ProfileButton() {
 export function LoginGateModal() {
   const { user, status } = useIdentity();
   const [open, setOpen] = useState(false),
-    [view, setView] = useState<'profile' | 'settings' | 'merge' | 'delete'>('profile');
+    [view, setView] = useState<'profile' | 'settings' | 'merge' | 'delete' | 'nexus'>('profile');
   const [message, setMessage] = useState(''),
     [busy, setBusy] = useState(false),
     [confirm, setConfirm] = useState('');
@@ -68,6 +69,7 @@ export function LoginGateModal() {
   const toggleOledProtocol = usePlayerStore((s) => s.toggleOledProtocol);
   const setIsMomentsDrawerOpen = usePlayerStore((s) => s.setIsMomentsDrawerOpen);
   const canUseTheMoment = useAccountFeatureAccess('theMoment');
+  const canUseNexusDiagnostics = useAccountFeatureAccess('nexusDiagnostics');
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const show = () => {
@@ -169,6 +171,21 @@ export function LoginGateModal() {
           <span className={styles.actionRight}>Open</span>
         </button>
       )}
+      {canUseNexusDiagnostics && user && (
+        <button
+          type="button"
+          className={styles.actionRow}
+          onClick={() => setView('nexus')}
+        >
+          <span>
+            <span>NEXUS Infrastructure Diagnostics</span>
+            <span className={styles.actionMeta}>
+              Owner-only provider health, latency &amp; library migration audit
+            </span>
+          </span>
+          <span className={styles.actionRight}>Open</span>
+        </button>
+      )}
       <button
         type="button"
         className={styles.actionRow}
@@ -216,9 +233,11 @@ export function LoginGateModal() {
                 ? 'Account settings'
                 : view === 'merge'
                   ? 'Merge guest library?'
-                  : view === 'delete'
-                    ? 'Delete account?'
-                    : String(user.user_metadata.full_name || 'Your account')}
+                  : view === 'nexus'
+                    ? 'NEXUS Diagnostics'
+                    : view === 'delete'
+                      ? 'Delete account?'
+                      : String(user.user_metadata.full_name || 'Your account')}
           </h1>
           {user && (
             <span className={styles.syncBadge} role="status">
@@ -428,6 +447,7 @@ export function LoginGateModal() {
                   </button>
                 </>
               )}
+              {view === 'nexus' && canUseNexusDiagnostics && <OwnerNexusDiagnosticsPanel />}
               {status === 'Conflicting edits' && (
                 <>
                   <p>

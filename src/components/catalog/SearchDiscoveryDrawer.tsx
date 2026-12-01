@@ -4,6 +4,7 @@ import { memo, useCallback, useEffect, useRef, useState, type KeyboardEvent } fr
 import { ArrowRight, ArrowUpRight, Play } from 'lucide-react';
 import type { GatekeepTrack } from '@/engine/types';
 import { SpotifyParser } from '@/engine/library/importer/SpotifyParser';
+import { FlowPlanner, getNexusRuntime } from '@/engine/nexus';
 import { useLibraryStore } from '@/stores/useLibraryStore';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { LibraryView } from '@/components/library/LibraryView';
@@ -98,19 +99,31 @@ export const SearchDiscoveryDrawer = memo(function SearchDiscoveryDrawer({ isOpe
     window.setTimeout(() => {
       const current = usePlayerStore.getState();
       if (current.mode !== 'demo' || current.currentTrack.id !== track.id) return;
-      void Promise.all(terms.map((term, i) => catalog.search({ query: term, limit: i ? 8 : 12 })))
-        .then(results => {
+      void Promise.all(terms.map((term, i) => getNexusRuntime().discovery.search(term, { limit: i ? 8 : 12 })))
+        .then((results) => {
           const state = usePlayerStore.getState();
-          if (state.mode !== 'demo' || state.currentTrack.id !== track.id || !state.queue.some(t => t.id === track.id)) return;
-          const seen = new Set(state.queue.map(t => t.id));
-          let added = 0;
-          for (const t of results.flatMap(result => result.tracks)) {
-            if (seen.has(t.id)) continue;
-            seen.add(t.id);
-            state.addToQueue(t);
-            if (++added === 8) break;
+          if (state.mode !== 'demo' || state.currentTrack.id !== track.id || !state.queue.some((t) => t.id === track.id)) return;
+          const seen = new Set(state.queue.map((t) => t.id));
+          const pool = results
+            .flatMap((result) => result.tracks)
+            .filter((t) => !seen.has(t.id) && (seen.add(t.id), true));
+
+          let cursor: GatekeepTrack = track;
+          const ordered: GatekeepTrack[] = [];
+          const remaining = [...pool];
+          while (remaining.length > 0 && ordered.length < 8) {
+            const pick = FlowPlanner.selectBestNext(cursor, remaining, ordered.map((o) => o.id));
+            if (!pick) break;
+            ordered.push(pick.track);
+            cursor = pick.track;
+            const idx = remaining.indexOf(pick.track);
+            if (idx >= 0) remaining.splice(idx, 1);
           }
-        }).catch(() => {});
+          for (const next of ordered) {
+            state.addToQueue(next);
+          }
+        })
+        .catch(() => {});
     }, 1500);
   }, [tab, onClose]);
 

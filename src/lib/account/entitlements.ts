@@ -2,10 +2,17 @@
 
 import { useIdentity } from '@/lib/account/session';
 
-export type AccountFeature = 'hiddenWorlds' | 'cinematicThemeGallery' | 'theMoment';
+export type AccountFeature =
+  | 'hiddenWorlds'
+  | 'cinematicThemeGallery'
+  | 'theMoment'
+  | 'nexusDiagnostics';
+
+const OWNER_ALLOWLIST = new Set(['saumyaparekh937@gmail.com']);
 
 const FEATURE_EMAIL_ALLOWLIST: Partial<Record<AccountFeature, ReadonlySet<string>>> = {
-  theMoment: new Set(['saumyaparekh937@gmail.com']),
+  theMoment: OWNER_ALLOWLIST,
+  nexusDiagnostics: OWNER_ALLOWLIST,
 };
 
 /**
