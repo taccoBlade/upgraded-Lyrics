@@ -8,6 +8,7 @@ import { getSharedSoundCore } from '@/engine/sound';
 import { getSharedFrameBus, ThrottledReactBridge, RUNTIME_CONSTANTS, clampDeltaTime } from '@/engine/runtime';
 import { SyncCore } from '@/engine/sync';
 import { SeekTransactionController } from '@/engine/playback/SeekTransactionController';
+import { computeEqualPowerGainPair, DEFAULT_FLOW_PRESET } from '@/engine/flow';
 import type { FrameSnapshot } from '@/engine/types/runtime';
 import {
   findAlternateStreamFallback,
@@ -19,8 +20,17 @@ const STALL_ZERO_WATCHDOG_MS = 5000;
 
 export function AudioController() {
   const dspAudioRef = useRef<HTMLAudioElement | null>(null);
+  const deck2AudioRef = useRef<HTMLAudioElement | null>(null);
   const nativeAudioRef = useRef<HTMLAudioElement | null>(null);
   const preloadAudioRef = useRef<HTMLAudioElement | null>(null);
+  const crossfadeRef = useRef<{
+    outgoingTrackId: string;
+    incomingTrackId: string;
+    incomingSrc: string;
+    startTimeMs: number;
+    durationMs: number;
+    targetSlot: 'A' | 'B';
+  } | null>(null);
   const rafIdRef = useRef<number | null>(null);
   const currentTrackIdRef = useRef<string>('');
   const routedSrcRef = useRef<string>('');
@@ -77,7 +87,7 @@ export function AudioController() {
 
     const soundCore = getSharedSoundCore();
     if (!soundCore.state.isInitialized) {
-      await soundCore.initialize(dspAudio, nativeAudio);
+      await soundCore.initialize(dspAudio, nativeAudio, undefined, deck2AudioRef.current ?? undefined);
 
       const storeState = usePlayerStore.getState();
       for (let i = 0; i < 10; i++) {
@@ -123,9 +133,29 @@ export function AudioController() {
     }
   }, []);
 
+  const cancelActiveCrossfade = useCallback(() => {
+    const cf = crossfadeRef.current;
+    if (!cf) return;
+    crossfadeRef.current = null;
+    const soundCore = getSharedSoundCore();
+    const activeSlot = soundCore.getActiveDspSlot();
+    soundCore.setDeckGains(activeSlot === 'A' ? 1 : 0, activeSlot === 'B' ? 1 : 0);
+    const standbyEl = soundCore.getDeckElement(cf.targetSlot);
+    if (standbyEl) {
+      standbyEl.pause();
+      if (typeof standbyEl.removeAttribute === 'function') {
+        standbyEl.removeAttribute('src');
+        if (typeof standbyEl.load === 'function') standbyEl.load();
+      } else {
+        standbyEl.src = '';
+      }
+    }
+  }, []);
+
   // Clean unmount teardown
   useEffect(() => {
     return () => {
+      cancelActiveCrossfade();
       seekTxRef.current.cancelAll('aborted');
       routeRequestIdRef.current += 1;
       isRoutingRef.current = false;
@@ -354,6 +384,7 @@ export function AudioController() {
 
     const rawSrc = currentTrack.audioSrc;
     if (!rawSrc) {
+      cancelActiveCrossfade();
       seekTxRef.current.cancelAll('aborted');
       routeRequestIdRef.current += 1;
       isRoutingRef.current = false;
@@ -367,6 +398,7 @@ export function AudioController() {
     const srcChanged = routedSrcRef.current !== rawSrc;
     if (!trackChanged && !srcChanged) return;
 
+    cancelActiveCrossfade();
     seekTxRef.current.cancelAll('aborted');
     currentTrackIdRef.current = currentTrack.id;
     routedSrcRef.current = rawSrc;
@@ -509,6 +541,7 @@ export function AudioController() {
     })();
 
     return () => {
+      cancelActiveCrossfade();
       seekTxRef.current.cancelAll('aborted');
       routeRequestIdRef.current += 1;
       if (isRoutingRef.current) {
@@ -548,6 +581,7 @@ export function AudioController() {
 
     const activeAudio = getActiveAudio();
     if (seekTarget !== null && activeAudio && mode === 'demo') {
+      cancelActiveCrossfade();
       const requestedMs = seekTarget;
       clearSeekTarget();
       if (Number.isFinite(requestedMs)) {
@@ -650,6 +684,7 @@ export function AudioController() {
         })();
       }
     } else {
+      cancelActiveCrossfade();
       if (stallWatchdogRef.current) {
         clearTimeout(stallWatchdogRef.current);
         stallWatchdogRef.current = null;
@@ -795,8 +830,95 @@ export function AudioController() {
       });
     }
 
+    // 3. FLOW Phase 1: Live Dual-Deck Equal-Power Crossfade & Seamless Handover (CORS/PCM decks only)
+    const activeCf = crossfadeRef.current;
+    if (activeCf) {
+      if (!isActivelyAudible || playerState.mode !== 'demo' || playerState.currentTrack.id !== activeCf.outgoingTrackId) {
+        cancelActiveCrossfade();
+      } else {
+        const elapsed = Math.max(0, timeMs - activeCf.startTimeMs);
+        const progress = elapsed / Math.max(1, activeCf.durationMs);
+        const { outgoingGain, incomingGain } = computeEqualPowerGainPair(progress);
+        soundCore.setDeckGains(
+          activeCf.targetSlot === 'B' ? outgoingGain : incomingGain,
+          activeCf.targetSlot === 'B' ? incomingGain : outgoingGain
+        );
+
+        if (progress >= 1) {
+          const outgoingEl = soundCore.getDeckElement(activeCf.targetSlot === 'A' ? 'B' : 'A');
+          soundCore.setActiveDspSlot(activeCf.targetSlot);
+          soundCore.setDeckGains(activeCf.targetSlot === 'A' ? 1 : 0, activeCf.targetSlot === 'B' ? 1 : 0);
+          if (outgoingEl) {
+            outgoingEl.pause();
+            if (typeof outgoingEl.removeAttribute === 'function') {
+              outgoingEl.removeAttribute('src');
+              if (typeof outgoingEl.load === 'function') outgoingEl.load();
+            } else {
+              outgoingEl.src = '';
+            }
+          }
+          currentTrackIdRef.current = activeCf.incomingTrackId;
+          routedSrcRef.current = activeCf.incomingSrc;
+          lastTrackChangeTimeRef.current = Date.now();
+          lastSyncTimeMsRef.current = 0;
+          hasProgressedRef.current = true;
+          crossfadeRef.current = null;
+          playerState.nextTrack();
+        }
+      }
+    } else if (
+      isActivelyAudible &&
+      playerState.mode === 'demo' &&
+      activeAudio &&
+      activeAudio !== nativeAudioRef.current &&
+      soundCore.state.analysisAvailable &&
+      playerState.repeatMode !== 'track'
+    ) {
+      const trackDurMs =
+        Number.isFinite(activeAudio.duration) && activeAudio.duration > 0
+          ? activeAudio.duration * 1000
+          : playerState.durationMs;
+      if (trackDurMs >= DEFAULT_FLOW_PRESET.minTrackDurationForCrossfadeMs) {
+        const remainingMs = trackDurMs - timeMs;
+        const fadeMs = DEFAULT_FLOW_PRESET.defaultCrossfadeMs;
+        if (remainingMs > 350 && remainingMs <= fadeMs) {
+          const next = resolveNextPreloadTrack(playerState.queue, playerState.queueIndex, playerState.repeatMode);
+          const nextSrc = next?.audioSrc || next?.stream?.streamUrl;
+          if (
+            next &&
+            next.id !== playerState.currentTrack.id &&
+            nextSrc &&
+            !nextSrc.startsWith('https://tracks.monochrome.st') &&
+            next.stream?.requiresCORS !== false
+          ) {
+            const targetSlot: 'A' | 'B' = soundCore.getActiveDspSlot() === 'A' ? 'B' : 'A';
+            const standbyEl = soundCore.getDeckElement(targetSlot);
+            if (standbyEl) {
+              standbyEl.crossOrigin = 'anonymous';
+              standbyEl.volume = 1.0;
+              standbyEl.muted = false;
+              standbyEl.src = nextSrc;
+              standbyEl.currentTime = 0;
+              crossfadeRef.current = {
+                outgoingTrackId: playerState.currentTrack.id,
+                incomingTrackId: next.id,
+                incomingSrc: nextSrc,
+                startTimeMs: timeMs,
+                durationMs: Math.min(fadeMs, Math.max(1000, remainingMs)),
+                targetSlot,
+              };
+              soundCore.setDeckGains(targetSlot === 'B' ? 1 : 0, targetSlot === 'B' ? 0 : 1);
+              void standbyEl.play().catch(() => {
+                cancelActiveCrossfade();
+              });
+            }
+          }
+        }
+      }
+    }
+
     rafIdRef.current = requestAnimationFrame(syncLoop);
-  }, []);
+  }, [cancelActiveCrossfade]);
 
   useEffect(() => {
     rafIdRef.current = requestAnimationFrame(syncLoop);
@@ -1110,6 +1232,21 @@ export function AudioController() {
     <>
       <audio
         ref={dspAudioRef}
+        onLoadedMetadata={handleMetadata}
+        preload="auto"
+        crossOrigin="anonymous"
+        onEnded={handleEnded}
+        onError={handleError}
+        onSeeked={handleSeeked}
+        onWaiting={handleWaiting}
+        onTimeUpdate={handleTimeUpdate}
+        onPlaying={handleAudioPlaying}
+        onPause={handleAudioPause}
+        onCanPlay={handleCanPlay}
+        onCanPlayThrough={handleCanPlay}
+      />
+      <audio
+        ref={deck2AudioRef}
         onLoadedMetadata={handleMetadata}
         preload="auto"
         crossOrigin="anonymous"

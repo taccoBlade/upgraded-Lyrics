@@ -97,7 +97,9 @@ suite('Tier 1 (F75): Sound Lab DSP Graph, Headroom, 4-Band Energy & UI', () => {
 
     core.setPreampGain(6.0);
     const sourceNode = ctx.getCreatedNodes().find((n) => n.nodeKind === 'media-element-source');
-    const preampNode = sourceNode.connectedTo[0];
+    const deckGainNode = sourceNode.connectedTo[0];
+    expect(deckGainNode.nodeKind).toBe('gain');
+    const preampNode = deckGainNode.connectedTo[0];
     expect(preampNode.nodeKind).toBe('gain');
     const filters = ctx.getCreatedNodes().filter((n) => n.nodeKind === 'biquad-filter');
     expect(preampNode.connectedTo.includes(filters[0])).toBe(true);

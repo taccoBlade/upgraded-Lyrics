@@ -6,6 +6,8 @@ import {
   generateEqualPowerCurves,
   validateTransitionPlan,
 } from '../../src/engine/flow/index.ts';
+import { SoundCore } from '../../src/engine/sound/SoundCore.ts';
+import { createM8MockWebAudioEnvironment, createMockMediaElement } from '../helpers/sound-mocks.mjs';
 
 function createMockDeck(id, supportsPCM = true) {
   let loadShouldFail = false;
@@ -216,5 +218,28 @@ suite('Tier 1 (F91): FLOW Phase 1 Shared Dual-Deck Continuity & State Machine', 
     expect(engine.getSnapshot().fallbackCount).toBe(1);
     expect(deckA.isPlaying).toBe(true);
     expect(deckA.gain).toBe(1);
+  });
+
+  test('SoundCore initializes dual-deck GainNodes and swaps active DSP slot cleanly', async () => {
+    const core = new SoundCore();
+    const deckA = createMockMediaElement();
+    const deckB = createMockMediaElement();
+    const nativeEl = createMockMediaElement();
+    const { MockAudioContext } = createM8MockWebAudioEnvironment();
+    const ctx = new MockAudioContext();
+
+    await core.initialize(deckA, nativeEl, ctx, deckB);
+    expect(core.state.isInitialized).toBe(true);
+    expect(core.getDeckElement('A')).toBe(deckA);
+    expect(core.getDeckElement('B')).toBe(deckB);
+
+    await core.routeStream('/demo/a.mp3', true);
+    expect(core.getActiveDspSlot()).toBe('A');
+    expect(core.getActiveElement()).toBe(deckA);
+
+    core.setDeckGains(0.6, 0.8);
+    core.setActiveDspSlot('B');
+    expect(core.getActiveDspSlot()).toBe('B');
+    expect(core.getActiveElement()).toBe(deckB);
   });
 });

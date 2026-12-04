@@ -736,7 +736,7 @@ suite('Tier 2 (B61): Sound Lab Boundaries & Adversarial Guards', () => {
       expect(dspEl.src).toBe('/demo/strict-1.mp3');
       expect(dspEl.paused).toBe(false);
       expect(invalidStateErrors).toBe(0);
-      expect(createMediaElementSourceCalls).toBe(1);
+      expect(createMediaElementSourceCalls).toBe(2);
 
       // Switch track after StrictMode remount -> must remain on dspAudio with zero InvalidStateError
       usePlayerStore.getState().playGatekeepTrack({
@@ -765,7 +765,7 @@ suite('Tier 2 (B61): Sound Lab Boundaries & Adversarial Guards', () => {
       expect(dspEl.src).toBe('/demo/strict-2.mp3');
       expect(dspEl.paused).toBe(false);
       expect(invalidStateErrors).toBe(0);
-      expect(createMediaElementSourceCalls).toBe(1);
+      expect(createMediaElementSourceCalls).toBe(2);
 
       // Verify handleError in spotify mode does NOT mutate src or route fallback stream
       usePlayerStore.getState().setMode('spotify');

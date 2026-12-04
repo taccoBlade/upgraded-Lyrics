@@ -41,6 +41,9 @@ export class SoundCore implements ISoundCore {
 
   private audioCtx: AudioContext | null = null;
   private sourceNode: MediaElementAudioSourceNode | null = null;
+  private sourceNodeB: MediaElementAudioSourceNode | null = null;
+  private deckGainA: GainNode | null = null;
+  private deckGainB: GainNode | null = null;
   private preampGainNode: GainNode | null = null;
   private eqFilters: BiquadFilterNode[] = [];
   private analyserNode: AnalyserNode | null = null;
@@ -49,10 +52,12 @@ export class SoundCore implements ISoundCore {
   private stereoPannerNode: StereoPannerNode | null = null;
   private masterGainNode: GainNode | null = null;
 
-  // Dual-Element Audio Architecture
+  // Dual-Element + Dual-Deck Audio Architecture
   private dspAudio: HTMLAudioElement | null = null;
+  private deck2Audio: HTMLAudioElement | null = null;
   private nativeAudio: HTMLAudioElement | null = null;
   private activeElement: HTMLAudioElement | null = null;
+  private activeDspSlot: 'A' | 'B' = 'A';
 
   private currentBands: EqualizerBand[] = DEFAULT_EQ_BANDS.map((b) => ({ ...b }));
   private isInitialized = false;
@@ -93,6 +98,29 @@ export class SoundCore implements ISoundCore {
     return this.activeElement;
   }
 
+  public getActiveDspSlot(): 'A' | 'B' {
+    return this.activeDspSlot;
+  }
+
+  public getDeckElement(slot: 'A' | 'B'): HTMLAudioElement | null {
+    return slot === 'A' ? this.dspAudio : this.deck2Audio;
+  }
+
+  public setActiveDspSlot(slot: 'A' | 'B'): void {
+    this.activeDspSlot = slot;
+    const el = slot === 'A' ? this.dspAudio : this.deck2Audio;
+    if (el) {
+      this.activeElement = el;
+    }
+  }
+
+  public setDeckGains(gainA: number, gainB: number): void {
+    const safeA = Number.isFinite(gainA) ? Math.max(0, Math.min(1, gainA)) : 1;
+    const safeB = Number.isFinite(gainB) ? Math.max(0, Math.min(1, gainB)) : 0;
+    if (this.deckGainA) this.deckGainA.gain.value = safeA;
+    if (this.deckGainB) this.deckGainB.gain.value = safeB;
+  }
+
   public getAnalyserNode(): AnalyserNode | null {
     return this.analyserNode;
   }
@@ -120,22 +148,29 @@ export class SoundCore implements ISoundCore {
   public async initialize(
     dspAudio: HTMLAudioElement,
     nativeAudio: HTMLAudioElement,
-    customAudioCtx?: AudioContext
+    customAudioCtx?: AudioContext,
+    deck2Audio?: HTMLAudioElement
   ): Promise<void> {
     if (this.isInitialized) return;
 
     this.dspAudio = dspAudio;
+    this.deck2Audio = deck2Audio ?? null;
     this.nativeAudio = nativeAudio;
     this.activeElement = null;
+    this.activeDspSlot = 'A';
     this.analysisAvailable = true;
     this.degradationReason = undefined;
     this.consecutiveSilentFrames = 0;
     this.sourceAttachFailed = false;
 
-    // Keep dspAudio at unity so pre-master-gain AnalyserNode receives full-scale signal
+    // Keep dspAudio and deck2Audio at unity so pre-master-gain AnalyserNode receives full-scale signal
     if (this.dspAudio) {
       this.dspAudio.volume = 1.0;
       this.dspAudio.muted = false;
+    }
+    if (this.deck2Audio) {
+      this.deck2Audio.volume = 1.0;
+      this.deck2Audio.muted = false;
     }
     if (this.nativeAudio) {
       this.nativeAudio.volume = this.masterVolume;
@@ -187,9 +222,27 @@ export class SoundCore implements ISoundCore {
       }
     }
 
-    // 2. Create Preamp GainNode upstream of EQ cascade
+    // 2. Create Preamp GainNode & Dual-Deck GainNodes upstream of EQ cascade
     this.preampGainNode = ctx.createGain();
     this.preampGainNode.gain.value = Math.pow(10, this.preampGainDb / 20);
+    this.deckGainA = ctx.createGain();
+    this.deckGainA.gain.value = 1.0;
+    this.deckGainB = ctx.createGain();
+    this.deckGainB.gain.value = 0.0;
+
+    if (this.deck2Audio && typeof ctx.createMediaElementSource === 'function') {
+      const cachedB = mediaElementSourceCache.get(this.deck2Audio);
+      if (cachedB && cachedB.ctx === ctx) {
+        this.sourceNodeB = cachedB.source;
+      } else {
+        try {
+          this.sourceNodeB = ctx.createMediaElementSource(this.deck2Audio);
+          mediaElementSourceCache.set(this.deck2Audio, { ctx, source: this.sourceNodeB });
+        } catch {
+          this.sourceNodeB = null;
+        }
+      }
+    }
 
     // 3. Create 10 BiquadFilterNodes in series cascade
     this.eqFilters = [];
@@ -202,10 +255,15 @@ export class SoundCore implements ISoundCore {
       this.eqFilters.push(filter);
     }
 
-    // Wire serial cascade: source -> preamp -> filter0 -> filter1 -> ... -> filter9
+    // Wire serial cascade: sourceA -> deckGainA -> preamp, sourceB -> deckGainB -> preamp
     if (this.sourceNode) {
-      this.sourceNode.connect(this.preampGainNode);
+      this.sourceNode.connect(this.deckGainA);
     }
+    this.deckGainA.connect(this.preampGainNode);
+    if (this.sourceNodeB) {
+      this.sourceNodeB.connect(this.deckGainB);
+    }
+    this.deckGainB.connect(this.preampGainNode);
     this.preampGainNode.connect(this.eqFilters[0]);
     for (let i = 0; i < this.eqFilters.length - 1; i++) {
       this.eqFilters[i].connect(this.eqFilters[i + 1]);
@@ -337,7 +395,18 @@ export class SoundCore implements ISoundCore {
     this.consecutiveSilentFrames = 0;
 
     if (corsValid && this.dspAudio) {
-      // Route through DSP pipeline
+      // Route through active DSP deck (resetting standby deck cleanly)
+      this.activeDspSlot = 'A';
+      this.setDeckGains(1.0, 0.0);
+      if (this.deck2Audio) {
+        this.deck2Audio.pause();
+        if (typeof this.deck2Audio.removeAttribute === 'function') {
+          this.deck2Audio.removeAttribute('src');
+          if (typeof this.deck2Audio.load === 'function') this.deck2Audio.load();
+        } else {
+          this.deck2Audio.src = '';
+        }
+      }
       if (this.nativeAudio) {
         this.nativeAudio.pause();
         if (typeof this.nativeAudio.removeAttribute === 'function') {
@@ -358,6 +427,16 @@ export class SoundCore implements ISoundCore {
       this.degradationReason = undefined;
     } else if (this.nativeAudio) {
       // Non-CORS / failing stream: Route to unattached native audio element (Direct to Hardware)
+      this.setDeckGains(1.0, 0.0);
+      if (this.deck2Audio) {
+        this.deck2Audio.pause();
+        if (typeof this.deck2Audio.removeAttribute === 'function') {
+          this.deck2Audio.removeAttribute('src');
+          if (typeof this.deck2Audio.load === 'function') this.deck2Audio.load();
+        } else {
+          this.deck2Audio.src = '';
+        }
+      }
       if (this.dspAudio) {
         this.dspAudio.pause();
         if (typeof this.dspAudio.removeAttribute === 'function') {
@@ -415,7 +494,7 @@ export class SoundCore implements ISoundCore {
     if (
       this.audioCtx?.state === 'running' &&
       this.degradationReason === 'CONTEXT_FAULT' &&
-      this.activeElement === this.dspAudio &&
+      (this.activeElement === this.dspAudio || this.activeElement === this.deck2Audio) &&
       !this.sourceAttachFailed
     ) {
       this.analysisAvailable = true;
@@ -424,7 +503,7 @@ export class SoundCore implements ISoundCore {
     }
 
     const canProbeCorsRecovery =
-      this.activeElement === this.dspAudio &&
+      (this.activeElement === this.dspAudio || this.activeElement === this.deck2Audio) &&
       this.degradationReason === 'CORS_RESTRICTION';
 
     // Fallback if analysis marked unavailable for non-recoverable reasons or missing analyser
@@ -669,6 +748,18 @@ export class SoundCore implements ISoundCore {
     if (this.sourceNode) {
       try { this.sourceNode.disconnect(); } catch {}
       this.sourceNode = null;
+    }
+    if (this.sourceNodeB) {
+      try { this.sourceNodeB.disconnect(); } catch {}
+      this.sourceNodeB = null;
+    }
+    if (this.deckGainA) {
+      try { this.deckGainA.disconnect(); } catch {}
+      this.deckGainA = null;
+    }
+    if (this.deckGainB) {
+      try { this.deckGainB.disconnect(); } catch {}
+      this.deckGainB = null;
     }
     if (this.preampGainNode) {
       try { this.preampGainNode.disconnect(); } catch {}
