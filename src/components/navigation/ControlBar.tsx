@@ -394,8 +394,8 @@ export function ControlBar() {
         </div>
       )}
 
-      {/* Floating Bottom-Left Keyboard Shortcut Trigger */}
-      <div className={`fixed bottom-[8.5rem] sm:bottom-3 left-4 sm:left-8 z-30 pointer-events-auto transition-all duration-300 ${
+      {/* Floating Bottom-Left Keyboard Shortcut Trigger (Desktop only) */}
+      <div className={`hidden sm:block fixed bottom-3 left-8 z-30 pointer-events-auto transition-all duration-300 ${
         isHudVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-95 pointer-events-none'
       }`}>
         <button
@@ -416,10 +416,10 @@ export function ControlBar() {
       {/* Floating Bottom-Right Minimal Bento Up Next (Desktop) */}
       <UpNextBento />
 
-      {/* Mobile-only Bottom-Right Library & Search Controls above the Player Dock */}
+      {/* Mobile-only Top-Left Vault & Music Controls (keeps lower lyrics stage unobstructed like desktop) */}
       <div
-        className={`fixed bottom-[8.25rem] right-3 z-30 flex sm:hidden items-center gap-2 pointer-events-auto transition-all duration-300 ${
-          isHudVisible ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-2 scale-95 pointer-events-none'
+        className={`fixed top-[3.15rem] left-3 z-30 flex sm:hidden items-center gap-1.5 pointer-events-auto transition-all duration-300 ${
+          isHudVisible ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 -translate-y-1 scale-95 pointer-events-none'
         }`}
       >
         <button
@@ -429,12 +429,12 @@ export function ControlBar() {
             playMechanicalClick();
             setIsVaultOpen(true);
           }}
-          className="relative flex items-center justify-center h-9 w-9 rounded-full text-red-200/90 bg-black/70 backdrop-blur-2xl ring-1 ring-red-500/25 shadow-[0_0_16px_rgba(239,68,68,0.14)] winter-frost-subtle hover:text-white hover:ring-red-400/45 transition-all duration-200"
+          className="relative flex items-center justify-center h-7 w-7 rounded-full text-red-200/90 bg-black/70 backdrop-blur-2xl ring-1 ring-red-500/25 shadow-[0_0_16px_rgba(239,68,68,0.14)] winter-frost-subtle hover:text-white hover:ring-red-400/45 transition-all duration-200"
           aria-label="Unreleased Vault"
           title="Unreleased Vault"
           aria-haspopup="dialog"
         >
-          <Archive size={16} strokeWidth={1.6} />
+          <Archive size={13} strokeWidth={1.6} />
           <AmbientUnderglow insetClass="inset-x-1" lineInsetClass="inset-x-2" subtle crimson />
         </button>
 
@@ -444,12 +444,12 @@ export function ControlBar() {
             triggerHaptic('light');
             toggleSearchDrawer();
           }}
-          className="relative flex items-center justify-center gap-1.5 h-9 px-3 rounded-full text-neutral-200 bg-black/70 backdrop-blur-2xl ring-1 ring-white/15 shadow-[0_0_16px_rgba(255,255,255,0.06)] winter-frost-subtle hover:text-white hover:ring-white/30 transition-all duration-200"
+          className="relative flex items-center justify-center gap-1.5 h-7 px-2.5 rounded-full text-neutral-200 bg-black/70 backdrop-blur-2xl ring-1 ring-white/15 shadow-[0_0_16px_rgba(255,255,255,0.06)] winter-frost-subtle hover:text-white hover:ring-white/30 transition-all duration-200"
           title="Frequencies (/)"
           aria-label="Search Online Catalog"
           aria-haspopup="dialog"
         >
-          <Music size={14} strokeWidth={1.7} className="shrink-0" />
+          <Music size={12} strokeWidth={1.7} className="shrink-0" />
           <span aria-hidden="true" className="text-neutral-400">·</span>
           <span className="text-[10px] font-mono font-semibold tracking-wider uppercase">Music</span>
           <AmbientUnderglow insetClass="inset-x-2" lineInsetClass="inset-x-3" />

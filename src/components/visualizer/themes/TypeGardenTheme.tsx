@@ -1119,9 +1119,10 @@ export function TypeGardenTheme({
 
       const precomputeLineSlots = (units: string[]) => {
         if (!st.W || units.length === 0) return { S: 64, slots: [] as Array<{ tx: number; ty: number; tw: number }> };
-        const maxW = st.W * 0.78;
-        const S0 = Math.max(30, Math.min(92, st.H * 0.135));
-        const LH = 1.95;
+        const maxW = st.W * 0.82;
+        const isCompact = st.W < 640;
+        const S0 = Math.max(26, Math.min(92, st.H * 0.135, st.W * 0.135));
+        const LH = isCompact ? 1.72 : 1.95;
         const ws = units.map((ch) => measureChar(ch));
         const wordsList: { sp?: boolean; idx: number[] }[] = [];
         let curW: { idx: number[] } | null = null;
@@ -1164,16 +1165,19 @@ export function TypeGardenTheme({
         let lines = [units.map((_, i) => i)];
         const unit = lineW(lines[0], 1);
         let S = unit > 0 ? Math.min(S0, maxW / unit) : S0;
-        const minComfort = Math.max(24, Math.min(44, st.H * 0.058));
+        const minComfort = isCompact
+          ? Math.max(22, Math.min(34, st.W * 0.085))
+          : Math.max(24, Math.min(44, st.H * 0.058));
         const multi = wordsList.filter((w) => !w.sp).length > 1;
         let wrapped = multi && S < minComfort;
         if (wrapped) {
-          let lo = Math.max(22, st.H * 0.032);
-          let hi = Math.min(S0, st.H * 0.095);
+          let lo = Math.max(18, Math.min(st.H * 0.032, st.W * 0.055));
+          let hi = Math.min(S0, st.H * 0.09, st.W * 0.105);
+          const maxBlockH = isCompact ? st.H * 0.44 : st.H * 0.62;
           for (let k = 0; k < 20; k++) {
             const mid = (lo + hi) / 2;
             const ls = wrapLines(mid);
-            const ok = ls.every((li) => lineW(li, mid) <= maxW) && ls.length * LH * mid <= st.H * 0.64;
+            const ok = ls.every((li) => lineW(li, mid) <= maxW) && ls.length * LH * mid <= maxBlockH;
             if (ok) lo = mid;
             else hi = mid;
           }
@@ -1184,9 +1188,10 @@ export function TypeGardenTheme({
         const slots: Array<{ tx: number; ty: number; tw: number }> = new Array(units.length);
         const n = lines.length;
         const lh = LH * S;
+        const centerY = isCompact ? st.H * 0.46 : st.H / 2;
         lines.forEach((li, k) => {
           let x = st.W / 2 - lineW(li, S) / 2;
-          const y = st.H / 2 + (k - (n - 1) / 2) * lh + 0.33 * S;
+          const y = centerY + (k - (n - 1) / 2) * lh + 0.33 * S;
           li.forEach((idx) => {
             const w = ws[idx] * S;
             slots[idx] = { tx: x + w / 2, ty: y, tw: w };
