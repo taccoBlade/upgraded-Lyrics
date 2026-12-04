@@ -251,7 +251,7 @@ export function ControlBar() {
         {/* TOP LEFT: Brand — always visible */}
         <div className="pointer-events-auto flex items-center gap-2 sm:gap-3">
           <div className="flex items-center gap-1.5 sm:gap-2">
-            <span className="text-[11px] sm:text-xs font-mono font-bold tracking-[0.25em] text-white">GATEKEEP.</span>
+            <span className="winter-frost-logo text-[11px] sm:text-xs font-mono font-bold tracking-[0.25em] text-white">GATEKEEP.</span>
           </div>
         </div>
 
