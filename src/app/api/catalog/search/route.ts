@@ -64,6 +64,38 @@ async function searchVaultCatalog(rawQuery: string) {
   return Response.json({ tracks, releases: [], source: 'vault' });
 }
 
+const UNWANTED_VARIANT_RE =
+  /\b(remix|sped\s*up|slowed|reverb|nightcore|karaoke|tribute|cover|instrumental|8-bit|lofi|bootleg|mashup|edit)\b/i;
+
+function filterAndRankTracks(rawTracks: any[], rawQuery: string): any[] {
+  const queryWantsVariant = UNWANTED_VARIANT_RE.test(rawQuery);
+  const filtered = queryWantsVariant
+    ? rawTracks
+    : rawTracks.filter((item) => {
+        const title = String(item?.title ?? '');
+        const album = String(item?.album ?? item?.releaseTitle ?? '');
+        return !UNWANTED_VARIANT_RE.test(title) && !UNWANTED_VARIANT_RE.test(album);
+      });
+
+  const qNorm = normalizeQuery(rawQuery);
+  if (!qNorm || qNorm === 'top') return filtered;
+  const qTokens = qNorm.split(' ').filter((t) => t.length >= 2);
+  if (qTokens.length === 0) return filtered;
+
+  // Prefer tracks whose artist matches the searched query cleanly
+  return [...filtered].sort((a, b) => {
+    const aArtist = normalizeQuery(
+      Array.isArray(a?.artistNames) ? a.artistNames.join(' ') : String(a?.artist ?? '')
+    );
+    const bArtist = normalizeQuery(
+      Array.isArray(b?.artistNames) ? b.artistNames.join(' ') : String(b?.artist ?? '')
+    );
+    const aExact = aArtist.includes(qNorm) ? 2 : qTokens.every((t) => aArtist.includes(t)) ? 1 : 0;
+    const bExact = bArtist.includes(qNorm) ? 2 : qTokens.every((t) => bArtist.includes(t)) ? 1 : 0;
+    return bExact - aExact;
+  });
+}
+
 // Search metadata route combining NEXUS health/circuit controls with Vault catalog failover.
 export async function GET(request: Request) {
   const denied = await requireAccount(request);
@@ -77,8 +109,8 @@ export async function GET(request: Request) {
   const runtime = getNexusRuntime();
 
   try {
-    // If circuit breaker is tripped (10 Monochrome failures -> 2-day VAULT mode) or NEXUS health blocks Monochrome, use VAULT
-    if ((await shouldUseVaultCatalog()) || !runtime.healthMonitor.canAttempt('monochrome')) {
+    // If circuit breaker is tripped (10 Monochrome failures -> 2-day VAULT mode), use VAULT
+    if (await shouldUseVaultCatalog()) {
       return await searchVaultCatalog(rawQuery);
     }
 
@@ -107,9 +139,13 @@ export async function GET(request: Request) {
         await recordMonochromeFailure();
         return await searchVaultCatalog(rawQuery);
       }
+      const cleanTracks = filterAndRankTracks(tracks, rawQuery);
+      if (cleanTracks.length === 0) {
+        return await searchVaultCatalog(rawQuery);
+      }
       runtime.healthMonitor.recordSuccess('monochrome');
       await recordMonochromeSuccess();
-      return Response.json({ tracks, releases: Array.isArray(releases) ? releases : [], source: 'monochrome' });
+      return Response.json({ tracks: cleanTracks, releases: Array.isArray(releases) ? releases : [], source: 'monochrome' });
     } catch {
       runtime.healthMonitor.recordFailure('monochrome', { category: 'transient_timeout', message: 'Upstream search failed' });
       await recordMonochromeFailure();

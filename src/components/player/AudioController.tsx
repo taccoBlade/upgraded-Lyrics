@@ -387,11 +387,15 @@ export function AudioController() {
         let resolvedSrc = rawSrc;
         let resolvedCORS = expectedCORS;
 
-        // Guard quarantined/offline legacy Monochrome tracks before stalling the media element
+        // Guard quarantined/offline legacy Monochrome tracks only after an observed runtime failure
         const isQuarantinedLegacy =
           rawSrc.startsWith('https://tracks.monochrome.st') ||
           currentTrack.id.startsWith('monochrome:');
-        if (isQuarantinedLegacy && !nexusRuntime.healthMonitor.canAttempt('monochrome')) {
+        if (
+          isQuarantinedLegacy &&
+          nexusRuntime.healthMonitor.getState('monochrome').failureCount > 0 &&
+          !nexusRuntime.healthMonitor.canAttempt('monochrome')
+        ) {
           const storeSnapshot = usePlayerStore.getState();
           const curTrack = storeSnapshot.currentTrack;
           const resolved = await nexusRuntime.resolver.resolvePlayableStream(

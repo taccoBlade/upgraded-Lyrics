@@ -28,6 +28,16 @@ export const localTracks: GatekeepTrack[] = BATHROOM_VIBES_TRACKS.map(
   })
 );
 
+const UNWANTED_VARIANT_RE =
+  /\b(remix|sped\s*up|slowed|reverb|nightcore|karaoke|tribute|cover|instrumental|8-bit|lofi|bootleg|mashup|edit)\b/i;
+
+function filterCleanTracks(tracks: readonly GatekeepTrack[], query: string): readonly GatekeepTrack[] {
+  if (!query || UNWANTED_VARIANT_RE.test(query)) return tracks;
+  return tracks.filter(
+    (t) => !UNWANTED_VARIANT_RE.test(t.title) && !UNWANTED_VARIANT_RE.test(t.album || '')
+  );
+}
+
 interface Selection {
   tracks: readonly GatekeepTrack[];
   albums: MonochromeRelease[];
@@ -59,11 +69,29 @@ export function useCatalogSelection(open: boolean, query: string, presetIndex: n
       const { signal } = controller;
       const runtime = getNexusRuntime();
       const terms = query ? [query] : presets[presetIndex].queries;
-      const results = await Promise.allSettled(
-        terms.map((term) => runtime.discovery.search(term, { limit: query ? 24 : 8, signal }))
+      const monoResults = await Promise.allSettled(
+        terms.map((term) => catalog.search({ query: term, limit: query ? 24 : 8, signal }, true))
       );
       if (signal.aborted) return;
-      const found = results.flatMap((r) => (r.status === 'fulfilled' && r.value.tracks.length > 0 ? [r.value] : []));
+      let found: Array<{ tracks: readonly GatekeepTrack[]; total: number; availabilityStatus?: string }> =
+        monoResults.flatMap((r) => (r.status === 'fulfilled' && r.value.tracks.length > 0 ? [r.value] : []));
+      let usedNexusFallback = false;
+      let hasOfflineBanner = false;
+      if (!found.length) {
+        const nexusResults = await Promise.allSettled(
+          terms.map((term) => runtime.discovery.search(term, { limit: query ? 24 : 8, signal }))
+        );
+        if (signal.aborted) return;
+        found = nexusResults.flatMap((r) => {
+          if (r.status !== 'fulfilled') return [];
+          const clean = filterCleanTracks(r.value.tracks, query);
+          return clean.length > 0 ? [{ ...r.value, tracks: clean, total: clean.length }] : [];
+        });
+        usedNexusFallback = true;
+        hasOfflineBanner = nexusResults.some(
+          (r) => r.status === 'fulfilled' && r.value.availabilityStatus === 'provider_unavailable'
+        );
+      }
       if (!found.length) {
         const key = query.toLowerCase();
         const tracks = localTracks.filter((t) =>
@@ -79,13 +107,24 @@ export function useCatalogSelection(open: boolean, query: string, presetIndex: n
             if (track && !mixed.has(track.id)) mixed.set(track.id, track);
           }
         }
+        const sortedReleases = usedNexusFallback
+          ? []
+          : terms
+              .flatMap((term) => catalog.getCachedReleases(term))
+              .sort((a, b) => {
+                const da = a.releaseDate ? Date.parse(a.releaseDate) || 0 : 0;
+                const db = b.releaseDate ? Date.parse(b.releaseDate) || 0 : 0;
+                return db - da;
+              });
+        const albums = new Map<string, MonochromeRelease>();
+        for (const rel of sortedReleases) {
+          if (!albums.has(rel.id)) albums.set(rel.id, rel);
+          if (!query && albums.size >= 16) break;
+        }
         const onlyDemoHits = [...mixed.values()].every((t) => t.provider === 'demo');
-        const hasOfflineBanner = results.some(
-          (r) => r.status === 'fulfilled' && r.value.availabilityStatus === 'provider_unavailable'
-        );
         setSelection({
           tracks: query ? found[0].tracks : [...mixed.values()],
-          albums: [],
+          albums: [...albums.values()],
           total: query ? found[0].total : mixed.size,
           local: onlyDemoHits && hasOfflineBanner,
         });
@@ -103,11 +142,26 @@ export function useCatalogSelection(open: boolean, query: string, presetIndex: n
     setPaging(true);
     setPageError(false);
     try {
-      const result = await getNexusRuntime().discovery.search(query, {
+      let result = await catalog.search({
+        query,
         offset: selection.tracks.length,
         limit: 24,
         signal,
-      });
+      }, true);
+      if (!result.tracks.length) {
+        const nexusResult = await getNexusRuntime().discovery.search(query, {
+          offset: selection.tracks.length,
+          limit: 24,
+          signal,
+        });
+        result = {
+          ...nexusResult,
+          offset: selection.tracks.length,
+          limit: 24,
+          providerId: 'nexus',
+          latencyMs: 0,
+        };
+      }
       if (!signal.aborted) {
         setSelection((prev) => ({
           ...prev,
