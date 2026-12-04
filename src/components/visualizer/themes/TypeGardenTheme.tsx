@@ -1198,19 +1198,19 @@ export function TypeGardenTheme({
         return { S, slots };
       };
 
-      const pushChar = (ch: string, slot?: { tx: number; ty: number; tw: number }) => {
+      const pushChar = (ch: string, slot?: { tx: number; ty: number; tw: number }, charBirth = clockNow) => {
         const active = lettersRef.current.filter((l) => !l.dead);
         const prev = active[active.length - 1];
         if (ch === ' ') {
           if (prev && prev.ch !== ' ') {
-            prev.cut = clockNow;
-            cutEndGarden(prev, clockNow - prev.birth);
+            prev.cut = charBirth;
+            cutEndGarden(prev, charBirth - prev.birth);
           }
           lettersRef.current.push({
             ch: ' ',
             id: st.uid++,
-            birth: clockNow,
-            tb: clockNow,
+            birth: charBirth,
+            tb: charBirth,
             ws: 0,
             wi: 0,
             prev: null,
@@ -1229,8 +1229,8 @@ export function TypeGardenTheme({
         const letter: GardenLetter = {
           ch,
           id: st.uid++,
-          birth: clockNow,
-          tb: clockNow,
+          birth: charBirth,
+          tb: charBirth,
           ws: sameWord && prev ? prev.ws : ((decoratedWordsRef.current.lineSeed + wordIdx * 7919) >>> 0),
           wi: sameWord && prev ? prev.wi + 1 : 0,
           prev: sameWord && prev ? prev : null,
@@ -1339,7 +1339,7 @@ export function TypeGardenTheme({
           let targetCodeUnits = 0;
 
           if (words.length > 0 && sync.activeWordIndex >= 0) {
-            const wordCharProgress = Math.min(1, Math.max(0.28, sync.wordProgress * 1.35));
+            const wordCharProgress = Math.min(1, Math.max(0, sync.wordProgress * 1.15));
             let searchStart = 0;
             for (let wi = 0; wi <= sync.activeWordIndex; wi++) {
               const wText = words[wi].text;
@@ -1349,7 +1349,7 @@ export function TypeGardenTheme({
                   searchStart = foundIdx + wText.length;
                   targetCodeUnits = searchStart;
                 } else {
-                  const charsInActive = Math.max(1, Math.ceil(wText.length * wordCharProgress));
+                  const charsInActive = Math.floor(wText.length * wordCharProgress);
                   targetCodeUnits = foundIdx + charsInActive;
                 }
               }
@@ -1373,11 +1373,15 @@ export function TypeGardenTheme({
           }
           const slots = precomputedSlotsRef.current.slots;
 
-          // Smooth snappy cadence so fast vocals never lag
+          // Smooth, sub-frame staggered character cascade so typing glides effortlessly
           if (targetUnits > st.typedCharCount) {
-            const stepUnits = Math.min(targetUnits, st.typedCharCount + Math.max(1, Math.ceil(dt / 16)));
+            const pending = targetUnits - st.typedCharCount;
+            const stepUnits = Math.min(targetUnits, st.typedCharCount + Math.max(1, Math.ceil(pending * 0.45)));
+            const count = stepUnits - st.typedCharCount;
+            const span = Math.min(dt, 32);
             for (let u = st.typedCharCount; u < stepUnits; u++) {
-              pushChar(units[u], slots[u]);
+              const offsetRatio = (stepUnits - 1 - u) / Math.max(1, count);
+              pushChar(units[u], slots[u], clockNow - offsetRatio * span);
             }
             st.typedCharCount = stepUnits;
             if (slots.length === 0) {
@@ -1560,8 +1564,12 @@ export function TypeGardenTheme({
 
       for (const l of L) {
         if (l.ch === ' ' || l.x == null || l.y == null) continue;
-        // Crisp typewriter strike reveal (not a mushy spawn fade)
-        const alpha = l.dead ? kd(l) : Math.min(1, Math.max(0.2, (clockNow - l.birth) / 36));
+        // Silky ink-bloom emergence: smooth opacity, micro-lift, and scale settle
+        const rawAge = Math.max(0, clockNow - l.birth);
+        const emerge = eo(Math.min(1, rawAge / 135));
+        const alpha = l.dead ? kd(l) : emerge;
+        const yLift = l.dead ? 0 : (1 - emerge) * (S * 0.08);
+        const charScale = l.dead ? 1 : 0.94 + 0.06 * emerge;
         g.save();
         g.globalAlpha = globalAlpha * Math.max(0, alpha);
         g.font = `700 ${S}px ${FONT_STACK}`;
@@ -1571,29 +1579,20 @@ export function TypeGardenTheme({
           g.shadowColor = 'rgba(0, 0, 0, 0.94)';
           g.shadowBlur = Math.max(10, S * 0.28);
         }
-        // Left-to-right typewriter wipe for multi-char Indic shaped words
+        g.translate(l.x, l.y + yLift);
+        if (charScale !== 1) {
+          g.scale(charScale, charScale);
+        }
+        // Smooth left-to-right ink wipe for multi-char Indic shaped words
         if (!l.dead && l.ch.length > 1 && /[\u0900-\u0D7F]/.test(l.ch) && l.tw) {
-          const wipe = Math.min(1, Math.max(0.18, (clockNow - l.birth) / 220));
+          const wipe = eo(Math.min(1, rawAge / 260));
           g.beginPath();
-          g.rect(l.x - l.tw / 2 - 4, l.y - S * 1.2, (l.tw + 8) * wipe, S * 1.6);
+          g.rect(-l.tw / 2 - 4, -S * 1.2, (l.tw + 8) * wipe, S * 1.6);
           g.clip();
         }
         g.fillStyle = ROSE_NOIR.text;
-        g.fillText(l.ch, l.x, l.y);
+        g.fillText(l.ch, 0, 0);
         g.restore();
-      }
-
-      // Subtle typewriter caret trailing the active letter while the line is still typing
-      if (!inHiddenWorld && curLine?.text && act.length > 0 && st.typedCharCount < segmentBotanicalUnits(curLine.text).length) {
-        const last = act[act.length - 1];
-        if (last.x != null && last.y != null) {
-          const caretX = last.x + (last.tw ?? S * 0.35) * 0.5 + 3;
-          g.save();
-          g.globalAlpha = globalAlpha * (0.45 + 0.35 * Math.sin(wallNow * 0.012));
-          g.fillStyle = ROSE_NOIR.line;
-          g.fillRect(caretX, last.y - S * 0.72, Math.max(1.5, S * 0.025), S * 0.82);
-          g.restore();
-        }
       }
 
       drawLayer(1);
