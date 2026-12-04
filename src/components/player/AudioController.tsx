@@ -7,6 +7,7 @@ import { registerSoundCore } from '@/lib/audioAnalysis';
 import { getSharedSoundCore } from '@/engine/sound';
 import { getSharedFrameBus, ThrottledReactBridge, RUNTIME_CONSTANTS, clampDeltaTime } from '@/engine/runtime';
 import { SyncCore } from '@/engine/sync';
+import { SeekTransactionController } from '@/engine/playback/SeekTransactionController';
 import type { FrameSnapshot } from '@/engine/types/runtime';
 import {
   findAlternateStreamFallback,
@@ -39,6 +40,7 @@ export function AudioController() {
   const retryAttemptRef = useRef<number>(0);
   const throttledBridgeRef = useRef<ThrottledReactBridge>(new ThrottledReactBridge(RUNTIME_CONSTANTS.REACT_BRIDGE_INTERVAL_MS));
   const syncCoreRef = useRef<SyncCore>(new SyncCore());
+  const seekTxRef = useRef<SeekTransactionController>(new SeekTransactionController());
   const frameIndexRef = useRef<number>(0);
   const clockTimeMsRef = useRef<number>(0);
   const lastRafTimeRef = useRef<number>(0);
@@ -49,6 +51,8 @@ export function AudioController() {
   const isMuted = usePlayerStore((s) => s.isMuted);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const seekTarget = usePlayerStore((s) => s.seekTarget);
+  const lyrics = usePlayerStore((s) => s.lyrics);
+  const durationMs = usePlayerStore((s) => s.durationMs);
 
   const eqBandsDb = usePlayerStore((s) => s.eqBandsDb);
   const preampGainDb = usePlayerStore((s) => s.preampGainDb);
@@ -122,6 +126,7 @@ export function AudioController() {
   // Clean unmount teardown
   useEffect(() => {
     return () => {
+      seekTxRef.current.cancelAll('aborted');
       routeRequestIdRef.current += 1;
       isRoutingRef.current = false;
       currentTrackIdRef.current = '';
@@ -349,6 +354,7 @@ export function AudioController() {
 
     const rawSrc = currentTrack.audioSrc;
     if (!rawSrc) {
+      seekTxRef.current.cancelAll('aborted');
       routeRequestIdRef.current += 1;
       isRoutingRef.current = false;
       if (dspAudioRef.current && !dspAudioRef.current.paused) dspAudioRef.current.pause();
@@ -361,6 +367,7 @@ export function AudioController() {
     const srcChanged = routedSrcRef.current !== rawSrc;
     if (!trackChanged && !srcChanged) return;
 
+    seekTxRef.current.cancelAll('aborted');
     currentTrackIdRef.current = currentTrack.id;
     routedSrcRef.current = rawSrc;
     fallbackIdxRef.current = 0;
@@ -446,10 +453,26 @@ export function AudioController() {
         // Apply any seekTarget queued before or during async routeStream + load()
         const postLoadState = usePlayerStore.getState();
         if (postLoadState.seekTarget !== null) {
-          if (Number.isFinite(postLoadState.seekTarget)) {
-            activeAudio.currentTime = Math.max(0, postLoadState.seekTarget) / 1000;
-          }
+          const queuedSeekMs = postLoadState.seekTarget;
           clearSeekTarget();
+          isRoutingRef.current = false;
+          if (Number.isFinite(queuedSeekMs) && queuedSeekMs > 0) {
+            void seekTxRef.current.executeSeek(activeAudio, queuedSeekMs, {
+              shouldPlay: () => {
+                const s = usePlayerStore.getState();
+                return s.mode === 'demo' && s.isPlaying;
+              },
+              fallbackDurationMs: postLoadState.durationMs,
+              onBufferingChange: (buffering) => setIsBuffering(buffering),
+              onSettled: (actualMs) => {
+                lastSyncTimeMsRef.current = actualMs;
+                throttledBridgeRef.current.forceUpdate(actualMs, (t) =>
+                  usePlayerStore.getState().setCurrentTimeMs(t)
+                );
+              },
+            });
+            return;
+          }
         }
 
         isRoutingRef.current = false;
@@ -486,6 +509,7 @@ export function AudioController() {
     })();
 
     return () => {
+      seekTxRef.current.cancelAll('aborted');
       routeRequestIdRef.current += 1;
       if (isRoutingRef.current) {
         currentTrackIdRef.current = '';
@@ -508,7 +532,12 @@ export function AudioController() {
     armZeroStallWatchdog,
   ]);
 
-  // Handle Seek requests (deferred while async routeStream + load() is pending)
+  // Keep SyncCore loaded with authoritative lyrics & duration for 60fps word sync
+  useEffect(() => {
+    syncCoreRef.current.loadLyrics(lyrics, durationMs);
+  }, [lyrics, durationMs]);
+
+  // Handle Seek requests via Precise Seeking Transaction (deferred while async routeStream is pending)
   useEffect(() => {
     const routePending =
       isRoutingRef.current ||
@@ -519,16 +548,26 @@ export function AudioController() {
 
     const activeAudio = getActiveAudio();
     if (seekTarget !== null && activeAudio && mode === 'demo') {
-      if (Number.isFinite(seekTarget)) {
-        const targetSec = Math.max(0, seekTarget) / 1000;
-        activeAudio.currentTime = targetSec;
-        if (usePlayerStore.getState().isPlaying && activeAudio.paused) {
-          activeAudio.play().catch(() => {});
-        }
-      }
+      const requestedMs = seekTarget;
       clearSeekTarget();
+      if (Number.isFinite(requestedMs)) {
+        void seekTxRef.current.executeSeek(activeAudio, requestedMs, {
+          shouldPlay: () => {
+            const s = usePlayerStore.getState();
+            return s.mode === 'demo' && s.isPlaying;
+          },
+          fallbackDurationMs: usePlayerStore.getState().durationMs,
+          onBufferingChange: (buffering) => setIsBuffering(buffering),
+          onSettled: (actualMs) => {
+            lastSyncTimeMsRef.current = actualMs;
+            throttledBridgeRef.current.forceUpdate(actualMs, (t) =>
+              usePlayerStore.getState().setCurrentTimeMs(t)
+            );
+          },
+        });
+      }
     }
-  }, [seekTarget, mode, currentTrack.id, currentTrack.audioSrc, clearSeekTarget, getActiveAudio]);
+  }, [seekTarget, mode, currentTrack.id, currentTrack.audioSrc, clearSeekTarget, getActiveAudio, setIsBuffering]);
 
   // Handle Play / Pause commands in Demo / Online Catalog mode
   useEffect(() => {
@@ -673,18 +712,29 @@ export function AudioController() {
     const deltaTimeMs = clampDeltaTime(rawDelta);
 
     frameIndexRef.current++;
-    // Rule 2 temporal smoothness: advance monotonic clock at 16.667ms only while actively playing (pause freezes narrative clock)
-    if (playerState.isPlaying) {
+    const seekActive = seekTxRef.current.isSeeking;
+    const soundCore = getSharedSoundCore();
+    const activeAudio = playerState.mode === 'demo' ? (soundCore.getActiveElement() ?? dspAudioRef.current) : null;
+
+    // Rule 2 & Single Clock Authority: advance narrative clock only when actively playing audible audio (freeze on pause/buffer/seek)
+    const isActivelyAudible =
+      playerState.isPlaying &&
+      !playerState.isBuffering &&
+      !seekActive &&
+      (playerState.mode !== 'demo' ||
+        (activeAudio !== null && !activeAudio.paused && !activeAudio.seeking && activeAudio.readyState >= 3));
+
+    if (isActivelyAudible) {
       clockTimeMsRef.current += RUNTIME_CONSTANTS.FRAME_BUDGET_MS;
     }
 
     let timeMs = playerState.currentTimeMs;
 
     if (playerState.mode === 'demo') {
-      const soundCore = getSharedSoundCore();
-      const audio = soundCore.getActiveElement() ?? dspAudioRef.current;
-      if (audio && !audio.paused && !audio.seeking) {
-        timeMs = Math.round(audio.currentTime * 1000);
+      if (seekActive) {
+        timeMs = seekTxRef.current.frozenTargetMs;
+      } else if (activeAudio) {
+        timeMs = activeAudio.readyState >= 1 ? Math.round(activeAudio.currentTime * 1000) : 0;
       }
       if (
         soundCore.state.isInitialized &&
@@ -716,11 +766,14 @@ export function AudioController() {
       }
     }
 
-    // 1. Broadcast direct 60 FPS snapshot to all visualizer subscribers
-    const soundCore = getSharedSoundCore();
+    // 1. Broadcast direct 60 FPS snapshot to all visualizer subscribers using authoritative timeMs & line index
     const pulse = soundCore.getAudioEnergy();
     syncCoreRef.current.setSyncOffsetMs(playerState.syncOffsetMs);
-    const sync = syncCoreRef.current.resolveWordSyncState(timeMs, playerState.activeLineIndex);
+    const liveLineIndex =
+      playerState.lyrics.length > 0
+        ? syncCoreRef.current.findActiveLineIndex(timeMs)
+        : playerState.activeLineIndex;
+    const sync = syncCoreRef.current.resolveWordSyncState(timeMs, liveLineIndex);
 
     const snapshot: FrameSnapshot = {
       timeMs,
@@ -733,12 +786,14 @@ export function AudioController() {
     };
     getSharedFrameBus().broadcast(snapshot);
 
-    // 2. Milestone 12: Decoupled low-frequency 10 Hz React bridge for HUD & dock scrubbers
-    throttledBridgeRef.current.tick(timeMs, (throttledTime) => {
-      if (playerState.currentTimeMs !== throttledTime) {
-        playerState.setCurrentTimeMs(throttledTime);
-      }
-    });
+    // 2. Milestone 12: Decoupled low-frequency 10 Hz React bridge (frozen during active seek transactions)
+    if (!seekActive) {
+      throttledBridgeRef.current.tick(timeMs, (throttledTime) => {
+        if (playerState.currentTimeMs !== throttledTime) {
+          playerState.setCurrentTimeMs(throttledTime);
+        }
+      });
+    }
 
     rafIdRef.current = requestAnimationFrame(syncLoop);
   }, []);
@@ -990,6 +1045,7 @@ export function AudioController() {
       const soundCore = getSharedSoundCore();
       const activeAudio = soundCore.getActiveElement() ?? dspAudioRef.current;
       if (audio !== activeAudio) return;
+      if (seekTxRef.current.isSeeking) return;
 
       const state = usePlayerStore.getState();
       if (state.isBuffering && (hasProgressedRef.current || !state.isPlaying)) {
@@ -1036,6 +1092,7 @@ export function AudioController() {
       const soundCore = getSharedSoundCore();
       const activeAudio = soundCore.getActiveElement() ?? dspAudioRef.current;
       if (audio !== activeAudio) return;
+      if (seekTxRef.current.isSeeking) return;
 
       const state = usePlayerStore.getState();
       if (state.mode === 'demo' && state.isPlaying && audio.paused) {
