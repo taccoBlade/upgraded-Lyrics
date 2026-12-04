@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { accountsEnabled, googleLogin } from '@/lib/account/client';
 import { EmailAccountForm } from './EmailAccountForm';
+import { SeasonalSnow } from '@/components/seasonal/Snowfall';
 import styles from './Profile.module.css';
 
 export function SignInGate() {
@@ -17,6 +18,7 @@ export function SignInGate() {
     finally { setBusy(false); }
   }
   return <main className={styles.gate}>
+    <SeasonalSnow standalone />
     <section aria-labelledby="gate-title" className={styles.entry}>
       <h1 id="gate-title">GATEKEEP.</h1>
       <p className={styles.tagline}>

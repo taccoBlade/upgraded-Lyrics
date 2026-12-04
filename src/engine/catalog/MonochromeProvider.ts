@@ -103,42 +103,53 @@ export class MonochromeProvider implements ICatalogProvider {
       this.releaseCache.set(searchTerm.toLowerCase(), parsedReleases);
 
       const tracks: GatekeepTrack[] = rawTracks.map((item) => {
+        const isVault = item.provider === 'vault' || String(item.id || '').startsWith('vault:');
         const trackId = String(item.trackId || item.id);
         const rel = releaseMap.get(String(item.releaseId));
-        const artist = Array.isArray(item.artistNames) && item.artistNames.length > 0
-          ? item.artistNames.join(', ')
-          : (rel && Array.isArray(rel.artistNames) && rel.artistNames.length > 0 ? rel.artistNames.join(', ') : 'Unknown Artist');
+        const artist =
+          typeof item.artist === 'string' && item.artist.trim()
+            ? item.artist
+            : Array.isArray(item.artistNames) && item.artistNames.length > 0
+              ? item.artistNames.join(', ')
+              : rel && Array.isArray(rel.artistNames) && rel.artistNames.length > 0
+                ? rel.artistNames.join(', ')
+                : 'Unknown Artist';
         const title = item.title || 'Untitled Track';
-        const album = item.releaseTitle || rel?.title || 'Single';
-        const albumArt = item.artwork || rel?.artwork || '';
-        const durationMs = typeof item.duration === 'number' && Number.isFinite(item.duration) && item.duration > 0
-          ? item.duration
-          : 180_000;
-        const streamUrl = `${this.apiBase}/track/${trackId}`;
+        const album = item.album || item.releaseTitle || rel?.title || 'Single';
+        const albumArt = item.albumArt || item.artwork || rel?.artwork || '';
+        const rawDur = item.durationMs ?? item.duration;
+        const durationMs =
+          typeof rawDur === 'number' && Number.isFinite(rawDur) && rawDur > 0 ? rawDur : 180_000;
+        const streamUrl =
+          typeof item.src === 'string' && item.src.startsWith('/')
+            ? item.src
+            : `${this.apiBase}/track/${trackId}`;
+        const fullId = isVault ? trackId : `monochrome:${trackId}`;
+        const providerId = isVault ? 'vault' : this.id;
 
         const track: GatekeepTrack = {
-          id: `monochrome:${trackId}`,
+          id: fullId,
           title,
           artist,
           album,
           albumArt,
           durationMs,
           palette: ['#0A0A0F', '#1E1B4B', '#38BDF8', '#F8FAFC'] as [string, string, string, string],
-          vibeTag: item.explicit ? 'Explicit' : 'Hi-Fi FLAC',
-          provider: this.id,
+          vibeTag: item.explicit ? 'Explicit' : isVault ? 'Vault' : 'Hi-Fi FLAC',
+          provider: providerId,
           audioSrc: streamUrl,
           stream: {
             streamUrl,
-            format: 'audio/flac',
-            requiresCORS: true,
+            format: isVault ? `audio/${item.audioFormat === 'mp3' ? 'mpeg' : 'mp4'}` : 'audio/flac',
+            requiresCORS: !isVault,
             isPermitted: true,
-            providerId: this.id,
-            bitrateKbps: 1411,
+            providerId,
+            bitrateKbps: isVault ? 256 : 1411,
           },
         };
 
         this.trackCache.set(trackId, track);
-        this.trackCache.set(`monochrome:${trackId}`, track);
+        this.trackCache.set(fullId, track);
         return track;
       });
 

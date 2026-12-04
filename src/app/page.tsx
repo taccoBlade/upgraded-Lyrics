@@ -19,6 +19,7 @@ import { LoginGateModal } from '@/components/modals/LoginGateModal';
 import { PersistentPlaybackDock } from '@/components/player/PersistentPlaybackDock';
 import { ThemeTransitionOrchestrator } from '@/components/visualizer/ThemeTransitionOrchestrator';
 import { ThemeBackgroundCover } from '@/components/visualizer/ThemeBackgroundCover';
+import { SeasonalSnow } from '@/components/seasonal/Snowfall';
 import { useLibraryStore } from '@/stores/useLibraryStore';
 import { OledProtocolController } from '@/components/oled/OledProtocolController';
 import { MomentsDrawer } from '@/components/moments/MomentsDrawer';
@@ -72,6 +73,9 @@ function PlayerHome({ owner }: { owner: string }) {
       <main data-visualizer={visualizerMode} className="relative min-h-screen w-full overflow-hidden bg-[#050608] text-white selection:bg-white/20">
         {/* Dynamic Background System with bespoke per-theme cover transitions */}
         <ThemeBackgroundCover />
+
+        {/* Subtle Seasonal Winter Snowfall */}
+        <SeasonalSnow />
 
         {/* Global Clean Top Navigation */}
         <ControlBar />

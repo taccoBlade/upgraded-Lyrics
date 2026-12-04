@@ -152,6 +152,71 @@ body {
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
+/* Seasonal Winter Frost: glacial top specular bevel + crystalline corner filigree */
+.winter-frost,
+.winter-frost-subtle {
+  isolation: isolate;
+}
+
+.winter-frost::before,
+.winter-frost-subtle::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: -1;
+}
+
+.winter-frost::before {
+  background: linear-gradient(
+    180deg,
+    rgba(220, 238, 255, 0.075) 0%,
+    rgba(220, 238, 255, 0.018) 34%,
+    transparent 64%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(226, 243, 255, 0.24),
+    inset 0 -1px 0 rgba(186, 220, 255, 0.06);
+}
+
+.winter-frost-subtle::before {
+  background: linear-gradient(
+    180deg,
+    rgba(220, 238, 255, 0.05) 0%,
+    transparent 52%
+  );
+  box-shadow: inset 0 1px 0 rgba(226, 243, 255, 0.17);
+}
+
+.winter-frost::after,
+.winter-frost-subtle::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: -1;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='120' viewBox='0 0 220 120'%3E%3Cg fill='none' stroke='%23e6f4ff' stroke-linecap='round' opacity='0.48'%3E%3Cpath d='M218 6 L176 28 M204 13 L196 3 M194 18 L184 9 M185 23 L177 16 M199 16 L208 26 M189 21 L197 32' stroke-width='0.6'/%3E%3Cpath d='M216 36 L166 56 M201 42 L192 31 M188 47 L178 37 M177 52 L169 44 M195 45 L203 58 M182 50 L189 63' stroke-width='0.5'/%3E%3Cpath d='M214 74 L178 88 M200 79 L194 70 M190 83 L184 76 M196 81 L204 92' stroke-width='0.45'/%3E%3Cpath d='M162 4 L144 20 M153 12 L147 6 M150 15 L157 22' stroke-width='0.45'/%3E%3C/g%3E%3Cg fill='%23eef7ff'%3E%3Ccircle cx='206' cy='22' r='0.8' opacity='0.55'/%3E%3Ccircle cx='182' cy='32' r='0.65' opacity='0.45'/%3E%3Ccircle cx='164' cy='42' r='0.55' opacity='0.35'/%3E%3Ccircle cx='194' cy='62' r='0.7' opacity='0.45'/%3E%3Ccircle cx='172' cy='72' r='0.5' opacity='0.3'/%3E%3Ccircle cx='152' cy='24' r='0.55' opacity='0.32'/%3E%3Ccircle cx='140' cy='44' r='0.45' opacity='0.24'/%3E%3Ccircle cx='209' cy='52' r='0.6' opacity='0.42'/%3E%3Ccircle cx='188' cy='96' r='0.55' opacity='0.32'/%3E%3C/g%3E%3Ccircle cx='197' cy='29' r='0.85' fill='%23ffe6b5' opacity='0.42'/%3E%3Ccircle cx='175' cy='48' r='0.7' fill='%23ffe6b5' opacity='0.3'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right top;
+  background-size: 220px 120px;
+  -webkit-mask-image: radial-gradient(ellipse 46% 120% at 96% 24%, rgba(0, 0, 0, 0.85) 0%, rgba(0, 0, 0, 0.3) 50%, transparent 82%);
+  mask-image: radial-gradient(ellipse 46% 120% at 96% 24%, rgba(0, 0, 0, 0.85) 0%, rgba(0, 0, 0, 0.3) 50%, transparent 82%);
+}
+
+.winter-frost-subtle::after {
+  opacity: 0.55;
+  background-size: 165px 90px;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .winter-frost::after,
+  .winter-frost-subtle::after {
+    opacity: 0.25;
+  }
+}
+
 /* Dynamic Theme-Specific Typography System & Multilingual Fallback */
 .font-theme-lyrics {
   font-family: var(--theme-lyrics-font, var(--font-sans), sans-serif);
@@ -200,6 +265,13 @@ html[data-oled='true'] #lyrics-viewport {
 
 html[data-oled='true'] main > div[aria-hidden='true'] {
   background-color: #000000 !important;
+}
+
+html[data-oled='true'] .winter-frost::before,
+html[data-oled='true'] .winter-frost::after,
+html[data-oled='true'] .winter-frost-subtle::before,
+html[data-oled='true'] .winter-frost-subtle::after {
+  display: none;
 }
 
 html[data-oled='true'] header,

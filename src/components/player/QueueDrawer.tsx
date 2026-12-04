@@ -86,7 +86,7 @@ export function QueueDrawer({ isOpen, onClose }: QueueDrawerProps) {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 100, scale: 0.96 }}
             transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-            className="fixed bottom-20 inset-x-4 md:inset-x-auto md:right-8 md:w-[420px] max-h-[75vh] flex flex-col bg-[#0A0A0E]/95 backdrop-blur-2xl border border-white/10 rounded-2xl shadow-2xl z-50 pointer-events-auto overflow-hidden"
+            className="fixed bottom-20 inset-x-4 md:inset-x-auto md:right-8 md:w-[420px] max-h-[75vh] flex flex-col bg-[#0A0A0E]/90 backdrop-blur-2xl border border-white/15 rounded-2xl shadow-2xl winter-frost-subtle z-50 pointer-events-auto overflow-hidden"
             data-testid="queue-drawer"
           >
             {/* Header */}

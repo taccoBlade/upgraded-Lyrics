@@ -136,6 +136,21 @@ function getTrackLyrics(trackId: string): LyricLine[] {
 
 let activeLyricsAbortController: AbortController | null = null;
 
+function shiftVaultLyricsForIntro(
+  synced: LyricLine[],
+  actualDurationMs: number
+): LyricLine[] {
+  if (synced.length === 0 || actualDurationMs <= 0) return synced;
+  const lastMs = synced[synced.length - 1].timeMs;
+  const estimatedStudioMs = lastMs + 14_000;
+  const extraMs = actualDurationMs - estimatedStudioMs;
+  if (extraMs >= 4_000 && extraMs <= 75_000) {
+    const shiftMs = Math.min(45_000, Math.round(extraMs * 0.65));
+    return synced.map((l) => ({ ...l, timeMs: l.timeMs + shiftMs }));
+  }
+  return synced;
+}
+
 function triggerDynamicLyricsFetch(trackId: string, title: string, artist: string, durationMs: number) {
   if (!title || typeof window === 'undefined') {
     usePlayerStore.getState().setLyricsStatus('unavailable');
@@ -148,13 +163,22 @@ function triggerDynamicLyricsFetch(trackId: string, title: string, artist: strin
   usePlayerStore.getState().setLyricsStatus('loading');
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   activeLyricsAbortController = controller;
-  const durationSec = durationMs > 0 ? durationMs / 1000 : undefined;
-  void fetchLyrics(title, artist, durationSec, controller?.signal)
+  const isVault = trackId.startsWith('vault:');
+  const durationSec = durationMs > 0 && !(isVault && durationMs === 180_000) ? durationMs / 1000 : undefined;
+  const runFetch = async () => {
+    const primary = await fetchLyrics(title, artist, durationSec, controller?.signal);
+    if (primary || !isVault || durationSec === undefined || controller?.signal.aborted) return primary;
+    // Retry without duration constraint for VAULT music videos whose length differs from studio recordings
+    return fetchLyrics(title, artist, undefined, controller?.signal);
+  };
+  void runFetch()
     .then(async (res) => {
       if (controller?.signal.aborted) return;
       if (usePlayerStore.getState().currentTrack.id !== trackId) return;
       if (res && res.synced && res.synced.length > 0) {
-        usePlayerStore.getState().setLyrics(res.synced, 'loaded');
+        const liveDur = usePlayerStore.getState().durationMs || durationMs;
+        const finalLyrics = isVault ? shiftVaultLyricsForIntro(res.synced, liveDur) : res.synced;
+        usePlayerStore.getState().setLyrics(finalLyrics, 'loaded');
         return;
       }
       if (res && res.plain) {
@@ -267,6 +291,7 @@ export interface PlayerState {
   visualIntensity: 'low' | 'medium' | 'high';
   isThermalAlbumArtMode: boolean;
   isOledProtocol: boolean;
+  isSnowVisible: boolean;
   isMomentsDrawerOpen: boolean;
   activeMomentLoop: { id: string; startMs: number; endMs: number } | null;
 
@@ -313,6 +338,8 @@ export interface PlayerState {
   setVisualIntensity: (intensity: 'low' | 'medium' | 'high') => void;
   toggleThermalAlbumArt: () => void;
   toggleOledProtocol: () => void;
+  setIsSnowVisible: (visible: boolean) => void;
+  toggleSnow: () => void;
   setIsMomentsDrawerOpen: (open: boolean) => void;
   toggleMomentsDrawer: () => void;
   setActiveMomentLoop: (loop: { id: string; startMs: number; endMs: number } | null) => void;
@@ -452,6 +479,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   visualIntensity: 'medium',
   isThermalAlbumArtMode: true,
   isOledProtocol: typeof window !== 'undefined' ? (() => { try { return localStorage.getItem('gatekeep_oled_protocol_v1') === '1'; } catch { return false; } })() : false,
+  isSnowVisible: typeof window !== 'undefined' ? (() => { try { return localStorage.getItem('gatekeep_seasonal_snow_v1') !== '0'; } catch { return true; } })() : true,
   isMomentsDrawerOpen: false,
   activeMomentLoop: null,
 
@@ -1012,6 +1040,24 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         } catch {}
       }
       return { isOledProtocol: next };
+    }),
+  setIsSnowVisible: (isSnowVisible) => {
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('gatekeep_seasonal_snow_v1', isSnowVisible ? '1' : '0');
+      } catch {}
+    }
+    set({ isSnowVisible });
+  },
+  toggleSnow: () =>
+    set((state) => {
+      const next = !state.isSnowVisible;
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.setItem('gatekeep_seasonal_snow_v1', next ? '1' : '0');
+        } catch {}
+      }
+      return { isSnowVisible: next };
     }),
   setIsMomentsDrawerOpen: (isMomentsDrawerOpen) => set({ isMomentsDrawerOpen }),
   toggleMomentsDrawer: () => set((state) => ({ isMomentsDrawerOpen: !state.isMomentsDrawerOpen })),
