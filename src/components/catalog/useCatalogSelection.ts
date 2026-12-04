@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { BATHROOM_VIBES_TRACKS } from '@/data/demoTracks';
 import { MonochromeProvider, type MonochromeRelease } from '@/engine/catalog/MonochromeProvider';
-import { getNexusRuntime } from '@/engine/nexus';
 import type { GatekeepTrack } from '@/engine/types';
 
 export const catalog = new MonochromeProvider();
@@ -67,31 +66,15 @@ export function useCatalogSelection(open: boolean, query: string, presetIndex: n
     setSelection(empty);
     async function search() {
       const { signal } = controller;
-      const runtime = getNexusRuntime();
       const terms = query ? [query] : presets[presetIndex].queries;
       const monoResults = await Promise.allSettled(
         terms.map((term) => catalog.search({ query: term, limit: query ? 24 : 8, signal }, true))
       );
       if (signal.aborted) return;
-      let found: Array<{ tracks: readonly GatekeepTrack[]; total: number; availabilityStatus?: string }> =
+      const found: Array<{ tracks: readonly GatekeepTrack[]; total: number; availabilityStatus?: string }> =
         monoResults.flatMap((r) => (r.status === 'fulfilled' && r.value.tracks.length > 0 ? [r.value] : []));
-      let usedNexusFallback = false;
-      let hasOfflineBanner = false;
-      if (!found.length) {
-        const nexusResults = await Promise.allSettled(
-          terms.map((term) => runtime.discovery.search(term, { limit: query ? 24 : 8, signal }))
-        );
-        if (signal.aborted) return;
-        found = nexusResults.flatMap((r) => {
-          if (r.status !== 'fulfilled') return [];
-          const clean = filterCleanTracks(r.value.tracks, query);
-          return clean.length > 0 ? [{ ...r.value, tracks: clean, total: clean.length }] : [];
-        });
-        usedNexusFallback = true;
-        hasOfflineBanner = nexusResults.some(
-          (r) => r.status === 'fulfilled' && r.value.availabilityStatus === 'provider_unavailable'
-        );
-      }
+      const usedNexusFallback = false;
+      const hasOfflineBanner = false;
       if (!found.length) {
         const key = query.toLowerCase();
         const tracks = localTracks.filter((t) =>
@@ -142,26 +125,12 @@ export function useCatalogSelection(open: boolean, query: string, presetIndex: n
     setPaging(true);
     setPageError(false);
     try {
-      let result = await catalog.search({
+      const result = await catalog.search({
         query,
         offset: selection.tracks.length,
         limit: 24,
         signal,
       }, true);
-      if (!result.tracks.length) {
-        const nexusResult = await getNexusRuntime().discovery.search(query, {
-          offset: selection.tracks.length,
-          limit: 24,
-          signal,
-        });
-        result = {
-          ...nexusResult,
-          offset: selection.tracks.length,
-          limit: 24,
-          providerId: 'nexus',
-          latencyMs: 0,
-        };
-      }
       if (!signal.aborted) {
         setSelection((prev) => ({
           ...prev,

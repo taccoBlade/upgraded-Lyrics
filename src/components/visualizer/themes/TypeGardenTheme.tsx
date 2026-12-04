@@ -397,7 +397,7 @@ function drawRose(
   age: number,
   tl: [number, number] | null
 ): void {
-  const variant = R >= 16 ? 'full' : R >= 10 ? 'half' : 'bud';
+  const variant = R >= 8.5 ? 'full' : R >= 5 ? 'half' : 'bud';
   const sprite = pickFloraRoseSprite(variant, e.id);
   const img = getLoadedFloraImage(sprite.src);
   if (img) {
@@ -937,7 +937,7 @@ export function TypeGardenTheme({
         const tl = layerAt(segs, 1);
 
         if (tip === 'rose') {
-          const R = (0.12 + r() * 0.14) * p.big * (o.depth ? 0.75 : 1);
+          const R = (0.15 + r() * 0.14) * p.big * (o.depth ? 0.75 : 1);
           const over = tp[1] > -0.78 && tp[1] < 0.05 && Math.abs(tp[0]) < p.w * 0.5;
           const layer = over ? (r() < 0.22 ? 1 : 0) : r() < 0.6 ? 1 : tl;
           E.push({
@@ -1014,13 +1014,6 @@ export function TypeGardenTheme({
 
       const populateLetter = (l: GardenLetter, wordIdx: number) => {
         const { set: decoratedSet, hero: heroWordIdx } = decoratedWordsRef.current;
-        if (!decoratedSet.has(wordIdx)) {
-          l.els = [];
-          l.endEls = null;
-          l.tend = [];
-          return;
-        }
-        const isHeroWord = wordIdx === heroWordIdx;
         const diacriticProtected = hasProtectedDiacritics(l.ch);
         const r = createRng((l.ws ^ Math.imul(l.wi + 1, 2654435761)) + (dailySeedRef.current & 0xffff));
         const p = wordParams(l.ws);
@@ -1030,6 +1023,26 @@ export function TypeGardenTheme({
         const w = measureChar(l.ch);
         const inX = () => (r() - 0.5) * w * 0.7;
         p.w = w;
+
+        // Non-keyword words get 1–2 subtle botanical accents distributed across the line
+        if (!decoratedSet.has(wordIdx)) {
+          const isAccentLetter = !diacriticProtected && (l.wi === 0 || (l.wi === 3 && r() < 0.45));
+          if (isAccentLetter) {
+            growEls(r, E, nid, p, {
+              base: [inX(), -r() * 0.22],
+              dir: -Math.PI / 2 + p.lean * 0.4 + (r() - 0.5) * 0.6,
+              len: 0.32 + r() * 0.24,
+              d0: 45 + l.wi * 40,
+              tip: null,
+            });
+          }
+          l.els = E;
+          l.endEls = null;
+          l.tend = [];
+          return;
+        }
+
+        const isHeroWord = wordIdx === heroWordIdx;
 
         // Protect Indic vowel signs/matras from upward overlapping stems & blooms
         const nUp = diacriticProtected ? 0 : r() < (isHeroWord ? 0.85 : 0.62) ? 1 : 0;

@@ -4,7 +4,7 @@ import { memo, useCallback, useEffect, useRef, useState, type KeyboardEvent } fr
 import { ArrowRight, ArrowUpRight, Play } from 'lucide-react';
 import type { GatekeepTrack } from '@/engine/types';
 import { SpotifyParser } from '@/engine/library/importer/SpotifyParser';
-import { FlowPlanner, getNexusRuntime } from '@/engine/nexus';
+import { FlowPlanner } from '@/engine/nexus';
 import { useLibraryStore } from '@/stores/useLibraryStore';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { LibraryView } from '@/components/library/LibraryView';
@@ -99,7 +99,7 @@ export const SearchDiscoveryDrawer = memo(function SearchDiscoveryDrawer({ isOpe
     window.setTimeout(() => {
       const current = usePlayerStore.getState();
       if (current.mode !== 'demo' || current.currentTrack.id !== track.id) return;
-      void Promise.all(terms.map((term, i) => getNexusRuntime().discovery.search(term, { limit: i ? 8 : 12 })))
+      void Promise.all(terms.map((term, i) => catalog.search({ query: term, limit: i ? 8 : 12 }, true)))
         .then((results) => {
           const state = usePlayerStore.getState();
           if (state.mode !== 'demo' || state.currentTrack.id !== track.id || !state.queue.some((t) => t.id === track.id)) return;

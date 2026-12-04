@@ -416,10 +416,10 @@ export function ControlBar() {
       {/* Floating Bottom-Right Minimal Bento Up Next (Desktop) */}
       <UpNextBento />
 
-      {/* Mobile-only Top-Left Vault & Music Controls (keeps lower lyrics stage unobstructed like desktop) */}
+      {/* Mobile-only Bottom-Right Vault & Music Controls above the Audio Controller */}
       <div
-        className={`fixed top-[3.15rem] left-3 z-30 flex sm:hidden items-center gap-1.5 pointer-events-auto transition-all duration-300 ${
-          isHudVisible ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 -translate-y-1 scale-95 pointer-events-none'
+        className={`fixed bottom-[5.5rem] right-3 z-30 flex sm:hidden items-center gap-1.5 pointer-events-auto transition-all duration-300 ${
+          isHudVisible ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-2 scale-95 pointer-events-none'
         }`}
       >
         <button
