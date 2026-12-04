@@ -20,6 +20,7 @@ import {
   Music,
   SlidersHorizontal,
   Archive,
+  Snowflake,
 } from 'lucide-react';
 import { ProfileButton } from '@/components/modals/LoginGateModal';
 import { SpotifyLoginButton } from '@/components/auth/SpotifyLoginButton';
@@ -42,6 +43,9 @@ export function ControlBar() {
   const isSoundLabOpen = usePlayerStore((s) => s.isSoundLabOpen);
   const toggleSoundLab = usePlayerStore((s) => s.toggleSoundLab);
   const toggleOledProtocol = usePlayerStore((s) => s.toggleOledProtocol);
+  const isOledProtocol = usePlayerStore((s) => s.isOledProtocol);
+  const isSnowVisible = usePlayerStore((s) => s.isSnowVisible);
+  const toggleSnow = usePlayerStore((s) => s.toggleSnow);
   const eqBandsDb = usePlayerStore((s) => s.eqBandsDb);
   const preampGainDb = usePlayerStore((s) => s.preampGainDb);
   const stereoBalance = usePlayerStore((s) => s.stereoBalance);
@@ -252,13 +256,16 @@ export function ControlBar() {
         </div>
 
         {/* CENTER TOP: Theme Capsule (always centered) + Vault & Search (Desktop) */}
-        <div className="pointer-events-auto absolute left-1/2 -translate-x-1/2 top-2 sm:top-2.5 z-50">
+        <div
+          data-flora-hud="top-pill"
+          className="pointer-events-auto absolute left-1/2 -translate-x-1/2 top-2 sm:top-2.5 z-50"
+        >
           <div className="flex items-center gap-2.5">
             <button type="button" onClick={() => {
               triggerHaptic('light');
               playMechanicalClick();
               setIsVaultOpen(true);
-            }} className={`relative hidden sm:flex items-center justify-center h-9 w-9 rounded-full text-red-200/90 bg-black/70 backdrop-blur-2xl ring-1 ring-red-500/25 shadow-[0_0_16px_rgba(239,68,68,0.14)] hover:text-white hover:ring-red-400/45 hover:shadow-[0_0_20px_rgba(239,68,68,0.25)] transition-all duration-500 ease-out ${
+            }} className={`relative hidden sm:flex items-center justify-center h-9 w-9 rounded-full text-red-200/90 bg-black/70 backdrop-blur-2xl ring-1 ring-red-500/25 shadow-[0_0_16px_rgba(239,68,68,0.14)] winter-frost-subtle hover:text-white hover:ring-red-400/45 hover:shadow-[0_0_20px_rgba(239,68,68,0.25)] transition-all duration-500 ease-out ${
               isHudVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-95 pointer-events-none'
             }`}
               aria-label="Unreleased Vault" title="Unreleased Vault" aria-haspopup="dialog" tabIndex={isHudVisible ? 0 : -1}>
@@ -266,13 +273,13 @@ export function ControlBar() {
               <AmbientUnderglow insetClass="inset-x-1" lineInsetClass="inset-x-2" subtle crimson />
             </button>
 
-            <div className="relative group p-0.5 rounded-full ring-1 ring-white/10 bg-black/70 backdrop-blur-2xl shadow-[0_2px_8px_rgba(0,0,0,0.3)]">
+            <div className="relative group p-0.5 rounded-full ring-1 ring-white/15 bg-black/70 backdrop-blur-2xl shadow-[0_2px_8px_rgba(0,0,0,0.3)] winter-frost-subtle">
               <InteractiveThemeCapsule />
               <AmbientUnderglow insetClass="inset-x-3" lineInsetClass="inset-x-5" />
             </div>
 
               <button type="button" onClick={() => { triggerHaptic('light'); toggleSearchDrawer(); }}
-                className={`relative hidden sm:flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-full text-neutral-200 bg-black/70 backdrop-blur-2xl ring-1 ring-white/15 shadow-[0_0_16px_rgba(255,255,255,0.06)] hover:text-white hover:ring-white/30 hover:shadow-[0_0_20px_rgba(255,255,255,0.12)] transition-all duration-500 ease-out cursor-pointer ${
+                className={`relative hidden sm:flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-full text-neutral-200 bg-black/70 backdrop-blur-2xl ring-1 ring-white/15 shadow-[0_0_16px_rgba(255,255,255,0.06)] winter-frost-subtle hover:text-white hover:ring-white/30 hover:shadow-[0_0_20px_rgba(255,255,255,0.12)] transition-all duration-500 ease-out cursor-pointer ${
                   isHudVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-95 pointer-events-none'
                 }`}
                 title="Frequencies (/)" aria-label="Search Online Catalog" aria-haspopup="dialog" tabIndex={isHudVisible ? 0 : -1}>
@@ -335,7 +342,7 @@ export function ControlBar() {
             transition={{ duration: 0.16, ease: 'easeOut' }}
             className="fixed top-14 sm:top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none select-none"
           >
-            <div className="flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-[#0A0C10]/95 border border-white/20 backdrop-blur-2xl shadow-[0_8px_32px_rgba(0,0,0,0.7)] text-xs font-mono text-neutral-200">
+            <div className="relative flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-[#0A0C10]/95 border border-white/20 backdrop-blur-2xl shadow-[0_8px_32px_rgba(0,0,0,0.7)] winter-frost-subtle text-xs font-mono text-neutral-200">
               <span className={`w-2 h-2 rounded-full inline-block ${
                 syncToast.offset === 0 ? 'bg-emerald-400 shadow-[0_0_8px_#10B981]' : syncToast.offset < 0 ? 'bg-amber-400 shadow-[0_0_8px_#F59E0B]' : 'bg-cyan-400 shadow-[0_0_8px_#06B6D4]'
               }`} />
@@ -352,6 +359,40 @@ export function ControlBar() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* Top-Right Seasonal Snow Toggle Pill */}
+      {isHudVisible && visualizerMode !== 'overworld' && !isOledProtocol && (
+        <div className="fixed top-[3.15rem] right-3 sm:top-[3.9rem] sm:right-8 z-30 pointer-events-auto">
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic('light');
+              playMechanicalClick();
+              toggleSnow();
+            }}
+            aria-label={isSnowVisible ? 'Hide seasonal snow' : 'Show seasonal snow'}
+            aria-pressed={isSnowVisible}
+            title={isSnowVisible ? 'Hide snow' : 'Show snow'}
+            className={`relative flex items-center gap-1.5 px-3 py-1 rounded-full border backdrop-blur-xl text-[11px] font-medium tracking-tight transition-all duration-300 cursor-pointer winter-frost-subtle ${
+              isSnowVisible
+                ? 'bg-[#10131A]/75 border-white/15 text-neutral-200 hover:text-white hover:border-sky-200/35 shadow-[0_6px_22px_rgba(0,0,0,0.45)]'
+                : 'bg-black/55 border-white/10 text-neutral-400 opacity-65 hover:opacity-100 hover:text-white hover:border-white/25'
+            }`}
+          >
+            {isSnowVisible ? (
+              <>
+                <span>Hide snow</span>
+                <X size={11} strokeWidth={2} className="text-neutral-400" />
+              </>
+            ) : (
+              <>
+                <Snowflake size={11} strokeWidth={1.8} className="text-sky-200/80" />
+                <span>Snow</span>
+              </>
+            )}
+          </button>
+        </div>
+      )}
 
       {/* Floating Bottom-Left Keyboard Shortcut Trigger */}
       <div className={`fixed bottom-[8.5rem] sm:bottom-3 left-4 sm:left-8 z-30 pointer-events-auto transition-all duration-300 ${
@@ -388,7 +429,7 @@ export function ControlBar() {
             playMechanicalClick();
             setIsVaultOpen(true);
           }}
-          className="relative flex items-center justify-center h-9 w-9 rounded-full text-red-200/90 bg-black/70 backdrop-blur-2xl ring-1 ring-red-500/25 shadow-[0_0_16px_rgba(239,68,68,0.14)] hover:text-white hover:ring-red-400/45 transition-all duration-200"
+          className="relative flex items-center justify-center h-9 w-9 rounded-full text-red-200/90 bg-black/70 backdrop-blur-2xl ring-1 ring-red-500/25 shadow-[0_0_16px_rgba(239,68,68,0.14)] winter-frost-subtle hover:text-white hover:ring-red-400/45 transition-all duration-200"
           aria-label="Unreleased Vault"
           title="Unreleased Vault"
           aria-haspopup="dialog"
@@ -403,7 +444,7 @@ export function ControlBar() {
             triggerHaptic('light');
             toggleSearchDrawer();
           }}
-          className="relative flex items-center justify-center gap-1.5 h-9 px-3 rounded-full text-neutral-200 bg-black/70 backdrop-blur-2xl ring-1 ring-white/15 shadow-[0_0_16px_rgba(255,255,255,0.06)] hover:text-white hover:ring-white/30 transition-all duration-200"
+          className="relative flex items-center justify-center gap-1.5 h-9 px-3 rounded-full text-neutral-200 bg-black/70 backdrop-blur-2xl ring-1 ring-white/15 shadow-[0_0_16px_rgba(255,255,255,0.06)] winter-frost-subtle hover:text-white hover:ring-white/30 transition-all duration-200"
           title="Frequencies (/)"
           aria-label="Search Online Catalog"
           aria-haspopup="dialog"

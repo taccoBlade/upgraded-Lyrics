@@ -384,7 +384,7 @@ export function PersistentPlaybackDock() {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 6, scale: 0.95 }}
               transition={{ duration: 0.16, ease: 'easeOut' }}
-              className="absolute bottom-full mb-3 right-0 max-w-[calc(100vw-2rem)] w-72 sm:w-80 p-3.5 rounded-2xl bg-[#0C0E14]/95 border border-white/15 shadow-[0_20px_60px_rgba(0,0,0,0.9)] backdrop-blur-2xl z-40 text-white"
+              className="absolute bottom-full mb-3 right-0 max-w-[calc(100vw-2rem)] w-72 sm:w-80 p-3.5 rounded-2xl bg-[#0C0E14]/90 border border-white/15 shadow-[0_20px_60px_rgba(0,0,0,0.9)] backdrop-blur-2xl winter-frost-subtle z-40 text-white"
             >
               {/* Header */}
               <div className="flex items-center justify-between pb-2.5 border-b border-white/10">
@@ -516,7 +516,7 @@ export function PersistentPlaybackDock() {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.92, y: 6 }}
               transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-              className="pointer-events-auto relative bg-black/70 backdrop-blur-2xl border rounded-full border-white/10 px-3.5 py-1.5 shadow-[0_16px_50px_rgba(0,0,0,0.85)]"
+              className="pointer-events-auto relative bg-black/70 backdrop-blur-2xl border rounded-full border-white/15 px-3.5 py-1.5 shadow-[0_16px_50px_rgba(0,0,0,0.85)] winter-frost-subtle"
             >
               <AmbientUnderglow
                 subtle
@@ -609,7 +609,7 @@ export function PersistentPlaybackDock() {
               exit={{ opacity: 0, scale: 0.95, y: 6 }}
               transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
               onClick={handleIdleClick}
-              className="pointer-events-auto relative bg-black/70 backdrop-blur-2xl border rounded-2xl border-white/15 px-4 py-2 shadow-[0_16px_50px_rgba(0,0,0,0.85)] flex items-center gap-3 cursor-pointer group"
+              className="pointer-events-auto relative bg-black/70 backdrop-blur-2xl border rounded-2xl border-white/15 px-4 py-2 shadow-[0_16px_50px_rgba(0,0,0,0.85)] winter-frost flex items-center gap-3 cursor-pointer group"
             >
               <AmbientUnderglow
                 subtle={false}
@@ -638,11 +638,12 @@ export function PersistentPlaybackDock() {
             /* Active Playback Dock State */
             <motion.div
               key="active-dock"
+              data-flora-hud="dock"
               initial={{ opacity: 0, scale: 0.97, y: 6 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.97, y: 6 }}
               transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-              className="pointer-events-auto w-full relative bg-black/70 backdrop-blur-2xl border rounded-2xl border-white/15 px-3 py-1.5 sm:px-3 sm:py-2 shadow-[0_16px_50px_rgba(0,0,0,0.85)]"
+              className="pointer-events-auto w-full relative bg-black/70 backdrop-blur-2xl border rounded-2xl border-white/15 px-3 py-1.5 sm:px-3 sm:py-2 shadow-[0_16px_50px_rgba(0,0,0,0.85)] winter-frost"
             >
               <AmbientUnderglow
                 subtle={false}
@@ -969,7 +970,7 @@ export function PersistentPlaybackDock() {
                           {isOverflowOpen && (
                             <div
                               role="menu"
-                              className="absolute bottom-full right-0 mb-2.5 min-w-[164px] p-1.5 rounded-xl bg-[#0C0E14]/95 border border-white/15 shadow-[0_16px_44px_rgba(0,0,0,0.9)] backdrop-blur-2xl z-50 flex flex-col gap-0.5 text-left"
+                              className="absolute bottom-full right-0 mb-2.5 min-w-[164px] p-1.5 rounded-xl bg-[#0C0E14]/90 border border-white/15 shadow-[0_16px_44px_rgba(0,0,0,0.9)] backdrop-blur-2xl winter-frost-subtle z-50 flex flex-col gap-0.5 text-left"
                             >
                               <button
                                 type="button"

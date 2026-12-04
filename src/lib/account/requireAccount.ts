@@ -3,7 +3,12 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 let verifier: SupabaseClient | undefined;
 export async function requireAccount(req: Request): Promise<Response | null> {
-  if (process.env.NEXT_PUBLIC_ACCOUNTS_ENABLED !== 'true') return null;
+  if (
+    process.env.NEXT_PUBLIC_ACCOUNTS_ENABLED !== 'true' ||
+    (process.env.NODE_ENV !== 'production' && !process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim())
+  ) {
+    return null;
+  }
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   if (!url || !key) return new Response(null, { status: 503 });

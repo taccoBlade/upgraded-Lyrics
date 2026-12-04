@@ -1,0 +1,74 @@
+{
+  "schema": "gatekeep-flora-assets-v1",
+  "palette": {
+    "petals": {
+      "shadow": "#350306",
+      "midtone": "#850910",
+      "highlight": "#C41620"
+    },
+    "foliage": {
+      "shadow": "#070E28",
+      "midtone": "#101B48",
+      "highlight": "#2948BD"
+    }
+  },
+  "sources": [
+    {
+      "id": "redoute-rosa-gallica-regalis",
+      "localSourceFile": "C:\\Users\\saumy\\Downloads\\assets\\Redoute_-_Rosa_gallica_regalis.jpg",
+      "title": "Rosa gallica regalis (Les Roses, 1817–1824)",
+      "author": "Pierre-Joseph Redouté (1759–1840)",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Redoute_-_Rosa_gallica_regalis.jpg",
+      "license": "Public Domain (PD-old-100)",
+      "outputs": [
+        "rose-full-redoute.webp",
+        "bud-redoute-top.webp",
+        "bud-redoute-left.webp",
+        "leaf-cluster-redoute.webp",
+        "leaf-single-redoute.webp",
+        "stem-redoute-thorny.webp"
+      ]
+    },
+    {
+      "id": "engraved-rose-148",
+      "localSourceFile": "C:\\Users\\saumy\\Downloads\\assets\\Flower148_1764242141.svg",
+      "title": "Botanical Engraved Rose & Thorny Stem (Flower148)",
+      "sourceUrl": "local-asset://Downloads/assets/Flower148_1764242141.svg",
+      "license": "Public Domain / CC0 Vector Botanical",
+      "outputs": [
+        "rose-full-engraved.webp",
+        "stem-thorny-engraved.webp"
+      ]
+    },
+    {
+      "id": "woodcut-rose-study-46",
+      "localSourceFile": "C:\\Users\\saumy\\Downloads\\assets\\Flowers46_1777889794.svg",
+      "title": "Woodcut Rose Study: Half-Bloom, Buds & Serrated Foliage (Flowers46)",
+      "sourceUrl": "local-asset://Downloads/assets/Flowers46_1777889794.svg",
+      "license": "Public Domain / CC0 Vector Engraving",
+      "outputs": [
+        "rose-half-engraved.webp",
+        "rose-full-woodcut.webp",
+        "bud-upright-a.webp",
+        "bud-upright-b.webp",
+        "bud-droop.webp",
+        "leaf-engraved-single-a.webp",
+        "leaf-engraved-single-b.webp",
+        "leaf-engraved-single-c.webp"
+      ]
+    },
+    {
+      "id": "flourishes-gdj",
+      "localSourceFiles": [
+        "C:\\Users\\saumy\\Downloads\\assets\\Rose-Floral-Flourish-3.svg",
+        "C:\\Users\\saumy\\Downloads\\assets\\Rose-Floral-Flourish-5.svg",
+        "C:\\Users\\saumy\\Downloads\\assets\\1533013185.svg"
+      ],
+      "title": "Rose Floral Flourish Vectors (reference / auxiliary botanical ornaments)",
+      "author": "GDJ (Openclipart / FreeSVG)",
+      "sourceUrl": "https://freesvg.org/",
+      "license": "Public Domain / CC0 1.0",
+      "outputs": []
+    }
+  ]
+}

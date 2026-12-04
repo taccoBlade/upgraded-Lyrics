@@ -16,6 +16,23 @@ import {
   easeInOutSine,
   type HiddenWorldSceneState,
 } from '@/engine/hiddenWorlds';
+import { runTrackMomentAnalysis, cancelPendingMomentAnalysis } from '@/engine/moments';
+import type { PredictedMoment } from '@/engine/moments/types';
+import {
+  getFloraMotionProfile,
+  hashCompositionSeed,
+  hasProtectedDiacritics,
+  resolveFloraVisualState,
+  selectDecoratedWordIndices,
+  type FloraMotionProfile,
+} from './floraComposition';
+import { FloraTakeoverOverlay } from './FloraTakeoverOverlay';
+import {
+  getLoadedFloraImage,
+  pickFloraLeafSprite,
+  pickFloraRoseSprite,
+  preloadAllFloraSprites,
+} from './floraAssets';
 
 /**
  * Type Garden — Minimal botanical typography theme inspired by Akshat Agarwal's Type Garden.
@@ -39,6 +56,10 @@ const graphemeSegmenter =
  */
 export function segmentBotanicalUnits(text: string): string[] {
   if (!text) return [];
+  // Keep Indic (Devanagari/Gurmukhi/etc.) words intact so HarfBuzz shaping & matras never split across frames
+  if (/[\u0900-\u0D7F]/.test(text)) {
+    return text.split(/( )/).filter((s) => s.length > 0);
+  }
   const rawGraphemes: string[] = graphemeSegmenter
     ? Array.from(graphemeSegmenter.segment(text), (s) => s.segment)
     : text.match(/\P{M}\p{M}*/gu) ?? Array.from(text);
@@ -57,12 +78,12 @@ export function segmentBotanicalUnits(text: string): string[] {
 }
 
 const ROSE_NOIR = {
-  bg: '#000000',
-  red: '#FF1400',
-  blue: '#3257FF',
-  line: '#FFB4A8',
-  text: '#FFFFFF',
-  vein: '#000000',
+  bg: '#030304',
+  red: '#850910',
+  blue: '#2948BD',
+  line: '#C41620',
+  text: '#F5F2EE',
+  vein: '#040714',
 };
 
 interface VineSeg {
@@ -316,9 +337,25 @@ function drawLeaf(
   by: number,
   a: number,
   Llen: number,
-  bend: number
+  bend: number,
+  spriteSeed = 0
 ): void {
   if (Llen < 0.5) return;
+  if (Llen > 14) {
+    const sprite = pickFloraLeafSprite(spriteSeed);
+    const img = getLoadedFloraImage(sprite.src);
+    if (img) {
+      const targetH = Llen * 1.45;
+      const targetW = (sprite.w / sprite.h) * targetH;
+      const rot = a - (sprite.naturalAngleDeg * Math.PI) / 180;
+      g.save();
+      g.translate(bx, by);
+      g.rotate(rot);
+      g.drawImage(img, -sprite.anchorX * targetW, -sprite.anchorY * targetH, targetW, targetH);
+      g.restore();
+      return;
+    }
+  }
   const ca = Math.cos(a);
   const sa = Math.sin(a);
   const px = -sa;
@@ -340,11 +377,13 @@ function drawLeaf(
   }
   const tip = ax(1);
   const base = ax(0);
-  fillPts(g, [base, ...s1.slice(1, N), tip, tip, ...s2.slice(1, N).reverse(), base], ROSE_NOIR.blue);
+  const poly = [base, ...s1.slice(1, N), tip, tip, ...s2.slice(1, N).reverse(), base];
+  fillPts(g, poly, '#1C42E2');
+  strokePts(g, poly, 'rgba(3, 8, 32, 0.72)', Math.max(0.7, Llen * 0.025));
   if (Llen > 6) {
     const v: [number, number][] = [];
-    for (let i = 0; i <= 8; i++) v.push(ax(0.08 + (0.72 * i) / 8));
-    strokePts(g, v, ROSE_NOIR.vein, Math.max(0.8, Llen * 0.03));
+    for (let i = 0; i <= 8; i++) v.push(ax(0.08 + (0.76 * i) / 8));
+    strokePts(g, v, ROSE_NOIR.vein, Math.max(0.85, Llen * 0.032));
   }
 }
 
@@ -358,6 +397,29 @@ function drawRose(
   age: number,
   tl: [number, number] | null
 ): void {
+  const variant = R >= 16 ? 'full' : R >= 10 ? 'half' : 'bud';
+  const sprite = pickFloraRoseSprite(variant, e.id);
+  const img = getLoadedFloraImage(sprite.src);
+  if (img) {
+    const bloomT = spr(age / 1000, 7, 13);
+    if (bloomT <= 0.01) return;
+    const maxSide = R * (variant === 'full' ? 2.55 : variant === 'half' ? 2.45 : 2.3) * Math.min(1.06, bloomT);
+    const aspect = sprite.w / sprite.h;
+    const targetW = aspect >= 1 ? maxSide : maxSide * aspect;
+    const targetH = aspect >= 1 ? maxSide / aspect : maxSide;
+    const tm = tl ? Math.hypot(tl[0], tl[1]) : 0;
+    g.save();
+    g.globalAlpha *= clamp01(age / 240);
+    g.translate(cx + (tl ? tl[0] * R * 0.16 : 0), cy + (tl ? tl[1] * R * 0.12 : 0));
+    g.rotate(rot + (1 - Math.min(1, bloomT)) * -0.22);
+    if (tm > 0.01) {
+      g.scale(1 - tm * 0.06, 1 - tm * 0.1);
+    }
+    g.drawImage(img, -sprite.anchorX * targetW, -sprite.anchorY * targetH, targetW, targetH);
+    g.restore();
+    return;
+  }
+
   const cr = Math.cos(rot);
   const sr = Math.sin(rot);
   const tm = tl ? Math.hypot(tl[0], tl[1]) : 0;
@@ -375,25 +437,34 @@ function drawRose(
     return [cx + dx, cy + dy];
   };
 
+  // 10 asymmetric overlapping petals (shadowed outer -> mid velvety -> crisp inner heart, zero flat center dot)
   const petals = [
-    [0, -0.36, 0.56, 0.54, 0, 0, 0],
-    [-0.5, -0.06, 0.6, 0.6, -0.35, 0, 0],
-    [0.52, -0.06, 0.6, 0.6, 0.35, 0, 0],
-    [-0.42, 0.3, 0.62, 0.48, 0.2, 0.12, 1],
-    [0.47, 0.3, 0.62, 0.48, -0.2, 0.12, 1],
-    [0.05, 0.42, 0.56, 0.38, 0, 0.14, 0],
+    [-0.12, -0.44, 0.56, 0.52, -0.25, 0, 0],
+    [0.24, -0.38, 0.58, 0.50, 0.32, 0, 0],
+    [-0.54, -0.04, 0.62, 0.58, -0.42, 0.04, 0],
+    [0.54, -0.02, 0.62, 0.58, 0.42, 0.04, 0],
+    [-0.36, 0.36, 0.60, 0.48, 0.25, 0.10, 1],
+    [0.42, 0.34, 0.60, 0.48, -0.24, 0.10, 1],
+    [-0.22, -0.18, 0.46, 0.44, -0.18, 0.14, 0],
+    [0.22, -0.16, 0.46, 0.44, 0.22, 0.14, 0],
+    [-0.16, 0.14, 0.44, 0.38, 0.14, 0.18, 1],
+    [0.18, 0.14, 0.42, 0.36, -0.14, 0.20, 1],
   ];
-  const lw = Math.max(0.8, R * 0.045);
-  const stDelay = 85;
+  const petalShades = [
+    '#350306', '#3A0407', '#4D0509', '#5A060A', '#73070D',
+    '#850910', '#8F0A12', '#9E0E17', '#B2121B', '#C41620',
+  ];
+  const lw = Math.max(0.75, R * 0.034);
+  const stDelay = 58;
   petals.forEach((q, i) => {
     const s = spr((age - i * stDelay) / 1000, 8, 14);
     if (s <= 0.001) return;
-    const open = (1 - Math.min(1, s)) * (q[0] < 0 ? 0.5 : -0.5);
+    const open = (1 - Math.min(1, s)) * (q[0] < 0 ? 0.45 : -0.45);
     const ang = q[4] + open;
     const ca = Math.cos(ang);
     const sa = Math.sin(ang);
     const pt = (th: number) => {
-      const rr = 1 + 0.08 * Math.sin(3 * th + e.ph1 + i) + 0.04 * Math.sin(5 * th + e.ph2);
+      const rr = 1 + 0.1 * Math.sin(3 * th + e.ph1 + i) + 0.05 * Math.sin(5 * th + e.ph2);
       const lx = Math.cos(th) * q[2] * rr;
       const ly = Math.sin(th) * q[3] * rr;
       const px = q[0] + lx * ca - ly * sa;
@@ -401,33 +472,35 @@ function drawRose(
       return T(px * s * R, (0.5 + (py - 0.5) * s) * R, q[5]);
     };
     const pts: [number, number][] = [];
-    for (let k = 0; k < 24; k++) pts.push(pt((k / 24) * Math.PI * 2));
-    fillPts(g, pts, ROSE_NOIR.red);
-    if (q[6] && R >= 10 && s > 0.4) {
+    for (let k = 0; k < 20; k++) pts.push(pt((k / 20) * Math.PI * 2));
+    fillPts(g, pts, petalShades[i] ?? '#850910');
+    strokePts(g, [...pts, pts[0]], 'rgba(18, 0, 2, 0.68)', Math.max(0.7, lw * 0.75));
+    if (q[6] && R >= 9 && s > 0.4) {
       const arc: [number, number][] = [];
-      for (let k = 0; k <= 12; k++) arc.push(pt(Math.PI * (1.18 + (0.64 * k) / 12)));
-      strokeRange(g, arc, 0, Math.min(1, (s - 0.4) / 0.5), ROSE_NOIR.line, lw * 0.8);
+      for (let k = 0; k <= 10; k++) arc.push(pt(Math.PI * (1.18 + (0.64 * k) / 10)));
+      strokeRange(g, arc, 0, Math.min(1, (s - 0.4) / 0.5), 'rgba(218, 36, 46, 0.58)', lw * 0.52);
     }
   });
 
-  const fr = eo((age - petals.length * stDelay - 80) / 500);
+  const fr = eo((age - petals.length * stDelay - 40) / 480);
   if (fr > 0 && R > 3) {
     const sp: [number, number][] = [];
     const scl: [number, number][] = [];
     const turns = R < 18 ? Math.min(e.turns, 1.3) : R < 30 ? e.turns * 0.8 : e.turns;
-    for (let i = 0; i <= 60; i++) {
-      const u = i / 60;
+    for (let i = 0; i <= 48; i++) {
+      const u = i / 48;
       const th = e.ph1 + u * turns * Math.PI * 2;
-      const rr = R * (0.08 + 0.57 * u);
-      sp.push(T(Math.cos(th) * rr * 1.05, Math.sin(th) * rr * 0.72 - 0.12 * R, 0.34 - 0.24 * u));
+      const rr = R * (0.06 + 0.52 * u);
+      sp.push(T(Math.cos(th) * rr * 1.05, Math.sin(th) * rr * 0.72 - 0.1 * R, 0.34 - 0.24 * u));
     }
-    strokeRange(g, sp, 0, fr, ROSE_NOIR.line, lw);
+    strokeRange(g, sp, 0, fr, 'rgba(26, 2, 4, 0.82)', lw * 1.15);
+    strokeRange(g, sp, 0, fr, 'rgba(196, 22, 32, 0.72)', lw * 0.58);
     if (R >= 12) {
       for (let i = 0; i <= 30; i++) {
         const u = i / 30;
         scl.push(T((-0.72 + 1.5 * u) * R, 0.36 * R + 0.16 * R * Math.abs(Math.sin(u * Math.PI * 3)), 0.18));
       }
-      strokeRange(g, scl, 0, fr, ROSE_NOIR.line, lw);
+      strokeRange(g, scl, 0, fr, 'rgba(220, 40, 35, 0.52)', lw * 0.55);
     }
   }
 }
@@ -476,9 +549,9 @@ interface CoverPetalParticle {
 interface CoverBotanicalSpec {
   key: string;
   birthWallMs: number;
-  vines: Array<{ pts: [number, number][]; thorns: ThornEl[]; delayMs: number; durMs: number; width: number }>;
-  leaves: Array<{ x: number; y: number; a: number; L: number; bend: number; delayMs: number }>;
-  roses: Array<{ el: RoseEl; x: number; y: number; R: number; delayMs: number }>;
+  vines: Array<{ pts: [number, number][]; thorns: ThornEl[]; delayMs: number; durMs: number; width: number; alpha?: number }>;
+  leaves: Array<{ x: number; y: number; a: number; L: number; bend: number; delayMs: number; alpha?: number }>;
+  roses: Array<{ el: RoseEl; x: number; y: number; R: number; delayMs: number; alpha?: number }>;
 }
 
 export function TypeGardenTheme({
@@ -508,18 +581,32 @@ export function TypeGardenTheme({
 
   const reducedMotion = useReducedMotion() ?? false;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const coverWrapRef = useRef<HTMLDivElement | null>(null);
   const coverBoxRef = useRef<HTMLDivElement | null>(null);
+  const coverOpacityRef = useRef<number>(0);
   const coverTiltRef = useRef<{ rx: number; ry: number; sc: number }>({ rx: 0, ry: 0, sc: 1 });
   const coverSpecRef = useRef<CoverBotanicalSpec | null>(null);
-  const coverPetalsRef = useRef<CoverPetalParticle[]>([]);
+  const precomputedSlotsRef = useRef<{
+    lineKey: string;
+    S: number;
+    slots: Array<{ tx: number; ty: number; tw: number }>;
+  }>({ lineKey: '', S: 64, slots: [] });
   const coverFaRef = useRef<Record<number, [number, number]>>({});
+  const momentsRef = useRef<readonly PredictedMoment[]>([]);
+  const decoratedWordsRef = useRef<{ set: Set<number>; hero: number; lineSeed: number }>({
+    set: new Set(),
+    hero: -1,
+    lineSeed: 1,
+  });
+  const floraProfileRef = useRef<FloraMotionProfile>(
+    getFloraMotionProfile('LYRICAL_SPARSE', { dropTension: 0, dropRelease: 0, isLineTransition: false })
+  );
   const lettersRef = useRef<GardenLetter[]>([]);
   const widthCacheRef = useRef<Record<string, number>>({});
   const retainedAnchorsRef = useRef<Array<{ nx: number; ny: number }>>([]);
   const prevHwModeRef = useRef<string>('LYRICS_ACTIVE');
   const activeTrackKeyRef = useRef<string>('');
   const wallClockRef = useRef<number>(0);
-  const lastPetalBurstRef = useRef<number>(0);
   const gardenSpecRef = useRef<{
     key: string;
     stems: Array<{ pts: [number, number][]; segs: VineSeg[]; thorns: ThornEl[]; w: number; start: number; span: number; pruneAt: number }>;
@@ -551,8 +638,9 @@ export function TypeGardenTheme({
   const dailySeedRef = useRef(daily.seed);
   dailySeedRef.current = daily.seed;
 
-  // Clear residual letters immediately on track change so previous-song words never linger
+  // Clear residual letters immediately on track change & run Moments analysis once per track
   useEffect(() => {
+    preloadAllFloraSprites();
     const trackKey = activeTrack?.id || activeTrack?.title || '';
     if (activeTrackKeyRef.current !== trackKey) {
       activeTrackKeyRef.current = trackKey;
@@ -560,12 +648,23 @@ export function TypeGardenTheme({
       retainedAnchorsRef.current = [];
       gardenSpecRef.current = null;
       coverSpecRef.current = null;
-      coverPetalsRef.current = [];
+      momentsRef.current = [];
       prevHwModeRef.current = 'LYRICS_ACTIVE';
       stateRef.current.typedLineKey = '';
       stateRef.current.typedCharCount = 0;
     }
-  }, [activeTrack?.id, activeTrack?.title]);
+    if (!trackKey || durationMs <= 0) return;
+    let alive = true;
+    void runTrackMomentAnalysis(trackKey, rawLyrics, durationMs, activeTrack?.audioSrc)
+      .then((res) => {
+        if (alive) momentsRef.current = res.moments;
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+      cancelPendingMomentAnalysis();
+    };
+  }, [activeTrack?.id, activeTrack?.title, activeTrack?.audioSrc, rawLyrics, durationMs]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -688,6 +787,7 @@ export function TypeGardenTheme({
       stateRef.current.dpr = dpr;
       canvas.width = Math.round(rect.width * dpr);
       canvas.height = Math.round(rect.height * dpr);
+      precomputedSlotsRef.current.lineKey = '';
       layoutGarden(true);
     };
 
@@ -761,14 +861,16 @@ export function TypeGardenTheme({
 
       const wordParams = (ws: number) => {
         const r = createRng(ws * 7 + 13);
+        const prof = floraProfileRef.current;
         return {
-          roseP: 0.14 + r() * 0.14,
-          leafy: 0.5 + r() * 0.6,
+          roseP: (0.14 + r() * 0.14) * (prof.state === 'CHORUS_PEAK' ? 1.35 : 1),
+          leafy: (0.5 + r() * 0.6) * (prof.state === 'CHORUS_PEAK' ? 1.25 : 0.95),
           dens: 1,
           lean: (r() - 0.5) * 0.55,
-          big: 0.85 + r() * 0.4,
+          big: (0.85 + r() * 0.4) * prof.roseScaleMul,
           curvy: 0.8 + r() * 0.55,
           bridgeP: 0.45 + r() * 0.35,
+          lenMul: prof.vineLengthMul,
           w: 0.5,
         };
       };
@@ -790,12 +892,13 @@ export function TypeGardenTheme({
         }
       ) => {
         const tip = o.tip || (r() < p.roseP ? 'rose' : r() < 0.45 ? 'fan' : r() < 0.6 ? 'leaf' : 'curl');
+        const effectiveLen = (o.len ?? 0.7) * p.lenMul;
         let P =
           o.pts ||
           vinePts(
             o.base ?? [0, 0],
             o.dir ?? -Math.PI / 2,
-            o.len ?? 0.7,
+            effectiveLen,
             (0.35 + r() * 0.42) * p.curvy,
             1 + r() * 1.5,
             r() * 6.28,
@@ -909,7 +1012,16 @@ export function TypeGardenTheme({
         }
       };
 
-      const populateLetter = (l: GardenLetter) => {
+      const populateLetter = (l: GardenLetter, wordIdx: number) => {
+        const { set: decoratedSet, hero: heroWordIdx } = decoratedWordsRef.current;
+        if (!decoratedSet.has(wordIdx)) {
+          l.els = [];
+          l.endEls = null;
+          l.tend = [];
+          return;
+        }
+        const isHeroWord = wordIdx === heroWordIdx;
+        const diacriticProtected = hasProtectedDiacritics(l.ch);
         const r = createRng((l.ws ^ Math.imul(l.wi + 1, 2654435761)) + (dailySeedRef.current & 0xffff));
         const p = wordParams(l.ws);
         const E: GardenEl[] = [];
@@ -919,17 +1031,18 @@ export function TypeGardenTheme({
         const inX = () => (r() - 0.5) * w * 0.7;
         p.w = w;
 
-        const nUp = r() < 0.72 ? 1 : 0;
+        // Protect Indic vowel signs/matras from upward overlapping stems & blooms
+        const nUp = diacriticProtected ? 0 : r() < (isHeroWord ? 0.85 : 0.62) ? 1 : 0;
         for (let i = 0; i < nUp; i++) {
           growEls(r, E, nid, p, {
             base: [inX(), -r() * 0.3],
             dir: -Math.PI / 2 + p.lean * 0.5 + (r() - 0.5) * 0.7,
             len: 0.55 + r() * 0.45,
             d0: 35 + i * 110,
-            tip: l.wi === 0 && i === 0 ? 'rose' : null,
+            tip: isHeroWord && l.wi === 0 && i === 0 ? 'rose' : null,
           });
         }
-        if (r() < 0.38) {
+        if (!diacriticProtected && r() < 0.32) {
           growEls(r, E, nid, p, {
             base: [inX(), -0.1 - r() * 0.32],
             dir: Math.PI / 2 + (r() - 0.5) * 0.8,
@@ -937,7 +1050,7 @@ export function TypeGardenTheme({
             d0: 140,
           });
         }
-        if (l.prev && r() < p.bridgeP) {
+        if (!diacriticProtected && l.prev && r() < p.bridgeP) {
           const px = -(measureChar(l.prev.ch) + w) / 2;
           const a: [number, number] = [inX(), -0.05 - r() * 0.5];
           const b: [number, number] = [px + (r() - 0.5) * 0.25, -0.05 - r() * 0.5];
@@ -954,11 +1067,11 @@ export function TypeGardenTheme({
         }
         if (l.wi === 0) {
           growEls(r, E, nid, p, {
-            base: [-w * 0.3, -0.15 - r() * 0.35],
-            dir: Math.PI + (r() - 0.5) * 1.1,
+            base: [-w * (diacriticProtected ? 0.52 : 0.3), -0.15 - r() * 0.35],
+            dir: Math.PI + (r() - 0.5) * (diacriticProtected ? 0.55 : 1.1),
             len: 0.4 + r() * 0.28,
             d0: 100,
-            tip: 'curl',
+            tip: diacriticProtected ? 'leaf' : 'curl',
           });
         }
         l.els = E;
@@ -967,9 +1080,9 @@ export function TypeGardenTheme({
         const T: GardenEl[] = [];
         const tr = createRng(l.id * 977 + (dailySeedRef.current & 0xff));
         growEls(tr, T, () => l.id * 100 + 90 + T.length, p, {
-          base: [w * 0.25, -0.1 - tr() * 0.4],
-          dir: (tr() - 0.5) * 1.3,
-          len: 0.42 + tr() * 0.22,
+          base: [w * 0.32, -0.1 - tr() * 0.35],
+          dir: (tr() - 0.5) * 1.1,
+          len: 0.38 + tr() * 0.22,
           d0: 0,
           tip: 'curl',
           depth: 1,
@@ -978,6 +1091,10 @@ export function TypeGardenTheme({
       };
 
       const cutEndGarden = (l: GardenLetter, rel: number) => {
+        if (!l.els || l.els.length === 0) {
+          l.endEls = null;
+          return;
+        }
         const r = createRng(l.ws + l.wi * 31 + (dailySeedRef.current & 0xffff));
         const p = wordParams(l.ws);
         const E: GardenEl[] = [];
@@ -1000,7 +1117,88 @@ export function TypeGardenTheme({
         l.endEls = E;
       };
 
-      const pushChar = (ch: string) => {
+      const precomputeLineSlots = (units: string[]) => {
+        if (!st.W || units.length === 0) return { S: 64, slots: [] as Array<{ tx: number; ty: number; tw: number }> };
+        const maxW = st.W * 0.78;
+        const S0 = Math.max(30, Math.min(92, st.H * 0.135));
+        const LH = 1.95;
+        const ws = units.map((ch) => measureChar(ch));
+        const wordsList: { sp?: boolean; idx: number[] }[] = [];
+        let curW: { idx: number[] } | null = null;
+        units.forEach((ch, i) => {
+          if (ch === ' ') {
+            if (curW) {
+              wordsList.push(curW);
+              curW = null;
+            }
+            wordsList.push({ sp: true, idx: [i] });
+          } else {
+            if (!curW) curW = { idx: [] };
+            curW.idx.push(i);
+          }
+        });
+        if (curW) wordsList.push(curW);
+
+        const lineW = (li: number[], S: number) => {
+          let e = li.length;
+          while (e > 0 && units[li[e - 1]] === ' ') e--;
+          let w = 0;
+          for (let k = 0; k < e; k++) w += ws[li[k]];
+          return w * S;
+        };
+        const wrapLines = (S: number) => {
+          const lines: number[][] = [[]];
+          let lw = 0;
+          for (const w of wordsList) {
+            const ww = w.idx.reduce((s, i) => s + ws[i], 0) * S;
+            if (!w.sp && lw > 0 && lw + ww > maxW) {
+              lines.push([]);
+              lw = 0;
+            }
+            lines[lines.length - 1].push(...w.idx);
+            lw += ww;
+          }
+          return lines;
+        };
+
+        let lines = [units.map((_, i) => i)];
+        const unit = lineW(lines[0], 1);
+        let S = unit > 0 ? Math.min(S0, maxW / unit) : S0;
+        const minComfort = Math.max(24, Math.min(44, st.H * 0.058));
+        const multi = wordsList.filter((w) => !w.sp).length > 1;
+        let wrapped = multi && S < minComfort;
+        if (wrapped) {
+          let lo = Math.max(22, st.H * 0.032);
+          let hi = Math.min(S0, st.H * 0.095);
+          for (let k = 0; k < 20; k++) {
+            const mid = (lo + hi) / 2;
+            const ls = wrapLines(mid);
+            const ok = ls.every((li) => lineW(li, mid) <= maxW) && ls.length * LH * mid <= st.H * 0.64;
+            if (ok) lo = mid;
+            else hi = mid;
+          }
+          S = lo;
+          lines = wrapLines(S);
+          if (lines.length < 2) wrapped = false;
+        }
+        const slots: Array<{ tx: number; ty: number; tw: number }> = new Array(units.length);
+        const n = lines.length;
+        const lh = LH * S;
+        lines.forEach((li, k) => {
+          let x = st.W / 2 - lineW(li, S) / 2;
+          const y = st.H / 2 + (k - (n - 1) / 2) * lh + 0.33 * S;
+          li.forEach((idx) => {
+            const w = ws[idx] * S;
+            slots[idx] = { tx: x + w / 2, ty: y, tw: w };
+            x += w;
+          });
+        });
+        st.St = S;
+        st.Sd = S;
+        return { S, slots };
+      };
+
+      const pushChar = (ch: string, slot?: { tx: number; ty: number; tw: number }) => {
         const active = lettersRef.current.filter((l) => !l.dead);
         const prev = active[active.length - 1];
         if (ch === ' ') {
@@ -1018,22 +1216,33 @@ export function TypeGardenTheme({
             prev: null,
             els: [],
             endEls: null,
+            tx: slot?.tx,
+            ty: slot?.ty,
+            tw: slot?.tw,
+            x: slot?.tx,
+            y: slot?.ty,
           });
           return;
         }
         const sameWord = Boolean(prev && prev.ch !== ' ');
+        const wordIdx = active.filter((l) => l.ch === ' ').length;
         const letter: GardenLetter = {
           ch,
           id: st.uid++,
           birth: clockNow,
           tb: clockNow,
-          ws: sameWord && prev ? prev.ws : ((dailySeedRef.current + st.uid * 7919) >>> 0),
+          ws: sameWord && prev ? prev.ws : ((decoratedWordsRef.current.lineSeed + wordIdx * 7919) >>> 0),
           wi: sameWord && prev ? prev.wi + 1 : 0,
           prev: sameWord && prev ? prev : null,
           els: [],
           endEls: null,
+          tx: slot?.tx,
+          ty: slot?.ty,
+          tw: slot?.tw,
+          x: slot?.tx,
+          y: slot?.ty,
         };
-        populateLetter(letter);
+        populateLetter(letter, wordIdx);
         lettersRef.current.push(letter);
       };
 
@@ -1046,7 +1255,6 @@ export function TypeGardenTheme({
         retainedAnchorsRef.current = [];
         gardenSpecRef.current = null;
         coverSpecRef.current = null;
-        coverPetalsRef.current = [];
         prevHwModeRef.current = 'LYRICS_ACTIVE';
         st.typedLineKey = '';
         st.typedCharCount = 0;
@@ -1070,6 +1278,19 @@ export function TypeGardenTheme({
 
       const hwMode = hwScene ? hwScene.mode : 'LYRICS_ACTIVE';
       const inHiddenWorld = Boolean(hwScene && hwMode !== 'LYRICS_ACTIVE' && (store.currentTrack.id || store.currentTrack.title));
+      const floraState = resolveFloraVisualState({
+        hasActiveLyric: Boolean(curLine?.text?.trim()),
+        inInstrumentalWorld: inHiddenWorld,
+        timeMs: snap.timeMs,
+        moments: momentsRef.current,
+        dropTension: snap.director?.dropTension ?? 0,
+        dropRelease: snap.director?.dropRelease ?? 0,
+      });
+      floraProfileRef.current = getFloraMotionProfile(floraState, {
+        dropTension: snap.director?.dropTension ?? 0,
+        dropRelease: snap.director?.dropRelease ?? 0,
+        isLineTransition: st.typedLineKey !== lineKey,
+      });
 
       if (prevHwModeRef.current === 'LYRICS_ACTIVE' && hwMode !== 'LYRICS_ACTIVE') {
         if (hwMode === 'GAP') {
@@ -1093,7 +1314,7 @@ export function TypeGardenTheme({
       }
       prevHwModeRef.current = hwMode;
 
-      // 1. Line switch -> smoothly wither old line & begin word-by-word typing of new line
+      // 1. Line switch -> smoothly wither old line (persistent 560ms decay) & seed deterministic word selection
       if (!inHiddenWorld) {
         if (st.typedLineKey !== lineKey) {
           st.typedLineKey = lineKey;
@@ -1101,6 +1322,14 @@ export function TypeGardenTheme({
           for (const l of lettersRef.current) {
             if (!l.dead) l.dead = wallNow;
           }
+          const lineSeed = hashCompositionSeed(trackKey, lineKey, dailySeedRef.current);
+          const wordStrings = curLine?.text ? curLine.text.trim().split(/\s+/).filter(Boolean) : [];
+          const { decoratedWords, heroWordIndex } = selectDecoratedWordIndices(
+            wordStrings,
+            floraProfileRef.current.state,
+            lineSeed
+          );
+          decoratedWordsRef.current = { set: decoratedWords, hero: heroWordIndex, lineSeed };
         }
 
         // 2. Determine target grapheme/akshara units revealed so far based on word-by-word sync
@@ -1137,15 +1366,24 @@ export function TypeGardenTheme({
             targetUnits = i + 1;
           }
 
-          // Smooth cadence cap (~1 unit per ~28ms minimum so long skips still ripple like typing)
+          // Ensure full-line positions are precomputed so typed characters never slide sideways
+          if (precomputedSlotsRef.current.lineKey !== lineKey) {
+            const layout = precomputeLineSlots(units);
+            precomputedSlotsRef.current = { lineKey, S: layout.S, slots: layout.slots };
+          }
+          const slots = precomputedSlotsRef.current.slots;
+
+          // Smooth snappy cadence so fast vocals never lag
           if (targetUnits > st.typedCharCount) {
-            const stepUnits = Math.min(targetUnits, st.typedCharCount + Math.max(1, Math.ceil(dt / 26)));
+            const stepUnits = Math.min(targetUnits, st.typedCharCount + Math.max(1, Math.ceil(dt / 16)));
             for (let u = st.typedCharCount; u < stepUnits; u++) {
-              pushChar(units[u]);
+              pushChar(units[u], slots[u]);
             }
             st.typedCharCount = stepUnits;
-            const layoutFn = (canvas as unknown as { _layoutGarden?: (s: boolean) => void })._layoutGarden;
-            if (layoutFn) layoutFn(false);
+            if (slots.length === 0) {
+              const layoutFn = (canvas as unknown as { _layoutGarden?: (s: boolean) => void })._layoutGarden;
+              if (layoutFn) layoutFn(false);
+            }
           }
         }
       }
@@ -1177,190 +1415,24 @@ export function TypeGardenTheme({
       const globalAlpha = Math.max(0.08, 1 - outro * 0.85);
       g.globalAlpha = globalAlpha;
 
-      // Render minimal centered Rose-Noir cover accents: clean corner stems + a few small blooms (keeping lyric typography hero)
+      // Fade album artwork smoothly between veiled Constellation-style backdrop (lyrics) and clearer sanctuary (Instrumental/Intro)
       const coverBox = coverBoxRef.current;
       const hasCover = Boolean(activeTrackRef.current?.albumArt);
-      if (coverBox && hasCover && st.W > 20 && st.H > 20) {
-        const audioDrive = snap.pulse.overall * 0.5 + snap.pulse.bass * 0.45 + release * 0.35;
-        const bassDrive = snap.pulse.bass ?? snap.pulse.overall;
-        const wallSec = wallNow / 1000;
+      const targetCoverOpacity = hasCover ? floraProfileRef.current.coverTargetOpacity : 0;
+      const opacityK = 1 - Math.exp(-dt / 260);
+      coverOpacityRef.current += (targetCoverOpacity - coverOpacityRef.current) * opacityK;
+      if (coverWrapRef.current) {
+        coverWrapRef.current.style.opacity = coverOpacityRef.current.toFixed(3);
+      }
 
-        // Subtle 60fps cursor parallax tilt + soft beat breath
-        const targetRx = reduced || st.my == null ? 0 : ((st.H / 2 - st.my) / Math.max(1, st.H / 2)) * 4.0;
-        const targetRy = reduced || st.mx == null ? 0 : ((st.mx - st.W / 2) / Math.max(1, st.W / 2)) * 4.5;
-        const targetSc = reduced ? 1 : 1 + bassDrive * 0.028 + release * 0.03 - tension * 0.015;
+      if (coverBox && hasCover && coverOpacityRef.current > 0.02 && st.W > 20 && st.H > 20) {
+        const targetRx = reduced || st.my == null ? 0 : ((st.H / 2 - st.my) / Math.max(1, st.H / 2)) * 2.4;
+        const targetRy = reduced || st.mx == null ? 0 : ((st.mx - st.W / 2) / Math.max(1, st.W / 2)) * 2.8;
         const tilt = coverTiltRef.current;
-        const tiltK = 1 - Math.exp(-dt / 105);
+        const tiltK = 1 - Math.exp(-dt / 120);
         tilt.rx += (targetRx - tilt.rx) * tiltK;
         tilt.ry += (targetRy - tilt.ry) * tiltK;
-        tilt.sc += (targetSc - tilt.sc) * tiltK;
-        coverBox.style.transform = `perspective(1200px) rotateX(${tilt.rx.toFixed(2)}deg) rotateY(${tilt.ry.toFixed(2)}deg) scale(${tilt.sc.toFixed(4)})`;
-
-        const bx = st.W / 2;
-        const by = st.H / 2;
-        const boxW = coverBox.offsetWidth || Math.min(520, Math.min(st.W * 0.72, st.H * 0.54));
-        const specKey = `${trackKey}:${Math.round(boxW)}:${dailySeedRef.current}`;
-
-        if (!coverSpecRef.current || coverSpecRef.current.key !== specKey) {
-          const r = createRng((dailySeedRef.current ^ 0x51a7b3) | 0);
-          const vines: CoverBotanicalSpec['vines'] = [];
-          const leaves: CoverBotanicalSpec['leaves'] = [];
-          const roses: CoverBotanicalSpec['roses'] = [];
-
-          // Only 3 asymmetrical corner accents — clean slender stems & small restrained crimson roses
-          const stations = [
-            { ang: -Math.PI * 0.25, rMul: 0.505, roseR: Math.min(24, boxW * 0.048), delay: 80 },  // Upper-right
-            { ang: Math.PI * 0.74, rMul: 0.505, roseR: Math.min(23, boxW * 0.046), delay: 180 },  // Lower-left
-            { ang: Math.PI * 0.25, rMul: 0.50, roseR: Math.min(18, boxW * 0.036), delay: 280 },   // Lower-right bud
-          ];
-
-          for (const [idx, stNode] of stations.entries()) {
-            const cx = bx + Math.cos(stNode.ang) * boxW * stNode.rMul;
-            const cy = by + Math.sin(stNode.ang) * boxW * stNode.rMul;
-            const tangent = stNode.ang + Math.PI / 2;
-
-            // Clean slender border-hugging cobalt stem arc
-            const arcPts: [number, number][] = Array.from({ length: 12 }, (_, step) => {
-              const u = (step / 11 - 0.5) * 0.34;
-              const a = stNode.ang + u;
-              const rad = boxW * (0.485 + Math.abs(u) * 0.05);
-              return [bx + Math.cos(a) * rad, by + Math.sin(a) * rad];
-            });
-            vines.push({
-              pts: arcPts,
-              thorns: [],
-              delayMs: idx * 80,
-              durMs: 460,
-              width: Math.max(1.0, boxW * 0.0026),
-            });
-
-            // Minimal pair of small cobalt leaves tucked alongside each stem
-            [-1, 1].forEach((side) => {
-              const lAng = stNode.ang + side * 0.1;
-              const lRad = boxW * 0.492;
-              leaves.push({
-                x: bx + Math.cos(lAng) * lRad,
-                y: by + Math.sin(lAng) * lRad,
-                a: tangent + (side > 0 ? 0.22 : Math.PI - 0.22),
-                L: Math.min(28, boxW * (0.048 + r() * 0.012)),
-                bend: side * 0.44,
-                delayMs: stNode.delay + 100,
-              });
-            });
-
-            roses.push({
-              x: cx,
-              y: cy,
-              R: stNode.roseR,
-              delayMs: stNode.delay,
-              el: {
-                t: 'rose',
-                id: 9200 + idx,
-                x: 0,
-                y: 0,
-                R: stNode.roseR,
-                rot: (r() - 0.5) * 0.65,
-                ph1: r() * 6.28,
-                ph2: r() * 6.28,
-                turns: 1.9 + r() * 0.4,
-                layer: 1,
-                d0: stNode.delay,
-              },
-            });
-          }
-
-          coverSpecRef.current = { key: specKey, birthWallMs: wallNow, vines, leaves, roses };
-        }
-
-        const cSpec = coverSpecRef.current;
-        const cAge = wallNow - cSpec.birthWallMs;
-        const sway = reduced ? 0 : Math.sin(wallSec * 1.15) * (0.035 + audioDrive * 0.05);
-
-        // Clean delicate corner stems
-        for (const vine of cSpec.vines) {
-          const frac = eo((cAge - vine.delayMs) / vine.durMs);
-          if (frac <= 0.01) continue;
-          const scaled = vine.pts.map((pt, idx): [number, number] => [
-            bx + (pt[0] - bx) * tilt.sc + (reduced ? 0 : Math.sin(wallSec * 1.1 + idx * 0.3) * 0.9),
-            by + (pt[1] - by) * tilt.sc + (reduced ? 0 : Math.cos(wallSec * 0.9 + idx * 0.25) * 0.8),
-          ]);
-          strokeRange(g, scaled, 0, frac, ROSE_NOIR.blue, vine.width);
-        }
-
-        // Small cobalt leaves
-        for (const lf of cSpec.leaves) {
-          const sc = spr((cAge - lf.delayMs) / 900, 7, 15);
-          if (sc > 0.02) {
-            const lx = bx + (lf.x - bx) * tilt.sc;
-            const ly = by + (lf.y - by) * tilt.sc;
-            drawLeaf(g, lx, ly, lf.a + sway, lf.L * sc * (1 + audioDrive * 0.05), lf.bend);
-          }
-        }
-
-        // Few restrained, cursor-tracking corner roses
-        for (const rs of cSpec.roses) {
-          const age = cAge - rs.delayMs;
-          if (age < 0) continue;
-          const rx = bx + (rs.x - bx) * tilt.sc;
-          const ry = by + (rs.y - by) * tilt.sc;
-          const tl = computeFaceTurn(coverFaRef.current, rs.el.id, st.mx, st.my, rx, ry);
-          drawRose(
-            g,
-            rx,
-            ry,
-            rs.R * (1 + audioDrive * 0.12),
-            rs.el.rot + sway + (tl ? tl[0] * 0.22 : 0),
-            rs.el,
-            age,
-            tl
-          );
-        }
-
-        // Sparse slow petal drift on peaks
-        if (!reduced && snap.isPlaying && (snap.pulse.overall > 0.42 || release > 0.32) && wallNow - lastPetalBurstRef.current > 680 && coverPetalsRef.current.length < 8) {
-          lastPetalBurstRef.current = wallNow;
-          const srcRose = cSpec.roses[Math.floor((wallNow / 137) % cSpec.roses.length)];
-          if (srcRose) {
-            const outAng = Math.atan2(srcRose.y - by, srcRose.x - bx);
-            coverPetalsRef.current.push({
-              x: bx + (srcRose.x - bx) * tilt.sc,
-              y: by + (srcRose.y - by) * tilt.sc,
-              vx: Math.cos(outAng) * 0.32 + Math.sin(wallSec * 2.5) * 0.15,
-              vy: Math.sin(outAng) * 0.25 + 0.28 + bassDrive * 0.25,
-              rot: wallSec % (Math.PI * 2),
-              vrot: Math.sin(wallSec * 5.7) * 0.035,
-              rx: Math.max(2.2, srcRose.R * 0.22),
-              ry: Math.max(1.4, srcRose.R * 0.13),
-              life: 0,
-              maxLife: 2400,
-              color: Math.sin(wallSec * 5.7) > -0.45 ? ROSE_NOIR.red : ROSE_NOIR.line,
-            });
-          }
-        }
-
-        const nextPetals: CoverPetalParticle[] = [];
-        for (const p of coverPetalsRef.current) {
-          p.life += rawWallDt;
-          if (p.life >= p.maxLife) continue;
-          p.x += p.vx * (rawWallDt / 16.67);
-          p.y += p.vy * (rawWallDt / 16.67);
-          p.rot += p.vrot * (rawWallDt / 16.67);
-          const t = p.life / p.maxLife;
-          const alpha = Math.sin(t * Math.PI) * 0.72;
-          if (alpha > 0.02) {
-            g.save();
-            g.globalAlpha = globalAlpha * alpha;
-            g.translate(p.x, p.y);
-            g.rotate(p.rot);
-            g.fillStyle = p.color;
-            g.beginPath();
-            g.ellipse(0, 0, p.rx, p.ry, 0, 0, Math.PI * 2);
-            g.fill();
-            g.restore();
-          }
-          nextPetals.push(p);
-        }
-        coverPetalsRef.current = nextPetals;
+        coverBox.style.transform = `perspective(1200px) rotateX(${tilt.rx.toFixed(2)}deg) rotateY(${tilt.ry.toFixed(2)}deg)`;
       } else if (coverBox) {
         coverBox.style.transform = '';
       }
@@ -1443,7 +1515,7 @@ export function TypeGardenTheme({
           const sc = spr((age - e.d0) / 1000, 7, 15) * kk;
           if (sc <= 0) return;
           const p = warpPt(l, l.x + e.x * S, l.y + e.y * S);
-          drawLeaf(g, p[0], p[1], e.a + sway, e.L * S * sc, e.bend);
+          drawLeaf(g, p[0], p[1], e.a + sway, e.L * S * sc, e.bend, e.id);
         } else if (e.t === 'rose') {
           const a = age - e.d0;
           if (a < 0 || kk <= 0.001) return;
@@ -1488,7 +1560,8 @@ export function TypeGardenTheme({
 
       for (const l of L) {
         if (l.ch === ' ' || l.x == null || l.y == null) continue;
-        const alpha = l.dead ? kd(l) : Math.min(1, eo((clockNow - l.birth) / 140));
+        // Crisp typewriter strike reveal (not a mushy spawn fade)
+        const alpha = l.dead ? kd(l) : Math.min(1, Math.max(0.2, (clockNow - l.birth) / 36));
         g.save();
         g.globalAlpha = globalAlpha * Math.max(0, alpha);
         g.font = `700 ${S}px ${FONT_STACK}`;
@@ -1498,9 +1571,29 @@ export function TypeGardenTheme({
           g.shadowColor = 'rgba(0, 0, 0, 0.94)';
           g.shadowBlur = Math.max(10, S * 0.28);
         }
+        // Left-to-right typewriter wipe for multi-char Indic shaped words
+        if (!l.dead && l.ch.length > 1 && /[\u0900-\u0D7F]/.test(l.ch) && l.tw) {
+          const wipe = Math.min(1, Math.max(0.18, (clockNow - l.birth) / 220));
+          g.beginPath();
+          g.rect(l.x - l.tw / 2 - 4, l.y - S * 1.2, (l.tw + 8) * wipe, S * 1.6);
+          g.clip();
+        }
         g.fillStyle = ROSE_NOIR.text;
         g.fillText(l.ch, l.x, l.y);
         g.restore();
+      }
+
+      // Subtle typewriter caret trailing the active letter while the line is still typing
+      if (!inHiddenWorld && curLine?.text && act.length > 0 && st.typedCharCount < segmentBotanicalUnits(curLine.text).length) {
+        const last = act[act.length - 1];
+        if (last.x != null && last.y != null) {
+          const caretX = last.x + (last.tw ?? S * 0.35) * 0.5 + 3;
+          g.save();
+          g.globalAlpha = globalAlpha * (0.45 + 0.35 * Math.sin(wallNow * 0.012));
+          g.fillStyle = ROSE_NOIR.line;
+          g.fillRect(caretX, last.y - S * 0.72, Math.max(1.5, S * 0.025), S * 0.82);
+          g.restore();
+        }
       }
 
       drawLayer(1);
@@ -1630,7 +1723,7 @@ export function TypeGardenTheme({
         for (const lf of spec.leaves) {
           const lfScale = spr(Math.max(0, sec - lf.at), 6, 12) * (1 - dormancyPrune) * openingFade;
           if (lfScale > 0.02) {
-            drawLeaf(g, lf.x + breeze * 0.45, lf.y, lf.a + breeze * 0.012, lf.L * Math.min(1.05, lfScale), lf.bend);
+            drawLeaf(g, lf.x + breeze * 0.45, lf.y, lf.a + breeze * 0.012, lf.L * Math.min(1.05, lfScale), lf.bend, lf.id);
           }
         }
 
@@ -1677,17 +1770,31 @@ export function TypeGardenTheme({
   });
 
   return (
-    <div className={`fixed inset-0 w-screen h-screen bg-black overflow-hidden select-none pointer-events-none ${className}`}>
-      {/* Minimal Veiled Rose-Noir Cover Backdrop behind FLORA's foreground typography */}
+    <div className={`fixed inset-0 w-screen h-screen bg-[#030304] overflow-hidden select-none pointer-events-none ${className}`}>
+      {/* Subtle Velvet Crimson Stage Illumination */}
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 z-0 pointer-events-none select-none"
+        style={{
+          backgroundImage: [
+            'radial-gradient(ellipse 68% 60% at 50% 48%, rgba(162, 12, 22, 0.30) 0%, rgba(92, 6, 12, 0.16) 36%, rgba(42, 3, 7, 0.08) 64%, rgba(3, 3, 4, 0) 88%)',
+            'radial-gradient(circle at 86% 84%, rgba(176, 14, 24, 0.18) 0%, rgba(72, 5, 10, 0.07) 26%, transparent 52%)',
+            'radial-gradient(circle at 24% 88%, rgba(145, 10, 20, 0.14) 0%, rgba(56, 4, 8, 0.05) 22%, transparent 46%)',
+          ].join(', '),
+        }}
+      />
+      {/* Dim Void-meets-Constellation Centered Edge-Feathered Album Artwork */}
       {activeTrack?.albumArt && (
         <div
+          ref={coverWrapRef}
           aria-hidden="true"
-          className="fixed inset-0 z-0 flex items-center justify-center pointer-events-none select-none"
+          style={{ opacity: 0.24, willChange: 'opacity' }}
+          className="fixed inset-0 z-0 grid place-items-center pointer-events-none select-none"
         >
           <div
             ref={coverBoxRef}
             style={{ willChange: 'transform' }}
-            className="relative w-[min(70vw,50dvh)] h-[min(70vw,50dvh)] max-w-[490px] max-h-[490px] min-w-[220px] min-h-[220px] rounded-[24px] overflow-hidden border border-[#3257FF]/12 bg-black"
+            className="relative flex items-center justify-center w-[min(86vw,78dvh)] h-[min(86vw,78dvh)] max-h-[80%] max-w-[86%] overflow-visible"
           >
             <AnimatePresence mode="wait">
               <motion.img
@@ -1695,31 +1802,27 @@ export function TypeGardenTheme({
                 src={activeTrack.albumArt}
                 alt=""
                 draggable={false}
-                initial={{ opacity: 0, scale: reducedMotion ? 1 : 0.94 }}
-                animate={{ opacity: 0.28, scale: 1 }}
-                exit={{ opacity: 0, scale: reducedMotion ? 1 : 1.03 }}
+                initial={{ opacity: 0, scale: reducedMotion ? 1 : 0.96 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: reducedMotion ? 1 : 1.02 }}
                 transition={{ duration: reducedMotion ? 0.12 : 0.55, ease: [0.22, 1, 0.36, 1] }}
-                className="w-full h-full object-cover contrast-[1.08] saturate-[0.85] brightness-[0.82]"
+                className="relative z-10 block h-auto w-auto max-h-full max-w-full object-contain filter brightness-[0.76] contrast-[1.12] saturate-[0.78]"
                 style={{
-                  maskImage: 'radial-gradient(circle at center, black 28%, rgba(0,0,0,0.52) 66%, transparent 98%)',
-                  WebkitMaskImage: 'radial-gradient(circle at center, black 28%, rgba(0,0,0,0.52) 66%, transparent 98%)',
+                  width: 'min(86vw, 78dvh)',
+                  maskImage:
+                    'radial-gradient(ellipse 68% 68% at 50% 48%, black 14%, rgba(0, 0, 0, 0.45) 48%, transparent 80%)',
+                  WebkitMaskImage:
+                    'radial-gradient(ellipse 68% 68% at 50% 48%, black 14%, rgba(0, 0, 0, 0.45) 48%, transparent 80%)',
                 }}
                 onError={(e) => {
                   (e.currentTarget as HTMLElement).style.display = 'none';
                 }}
               />
             </AnimatePresence>
-            {/* Deep obsidian radial scrim keeps foreground serif lyrics unmistakably dominant */}
-            <div
-              className="absolute inset-0 pointer-events-none"
-              style={{
-                background:
-                  'radial-gradient(ellipse at center, rgba(0,0,0,0.68) 0%, rgba(0,0,0,0.52) 52%, rgba(0,0,0,0.92) 100%)',
-              }}
-            />
           </div>
         </div>
       )}
+      <FloraTakeoverOverlay seed={daily.seed} />
       <canvas ref={canvasRef} className="relative z-10 w-full h-full block" />
     </div>
   );

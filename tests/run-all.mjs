@@ -62,7 +62,11 @@ async function loadSuites() {
       import('./tier1/f82_hidden_worlds.test.mjs'),
       import('./tier1/f83_theme_gallery.test.mjs'),
       import('./tier1/f84_dock_layout.test.mjs'),
-      import('./tier1/f85_account_entitlements.test.mjs')
+      import('./tier1/f85_account_entitlements.test.mjs'),
+      import('./tier1/f86_vault_drive_adapter.test.mjs'),
+      import('./tier1/f87_vault_metadata_indexer.test.mjs'),
+      import('./tier1/f88_flora_composition.test.mjs'),
+      import('./tier1/f89_seasonal_snow_frost.test.mjs')
     );
   }
 
