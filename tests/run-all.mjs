@@ -68,7 +68,8 @@ async function loadSuites() {
       import('./tier1/f87_vault_metadata_indexer.test.mjs'),
       import('./tier1/f88_flora_composition.test.mjs'),
       import('./tier1/f89_seasonal_snow_frost.test.mjs'),
-      import('./tier1/f90_precise_playback_seeking.test.mjs')
+      import('./tier1/f90_precise_playback_seeking.test.mjs'),
+      import('./tier1/f91_flow_phase1_continuity.test.mjs')
     );
   }
 
