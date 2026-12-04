@@ -888,7 +888,6 @@ export function AudioController() {
             next &&
             next.id !== playerState.currentTrack.id &&
             nextSrc &&
-            !nextSrc.startsWith('https://tracks.monochrome.st') &&
             next.stream?.requiresCORS !== false
           ) {
             const targetSlot: 'A' | 'B' = soundCore.getActiveDspSlot() === 'A' ? 'B' : 'A';

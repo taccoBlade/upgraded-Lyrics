@@ -353,11 +353,10 @@ export class SoundCore implements ISoundCore {
     // Fast-path for same-origin & known non-CORS legacy origins; preflight abortable check for CDN streams
     if (corsValid && typeof fetch !== 'undefined' && typeof window !== 'undefined') {
       let isSameOrigin = false;
-      let nonCorsLegacyHost = false;
+      const nonCorsLegacyHost = false;
       try {
         const parsed = new URL(streamUrl, window.location.origin);
         isSameOrigin = parsed.origin === window.location.origin;
-        nonCorsLegacyHost = parsed.hostname === 'tracks.monochrome.st';
       } catch {
         isSameOrigin = streamUrl.startsWith('/');
       }
