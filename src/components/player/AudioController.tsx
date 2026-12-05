@@ -68,6 +68,17 @@ function getBufferedAheadSec(audio: HTMLAudioElement): { aheadSec: number; buffe
   return { aheadSec: 0, bufferedEndSec: ranges.end(ranges.length - 1) };
 }
 
+function isSecBuffered(audio: HTMLAudioElement, sec: number): boolean {
+  const ranges = audio.buffered;
+  if (!ranges || ranges.length === 0) return false;
+  for (let i = 0; i < ranges.length; i++) {
+    if (sec >= ranges.start(i) && sec <= ranges.end(i) - 1.5) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function AudioController() {
   const dspAudioRef = useRef<HTMLAudioElement | null>(null);
   const deck2AudioRef = useRef<HTMLAudioElement | null>(null);
@@ -668,7 +679,7 @@ export function AudioController() {
       isRoutingRef.current ||
       (mode === 'demo' &&
         Boolean(currentTrack.audioSrc) &&
-        (currentTrackIdRef.current !== currentTrack.id || routedSrcRef.current !== currentTrack.audioSrc));
+        (currentTrackIdRef.current !== currentTrack.id || !routedSrcRef.current));
     if (routePending) return;
 
     const activeAudio = getActiveAudio();
@@ -677,23 +688,51 @@ export function AudioController() {
       const requestedMs = seekTarget;
       clearSeekTarget();
       if (Number.isFinite(requestedMs)) {
-        void seekTxRef.current.executeSeek(activeAudio, requestedMs, {
-          shouldPlay: () => {
-            const s = usePlayerStore.getState();
-            return s.mode === 'demo' && s.isPlaying;
-          },
-          fallbackDurationMs: usePlayerStore.getState().durationMs,
-          onBufferingChange: (buffering) => setIsBuffering(buffering),
-          onSettled: (actualMs) => {
-            lastSyncTimeMsRef.current = actualMs;
-            throttledBridgeRef.current.forceUpdate(actualMs, (t) =>
-              usePlayerStore.getState().setCurrentTimeMs(t)
-            );
-          },
-        });
+        const requestedSec = Math.max(0, requestedMs / 1000);
+        // Unbuffered seeks on tracks.monochrome.st FLACs hang/reset mid-file Range requests:
+        // switch straight to the compressed AAC stream at requestedSec instead of stalling.
+        if (
+          routedSrcRef.current.startsWith('https://tracks.monochrome.st') &&
+          requestedSec > 1 &&
+          !isSecBuffered(activeAudio, requestedSec) &&
+          !compressedFallbackActiveRef.current &&
+          currentTrack.title
+        ) {
+          hasProgressedRef.current = true;
+          seekTxRef.current.cancelAll('superseded');
+          void resolveMidTrackRecovery(currentTrack.id, routeRequestIdRef.current, requestedSec, false);
+          return;
+        }
+
+        void seekTxRef.current
+          .executeSeek(activeAudio, requestedMs, {
+            shouldPlay: () => {
+              const s = usePlayerStore.getState();
+              return s.mode === 'demo' && s.isPlaying;
+            },
+            fallbackDurationMs: usePlayerStore.getState().durationMs,
+            onBufferingChange: (buffering) => setIsBuffering(buffering),
+            onSettled: (actualMs) => {
+              lastSyncTimeMsRef.current = actualMs;
+              throttledBridgeRef.current.forceUpdate(actualMs, (t) =>
+                usePlayerStore.getState().setCurrentTimeMs(t)
+              );
+            },
+          })
+          .then((entry) => {
+            if (
+              entry.outcome === 'settled' &&
+              entry.bufferingLatencyMs >= 3000 &&
+              activeAudio.readyState < 3 &&
+              usePlayerStore.getState().isPlaying
+            ) {
+              hasProgressedRef.current = true;
+              armMidTrackStallWatchdog(activeAudio, currentTrack.id, routeRequestIdRef.current);
+            }
+          });
       }
     }
-  }, [seekTarget, mode, currentTrack.id, currentTrack.audioSrc, clearSeekTarget, getActiveAudio, setIsBuffering]);
+  }, [seekTarget, mode, currentTrack.id, currentTrack.audioSrc, currentTrack.title, clearSeekTarget, getActiveAudio, setIsBuffering]);
 
   // Handle Play / Pause commands in Demo / Online Catalog mode
   useEffect(() => {

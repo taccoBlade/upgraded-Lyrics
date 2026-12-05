@@ -418,7 +418,7 @@ export function ControlBar() {
 
       {/* Mobile-only Bottom-Right Vault & Music Controls above the Audio Controller */}
       <div
-        className={`fixed bottom-[5.5rem] right-3 z-30 flex sm:hidden items-center gap-1.5 pointer-events-auto transition-all duration-300 ${
+        className={`fixed bottom-[6.5rem] right-3 z-30 flex sm:hidden items-center gap-1.5 pointer-events-auto transition-all duration-300 ${
           isHudVisible ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-2 scale-95 pointer-events-none'
         }`}
       >

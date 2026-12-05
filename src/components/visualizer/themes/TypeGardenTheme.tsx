@@ -626,6 +626,7 @@ export function TypeGardenTheme({
     my: null as number | null,
     typedLineKey: '',
     typedCharCount: 0,
+    lastTypeAtMs: 0,
     lastClock: 0,
   });
 
@@ -652,6 +653,7 @@ export function TypeGardenTheme({
       prevHwModeRef.current = 'LYRICS_ACTIVE';
       stateRef.current.typedLineKey = '';
       stateRef.current.typedCharCount = 0;
+      stateRef.current.lastTypeAtMs = 0;
     }
     if (!trackKey || durationMs <= 0) return;
     let alive = true;
@@ -1327,8 +1329,10 @@ export function TypeGardenTheme({
         }
         st.typedLineKey = hwMode === 'GAP' ? '__hw_gap__' : '';
         st.typedCharCount = 0;
+        st.lastTypeAtMs = 0;
       } else if (prevHwModeRef.current !== 'LYRICS_ACTIVE' && hwMode === 'LYRICS_ACTIVE') {
         st.typedLineKey = '';
+        st.lastTypeAtMs = 0;
       }
       prevHwModeRef.current = hwMode;
 
@@ -1337,6 +1341,7 @@ export function TypeGardenTheme({
         if (st.typedLineKey !== lineKey) {
           st.typedLineKey = lineKey;
           st.typedCharCount = 0;
+          st.lastTypeAtMs = 0;
           for (const l of lettersRef.current) {
             if (!l.dead) l.dead = wallNow;
           }
@@ -1367,13 +1372,17 @@ export function TypeGardenTheme({
                   searchStart = foundIdx + wText.length;
                   targetCodeUnits = searchStart;
                 } else {
-                  const charsInActive = Math.floor(wText.length * wordCharProgress);
+                  const charsInActive = Math.max(1, Math.ceil(wText.length * wordCharProgress));
                   targetCodeUnits = foundIdx + charsInActive;
                 }
               }
             }
           } else if (sync.activeWordIndex < 0 && words.length === 0) {
-            targetCodeUnits = curLine.text.length;
+            const lineElapsed = Math.max(0, snap.timeMs + store.syncOffsetMs - curLine.timeMs);
+            targetCodeUnits = Math.min(
+              curLine.text.length,
+              Math.max(1, Math.ceil((lineElapsed / 1800) * curLine.text.length))
+            );
           }
 
           let targetUnits = 0;
@@ -1391,17 +1400,26 @@ export function TypeGardenTheme({
           }
           const slots = precomputedSlotsRef.current.slots;
 
-          // Smooth, sub-frame staggered character cascade so typing glides effortlessly
+          // Typewriter character-by-character cadence so letters write onto the page instead of spawning whole words
           if (targetUnits > st.typedCharCount) {
             const pending = targetUnits - st.typedCharCount;
-            const stepUnits = Math.min(targetUnits, st.typedCharCount + Math.max(1, Math.ceil(pending * 0.45)));
-            const count = stepUnits - st.typedCharCount;
-            const span = Math.min(dt, 32);
-            for (let u = st.typedCharCount; u < stepUnits; u++) {
-              const offsetRatio = (stepUnits - 1 - u) / Math.max(1, count);
-              pushChar(units[u], slots[u], clockNow - offsetRatio * span);
+            if (pending > 12) {
+              // Seek catch-up
+              const stepUnits = Math.min(targetUnits, st.typedCharCount + Math.ceil(pending * 0.45));
+              for (let u = st.typedCharCount; u < stepUnits; u++) {
+                pushChar(units[u], slots[u], clockNow);
+              }
+              st.typedCharCount = stepUnits;
+              st.lastTypeAtMs = clockNow;
+            } else {
+              const charIntervalMs = pending > 4 ? 14 : pending > 1 ? 22 : 0;
+              if (st.lastTypeAtMs === 0 || clockNow - st.lastTypeAtMs >= charIntervalMs) {
+                const u = st.typedCharCount;
+                pushChar(units[u], slots[u], clockNow);
+                st.typedCharCount = u + 1;
+                st.lastTypeAtMs = clockNow;
+              }
             }
-            st.typedCharCount = stepUnits;
             if (slots.length === 0) {
               const layoutFn = (canvas as unknown as { _layoutGarden?: (s: boolean) => void })._layoutGarden;
               if (layoutFn) layoutFn(false);
@@ -1582,12 +1600,9 @@ export function TypeGardenTheme({
 
       for (const l of L) {
         if (l.ch === ' ' || l.x == null || l.y == null) continue;
-        // Silky ink-bloom emergence: smooth opacity, micro-lift, and scale settle
+        // Crisp typewriter keystroke strike firmly on the baseline (no floating/spawning pop-in)
         const rawAge = Math.max(0, clockNow - l.birth);
-        const emerge = eo(Math.min(1, rawAge / 135));
-        const alpha = l.dead ? kd(l) : emerge;
-        const yLift = l.dead ? 0 : (1 - emerge) * (S * 0.08);
-        const charScale = l.dead ? 1 : 0.94 + 0.06 * emerge;
+        const alpha = l.dead ? kd(l) : Math.min(1, Math.max(0.45, rawAge / 28));
         g.save();
         g.globalAlpha = globalAlpha * Math.max(0, alpha);
         g.font = `700 ${S}px ${FONT_STACK}`;
@@ -1597,11 +1612,8 @@ export function TypeGardenTheme({
           g.shadowColor = 'rgba(0, 0, 0, 0.94)';
           g.shadowBlur = Math.max(10, S * 0.28);
         }
-        g.translate(l.x, l.y + yLift);
-        if (charScale !== 1) {
-          g.scale(charScale, charScale);
-        }
-        // Smooth left-to-right ink wipe for multi-char Indic shaped words
+        g.translate(l.x, l.y);
+        // Smooth left-to-right typewriter wipe for multi-char Indic shaped words
         if (!l.dead && l.ch.length > 1 && /[\u0900-\u0D7F]/.test(l.ch) && l.tw) {
           const wipe = eo(Math.min(1, rawAge / 260));
           g.beginPath();
@@ -1611,6 +1623,19 @@ export function TypeGardenTheme({
         g.fillStyle = ROSE_NOIR.text;
         g.fillText(l.ch, 0, 0);
         g.restore();
+      }
+
+      // Typewriter caret trailing the active letter while the line is still being typed
+      if (!inHiddenWorld && curLine?.text && act.length > 0 && st.typedCharCount < segmentBotanicalUnits(curLine.text).length) {
+        const last = act[act.length - 1];
+        if (last.x != null && last.y != null) {
+          const caretX = last.x + (last.tw ?? S * 0.35) * 0.5 + 3;
+          g.save();
+          g.globalAlpha = globalAlpha * (0.5 + 0.35 * Math.sin(wallNow * 0.012));
+          g.fillStyle = ROSE_NOIR.line;
+          g.fillRect(caretX, last.y - S * 0.72, Math.max(1.5, S * 0.025), S * 0.82);
+          g.restore();
+        }
       }
 
       drawLayer(1);

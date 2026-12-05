@@ -630,16 +630,17 @@ export function buildSvgTakeoverScene(
     }
   }
 
-  // CLUSTER 3: Top Navigation (Restrained thin tendrils & small leaves embracing underside)
+  // CLUSTER 3: Top Navigation (Restrained thin tendrils & bud blooming below/beside underside so nothing clips off top edge)
   if (rects.topPill && rects.topPill.width > 80) {
     const p = rects.topPill;
+    const safeTopY = Math.max(18, p.top + 14);
     vines.push(
       makeSvgVine(
         'top-nav-behind',
-        [p.left + p.width * 0.22, p.top + 4],
-        [p.left - 12, p.bottom - 2],
-        [p.left + 8, p.bottom + 7],
-        [p.left + p.width * 0.45, p.bottom + 3],
+        [p.left + p.width * 0.22, safeTopY],
+        [p.left - 12, p.bottom - 1],
+        [p.left + 8, p.bottom + 8],
+        [p.left + p.width * 0.45, p.bottom + 4],
         {
           width: 1.9,
           tipWidth: 0.45,
@@ -658,10 +659,10 @@ export function buildSvgTakeoverScene(
     vines.push(
       makeSvgVine(
         'top-nav-embrace',
-        [p.right - p.width * 0.25, p.bottom + 2],
-        [p.right - 8, p.bottom + 6],
+        [p.right - p.width * 0.25, safeTopY],
         [p.right + 10, p.bottom - 2],
-        [p.right - 4, p.top + 8],
+        [p.right + 4, p.bottom + 8],
+        [p.right - 10, p.bottom + 10],
         {
           width: 1.7,
           tipWidth: 0.4,
@@ -671,7 +672,7 @@ export function buildSvgTakeoverScene(
           depth: 'foreground',
           leafStops: [{ t: 0.52, side: 1, scale: 0.58 }],
           tendrilStops: [{ t: 0.8, side: -1, reach: 13, delayOffsetMs: 680 }],
-          rose: { radius: 14, rotDeg: 22, delayOffsetMs: 820, variant: 'bud' },
+          rose: { radius: 13, rotDeg: 135, delayOffsetMs: 820, variant: 'bud' },
         }
       )
     );
@@ -749,13 +750,14 @@ export function buildHudOvergrowth(
 
   if (rects.topPill && rects.topPill.width > 80) {
     const p = rects.topPill;
-    // Delicate ivy tendrils flanking the top FLORA capsule
+    const safeTopY = Math.max(14, p.top + 6);
+    // Delicate ivy tendrils flanking the top FLORA capsule without clipping above viewport
     nodes.push({
       pts: curve(
-        [p.left + 12, p.top - 10],
-        [p.left - 12, p.top + 2],
-        [p.left - 14, p.bottom + 4],
-        [p.left + 18, p.bottom + 1]
+        [p.left + 12, safeTopY],
+        [p.left - 12, p.top + 10],
+        [p.left - 14, p.bottom + 5],
+        [p.left + 18, p.bottom + 3]
       ),
       delayMs: 380,
       durMs: 680,
@@ -767,10 +769,10 @@ export function buildHudOvergrowth(
     });
     nodes.push({
       pts: curve(
-        [p.right - 14, p.top - 10],
-        [p.right + 14, p.top + 2],
-        [p.right + 12, p.bottom + 5],
-        [p.right - 16, p.bottom + 1]
+        [p.right - 14, safeTopY],
+        [p.right + 14, p.top + 10],
+        [p.right + 12, p.bottom + 6],
+        [p.right - 16, p.bottom + 4]
       ),
       delayMs: 460,
       durMs: 700,
