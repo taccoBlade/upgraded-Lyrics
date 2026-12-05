@@ -216,6 +216,32 @@ export const THEME_TYPOGRAPHY_CONFIG: Partial<Record<VisualizerMode, ThemeTypogr
     textTransform: 'none',
     description: 'Minimal Playfair serif typography with blooming stems & roses',
   },
+  'depth-flow': {
+    id: 'depth-flow',
+    name: 'DEPTH',
+    lyricsFont: 'Archivo',
+    metadataFont: 'DM Mono',
+    fontWeight: 900,
+    fontStyle: 'italic',
+    letterSpacing: '-0.04em',
+    wordSpacing: '0.02em',
+    lineHeight: '1.05',
+    textTransform: 'none',
+    description: '60fps 3D Z-axis depth flow over progressive blurred cover art',
+  },
+  unsent: {
+    id: 'unsent',
+    name: 'UNSENT.',
+    lyricsFont: 'Inter',
+    metadataFont: 'DM Mono',
+    fontWeight: 500,
+    fontStyle: 'normal',
+    letterSpacing: '-0.012em',
+    wordSpacing: '0.02em',
+    lineHeight: '1.42',
+    textTransform: 'none',
+    description: 'Minimal late-night conversational bubbles driven by playback & silence',
+  },
 };
 
 export const SCRIPT_REGEX_MAP: Array<[SupportedScript, RegExp]> = [

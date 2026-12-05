@@ -35,7 +35,9 @@ export type VisualizerMode =
   | 'riot-zone'
   | 'xerox-89'
   | 'abyssal-trench'
-  | 'type-garden';
+  | 'type-garden'
+  | 'depth-flow'
+  | 'unsent';
 
 export const THEME_MODES: VisualizerMode[] = [
   'constellation',
@@ -49,6 +51,8 @@ export const THEME_MODES: VisualizerMode[] = [
   'overworld',
   'abyssal-trench',
   'type-garden',
+  'depth-flow',
+  'unsent',
 ];
 
 export const TESTING_THEME_MODES: VisualizerMode[] = [];
@@ -478,8 +482,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   isHudVisible: true,
   visualIntensity: 'medium',
   isThermalAlbumArtMode: true,
-  isOledProtocol: typeof window !== 'undefined' ? (() => { try { return localStorage.getItem('gatekeep_oled_protocol_v1') === '1'; } catch { return false; } })() : false,
-  isSnowVisible: typeof window !== 'undefined' ? (() => { try { return localStorage.getItem('gatekeep_seasonal_snow_v1') !== '0'; } catch { return true; } })() : true,
+  isOledProtocol: false,
+  isSnowVisible: true,
   isMomentsDrawerOpen: false,
   activeMomentLoop: null,
 

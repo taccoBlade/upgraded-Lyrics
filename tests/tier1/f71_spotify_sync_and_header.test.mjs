@@ -38,8 +38,16 @@ test('parseSpotifyUrl: successfully handles raw spotify: URI format', () => {
   expect(res.id).toBe('7qiZfU4dY1lWllzX7mPBI3');
 });
 
-test('ThemeRegistry: total theme count is 11 and getThemeMeta correctly looks up metadata', () => {
-  expect(VISUALIZER_THEMES).toHaveLength(11);
+test('ThemeRegistry: total theme count is 13 and getThemeMeta correctly looks up metadata', () => {
+  expect(VISUALIZER_THEMES).toHaveLength(13);
+  const unsent = getThemeMeta('unsent');
+  expect(unsent).not.toBe(undefined);
+  expect(unsent.name).toBe('UNSENT.');
+  expect(unsent.accentColor).toBe('#2B7FFF');
+  const depth = getThemeMeta('depth-flow');
+  expect(depth).not.toBe(undefined);
+  expect(depth.name).toBe('DEPTH');
+  expect(depth.accentColor).toBe('#E2E8F0');
   const flora = getThemeMeta('type-garden');
   expect(flora).not.toBe(undefined);
   expect(flora.name).toBe('FLORA');

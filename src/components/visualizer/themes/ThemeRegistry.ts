@@ -135,6 +135,26 @@ export const VISUALIZER_THEMES: ThemeMeta[] = [
     accentColor: '#FF1400',
     bgPreviewClass: 'bg-black border border-red-500/35',
   },
+  {
+    id: 'depth-flow',
+    previewImage: '/themes/previews/depth-flow.svg',
+    name: 'DEPTH',
+    category: 'Atmospheric',
+    tagline: '60fps 3D Z-axis lyric flow over progressive blurred cover art',
+    exhibitionNote: 'Focus out of the haze.',
+    accentColor: '#E2E8F0',
+    bgPreviewClass: 'bg-[#050508] border border-white/25',
+  },
+  {
+    id: 'unsent',
+    previewImage: '/themes/previews/unsent.svg',
+    name: 'UNSENT.',
+    category: 'Minimal',
+    tagline: 'Late-night synced messages unfolding through lyrics & silence',
+    exhibitionNote: 'Some words were never sent.',
+    accentColor: '#2B7FFF',
+    bgPreviewClass: 'bg-[#04050A] border border-blue-500/35',
+  },
 ];
 
 export const TESTING_VISUALIZER_THEMES: ThemeMeta[] = [];

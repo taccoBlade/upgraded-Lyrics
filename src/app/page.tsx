@@ -49,6 +49,16 @@ function PlayerHome({ owner }: { owner: string }) {
   useEffect(() => {
     initAuth();
     useLibraryStore.getState().initLibrary();
+    try {
+      if (localStorage.getItem('gatekeep_oled_protocol_v1') === '1' && !usePlayerStore.getState().isOledProtocol) {
+        usePlayerStore.getState().toggleOledProtocol();
+      }
+      if (localStorage.getItem('gatekeep_seasonal_snow_v1') === '0') {
+        usePlayerStore.getState().setIsSnowVisible(false);
+      }
+    } catch {
+      // Ignore storage access failures
+    }
   }, [initAuth]);
 
   const isBespokeTheme = [
@@ -63,6 +73,8 @@ function PlayerHome({ owner }: { owner: string }) {
     'xerox-89',
     'abyssal-trench',
     'type-garden',
+    'depth-flow',
+    'unsent',
   ].includes(visualizerMode);
 
   // Player centered when stopped or no track playing

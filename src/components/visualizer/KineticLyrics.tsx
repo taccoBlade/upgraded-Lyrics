@@ -19,6 +19,8 @@ import { VoidTheme } from './themes/VoidTheme';
 import { OverworldTheme } from './themes/Overworld/OverworldTheme';
 import { AbyssalTrenchTheme } from './themes/AbyssalTrenchTheme';
 import { TypeGardenTheme } from './themes/TypeGardenTheme';
+import { DepthFlowTheme } from './themes/DepthFlowTheme';
+import { UnsentTheme } from './themes/UnsentTheme';
 import { CinematicOglStage } from './director/CinematicOglStage';
 import { VocalAnticipationCue } from './VocalAnticipationCue';
 
@@ -199,6 +201,8 @@ export function KineticLyrics({
             {activeMode === 'xerox-89' && <Xerox89Lyrics customLyrics={lyrics} />}
             {activeMode === 'abyssal-trench' && <AbyssalTrenchTheme lyrics={lyrics} />}
             {activeMode === 'type-garden' && <TypeGardenTheme lyrics={lyrics} />}
+            {activeMode === 'depth-flow' && <DepthFlowTheme lyrics={lyrics} />}
+            {activeMode === 'unsent' && <UnsentTheme lyrics={lyrics} />}
           </motion.div>
         </AnimatePresence>
       </div>

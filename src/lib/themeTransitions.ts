@@ -112,6 +112,20 @@ export const THEME_COVER_TRANSITIONS: Record<VisualizerMode, ThemeCoverTransitio
     dockVariant: 'default',
     accentColor: '#FF1400',
   },
+  'depth-flow': {
+    exitDurationMs: 340,
+    enterDurationMs: 520,
+    bgBehavior: 'none',
+    dockVariant: 'default',
+    accentColor: '#E2E8F0',
+  },
+  unsent: {
+    exitDurationMs: 300,
+    enterDurationMs: 450,
+    bgBehavior: 'none',
+    dockVariant: 'default',
+    accentColor: '#2B7FFF',
+  },
 };
 
 /**

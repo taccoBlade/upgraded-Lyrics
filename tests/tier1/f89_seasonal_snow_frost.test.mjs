@@ -54,5 +54,6 @@ suite('Tier 1 (F89): Consolidated Seasonal Snow & Frosted UI Panels', () => {
     expect(controlBarSrc).toContain('toggleSnow');
     expect(dockSrc).toContain('winter-frost');
     expect(pageSrc).toContain('<SeasonalSnow />');
+    expect(pageSrc).toContain('gatekeep_seasonal_snow_v1');
   });
 });

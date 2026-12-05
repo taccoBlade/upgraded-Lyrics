@@ -19,6 +19,8 @@ export function ThemeBackgroundCover() {
     'xerox-89',
     'abyssal-trench',
     'type-garden',
+    'depth-flow',
+    'unsent',
   ].includes(displayedMode);
 
   const albumArt = displayedTrack?.albumArt;
@@ -31,7 +33,9 @@ export function ThemeBackgroundCover() {
       displayedMode === 'overworld' ||
       displayedMode === 'thermal-flir' ||
       displayedMode === 'abyssal-trench' ||
-      displayedMode === 'type-garden'
+      displayedMode === 'type-garden' ||
+      displayedMode === 'depth-flow' ||
+      displayedMode === 'unsent'
     ) {
       return 0; // Handled exclusively by bespoke environment canvas / shaders
     }

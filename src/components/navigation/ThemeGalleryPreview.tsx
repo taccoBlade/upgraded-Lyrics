@@ -333,6 +333,64 @@ function renderThemeMicroScene(
       break;
     }
 
+    case 'depth-flow': {
+      ctx.fillStyle = '#050508';
+      ctx.fillRect(0, 0, w, h);
+      const glow = ctx.createRadialGradient(w * 0.44, h * 0.36, 4, w * 0.48, h * 0.48, w * 0.65);
+      glow.addColorStop(0, 'rgba(185, 28, 28, 0.58)');
+      glow.addColorStop(0.55, 'rgba(180, 83, 9, 0.32)');
+      glow.addColorStop(1, 'rgba(5, 5, 8, 0.95)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, w, h);
+
+      const phase = (t * 0.65) % 1;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = `rgba(248, 250, 252, ${(0.28 + 0.1 * Math.sin(t)).toFixed(2)})`;
+      ctx.font = '700 13px sans-serif';
+      ctx.fillText('home', w * 0.48, h * (0.42 - phase * 0.05));
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'italic 900 32px sans-serif';
+      ctx.fillText('coming', w * 0.5, h * (0.62 - phase * 0.04));
+      break;
+    }
+
+    case 'unsent': {
+      ctx.fillStyle = '#04050A';
+      ctx.fillRect(0, 0, w, h);
+      const glow = ctx.createRadialGradient(w * 0.72, h * 0.65, 4, w * 0.72, h * 0.65, w * 0.55);
+      glow.addColorStop(0, 'rgba(37, 124, 255, 0.24)');
+      glow.addColorStop(1, 'rgba(4, 5, 10, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.fillStyle = 'rgba(34, 37, 46, 0.92)';
+      ctx.beginPath();
+      ctx.roundRect(w * 0.14, h * 0.25, w * 0.44, 24, 12);
+      ctx.fill();
+      ctx.fillStyle = '#F3F4F6';
+      ctx.font = '500 10.5px sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('still awake?', w * 0.18, h * 0.25 + 15.5);
+
+      ctx.fillStyle = '#1D6DF2';
+      ctx.beginPath();
+      ctx.roundRect(w * 0.36, h * 0.48, w * 0.5, 26, 13);
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '600 10.5px sans-serif';
+      ctx.fillText('never left.', w * 0.41, h * 0.48 + 16.5);
+
+      const pulse = 0.45 + 0.45 * Math.sin(t * 3.2);
+      ctx.fillStyle = `rgba(161, 161, 170, ${pulse.toFixed(2)})`;
+      for (let d = 0; d < 3; d++) {
+        ctx.beginPath();
+        ctx.arc(w * 0.18 + d * 8, h * 0.72, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      break;
+    }
+
     default: {
       ctx.fillStyle = accentColor;
       ctx.fillRect(0, 0, 2, h);

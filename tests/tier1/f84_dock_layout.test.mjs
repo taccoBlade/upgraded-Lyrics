@@ -43,6 +43,7 @@ suite('Tier 1 (F84): Floating Playback Dock Responsive Layout & Proportion', () 
   test('Dock collapse/expand avoids FLIP layout distortion, ControlBar renders Music label, and FLORA clears stale lyrics', () => {
     expect(dockSrc).not.toContain('layout={{');
     expect(dockSrc).not.toMatch(/<motion\.(aside|div)[^>]*\slayout[\s>]/);
+    expect(dockSrc).toMatch(/ref=\{popoverRef\}[\s\S]*?pointer-events-auto/);
 
     const controlBarSrc = fs.readFileSync(
       path.join(process.cwd(), 'src/components/navigation/ControlBar.tsx'),

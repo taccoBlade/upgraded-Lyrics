@@ -35,7 +35,7 @@ const themesAccountSrc = fs.readFileSync(
 );
 
 suite('Tier 1 (F83): Cinematic Theme Gallery & Audition Architecture', () => {
-  test('All 11 themes maintain exact order and artistic exhibition descriptions', () => {
+  test('All 13 themes maintain exact order and artistic exhibition descriptions', () => {
     const expected = [
       ['constellation', 'STELLAR', 'Written in the stars.'],
       ['js-terminal', 'GHOST', 'A signal that refuses to die.'],
@@ -48,9 +48,11 @@ suite('Tier 1 (F83): Cinematic Theme Gallery & Audition Architecture', () => {
       ['overworld', 'DREAM', 'Somewhere between sleep and sound.'],
       ['abyssal-trench', 'ABYSS', 'A signal from the depths.'],
       ['type-garden', 'FLORA', 'Where words come to life.'],
+      ['depth-flow', 'DEPTH', 'Focus out of the haze.'],
+      ['unsent', 'UNSENT.', 'Some words were never sent.'],
     ];
 
-    expect(VISUALIZER_THEMES).toHaveLength(11);
+    expect(VISUALIZER_THEMES).toHaveLength(13);
     expect(VISUALIZER_THEMES.map((t) => t.id)).toEqual(THEME_MODES);
 
     expected.forEach(([id, name, note], idx) => {

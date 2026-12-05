@@ -607,6 +607,26 @@ export function TypeGardenTheme({
   const prevHwModeRef = useRef<string>('LYRICS_ACTIVE');
   const activeTrackKeyRef = useRef<string>('');
   const wallClockRef = useRef<number>(0);
+  const caretSmoothRef = useRef<{ x: number; y: number; alpha: number; ready: boolean }>({
+    x: 0,
+    y: 0,
+    alpha: 0,
+    ready: false,
+  });
+  const petalsRef = useRef<
+    Array<{
+      x: number;
+      y: number;
+      vx: number;
+      vy: number;
+      rot: number;
+      vr: number;
+      size: number;
+      life: number;
+      maxLife: number;
+      crimson: boolean;
+    }>
+  >([]);
   const gardenSpecRef = useRef<{
     key: string;
     stems: Array<{ pts: [number, number][]; segs: VineSeg[]; thorns: ThornEl[]; w: number; start: number; span: number; pruneAt: number }>;
@@ -921,15 +941,16 @@ export function TypeGardenTheme({
           const u = 0.25 + r() * 0.6;
           const [q, a] = sampleAt(P, u);
           sd = -sd;
+          const overGlyph = q[1] > -0.8 && q[1] < 0.1;
           E.push({
             t: 'leaf',
             id: nid(),
             x: q[0],
             y: q[1],
             a: a + sd * (0.55 + r() * 0.5),
-            L: (0.13 + r() * 0.18) * (o.depth ? 0.8 : 1),
-            bend: (r() - 0.5) * 1.15,
-            layer: layerAt(segs, u),
+            L: (0.11 + r() * 0.15) * (o.depth ? 0.78 : 1),
+            bend: (r() - 0.5) * 1.05,
+            layer: overGlyph ? 0 : layerAt(segs, u),
             d0: o.d0 + dur * u,
           });
         }
@@ -939,9 +960,9 @@ export function TypeGardenTheme({
         const tl = layerAt(segs, 1);
 
         if (tip === 'rose') {
-          const R = (0.15 + r() * 0.14) * p.big * (o.depth ? 0.75 : 1);
-          const over = tp[1] > -0.78 && tp[1] < 0.05 && Math.abs(tp[0]) < p.w * 0.5;
-          const layer = over ? (r() < 0.22 ? 1 : 0) : r() < 0.6 ? 1 : tl;
+          const R = (0.14 + r() * 0.12) * p.big * (o.depth ? 0.75 : 1);
+          const over = tp[1] > -0.82 && tp[1] < 0.08;
+          const layer = over ? 0 : r() < 0.55 ? 1 : tl;
           E.push({
             t: 'rose',
             id: nid(),
@@ -1046,30 +1067,30 @@ export function TypeGardenTheme({
 
         const isHeroWord = wordIdx === heroWordIdx;
 
-        // Protect Indic vowel signs/matras from upward overlapping stems & blooms
-        const nUp = diacriticProtected ? 0 : r() < (isHeroWord ? 0.85 : 0.62) ? 1 : 0;
+        // Protect Indic vowel signs/matras and lift decorative stems to crown/baseline so glyphs stay crisp
+        const nUp = diacriticProtected ? 0 : r() < (isHeroWord ? 0.8 : 0.55) ? 1 : 0;
         for (let i = 0; i < nUp; i++) {
           growEls(r, E, nid, p, {
-            base: [inX(), -r() * 0.3],
-            dir: -Math.PI / 2 + p.lean * 0.5 + (r() - 0.5) * 0.7,
-            len: 0.55 + r() * 0.45,
+            base: [inX(), -0.66 - r() * 0.14],
+            dir: -Math.PI / 2 + p.lean * 0.45 + (r() - 0.5) * 0.65,
+            len: 0.48 + r() * 0.36,
             d0: 35 + i * 110,
             tip: isHeroWord && l.wi === 0 && i === 0 ? 'rose' : null,
           });
         }
-        if (!diacriticProtected && r() < 0.32) {
+        if (!diacriticProtected && r() < 0.28) {
           growEls(r, E, nid, p, {
-            base: [inX(), -0.1 - r() * 0.32],
-            dir: Math.PI / 2 + (r() - 0.5) * 0.8,
-            len: 0.32 + r() * 0.32,
+            base: [inX(), 0.05 + r() * 0.06],
+            dir: Math.PI / 2 + (r() - 0.5) * 0.75,
+            len: 0.3 + r() * 0.26,
             d0: 140,
           });
         }
-        if (!diacriticProtected && l.prev && r() < p.bridgeP) {
+        if (!diacriticProtected && l.prev && r() < p.bridgeP * 0.75) {
           const px = -(measureChar(l.prev.ch) + w) / 2;
-          const a: [number, number] = [inX(), -0.05 - r() * 0.5];
-          const b: [number, number] = [px + (r() - 0.5) * 0.25, -0.05 - r() * 0.5];
-          const bulge = (r() < 0.55 ? -1 : 1) * (0.35 + r() * 0.35);
+          const a: [number, number] = [inX(), -0.7 - r() * 0.14];
+          const b: [number, number] = [px + (r() - 0.5) * 0.22, -0.7 - r() * 0.14];
+          const bulge = -(0.32 + r() * 0.28);
           const dx = b[0] - a[0];
           let P = bez(a, [a[0] + dx * 0.15, a[1] + bulge], [b[0] - dx * 0.15, b[1] + bulge * 0.9], b, 34);
           if (r() < 0.45) P = P.slice(0, Math.floor(P.length * (0.7 + r() * 0.2)));
@@ -1116,17 +1137,17 @@ export function TypeGardenTheme({
         let k0 = 50;
         const nid = () => l.id * 100 + k0++;
         const w = measureChar(l.ch);
-        const n = 1 + Math.floor(r() * 2.2);
+        const n = 1 + (r() < 0.32 ? 1 : 0);
         p.w = w;
         for (let i = 0; i < n; i++) {
-          const dir = -Math.PI / 2 + 0.55 + (i - (n - 1) / 2) * 0.85 + (r() - 0.5) * 0.4;
+          const dir = -Math.PI / 2 + 0.48 + (i - (n - 1) / 2) * 0.72 + (r() - 0.5) * 0.35;
           growEls(r, E, nid, p, {
-            base: [(r() - 0.2) * w * 0.55, -r() * 0.45],
+            base: [w * 0.35 + (r() - 0.5) * 0.16, -0.66 - r() * 0.18],
             dir,
-            len: 0.38 + r() * 0.4,
+            len: 0.34 + r() * 0.32,
             d0: rel + 35 + i * 85,
             depth: 1,
-            tip: i === 0 || r() < 0.5 ? 'rose' : 'fan',
+            tip: i === 0 ? 'rose' : 'fan',
           });
         }
         l.endEls = E;
@@ -1264,6 +1285,27 @@ export function TypeGardenTheme({
         };
         populateLetter(letter, wordIdx);
         lettersRef.current.push(letter);
+
+        if (!reduced && slot?.tx != null && slot?.ty != null && petalsRef.current.length < 32) {
+          const isDecorated = decoratedWordsRef.current.set.has(wordIdx);
+          if (isDecorated || Math.random() < 0.3) {
+            const count = isDecorated ? 2 : 1;
+            for (let pi = 0; pi < count && petalsRef.current.length < 32; pi++) {
+              petalsRef.current.push({
+                x: slot.tx + (Math.random() - 0.5) * 18,
+                y: slot.ty - st.Sd * (0.4 + Math.random() * 0.45),
+                vx: (Math.random() - 0.5) * 0.38,
+                vy: -0.35 - Math.random() * 0.55,
+                rot: Math.random() * Math.PI * 2,
+                vr: (Math.random() - 0.5) * 0.04,
+                size: 3 + Math.random() * 4.2,
+                life: 0,
+                maxLife: 1900 + Math.random() * 1400,
+                crimson: pi === 0 || Math.random() < 0.72,
+              });
+            }
+          }
+        }
       };
 
       // 0. Check Hidden World state (Protected Minimalism: Unfinished Garden on pure #000000 canvas)
@@ -1602,22 +1644,27 @@ export function TypeGardenTheme({
       const typeClockNow = snap.isPlaying ? wallNow : clockNow;
       for (const l of L) {
         if (l.ch === ' ' || l.x == null || l.y == null) continue;
-        // Crisp typewriter keystroke strike firmly on the baseline (no floating/spawning pop-in)
         const rawAge = Math.max(0, typeClockNow - l.birth);
-        const alpha = l.dead ? kd(l) : Math.min(1, Math.max(0.45, rawAge / 28));
+        const reveal = reduced ? 1 : eo(Math.min(1, rawAge / 260));
+        const alpha = l.dead ? kd(l) : reveal;
+        const floatUpY = l.dead || reduced ? 0 : (1 - reveal) * (S * 0.16);
+        const settleScale = l.dead || reduced ? 1 : 0.86 + 0.14 * reveal;
+        const gentleSwayY =
+          l.dead || reduced ? 0 : Math.sin(clockSec * 1.15 + l.wi * 0.52) * (S * 0.014) * reveal;
+
         g.save();
         g.globalAlpha = globalAlpha * Math.max(0, alpha);
         g.font = `700 ${S}px ${FONT_STACK}`;
         g.textAlign = 'center';
         g.textBaseline = 'alphabetic';
-        if (hasCover) {
-          g.shadowColor = 'rgba(0, 0, 0, 0.94)';
-          g.shadowBlur = Math.max(10, S * 0.28);
-        }
-        g.translate(l.x, l.y);
+        // Crisp dark ink separation behind serif glyphs even over blue foliage
+        g.shadowColor = 'rgba(2, 2, 5, 0.96)';
+        g.shadowBlur = Math.max(9, S * 0.22);
+        g.translate(l.x, l.y + floatUpY + gentleSwayY);
+        g.scale(settleScale, settleScale);
         // Smooth left-to-right typewriter wipe for multi-char Indic shaped words
         if (!l.dead && l.ch.length > 1 && /[\u0900-\u0D7F]/.test(l.ch) && l.tw) {
-          const wipe = Math.max(0.18, eo(Math.min(1, rawAge / 260)));
+          const wipe = Math.max(0.14, eo(Math.min(1, rawAge / 280)));
           g.beginPath();
           g.rect(-l.tw / 2 - 4, -S * 1.2, (l.tw + 8) * wipe, S * 1.6);
           g.clip();
@@ -1627,24 +1674,85 @@ export function TypeGardenTheme({
         g.restore();
       }
 
-      // Typewriter caret trailing the active letter (or wipe edge for Indic words) while the line is still being typed
-      if (!inHiddenWorld && curLine?.text && act.length > 0) {
+      // Smooth gliding crimson nib light instead of rigid jumping rectangle caret
+      const caret = caretSmoothRef.current;
+      let caretTargetAlpha = 0;
+      if (!inHiddenWorld && curLine?.text && act.length > 0 && !reduced) {
         const last = act[act.length - 1];
-        const isIndicWiping = last.ch.length > 1 && /[\u0900-\u0D7F]/.test(last.ch) && (typeClockNow - last.birth) < 260;
+        const isIndicWiping =
+          last.ch.length > 1 && /[\u0900-\u0D7F]/.test(last.ch) && typeClockNow - last.birth < 280;
         const stillTyping = st.typedCharCount < segmentBotanicalUnits(curLine.text).length || isIndicWiping;
         if (stillTyping && last.x != null && last.y != null) {
           const w = last.tw ?? S * 0.35;
-          const wipe = isIndicWiping ? Math.max(0.18, eo(Math.min(1, Math.max(0, typeClockNow - last.birth) / 260))) : 1;
-          const caretX = isIndicWiping ? last.x - w * 0.5 + w * wipe + 3 : last.x + w * 0.5 + 3;
-          g.save();
-          g.globalAlpha = globalAlpha * (0.5 + 0.35 * Math.sin(wallNow * 0.012));
-          g.fillStyle = ROSE_NOIR.line;
-          g.fillRect(caretX, last.y - S * 0.72, Math.max(1.5, S * 0.025), S * 0.82);
-          g.restore();
+          const wipe = isIndicWiping
+            ? Math.max(0.14, eo(Math.min(1, Math.max(0, typeClockNow - last.birth) / 280)))
+            : 1;
+          const tx = isIndicWiping ? last.x - w * 0.5 + w * wipe + 6 : last.x + w * 0.5 + 6;
+          const ty = last.y - S * 0.34;
+          if (!caret.ready) {
+            caret.x = tx;
+            caret.y = ty;
+            caret.ready = true;
+          } else {
+            const glideK = 1 - Math.exp(-rawWallDt / 55);
+            caret.x += (tx - caret.x) * glideK;
+            caret.y += (ty - caret.y) * glideK;
+          }
+          caretTargetAlpha = 0.85;
         }
+      }
+      caret.alpha += (caretTargetAlpha - caret.alpha) * (1 - Math.exp(-rawWallDt / 75));
+      if (caret.ready && caret.alpha > 0.02) {
+        const lineW = Math.max(2, S * 0.032);
+        const lineH = S * 0.84;
+        const pulse = 0.65 + 0.35 * Math.sin(wallNow * 0.008);
+        g.save();
+        g.globalAlpha = globalAlpha * caret.alpha * pulse;
+        g.strokeStyle = 'rgba(255, 248, 245, 0.96)';
+        g.lineWidth = lineW;
+        g.lineCap = 'round';
+        g.shadowColor = 'rgba(255, 196, 190, 0.85)';
+        g.shadowBlur = Math.max(8, S * 0.22);
+        g.beginPath();
+        g.moveTo(caret.x, caret.y - lineH * 0.5);
+        g.lineTo(caret.x, caret.y + lineH * 0.5);
+        g.stroke();
+        g.restore();
       }
 
       drawLayer(1);
+
+      // Floating rose petals & luminescent botanical spores drifting upward around blooming words
+      if (!reduced && petalsRef.current.length > 0) {
+        const nextPetals = [];
+        for (const pt of petalsRef.current) {
+          pt.life += rawWallDt;
+          if (pt.life >= pt.maxLife) continue;
+          const lifeFrac = pt.life / pt.maxLife;
+          const fade = lifeFrac < 0.18 ? lifeFrac / 0.18 : 1 - Math.max(0, (lifeFrac - 0.45) / 0.55);
+          pt.x += pt.vx + Math.sin(clockSec * 1.6 + pt.rot) * 0.25;
+          pt.y += pt.vy;
+          pt.rot += pt.vr;
+          g.save();
+          g.globalAlpha = globalAlpha * Math.max(0, fade * 0.72);
+          g.translate(pt.x, pt.y);
+          g.rotate(pt.rot);
+          if (pt.crimson) {
+            g.fillStyle = '#C41620';
+            g.beginPath();
+            g.ellipse(0, 0, pt.size * 1.15, pt.size * 0.62, 0, 0, Math.PI * 2);
+            g.fill();
+          } else {
+            g.fillStyle = '#FFE4D6';
+            g.beginPath();
+            g.arc(0, 0, pt.size * 0.34, 0, Math.PI * 2);
+            g.fill();
+          }
+          g.restore();
+          nextPetals.push(pt);
+        }
+        petalsRef.current = nextPetals;
+      }
 
       // 5. FLORA Unfinished Garden deterministic sequence (seekable normalized path-length growth)
       if (inHiddenWorld && hwScene) {

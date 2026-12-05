@@ -19,6 +19,8 @@ const THEME_ACCENTS: Record<VisualizerMode, string> = {
   overworld: '#FFBC00',
   'abyssal-trench': '#00F0FF',
   'type-garden': '#FF1400',
+  'depth-flow': '#E2E8F0',
+  unsent: '#2B7FFF',
 };
 
 const BAR_COUNT = 16;

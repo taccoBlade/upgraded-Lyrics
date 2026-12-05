@@ -31,7 +31,11 @@ void main() {
 `;
 
 const FRAGMENT_SHADER_SRC = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
 precision mediump float;
+#endif
 varying vec2 v_uv;
 uniform float u_time;
 uniform vec2 u_resolution;
@@ -64,9 +68,11 @@ vec3 ironbow(float t) {
   return mix(c4, c5, (t - 0.85) / 0.15);
 }
 
-// Pseudo-random microbolometer sensor noise
+// Mobile fp16-safe trig-free microbolometer sensor noise (prevents mobile GPU sin/43758 quantization pixelation)
 float sensorNoise(vec2 co) {
-  return fract(sin(dot(co.xy, vec2(12.9898, 78.233))) * 43758.5453);
+  vec2 p = fract(co * vec2(0.1031, 0.1030));
+  p += dot(p, p.yx + 19.19);
+  return fract((p.x + p.y) * p.x);
 }
 
 void main() {
@@ -90,12 +96,14 @@ void main() {
     baseHeat += 0.03;
   }
 
-  // Microbolometer sensor fixed-pattern noise
-  float noise = (sensorNoise(uv + u_time * 0.008) - 0.5) * 0.025;
+  // Microbolometer sensor fixed-pattern noise (pixel-space bounded for smooth mobile grain)
+  vec2 noiseCoord = floor(gl_FragCoord.xy * 0.5) + mod(u_time, 60.0) * 1.7;
+  float noise = (sensorNoise(noiseCoord) - 0.5) * 0.022;
   baseHeat += noise;
 
-  // Horizontal scanline sweep
-  float scanline = sin(uv.y * u_resolution.y * 0.75 + u_time * 5.0) * 0.015;
+  // Bounded horizontal scanline sweep (avoids large u_resolution * uv overflow on fp16 GPUs)
+  float scanPhase = mod(gl_FragCoord.y * 0.45 + mod(u_time, 62.83185) * 3.0, 6.2831853);
+  float scanline = sin(scanPhase) * 0.014;
   baseHeat += scanline;
 
   if (u_hw_active > 0.5) {
@@ -367,8 +375,10 @@ export function ThermalFlirLyrics({
     const updateCanvasSize = () => {
       if (!canvas) return;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const w = Math.floor((window.innerWidth || 800) * dpr);
-      const h = Math.floor((window.innerHeight || 600) * dpr);
+      const cssW = canvas.clientWidth || window.innerWidth || 800;
+      const cssH = canvas.clientHeight || window.innerHeight || 600;
+      const w = Math.floor(cssW * dpr);
+      const h = Math.floor(cssH * dpr);
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = Math.max(320, w);
         canvas.height = Math.max(240, h);
@@ -376,6 +386,9 @@ export function ThermalFlirLyrics({
     };
     updateCanvasSize();
     window.addEventListener('resize', updateCanvasSize);
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateCanvasSize) : null;
+    resizeObserver?.observe(canvas);
 
     let firstFrameDrawn = false;
     const renderLoop = (timeMs: number) => {
@@ -403,9 +416,11 @@ export function ThermalFlirLyrics({
           })
         : null;
       const inHiddenWorld = Boolean(hw && hw.mode !== 'LYRICS_ACTIVE' && (store.currentTrack.id || store.currentTrack.title));
-      const effectiveShaderTime = inHiddenWorld
-        ? (hw!.effectiveTimeMs * 0.00055)
+      const rawShaderTime = inHiddenWorld
+        ? hw!.effectiveTimeMs * 0.00055
         : timeMs * 0.001 * dailyFlir.rippleFreqBias;
+      // Keep shader time bounded so mobile GPUs never suffer fp16 trig drift
+      const effectiveShaderTime = rawShaderTime % 628.31853;
 
       gl.viewport(0, 0, canvas.width, canvas.height);
       if (uTime) gl.uniform1f(uTime, effectiveShaderTime);
@@ -447,6 +462,7 @@ export function ThermalFlirLyrics({
       destroyed = true;
       loadTextureRef.current = null;
       window.removeEventListener('resize', updateCanvasSize);
+      resizeObserver?.disconnect();
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
       if (gl) {
         if (buf) gl.deleteBuffer(buf);

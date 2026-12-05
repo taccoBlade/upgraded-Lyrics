@@ -246,6 +246,7 @@ export function PersistentPlaybackDock() {
   const [isSyncPopoverOpen, setIsSyncPopoverOpen] = useState(false);
   const [isOverflowOpen, setIsOverflowOpen] = useState(false);
   const popoverRef = useRef<HTMLDivElement | null>(null);
+  const syncButtonRef = useRef<HTMLButtonElement | null>(null);
   const overflowRef = useRef<HTMLDivElement | null>(null);
 
   // Close sync popover / overflow menu on click outside or Escape
@@ -253,7 +254,12 @@ export function PersistentPlaybackDock() {
     if (!isSyncPopoverOpen && !isOverflowOpen) return;
     const handleClickOutside = (e: MouseEvent) => {
       const target = e.target as Node;
-      if (isSyncPopoverOpen && popoverRef.current && !popoverRef.current.contains(target)) {
+      if (
+        isSyncPopoverOpen &&
+        popoverRef.current &&
+        !popoverRef.current.contains(target) &&
+        !syncButtonRef.current?.contains(target)
+      ) {
         setIsSyncPopoverOpen(false);
       }
       if (isOverflowOpen && overflowRef.current && !overflowRef.current.contains(target)) {
@@ -384,7 +390,7 @@ export function PersistentPlaybackDock() {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 6, scale: 0.95 }}
               transition={{ duration: 0.16, ease: 'easeOut' }}
-              className="absolute bottom-full mb-3 right-0 max-w-[calc(100vw-2rem)] w-72 sm:w-80 p-3.5 rounded-2xl bg-[#0C0E14]/90 border border-white/15 shadow-[0_20px_60px_rgba(0,0,0,0.9)] backdrop-blur-2xl winter-frost-subtle z-40 text-white"
+              className="pointer-events-auto absolute bottom-full mb-3 right-0 max-w-[calc(100vw-2rem)] w-72 sm:w-80 p-3.5 rounded-2xl bg-[#0C0E14]/90 border border-white/15 shadow-[0_20px_60px_rgba(0,0,0,0.9)] backdrop-blur-2xl winter-frost-subtle z-40 text-white"
             >
               {/* Header */}
               <div className="flex items-center justify-between pb-2.5 border-b border-white/10">
@@ -826,6 +832,7 @@ export function PersistentPlaybackDock() {
                       {/* Sync Timing Calibration (Left on Mobile / Second on Desktop) */}
                       <div className={`${dockStyles.syncGroup} sm:order-2`}>
                         <button
+                          ref={syncButtonRef}
                           type="button"
                           onClick={() => {
                             triggerHaptic('light');
