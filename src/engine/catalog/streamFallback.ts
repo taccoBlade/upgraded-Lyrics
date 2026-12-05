@@ -231,7 +231,7 @@ export async function findExactAudiusFallback(
 }
 
 /**
- * Resolves fast compressed CORS-enabled streams (JioSaavn 320/160 kbps AAC, Audius 320 kbps MP3)
+ * Resolves fast compressed CORS-enabled streams (JioSaavn 320/160 kbps AAC)
  * immediately without waiting on slow/offline mirrors, falling back to mirrors only if needed.
  */
 export async function findAlternateStreamFallback(
@@ -240,12 +240,8 @@ export async function findAlternateStreamFallback(
   opts: { bitrate?: 320 | 160 } = {}
 ): Promise<{ url: string; expectedCORS: boolean } | null> {
   const bitrate = opts.bitrate ?? 320;
-  const [jiosaavnUrl, audiusUrl] = await Promise.all([
-    findExactJioSaavnFallback(track, signal, bitrate),
-    findExactAudiusFallback(track, signal),
-  ]);
+  const jiosaavnUrl = await findExactJioSaavnFallback(track, signal, bitrate);
   if (jiosaavnUrl) return { url: jiosaavnUrl, expectedCORS: true };
-  if (audiusUrl) return { url: audiusUrl, expectedCORS: true };
 
   const mirrorUrl = await findMonochromeMirrorFallback(track, signal);
   if (mirrorUrl) return { url: mirrorUrl, expectedCORS: false };

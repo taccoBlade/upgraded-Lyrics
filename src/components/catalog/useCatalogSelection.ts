@@ -76,11 +76,7 @@ export function useCatalogSelection(open: boolean, query: string, presetIndex: n
       const usedNexusFallback = false;
       const hasOfflineBanner = false;
       if (!found.length) {
-        const key = query.toLowerCase();
-        const tracks = localTracks.filter((t) =>
-          [t.title, t.album, t.artist].some((v) => v.toLowerCase().includes(key))
-        );
-        setSelection({ tracks, albums: [], total: tracks.length, local: true });
+        setSelection({ tracks: [], albums: [], total: 0, local: false });
       } else {
         const mixed = new Map<string, GatekeepTrack>();
         const longest = Math.max(...found.map((r) => r.tracks.length));

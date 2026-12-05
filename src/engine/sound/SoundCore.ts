@@ -360,8 +360,7 @@ export class SoundCore implements ISoundCore {
         isSameOrigin = parsed.origin === window.location.origin;
         if (
           parsed.hostname === 'aac.saavncdn.com' ||
-          parsed.hostname === 'tracks.monochrome.st' ||
-          parsed.hostname === 'discoveryprovider.audius.co'
+          parsed.hostname === 'tracks.monochrome.st'
         ) {
           isVerifiedCorsCdn = true;
         }
