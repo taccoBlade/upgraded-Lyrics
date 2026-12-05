@@ -15,7 +15,7 @@ const nextConfig = {
     ];
     if(process.env.VERCEL_ENV==='production') security.push({key:'Strict-Transport-Security',value:'max-age=31536000'});
     const sensitive=[{key:'Cache-Control',value:'private, no-store'},{key:'Referrer-Policy',value:'no-referrer'}];
-    return [{source:'/:path*',headers:security},{source:'/api/:path*',headers:sensitive},{source:'/account/:path*',headers:sensitive},{source:'/callback',headers:sensitive}];
+    return [{source:'/:path*',headers:security},{source:'/api/((?!vault/stream|vault/artwork).*)',headers:sensitive},{source:'/account/:path*',headers:sensitive},{source:'/callback',headers:sensitive}];
   },
   async redirects() {
     return [

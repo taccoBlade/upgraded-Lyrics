@@ -350,13 +350,21 @@ export class SoundCore implements ISoundCore {
 
     let corsValid = expectedCORS && !this.sourceAttachFailed;
 
-    // Fast-path for same-origin & known non-CORS legacy origins; preflight abortable check for CDN streams
+    // Fast-path for same-origin, blob URLs, and verified CORS audio CDNs; preflight abortable check for unknown origins
     if (corsValid && typeof fetch !== 'undefined' && typeof window !== 'undefined') {
       let isSameOrigin = false;
+      let isVerifiedCorsCdn = streamUrl.startsWith('blob:');
       const nonCorsLegacyHost = false;
       try {
         const parsed = new URL(streamUrl, window.location.origin);
         isSameOrigin = parsed.origin === window.location.origin;
+        if (
+          parsed.hostname === 'aac.saavncdn.com' ||
+          parsed.hostname === 'tracks.monochrome.st' ||
+          parsed.hostname === 'discoveryprovider.audius.co'
+        ) {
+          isVerifiedCorsCdn = true;
+        }
       } catch {
         isSameOrigin = streamUrl.startsWith('/');
       }
@@ -364,7 +372,7 @@ export class SoundCore implements ISoundCore {
       if (nonCorsLegacyHost) {
         // Known un-headered host uses native audio path to prevent Web Audio zeroing.
         corsValid = false;
-      } else if (isSameOrigin) {
+      } else if (isSameOrigin || isVerifiedCorsCdn) {
         corsValid = true;
       } else {
         const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;

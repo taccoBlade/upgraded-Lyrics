@@ -11,6 +11,8 @@ export async function GET(request: Request) {
   const artist = searchParams.get('artist')?.trim();
   const durationRaw = searchParams.get('durationMs');
   const durationMs = durationRaw ? Number(durationRaw) : undefined;
+  const bitrateRaw = Number(searchParams.get('bitrate'));
+  const bitrateKbps: 320 | 160 | 96 = bitrateRaw === 160 ? 160 : bitrateRaw === 96 ? 96 : 320;
 
   if (!title || !artist || title.length > 200 || artist.length > 200) {
     return Response.json({ error: 'Valid track title and artist required.' }, { status: 400 });
@@ -22,12 +24,13 @@ export async function GET(request: Request) {
       artist,
       durationMs: durationMs && Number.isFinite(durationMs) && durationMs > 0 ? durationMs : undefined,
     },
-    request.signal
+    request.signal,
+    bitrateKbps
   );
 
   if (!streamUrl) {
     return Response.json({ error: 'No matching alternate stream.' }, { status: 404 });
   }
 
-  return Response.json({ streamUrl, format: 'audio/mp4', bitrateKbps: 320 });
+  return Response.json({ streamUrl, format: 'audio/mp4', bitrateKbps });
 }

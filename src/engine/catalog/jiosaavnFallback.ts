@@ -91,8 +91,10 @@ function feistel(r: number[], k: number[]) {
   return permute(sOut, PERM);
 }
 
-/** Decrypts JioSaavn's encrypted_media_url directly to a 320 kbps CORS-enabled HTTPS CDN URL. */
-export function decryptSaavnUrl(encryptedMediaUrl: string): string | null {
+export type SaavnBitrateKbps = 320 | 160 | 96;
+
+/** Decrypts JioSaavn's encrypted_media_url directly to a CORS-enabled HTTPS CDN URL at the requested AAC bitrate. */
+export function decryptSaavnUrl(encryptedMediaUrl: string, bitrate: SaavnBitrateKbps = 320): string | null {
   if (!encryptedMediaUrl) return null;
   try {
     const raw =
@@ -115,7 +117,8 @@ export function decryptSaavnUrl(encryptedMediaUrl: string): string | null {
     }
     const pad = dec[dec.length - 1];
     const unpadded = pad >= 1 && pad <= 8 ? dec.slice(0, dec.length - pad) : dec;
-    const url = new TextDecoder().decode(unpadded).replace(/_96\.mp4$/, '_320.mp4').replace(/^http:\/\//, 'https://');
+    const suffix = bitrate === 160 ? '_160.mp4' : bitrate === 96 ? '_96.mp4' : '_320.mp4';
+    const url = new TextDecoder().decode(unpadded).replace(/_96\.mp4$/, suffix).replace(/^http:\/\//, 'https://');
     return url.startsWith('https://') ? url : null;
   } catch {
     return null;
@@ -167,7 +170,8 @@ function extractSaavnArtists(item: any): string[] {
 /** Selects the highest-confidence exact studio track match from a JioSaavn search results array. */
 export function selectExactJioSaavnMatch(
   results: readonly any[],
-  track: { title: string; artist: string; durationMs?: number }
+  track: { title: string; artist: string; durationMs?: number },
+  bitrate: SaavnBitrateKbps = 320
 ): string | null {
   const srcTitleRaw = decodeEntities(track.title).toLowerCase();
   const cleanTitle = norm(track.title);
@@ -208,7 +212,7 @@ export function selectExactJioSaavnMatch(
 
     const enc = item?.more_info?.encrypted_media_url || item?.encrypted_media_url;
     if (typeof enc === 'string' && enc) {
-      const decrypted = decryptSaavnUrl(enc);
+      const decrypted = decryptSaavnUrl(enc, bitrate);
       if (decrypted) return decrypted;
     }
   }
@@ -216,10 +220,11 @@ export function selectExactJioSaavnMatch(
   return null;
 }
 
-/** Queries JioSaavn's public metadata catalog and returns a direct 320 kbps AAC CDN URL if exact match exists. */
+/** Queries JioSaavn's public metadata catalog and returns a direct AAC CDN URL if exact match exists. */
 export async function searchJioSaavnDirectStream(
   track: { title: string; artist: string; durationMs?: number },
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  bitrate: SaavnBitrateKbps = 320
 ): Promise<string | null> {
   const cleanTitle = norm(track.title);
   const primaryArtist = norm(track.artist.split(/[,&]/)[0] || track.artist);
@@ -236,7 +241,7 @@ export async function searchJioSaavnDirectStream(
     if (!res.ok) return null;
     const json = await res.json();
     const results = Array.isArray(json?.results) ? json.results : [];
-    return selectExactJioSaavnMatch(results, track);
+    return selectExactJioSaavnMatch(results, track, bitrate);
   } catch {
     return null;
   }

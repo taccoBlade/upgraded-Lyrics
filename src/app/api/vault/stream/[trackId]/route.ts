@@ -3,6 +3,17 @@ import { requireAccount } from '@/lib/account/requireAccount';
 import { GoogleDriveAdapter } from '@/lib/vault/googleDriveAdapter';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const TRACK_META_TTL_MS = 5 * 60_000;
+const MAX_TRACK_META_CACHE = 500;
+
+interface CachedVaultTrackMeta {
+  storage_provider: string;
+  storage_file_id: string;
+  audio_format: string;
+  expiresAt: number;
+}
+
+const vaultTrackMetaCache = new Map<string, CachedVaultTrackMeta>();
 
 const FORMAT_TO_MIME: Record<string, string> = {
   m4a: 'audio/mp4',
@@ -38,16 +49,37 @@ export async function GET(
   }
 
   try {
-    const supabase = getSupabaseAdmin();
-    const { data: track, error } = await supabase
-      .from('vault_tracks')
-      .select('storage_provider, storage_file_id, audio_format, availability_status')
-      .eq('id', cleanId)
-      .single();
-
-    if (error || !track || track.availability_status !== 'available') {
-      return Response.json({ error: 'Track not found or unavailable.' }, { status: 404 });
+    const now = Date.now();
+    let track = vaultTrackMetaCache.get(cleanId);
+    if (track && track.expiresAt <= now) {
+      vaultTrackMetaCache.delete(cleanId);
+      track = undefined;
     }
+
+    if (!track) {
+      const supabase = getSupabaseAdmin();
+      const { data, error } = await supabase
+        .from('vault_tracks')
+        .select('storage_provider, storage_file_id, audio_format, availability_status')
+        .eq('id', cleanId)
+        .single();
+
+      if (error || !data || data.availability_status !== 'available') {
+        return Response.json({ error: 'Track not found or unavailable.' }, { status: 404 });
+      }
+      track = {
+        storage_provider: data.storage_provider,
+        storage_file_id: data.storage_file_id,
+        audio_format: data.audio_format,
+        expiresAt: now + TRACK_META_TTL_MS,
+      };
+      if (vaultTrackMetaCache.size >= MAX_TRACK_META_CACHE) {
+        const oldestKey = vaultTrackMetaCache.keys().next().value;
+        if (oldestKey) vaultTrackMetaCache.delete(oldestKey);
+      }
+      vaultTrackMetaCache.set(cleanId, track);
+    }
+
     if (track.storage_provider !== 'google_drive') {
       return Response.json({ error: 'Unsupported storage provider.' }, { status: 501 });
     }
@@ -66,7 +98,8 @@ export async function GET(
     const headers = new Headers();
     headers.set('Content-Type', FORMAT_TO_MIME[track.audio_format] ?? 'audio/mp4');
     headers.set('Accept-Ranges', 'bytes');
-    headers.set('Cache-Control', 'private, max-age=300');
+    headers.set('Cache-Control', 'private, max-age=3600');
+    headers.set('Vary', 'Range');
 
     const contentLength = upstream.headers.get('content-length');
     if (contentLength) headers.set('Content-Length', contentLength);

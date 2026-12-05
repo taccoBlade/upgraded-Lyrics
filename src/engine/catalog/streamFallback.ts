@@ -126,7 +126,8 @@ export async function findMonochromeMirrorFallback(
 
       if (!matchedId) throw new Error('No match');
 
-      for (const quality of ['LOSSLESS', 'HIGH'] as const) {
+      // Prefer HIGH (320 kbps AAC) over giant LOSSLESS FLAC when recovering from stalls
+      for (const quality of ['HIGH', 'LOSSLESS'] as const) {
         const trackRes = await fetch(`${mirror}/track/?id=${matchedId}&quality=${quality}`, {
           signal: reqSignal,
         });
@@ -168,16 +169,18 @@ export function resolveNextPreloadTrack(
 const audiusFallback = new AudiusProvider();
 
 /**
- * Resolves a direct 320 kbps AAC stream via `/api/catalog/fallback-stream` (JioSaavn CDN metadata lookup).
+ * Resolves a direct AAC stream (320 or 160 kbps) via `/api/catalog/fallback-stream` (JioSaavn CDN metadata lookup).
  */
 export async function findExactJioSaavnFallback(
   track: { title: string; artist: string; durationMs?: number },
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  bitrate: 320 | 160 = 320
 ): Promise<string | null> {
   if (typeof window === 'undefined' || !track.title || !track.artist) return null;
   try {
     const params = new URLSearchParams({ title: track.title, artist: track.artist });
     if (track.durationMs && track.durationMs > 0) params.set('durationMs', String(Math.round(track.durationMs)));
+    if (bitrate !== 320) params.set('bitrate', String(bitrate));
     const headers = await (await import('../../lib/account/client')).musicRequestHeaders();
     const res = await fetch(`/api/catalog/fallback-stream?${params.toString()}`, {
       headers,
@@ -228,20 +231,23 @@ export async function findExactAudiusFallback(
 }
 
 /**
- * Races HiFi mirrors, JioSaavn 320 kbps AAC CDN, and Audius in parallel,
- * returning the highest-fidelity available stream URL with its expected CORS flag.
+ * Resolves fast compressed CORS-enabled streams (JioSaavn 320/160 kbps AAC, Audius 320 kbps MP3)
+ * immediately without waiting on slow/offline mirrors, falling back to mirrors only if needed.
  */
 export async function findAlternateStreamFallback(
   track: { title: string; artist: string; durationMs?: number },
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  opts: { bitrate?: 320 | 160 } = {}
 ): Promise<{ url: string; expectedCORS: boolean } | null> {
-  const [mirrorUrl, jiosaavnUrl, audiusUrl] = await Promise.all([
-    findMonochromeMirrorFallback(track, signal),
-    findExactJioSaavnFallback(track, signal),
+  const bitrate = opts.bitrate ?? 320;
+  const [jiosaavnUrl, audiusUrl] = await Promise.all([
+    findExactJioSaavnFallback(track, signal, bitrate),
     findExactAudiusFallback(track, signal),
   ]);
-  if (mirrorUrl) return { url: mirrorUrl, expectedCORS: false };
   if (jiosaavnUrl) return { url: jiosaavnUrl, expectedCORS: true };
   if (audiusUrl) return { url: audiusUrl, expectedCORS: true };
+
+  const mirrorUrl = await findMonochromeMirrorFallback(track, signal);
+  if (mirrorUrl) return { url: mirrorUrl, expectedCORS: false };
   return null;
 }

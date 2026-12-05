@@ -3,6 +3,7 @@ import {
   resolveNextPreloadTrack,
   findExactAudiusFallback,
   findMonochromeMirrorFallback,
+  findAlternateStreamFallback,
 } from '@/engine/catalog/streamFallback';
 import { decryptSaavnUrl, selectExactJioSaavnMatch } from '@/engine/catalog/jiosaavnFallback';
 import fs from 'node:fs';
@@ -136,5 +137,51 @@ suite('Tier 1 (F78): Preload Selection & Stream Fallback Matching', () => {
       },
     ];
     expect(selectExactJioSaavnMatch(mockResults, { title: 'Tu hai kahan', artist: 'AUR', durationMs: 263_000 })).toBe(null);
+    expect(decryptSaavnUrl('', 160)).toBe(null);
+  });
+
+  test('findAlternateStreamFallback returns fast compressed AAC without blocking on offline mirrors, and AudioController recovers mid-track stalls', async () => {
+    const audioCtrlSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/components/player/AudioController.tsx'),
+      'utf8'
+    );
+    expect(audioCtrlSrc).toContain('armMidTrackStallWatchdog');
+    expect(audioCtrlSrc).toContain('resolveMidTrackRecovery');
+    expect(audioCtrlSrc).toContain('maybeUpgradeLowBuffer');
+    expect(audioCtrlSrc).toContain('preload="metadata"');
+
+    const origFetch = globalThis.fetch;
+    const prevWindow = globalThis.window;
+    globalThis.window = {};
+    try {
+      let mirrorHit = false;
+      globalThis.fetch = async (url) => {
+        const s = String(url);
+        if (s.startsWith('/api/catalog/fallback-stream')) {
+          expect(s).toContain('bitrate=160');
+          return new Response(
+            JSON.stringify({ streamUrl: 'https://aac.saavncdn.com/464/track_160.mp4', format: 'audio/mp4', bitrateKbps: 160 }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        if (s.includes('audius.co')) {
+          return new Response(JSON.stringify({ data: [] }), { status: 200 });
+        }
+        mirrorHit = true;
+        throw new Error('Should not query slow mirrors when JioSaavn matches');
+      };
+
+      const res = await findAlternateStreamFallback(
+        { title: 'The Hills', artist: 'The Weeknd', durationMs: 242_000 },
+        undefined,
+        { bitrate: 160 }
+      );
+      expect(res).toEqual({ url: 'https://aac.saavncdn.com/464/track_160.mp4', expectedCORS: true });
+      expect(mirrorHit).toBe(false);
+    } finally {
+      globalThis.fetch = origFetch;
+      if (prevWindow === undefined) delete globalThis.window;
+      else globalThis.window = prevWindow;
+    }
   });
 });
