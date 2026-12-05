@@ -462,7 +462,7 @@ function makeSvgVine(
 export function buildSvgTakeoverScene(
   W: number,
   H: number,
-  rects: { dock?: HudRect | null; topPill?: HudRect | null; upNext?: HudRect | null },
+  rects: { dock?: HudRect | null; topPill?: HudRect | null; upNext?: HudRect | null; logo?: HudRect | null },
   seed: number
 ): SvgVineSpec[] {
   const r = seededRand(seed ^ 0x4f1a8c2b);
@@ -630,49 +630,167 @@ export function buildSvgTakeoverScene(
     }
   }
 
-  // CLUSTER 3: Top Navigation (Restrained thin tendrils & bud blooming below/beside underside so nothing clips off top edge)
+  // CLUSTER 3: Top Navigation (Lush crimson roses, buds & cobalt tendrils framing the underside without top clipping)
   if (rects.topPill && rects.topPill.width > 80) {
     const p = rects.topPill;
-    const safeTopY = Math.max(18, p.top + 14);
+    const safeTopY = Math.max(20, p.top + 16);
     vines.push(
       makeSvgVine(
         'top-nav-behind',
-        [p.left + p.width * 0.22, safeTopY],
-        [p.left - 12, p.bottom - 1],
-        [p.left + 8, p.bottom + 8],
-        [p.left + p.width * 0.45, p.bottom + 4],
+        [p.left + p.width * 0.35, safeTopY],
+        [p.left + 12, p.bottom + 8],
+        [p.left - 8, p.bottom + 14],
+        [p.left - 18, p.bottom + 6],
         {
-          width: 1.9,
+          width: 2.0,
           tipWidth: 0.45,
-          delayMs: 1020,
+          delayMs: 920,
           durMs: 820,
           layer: 'bg',
           depth: 'recessed',
           leafStops: [
-            { t: 0.45, side: -1, scale: 0.62, dark: true },
-            { t: 0.78, side: 1, scale: 0.55 },
+            { t: 0.42, side: -1, scale: 0.68, dark: true },
+            { t: 0.74, side: 1, scale: 0.62 },
           ],
-          tendrilStops: [{ t: 0.85, side: 1, reach: 14, delayOffsetMs: 720 }],
+          tendrilStops: [{ t: 0.86, side: 1, reach: 16, delayOffsetMs: 700 }],
+          rose: { radius: 15, rotDeg: -140, delayOffsetMs: 760, variant: 'half' },
+        }
+      )
+    );
+    vines.push(
+      makeSvgVine(
+        'top-nav-left-bloom',
+        [p.left + 8, p.bottom - 2],
+        [p.left + 22, p.bottom + 10],
+        [p.left + 44, p.bottom + 14],
+        [p.left + 64, p.bottom + 6],
+        {
+          width: 1.75,
+          tipWidth: 0.42,
+          delayMs: 1060,
+          durMs: 740,
+          layer: 'fg',
+          depth: 'foreground',
+          leafStops: [{ t: 0.48, side: 1, scale: 0.6 }],
+          tendrilStops: [{ t: 0.76, side: -1, reach: 13, delayOffsetMs: 620 }],
+          rose: { radius: 12, rotDeg: 78, delayOffsetMs: 740, variant: 'bud' },
         }
       )
     );
     vines.push(
       makeSvgVine(
         'top-nav-embrace',
-        [p.right - p.width * 0.25, safeTopY],
-        [p.right + 10, p.bottom - 2],
-        [p.right + 4, p.bottom + 8],
-        [p.right - 10, p.bottom + 10],
+        [p.right - p.width * 0.28, safeTopY],
+        [p.right + 10, p.bottom + 2],
+        [p.right + 16, p.bottom + 14],
+        [p.right - 2, p.bottom + 16],
         {
-          width: 1.7,
-          tipWidth: 0.4,
-          delayMs: 1160,
-          durMs: 780,
+          width: 1.95,
+          tipWidth: 0.45,
+          delayMs: 1120,
+          durMs: 820,
           layer: 'fg',
           depth: 'foreground',
-          leafStops: [{ t: 0.52, side: 1, scale: 0.58 }],
-          tendrilStops: [{ t: 0.8, side: -1, reach: 13, delayOffsetMs: 680 }],
-          rose: { radius: 13, rotDeg: 135, delayOffsetMs: 820, variant: 'bud' },
+          leafStops: [
+            { t: 0.42, side: 1, scale: 0.64 },
+            { t: 0.74, side: -1, scale: 0.56 },
+          ],
+          tendrilStops: [{ t: 0.82, side: -1, reach: 15, delayOffsetMs: 680 }],
+          rose: { radius: isMobile ? 14 : 17, rotDeg: 130, delayOffsetMs: 820, variant: 'full' },
+        }
+      )
+    );
+    if (!isMobile) {
+      vines.push(
+        makeSvgVine(
+          'top-nav-bud-tip',
+          [p.left + p.width * 0.54, p.bottom + 1],
+          [p.left + p.width * 0.62, p.bottom + 12],
+          [p.left + p.width * 0.72, p.bottom + 16],
+          [p.left + p.width * 0.78, p.bottom + 10],
+          {
+            width: 1.5,
+            tipWidth: 0.38,
+            delayMs: 1240,
+            durMs: 680,
+            layer: 'fg',
+            depth: 'main',
+            leafStops: [{ t: 0.55, side: 1, scale: 0.54 }],
+            tendrilStops: [{ t: 0.8, side: 1, reach: 12, delayOffsetMs: 600 }],
+            rose: { radius: 12, rotDeg: 105, delayOffsetMs: 700, variant: 'bud' },
+          }
+        )
+      );
+    }
+  }
+
+  // CLUSTER 4: Top-Left GATEKEEP. Logo (Wild thorny crest, cluster leaves, buds & crimson roses)
+  if (rects.logo && rects.logo.width > 20) {
+    const l = rects.logo;
+    const baseY = Math.max(18, l.bottom + 2);
+    vines.push(
+      makeSvgVine(
+        'logo-bg-crown',
+        [Math.max(12, l.left - 4), baseY],
+        [l.left + l.width * 0.45, baseY + 14],
+        [l.right + 14, baseY + 12],
+        [l.right + (isMobile ? 24 : 38), baseY - 2],
+        {
+          width: 2.1,
+          tipWidth: 0.5,
+          delayMs: 780,
+          durMs: 880,
+          layer: 'bg',
+          depth: 'recessed',
+          leafStops: [
+            { t: 0.46, side: 1, scale: isMobile ? 0.65 : 0.8, dark: true },
+            { t: 0.78, side: -1, scale: isMobile ? 0.55 : 0.66 },
+          ],
+          tendrilStops: [{ t: 0.88, side: 1, reach: 16, delayOffsetMs: 740 }],
+          rose: { radius: isMobile ? 13 : 16, rotDeg: 36, delayOffsetMs: 800, variant: 'half' },
+        }
+      )
+    );
+    vines.push(
+      makeSvgVine(
+        'logo-fg-crest',
+        [l.left + l.width * 0.25, baseY - 1],
+        [l.left + l.width * 0.7, baseY + 16],
+        [l.right + 22, baseY + 20],
+        [l.right + (isMobile ? 16 : 26), baseY + 8],
+        {
+          width: 1.9,
+          tipWidth: 0.45,
+          delayMs: 920,
+          durMs: 840,
+          layer: 'fg',
+          depth: 'foreground',
+          leafStops: [
+            { t: 0.36, side: 1, scale: isMobile ? 0.56 : 0.68 },
+            { t: 0.7, side: -1, scale: isMobile ? 0.52 : 0.62 },
+          ],
+          tendrilStops: [{ t: 0.82, side: 1, reach: 15, delayOffsetMs: 680 }],
+          rose: { radius: isMobile ? 15 : 19, rotDeg: 24, delayOffsetMs: 840, variant: 'full' },
+        }
+      )
+    );
+    vines.push(
+      makeSvgVine(
+        'logo-fg-drop',
+        [Math.max(14, l.left + 8), baseY + 2],
+        [Math.max(12, l.left + 2), baseY + 18],
+        [Math.max(16, l.left + 14), baseY + 34],
+        [Math.max(22, l.left + 28), baseY + (isMobile ? 34 : 44)],
+        {
+          width: 1.65,
+          tipWidth: 0.4,
+          delayMs: 1080,
+          durMs: 760,
+          layer: 'fg',
+          depth: 'main',
+          leafStops: [{ t: 0.52, side: -1, scale: isMobile ? 0.52 : 0.62 }],
+          tendrilStops: [{ t: 0.78, side: 1, reach: 14, delayOffsetMs: 640 }],
+          rose: { radius: isMobile ? 11 : 13, rotDeg: 118, delayOffsetMs: 760, variant: 'bud' },
         }
       )
     );

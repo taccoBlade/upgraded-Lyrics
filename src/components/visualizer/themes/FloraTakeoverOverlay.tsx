@@ -241,7 +241,7 @@ function SvgVineCluster({
                 dark={lf.dark ?? v.depth === 'recessed'}
                 reduced={reduced}
                 spriteKey={vineSeed + idx * 17}
-                preferCluster={v.id === 'cluster2-hero' && idx === 1}
+                preferCluster={(v.id === 'cluster2-hero' && idx === 1) || (v.id === 'logo-bg-crown' && idx === 0)}
               />
             ))}
 
@@ -275,7 +275,7 @@ export function FloraTakeoverOverlay({ seed }: { seed: number }) {
   const [viewport, setViewport] = useState<{
     w: number;
     h: number;
-    rects: { dock?: HudRect | null; topPill?: HudRect | null; upNext?: HudRect | null };
+    rects: { dock?: HudRect | null; topPill?: HudRect | null; upNext?: HudRect | null; logo?: HudRect | null };
   }>({ w: 0, h: 0, rects: {} });
 
   useEffect(() => {
@@ -283,11 +283,11 @@ export function FloraTakeoverOverlay({ seed }: { seed: number }) {
   }, []);
 
   useEffect(() => {
-    const readRect = (sel: string): HudRect | null => {
+    const readRect = (sel: string, minH = 10): HudRect | null => {
       const el = document.querySelector<HTMLElement>(sel);
       if (!el) return null;
       const r = el.getBoundingClientRect();
-      if (r.width < 20 || r.height < 10) return null;
+      if (r.width < 20 || r.height < minH) return null;
       return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
     };
 
@@ -295,6 +295,7 @@ export function FloraTakeoverOverlay({ seed }: { seed: number }) {
       const nextDock = readRect('[data-flora-hud="dock"]');
       const nextTop = readRect('[data-flora-hud="top-pill"]');
       const nextUp = readRect('[aria-label="Up Next"]');
+      const nextLogo = readRect('[data-flora-hud="logo"]', 8);
       setViewport((prev) => {
         const w = window.innerWidth;
         const h = window.innerHeight;
@@ -304,11 +305,12 @@ export function FloraTakeoverOverlay({ seed }: { seed: number }) {
           Math.round(prev.rects.dock?.left ?? -1) === Math.round(nextDock?.left ?? -1) &&
           Math.round(prev.rects.dock?.width ?? -1) === Math.round(nextDock?.width ?? -1) &&
           Math.round(prev.rects.topPill?.left ?? -1) === Math.round(nextTop?.left ?? -1) &&
-          Math.round(prev.rects.upNext?.left ?? -1) === Math.round(nextUp?.left ?? -1)
+          Math.round(prev.rects.upNext?.left ?? -1) === Math.round(nextUp?.left ?? -1) &&
+          Math.round(prev.rects.logo?.left ?? -1) === Math.round(nextLogo?.left ?? -1)
         ) {
           return prev;
         }
-        return { w, h, rects: { dock: nextDock, topPill: nextTop, upNext: nextUp } };
+        return { w, h, rects: { dock: nextDock, topPill: nextTop, upNext: nextUp, logo: nextLogo } };
       });
     };
 

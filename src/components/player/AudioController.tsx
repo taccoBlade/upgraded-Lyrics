@@ -1337,6 +1337,10 @@ export function AudioController() {
       } finally {
         if (routeRequestIdRef.current === requestId) {
           fallbackInFlightRef.current = false;
+          const active = getActiveAudio();
+          if (active && !active.paused && active.readyState >= 3) {
+            usePlayerStore.getState().setIsBuffering(false);
+          }
         }
       }
     },
@@ -1443,7 +1447,21 @@ export function AudioController() {
       const timeMs = Math.round(audio.currentTime * 1000);
       if (Math.abs(timeMs - lastSyncTimeMsRef.current) >= 200) {
         lastSyncTimeMsRef.current = timeMs;
-        usePlayerStore.getState().setCurrentTimeMs(timeMs);
+        const store = usePlayerStore.getState();
+        store.setCurrentTimeMs(timeMs);
+        if (
+          store.isBuffering &&
+          audio.readyState >= 3 &&
+          !fallbackInFlightRef.current &&
+          !isRoutingRef.current &&
+          !seekTxRef.current.isSeeking
+        ) {
+          store.setIsBuffering(false);
+        }
+        if (midStallWatchdogRef.current && audio.readyState >= 3) {
+          clearTimeout(midStallWatchdogRef.current);
+          midStallWatchdogRef.current = null;
+        }
         scheduleNextTrackPreload();
         maybeUpgradeLowBuffer(audio);
       }
@@ -1458,15 +1476,18 @@ export function AudioController() {
       const activeAudio = soundCore.getActiveElement() ?? dspAudioRef.current;
       if (audio !== activeAudio) return;
 
-      usePlayerStore.getState().setIsBuffering(true);
+      if (audio.readyState < 3) {
+        usePlayerStore.getState().setIsBuffering(true);
+      }
       if (hasProgressedRef.current && audio.currentTime >= 0.35 && currentTrackIdRef.current) {
         armMidTrackStallWatchdog(audio, currentTrackIdRef.current, routeRequestIdRef.current);
       }
       // Resilient buffer recovery: if stream underruns, resume when buffer recovers
       setTimeout(() => {
         const state = usePlayerStore.getState();
-        if (state.mode === 'demo' && state.isPlaying && audio.paused && audio.readyState >= 2) {
-          audio.play().catch(() => {});
+        if (state.mode === 'demo' && state.isPlaying && audio.readyState >= 2) {
+          if (audio.paused) audio.play().catch(() => {});
+          else if (audio.readyState >= 3 && !fallbackInFlightRef.current) state.setIsBuffering(false);
         }
       }, 1000);
     },
@@ -1482,7 +1503,12 @@ export function AudioController() {
       if (seekTxRef.current.isSeeking) return;
 
       const state = usePlayerStore.getState();
-      if (state.isBuffering && (hasProgressedRef.current || !state.isPlaying)) {
+      if (
+        state.isBuffering &&
+        !fallbackInFlightRef.current &&
+        !isRoutingRef.current &&
+        (audio.readyState >= 3 || hasProgressedRef.current || !state.isPlaying)
+      ) {
         state.setIsBuffering(false);
       }
       if (state.mode === 'demo' && state.isPlaying && audio.paused) {

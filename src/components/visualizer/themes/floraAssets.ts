@@ -207,4 +207,5 @@ export function preloadAllFloraSprites(): void {
   }
   for (const s of FLORA_LEAF_SPRITES) getLoadedFloraImage(s.src);
   getLoadedFloraImage(FLORA_CLUSTER_LEAF_SPRITE.src);
+  for (const s of FLORA_THORNY_STEMS) getLoadedFloraImage(s.src);
 }

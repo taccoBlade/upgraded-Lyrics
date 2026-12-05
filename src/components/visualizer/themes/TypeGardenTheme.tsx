@@ -1401,23 +1401,24 @@ export function TypeGardenTheme({
           const slots = precomputedSlotsRef.current.slots;
 
           // Typewriter character-by-character cadence so letters write onto the page instead of spawning whole words
+          const typeClock = snap.isPlaying ? wallNow : clockNow;
           if (targetUnits > st.typedCharCount) {
             const pending = targetUnits - st.typedCharCount;
             if (pending > 12) {
               // Seek catch-up
               const stepUnits = Math.min(targetUnits, st.typedCharCount + Math.ceil(pending * 0.45));
               for (let u = st.typedCharCount; u < stepUnits; u++) {
-                pushChar(units[u], slots[u], clockNow);
+                pushChar(units[u], slots[u], typeClock);
               }
               st.typedCharCount = stepUnits;
-              st.lastTypeAtMs = clockNow;
+              st.lastTypeAtMs = typeClock;
             } else {
               const charIntervalMs = pending > 4 ? 14 : pending > 1 ? 22 : 0;
-              if (st.lastTypeAtMs === 0 || clockNow - st.lastTypeAtMs >= charIntervalMs) {
+              if (st.lastTypeAtMs === 0 || typeClock - st.lastTypeAtMs >= charIntervalMs) {
                 const u = st.typedCharCount;
-                pushChar(units[u], slots[u], clockNow);
+                pushChar(units[u], slots[u], typeClock);
                 st.typedCharCount = u + 1;
-                st.lastTypeAtMs = clockNow;
+                st.lastTypeAtMs = typeClock;
               }
             }
             if (slots.length === 0) {
@@ -1598,10 +1599,11 @@ export function TypeGardenTheme({
 
       drawLayer(0);
 
+      const typeClockNow = snap.isPlaying ? wallNow : clockNow;
       for (const l of L) {
         if (l.ch === ' ' || l.x == null || l.y == null) continue;
         // Crisp typewriter keystroke strike firmly on the baseline (no floating/spawning pop-in)
-        const rawAge = Math.max(0, clockNow - l.birth);
+        const rawAge = Math.max(0, typeClockNow - l.birth);
         const alpha = l.dead ? kd(l) : Math.min(1, Math.max(0.45, rawAge / 28));
         g.save();
         g.globalAlpha = globalAlpha * Math.max(0, alpha);
@@ -1615,7 +1617,7 @@ export function TypeGardenTheme({
         g.translate(l.x, l.y);
         // Smooth left-to-right typewriter wipe for multi-char Indic shaped words
         if (!l.dead && l.ch.length > 1 && /[\u0900-\u0D7F]/.test(l.ch) && l.tw) {
-          const wipe = eo(Math.min(1, rawAge / 260));
+          const wipe = Math.max(0.18, eo(Math.min(1, rawAge / 260)));
           g.beginPath();
           g.rect(-l.tw / 2 - 4, -S * 1.2, (l.tw + 8) * wipe, S * 1.6);
           g.clip();
@@ -1625,11 +1627,15 @@ export function TypeGardenTheme({
         g.restore();
       }
 
-      // Typewriter caret trailing the active letter while the line is still being typed
-      if (!inHiddenWorld && curLine?.text && act.length > 0 && st.typedCharCount < segmentBotanicalUnits(curLine.text).length) {
+      // Typewriter caret trailing the active letter (or wipe edge for Indic words) while the line is still being typed
+      if (!inHiddenWorld && curLine?.text && act.length > 0) {
         const last = act[act.length - 1];
-        if (last.x != null && last.y != null) {
-          const caretX = last.x + (last.tw ?? S * 0.35) * 0.5 + 3;
+        const isIndicWiping = last.ch.length > 1 && /[\u0900-\u0D7F]/.test(last.ch) && (typeClockNow - last.birth) < 260;
+        const stillTyping = st.typedCharCount < segmentBotanicalUnits(curLine.text).length || isIndicWiping;
+        if (stillTyping && last.x != null && last.y != null) {
+          const w = last.tw ?? S * 0.35;
+          const wipe = isIndicWiping ? Math.max(0.18, eo(Math.min(1, Math.max(0, typeClockNow - last.birth) / 260))) : 1;
+          const caretX = isIndicWiping ? last.x - w * 0.5 + w * wipe + 3 : last.x + w * 0.5 + 3;
           g.save();
           g.globalAlpha = globalAlpha * (0.5 + 0.35 * Math.sin(wallNow * 0.012));
           g.fillStyle = ROSE_NOIR.line;
