@@ -77,13 +77,16 @@ export class GoogleDriveAdapter implements VaultStorageAdapter {
       const { accessToken, mode } = await getGoogleDriveAccessToken();
       this.apiCallsUsed += 1;
 
+      const reqSignal = init.signal
+        ? AbortSignal.any([init.signal, AbortSignal.timeout(15_000)])
+        : AbortSignal.timeout(15_000);
       const response = await fetch(`${DRIVE_API_BASE}${pathAndQuery}`, {
         method: 'GET',
         headers: {
           Authorization: `Bearer ${accessToken}`,
           ...init.headers,
         },
-        signal: init.signal,
+        signal: reqSignal,
         cache: 'no-store',
       });
 

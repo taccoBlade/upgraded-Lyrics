@@ -8,7 +8,7 @@ import { getVaultRootFolderIds, GoogleDriveAdapter } from './googleDriveAdapter'
 import type { VaultDriveItem } from './types';
 
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
-const HEADER_SLICE_BYTES = 131_071; // 128 KB Range fetch
+const HEADER_SLICE_BYTES = 65_535; // 64 KB Range fetch
 
 export interface IndexedTrackRecord {
   storageFileId: string;
@@ -57,12 +57,12 @@ async function fetchMetadataSlice(
     throw new Error(`Range header fetch failed (${res.status}) for ${item.name}`);
   }
   const head = new Uint8Array(await res.arrayBuffer());
-  // For M4A files where moov atom sits at the tail, fetch the last 128 KB if moov wasn't in head
+  // For M4A files where moov atom sits at the tail, fetch the last 192 KB if moov wasn't in head
   const ext = item.name.split('.').pop()?.toLowerCase();
   if ((ext === 'm4a' || ext === 'mp4') && item.sizeBytes > HEADER_SLICE_BYTES + 1) {
     const hasMoov = Buffer.from(head).includes('moov');
     if (!hasMoov) {
-      const tailStart = Math.max(0, item.sizeBytes - 524_288);
+      const tailStart = Math.max(0, item.sizeBytes - 196_608);
       const tailRes = await adapter.openStream(item.id, `bytes=${tailStart}-${item.sizeBytes - 1}`);
       if (tailRes.ok || tailRes.status === 206) {
         return new Uint8Array(await tailRes.arrayBuffer());
@@ -104,56 +104,110 @@ export async function runVaultRecursiveIndex(options: {
     } while (pageToken);
   }
 
+  const supabase = options.dryRun ? null : getOptionalSupabaseAdmin();
+  const existingByFileId = new Map<string, string | null>();
+  if (supabase) {
+    const { data: existingRows } = await supabase
+      .from('vault_tracks')
+      .select('storage_file_id, md5_checksum')
+      .eq('availability_status', 'available');
+    for (const row of existingRows ?? []) {
+      existingByFileId.set(row.storage_file_id, row.md5_checksum ?? null);
+    }
+  }
+
   const toProcess = options.limit ? discovered.slice(0, options.limit) : discovered;
   const seenMd5 = new Map<string, string>();
   const records: IndexedTrackRecord[] = [];
   let duplicatesDetected = 0;
+  let skippedExisting = 0;
   let failedCount = 0;
 
+  const pendingFetch: Array<{ entry: (typeof toProcess)[number]; dupOf?: string }> = [];
   for (const entry of toProcess) {
-    try {
-      const dupOf = entry.item.md5Checksum ? seenMd5.get(entry.item.md5Checksum) : undefined;
-      if (entry.item.md5Checksum && !dupOf) {
-        seenMd5.set(entry.item.md5Checksum, entry.item.id);
+    const dupOf = entry.item.md5Checksum ? seenMd5.get(entry.item.md5Checksum) : undefined;
+    if (entry.item.md5Checksum && !dupOf) {
+      seenMd5.set(entry.item.md5Checksum, entry.item.id);
+    }
+    if (dupOf) duplicatesDetected += 1;
+
+    if (
+      !dupOf &&
+      existingByFileId.has(entry.item.id) &&
+      existingByFileId.get(entry.item.id) === (entry.item.md5Checksum ?? null)
+    ) {
+      skippedExisting += 1;
+      continue;
+    }
+    pendingFetch.push({ entry, dupOf });
+  }
+
+  const CONCURRENCY = 10;
+  const BATCH_FLUSH = 100;
+  let cursor = 0;
+  let persistedAny = false;
+  let pendingBatch: IndexedTrackRecord[] = [];
+  let flushChain = Promise.resolve();
+
+  const flushBatch = (batch: IndexedTrackRecord[]) => {
+    if (!supabase || batch.length === 0) return;
+    flushChain = flushChain.then(async () => {
+      const ok = await persistRecordsToSupabase(supabase, rootIds[0], batch, adapter.getApiCallsUsed());
+      if (ok) persistedAny = true;
+    });
+  };
+
+  async function worker() {
+    while (cursor < pendingFetch.length) {
+      const { entry, dupOf } = pendingFetch[cursor++];
+      try {
+        const bytes = await fetchMetadataSlice(adapter, entry.item);
+        const folderArtistHint = entry.pathParts[0];
+        const metadata = parseAudioMetadataFromBytes(bytes, {
+          fileName: entry.item.name,
+          mimeType: entry.item.mimeType,
+          folderArtistHint,
+          sizeBytes: entry.item.sizeBytes,
+        });
+
+        const rec: IndexedTrackRecord = {
+          storageFileId: entry.item.id,
+          storageParentId: entry.parentId,
+          storagePath: [...entry.pathParts, entry.item.name].join('/'),
+          fileName: entry.item.name,
+          sizeBytes: entry.item.sizeBytes,
+          md5Checksum: entry.item.md5Checksum,
+          modifiedTime: entry.item.modifiedTime,
+          metadata,
+          duplicateOfFileId: dupOf,
+        };
+        records.push(rec);
+        if (supabase) {
+          pendingBatch.push(rec);
+          if (pendingBatch.length >= BATCH_FLUSH) {
+            const batch = pendingBatch;
+            pendingBatch = [];
+            flushBatch(batch);
+          }
+        }
+      } catch {
+        failedCount += 1;
       }
-      if (dupOf) duplicatesDetected += 1;
-
-      const bytes = await fetchMetadataSlice(adapter, entry.item);
-      const folderArtistHint = entry.pathParts[0];
-      const metadata = parseAudioMetadataFromBytes(bytes, {
-        fileName: entry.item.name,
-        mimeType: entry.item.mimeType,
-        folderArtistHint,
-        sizeBytes: entry.item.sizeBytes,
-      });
-
-      records.push({
-        storageFileId: entry.item.id,
-        storageParentId: entry.parentId,
-        storagePath: [...entry.pathParts, entry.item.name].join('/'),
-        fileName: entry.item.name,
-        sizeBytes: entry.item.sizeBytes,
-        md5Checksum: entry.item.md5Checksum,
-        modifiedTime: entry.item.modifiedTime,
-        metadata,
-        duplicateOfFileId: dupOf,
-      });
-    } catch {
-      failedCount += 1;
     }
   }
-
-  let persistedToSupabase = false;
-  const supabase = options.dryRun ? null : getOptionalSupabaseAdmin();
-  if (supabase && records.length > 0) {
-    persistedToSupabase = await persistRecordsToSupabase(supabase, rootIds[0], records, adapter.getApiCallsUsed());
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, pendingFetch.length || 1) }, () => worker()));
+  if (supabase && pendingBatch.length > 0) {
+    flushBatch(pendingBatch);
   }
+  await flushChain;
+
+  const persistedToSupabase = persistedAny;
 
   return {
     rootsScanned: rootIds.length,
     foldersVisited,
     audioFilesFound: discovered.length,
-    indexedCount: records.length,
+    indexedCount: records.length + skippedExisting,
     duplicatesDetected,
     failedCount,
     apiCallsUsed: adapter.getApiCallsUsed(),
@@ -214,18 +268,24 @@ async function persistRecordsToSupabase(
       last_synced_at: new Date().toISOString(),
     }));
 
-  if (rows.length > 0) {
+  const CHUNK = 200;
+  for (let i = 0; i < rows.length; i += CHUNK) {
     const { error } = await supabase
       .from('vault_tracks')
-      .upsert(rows, { onConflict: 'storage_provider,storage_file_id' });
+      .upsert(rows.slice(i, i + CHUNK), { onConflict: 'storage_provider,storage_file_id' });
     if (error) throw new Error(`Supabase vault_tracks upsert failed: ${error.message}`);
   }
+
+  const { count: totalAvailable } = await supabase
+    .from('vault_tracks')
+    .select('id', { count: 'exact', head: true })
+    .eq('availability_status', 'available');
 
   await supabase.from('vault_sync_state').upsert({
     root_folder_id: primaryRootId,
     last_sync_at: new Date().toISOString(),
     last_sync_status: 'ok',
-    total_indexed: rows.length,
+    total_indexed: totalAvailable ?? rows.length,
     api_calls_last_sync: apiCallsUsed,
     updated_at: new Date().toISOString(),
   });
