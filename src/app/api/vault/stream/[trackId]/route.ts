@@ -1,5 +1,9 @@
 import { requireAccount } from '@/lib/account/requireAccount';
-import { appendSignedVaultMediaParams, verifyVaultMediaToken } from '@/lib/vault/mediaToken';
+import {
+  appendSignedVaultMediaParams,
+  buildCappedVaultRangeHeader,
+  verifyVaultMediaToken,
+} from '@/lib/vault/mediaToken';
 import { GoogleDriveAdapter } from '@/lib/vault/googleDriveAdapter';
 import { getSupabaseAdmin } from '@/lib/vault/supabaseAdmin';
 
@@ -92,7 +96,7 @@ export async function GET(
       return Response.json({ error: 'Unsupported storage provider.' }, { status: 501 });
     }
 
-    const rangeHeader = request.headers.get('range');
+    const rangeHeader = buildCappedVaultRangeHeader(request.headers.get('range'), track.file_size_bytes);
     const adapter = new GoogleDriveAdapter();
     const upstream = await adapter.openStream(track.storage_file_id, rangeHeader, request.signal);
 

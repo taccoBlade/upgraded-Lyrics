@@ -80,3 +80,36 @@ export function verifyVaultMediaToken(
 
   return timingSafeEqual(providedBuf, expectedBuf);
 }
+
+export const MAX_VAULT_STREAM_CHUNK_BYTES = 2 * 1024 * 1024;
+
+/**
+ * Caps open-ended or oversized Range requests to <= 2 MB so progressive audio
+ * playback stays well under Vercel's 4.5 MB serverless function payload limit.
+ */
+export function buildCappedVaultRangeHeader(
+  rawRange: string | null,
+  fileSizeBytes: number | null
+): string | null {
+  const match = rawRange?.match(/^bytes=(\d+)-(\d*)$/i);
+  if (match) {
+    const start = Number(match[1]);
+    if (!Number.isFinite(start) || start < 0) return rawRange;
+    const requestedEnd = match[2] ? Number(match[2]) : null;
+    const maxEnd = start + MAX_VAULT_STREAM_CHUNK_BYTES - 1;
+    let effectiveEnd =
+      requestedEnd !== null && Number.isFinite(requestedEnd) && requestedEnd >= start
+        ? Math.min(requestedEnd, maxEnd)
+        : maxEnd;
+    if (fileSizeBytes && fileSizeBytes > 0) {
+      effectiveEnd = Math.min(effectiveEnd, fileSizeBytes - 1);
+    }
+    if (effectiveEnd < start) return `bytes=${start}-${start}`;
+    return `bytes=${start}-${effectiveEnd}`;
+  }
+
+  if (fileSizeBytes && fileSizeBytes > MAX_VAULT_STREAM_CHUNK_BYTES) {
+    return `bytes=0-${MAX_VAULT_STREAM_CHUNK_BYTES - 1}`;
+  }
+  return rawRange;
+}

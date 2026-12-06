@@ -6,8 +6,15 @@ import {
 } from '../../src/components/seasonal/Snowfall.tsx';
 import {
   appendSignedVaultMediaParams,
+  buildCappedVaultRangeHeader,
+  MAX_VAULT_STREAM_CHUNK_BYTES,
   verifyVaultMediaToken,
 } from '../../src/lib/vault/mediaToken.ts';
+import {
+  cleanTrackTitle,
+  isLikelyTrackMatch,
+  restoreContractions,
+} from '../../src/lib/lrclib.ts';
 import { fetchAllVaultRows } from '../../src/lib/vault/supabaseAdmin.ts';
 import { buildVaultFlowAnalysisRecord } from '../../src/lib/vault/flowAnalyzer.ts';
 import { validateExternalMediaUrl } from '../../src/engine/nexus/security/urlValidator.ts';
@@ -184,5 +191,44 @@ suite('Tier 1 (F94): Cozy UI-Stacking Snow & Vault Integrity', () => {
     expect(MINI_WINDOW_CSS).toContain('.gk-mini-spectrum');
     expect(MINI_WINDOW_CSS).toContain('.gk-mini-eq-bar');
     expect(MINI_WINDOW_CSS).toContain('.gk-mini-progress-rail');
+  });
+
+  test('buildCappedVaultRangeHeader keeps open-ended and oversized Range chunks within 2 MB', () => {
+    expect(buildCappedVaultRangeHeader('bytes=0-', 9455656)).toBe(
+      `bytes=0-${MAX_VAULT_STREAM_CHUNK_BYTES - 1}`
+    );
+    expect(buildCappedVaultRangeHeader(null, 9455656)).toBe(
+      `bytes=0-${MAX_VAULT_STREAM_CHUNK_BYTES - 1}`
+    );
+    expect(buildCappedVaultRangeHeader('bytes=0-1023', 9455656)).toBe('bytes=0-1023');
+    expect(buildCappedVaultRangeHeader('bytes=9000000-', 9455656)).toBe('bytes=9000000-9455655');
+  });
+
+  test('Vault title sanitization and track matching handle YouTube/Drive filenames cleanly', () => {
+    expect(cleanTrackTitle('Aaj Zid - Song Video Aksar 2 Mithoon Zareen Khan Gautam Rode')).toBe('Aaj Zid');
+    expect(cleanTrackTitle('silhouette official visualizer')).toBe('silhouette');
+    expect(cleanTrackTitle('don t let me down official visualizer')).toBe("don't let me down");
+    expect(cleanTrackTitle('12 to 12 Live From SNL')).toBe('12 to 12');
+    expect(restoreContractions('i don t know you re mine')).toBe("i don't know you're mine");
+
+    expect(
+      isLikelyTrackMatch(
+        'Aaj Zid - Song Video Aksar 2 Mithoon Zareen Khan Gautam Rode',
+        'Arijit Singh',
+        'Aaj Zid',
+        'Arijit Singh'
+      )
+    ).toBe(true);
+    expect(
+      isLikelyTrackMatch('12 to 12 Live From SNL', 'sombr', 'sombr - 12 to 12', 'sombr')
+    ).toBe(true);
+    expect(
+      isLikelyTrackMatch(
+        'don t let me down official visualizer',
+        'sombr',
+        "don't let me down",
+        'sombr'
+      )
+    ).toBe(true);
   });
 });

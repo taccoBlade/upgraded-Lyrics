@@ -305,19 +305,38 @@ export function findActiveLyricIndex(
 }
 
 
+export function restoreContractions(text: string): string {
+  if (!text) return '';
+  return text
+    .replace(/\b(don|won|can|didn|isn|aren|wasn|weren|hasn|haven|hadn|doesn|wouldn|couldn|shouldn)\s+t\b/gi, "$1't")
+    .replace(/\b(you|we|they)\s+re\b/gi, "$1're")
+    .replace(/\b(i)\s+m\b/gi, "$1'm")
+    .replace(/\b(i|you|he|she|we|they|it)\s+ll\b/gi, "$1'll")
+    .replace(/\b(i|you|we|they|would|could|should)\s+ve\b/gi, "$1've")
+    .replace(/\b(it|that|there|what|who|he|she|let|here)\s+s\b/gi, "$1's");
+}
+
 /**
- * Cleans track titles from Spotify/streaming noise:
- * removes "(feat. ...)", "[feat. ...]", "- Remastered...", "- Radio Edit", etc.
+ * Cleans track titles from Spotify/YouTube/Drive filename noise:
+ * removes "(feat. ...)", "(Official Visualizer)", "- Song Video ...", etc.
  */
 export function cleanTrackTitle(title: string): string {
   if (!title) return '';
-  return title
+  let out = title
     .replace(/\s*(\(|\[)\s*(feat\.?|ft\.?|prod\.?)\s+[^)\]]+(\)|\])/gi, '')
     .replace(/\s+(feat\.?|ft\.?)\s+.+$/gi, '')
-    .replace(/\s*-\s*(remaster(ed)?(\s*\d+)?|bonus\s*track|radio\s*edit|acoustic|deluxe(\s*edition)?|live(\s*at\s*[^)]+)?|single\s*version|album\s*version|mono|stereo).*/gi, '')
-    .replace(/\s*(\(|\[)\s*(remaster(ed)?(\s*\d+)?|bonus\s*track|radio\s*edit|acoustic|deluxe(\s*edition)?|live(\s*at\s*[^)]+)?|from\s+[^)\]]+|soundtrack\s*version|v\d+|og|leak|snippet|unreleased|demo)(\)|\])/gi, '')
+    .replace(/\s*-\s*(remaster(ed)?(\s*\d+)?|bonus\s*track|radio\s*edit|acoustic|deluxe(\s*edition)?|live(\s*(?:at|from)\s*[^)]+)?|single\s*version|album\s*version|mono|stereo|reimagined.*|slowed\s*(?:\+|&|and)?\s*reverb|sped\s*up).*/gi, '')
+    .replace(/\s*-\s*[^|]*(?:official\s*(?:music\s*|lyric\s*)?(?:video|audio|visualizer)|song\s*video|video\s*song|full\s*(?:song|video|audio)|title\s*track|new\s*song(?:\s*\d{4})?|amazon\s*prime|netflix|t-?series|zee\s*music|tips|saregama|sony\s*music|yrf|\d{2,3}\s*kbps|mp3).*/gi, '')
+    .replace(/\s*\|\s*.*$/g, '')
+    .replace(/\s*(\(|\[)\s*(remaster(ed)?(\s*\d+)?|bonus\s*track|radio\s*edit|acoustic|deluxe(\s*edition)?|live(\s*(?:at|from)\s*[^)\]]+)?|from\s+[^)\]]+|soundtrack\s*version|official\s*(?:music\s*|lyric\s*)?(?:video|audio|visualizer)|lyric\s*video|lyrics|full\s*(?:song|video|audio)|slowed\s*(?:\+|&|and)?\s*reverb|sped\s*up|\d{2,3}\s*kbps|v\d+|og|leak|snippet|unreleased|demo)(\)|\])/gi, '')
+    .replace(/\s+(?:official\s*(?:music\s*|lyric\s*)?(?:video|audio|visualizer)|lyric\s*video|full\s*(?:music\s*)?(?:video|audio|song)|title\s*track|reimagined(?:\s+live\s+from.*)?|live\s+(?:from|at)\s+.+|slowed\s*(?:\+|&|and)?\s*reverb|sped\s*up|amazon\s*prime\s*video|\d{2,3}\s*kbps)\s*$/gi, '')
     .replace(/[*]+/g, '')
+    .replace(/\s+/g, ' ')
     .trim();
+
+  // Handle "Main Song + Encore Live at ..." combos cleanly
+  out = out.replace(/\s*\+\s*[^+]+$/i, (m) => (/live|reimagined|medley|mashup/i.test(m) ? '' : m));
+  return restoreContractions(out).trim();
 }
 
 /**
@@ -328,15 +347,39 @@ export function cleanArtistName(artist: string): string {
   return artist.split(/[,;/]|(\s+feat\.?\s+)|(\s+ft\.?\s+)/i)[0].trim();
 }
 
+function collapseContractionSpaces(value: string): string {
+  return value.replace(/\b(don|won|can|didn|isn|aren|wasn|weren|hasn|haven|hadn|doesn|wouldn|couldn|shouldn|you|we|they|it|that|there|what|who|he|she|let|here|would|could|should|i)\s+(t|re|m|ll|ve|s)\b/g, '$1$2');
+}
+
 /** Reject ambiguous search hits instead of treating the first result as the song. */
 export function isLikelyTrackMatch(title: string, artist: string, candidateTitle: string, candidateArtist: string, duration?: number, candidateDuration?: number): boolean {
-  const normalize = (value: string) => value.toLocaleLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-  const expectedTitle = normalize(cleanTrackTitle(title));
-  const actualTitle = normalize(cleanTrackTitle(candidateTitle));
+  const normalize = (value: string) =>
+    collapseContractionSpaces(
+      value.toLocaleLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+    );
   const expectedArtist = normalize(cleanArtistName(artist));
   const actualArtist = normalize(candidateArtist);
+
+  // Strip leading "Artist - " prefix some catalog entries include in trackName (e.g. "sombr - 12 to 12")
+  let trimmedCandidateTitle = candidateTitle;
+  if (expectedArtist && candidateTitle.includes(' - ')) {
+    const dashIdx = candidateTitle.indexOf(' - ');
+    const prefixNorm = normalize(candidateTitle.slice(0, dashIdx));
+    if (prefixNorm && (prefixNorm === expectedArtist || actualArtist.includes(prefixNorm))) {
+      trimmedCandidateTitle = candidateTitle.slice(dashIdx + 3).trim();
+    }
+  }
+
+  const expectedTitle = normalize(cleanTrackTitle(title));
+  const actualTitle = normalize(cleanTrackTitle(trimmedCandidateTitle));
   if (!expectedTitle || !actualTitle || expectedTitle !== actualTitle) return false;
-  if (!expectedArtist || !actualArtist || !actualArtist.includes(expectedArtist)) return false;
+
+  const isGenericArtist =
+    !expectedArtist ||
+    expectedArtist === 'unknown artist' ||
+    expectedArtist === 'various artists' ||
+    expectedArtist === 'vault';
+  if (!isGenericArtist && (!actualArtist || !actualArtist.includes(expectedArtist))) return false;
   if (duration && candidateDuration && Math.abs(duration - candidateDuration) > Math.max(12, duration * 0.08)) return false;
   return true;
 }
@@ -445,12 +488,12 @@ async function fetchFromLrclib(
     }
   }
 
-  // 3. Fallback: Query search endpoint with ranked filtering
+  // 3. Fallback: Query search endpoint with ranked filtering (deduplicated clean queries)
   const searchQueries = [
-    `${primaryArtist} ${cleanTitle}`,
-    cleanTitle,
-    `${artistName} ${trackName}`,
-  ];
+    `${primaryArtist} ${cleanTitle}`.trim(),
+    cleanTitle.trim(),
+    `${artistName} ${trackName}`.trim(),
+  ].filter((q, idx, arr) => q.length > 0 && arr.indexOf(q) === idx);
 
   for (const query of searchQueries) {
     const searchRes = await fetch(

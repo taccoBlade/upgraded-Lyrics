@@ -80,9 +80,9 @@ export async function GET(req: NextRequest) {
 
   for (const query of queries) {
     try {
-      // 1. Search song via Kugou Mobile Search
+      // 1. Search song via Kugou Mobile Search (HTTP endpoint avoids mismatched CDN TLS SAN cert)
       let songList: KugouSong[] = [];
-      const mobileSearchUrl = `https://mobilecdn.kugou.com/api/v3/search/song?format=json&keyword=${encodeURIComponent(query)}&page=1&pagesize=5`;
+      const mobileSearchUrl = `http://mobilecdn.kugou.com/api/v3/search/song?format=json&keyword=${encodeURIComponent(query)}&page=1&pagesize=5`;
       const sRes = await fetch(mobileSearchUrl, {
         headers: { 'User-Agent': 'Mozilla/5.0' },
         signal: AbortSignal.timeout(3500),
