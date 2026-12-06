@@ -1,7 +1,10 @@
-import { createClient } from '@supabase/supabase-js';
 import { requireAccount } from '@/lib/account/requireAccount';
-import { verifyVaultMediaToken } from '@/lib/vault/mediaToken';
+import { appendSignedVaultMediaParams, verifyVaultMediaToken } from '@/lib/vault/mediaToken';
 import { GoogleDriveAdapter } from '@/lib/vault/googleDriveAdapter';
+import { getSupabaseAdmin } from '@/lib/vault/supabaseAdmin';
+
+export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TRACK_META_TTL_MS = 5 * 60_000;
@@ -11,6 +14,7 @@ interface CachedVaultTrackMeta {
   storage_provider: string;
   storage_file_id: string;
   audio_format: string;
+  file_size_bytes: number | null;
   expiresAt: number;
 }
 
@@ -27,15 +31,6 @@ const FORMAT_TO_MIME: Record<string, string> = {
   wav: 'audio/wav',
 };
 
-function getSupabaseAdmin() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
-  if (!url || !key) throw new Error('Supabase configuration incomplete');
-  return createClient(url, key, {
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-  });
-}
-
 export async function GET(
   request: Request,
   context: { params: Promise<{ trackId: string }> }
@@ -44,6 +39,15 @@ export async function GET(
   const cleanId = trackId.replace(/^vault:/, '').trim();
   if (!UUID_RE.test(cleanId)) {
     return Response.json({ error: 'Invalid track ID.' }, { status: 400 });
+  }
+
+  const reqUrl = new URL(request.url);
+  if (reqUrl.searchParams.get('sign') === '1') {
+    const denied = await requireAccount(request);
+    if (denied) return denied;
+    return Response.json({
+      url: appendSignedVaultMediaParams(`/api/vault/stream/${cleanId}`, cleanId, 'stream'),
+    });
   }
 
   if (!verifyVaultMediaToken(request.url, cleanId, 'stream')) {
@@ -63,7 +67,7 @@ export async function GET(
       const supabase = getSupabaseAdmin();
       const { data, error } = await supabase
         .from('vault_tracks')
-        .select('storage_provider, storage_file_id, audio_format, availability_status')
+        .select('storage_provider, storage_file_id, audio_format, file_size_bytes, availability_status')
         .eq('id', cleanId)
         .single();
 
@@ -74,6 +78,7 @@ export async function GET(
         storage_provider: data.storage_provider,
         storage_file_id: data.storage_file_id,
         audio_format: data.audio_format,
+        file_size_bytes: typeof data.file_size_bytes === 'number' ? data.file_size_bytes : null,
         expiresAt: now + TRACK_META_TTL_MS,
       };
       if (vaultTrackMetaCache.size >= MAX_TRACK_META_CACHE) {
@@ -92,6 +97,7 @@ export async function GET(
     const upstream = await adapter.openStream(track.storage_file_id, rangeHeader, request.signal);
 
     if (!upstream.ok && upstream.status !== 206) {
+      console.warn('[vault/stream] Upstream Drive response not OK:', upstream.status, cleanId);
       return Response.json(
         { error: 'Upstream audio stream unavailable.' },
         { status: upstream.status === 404 ? 404 : 502 }
@@ -104,10 +110,24 @@ export async function GET(
     headers.set('Cache-Control', 'private, max-age=3600');
     headers.set('Vary', 'Range');
 
-    const contentLength = upstream.headers.get('content-length');
-    if (contentLength) headers.set('Content-Length', contentLength);
     const contentRange = upstream.headers.get('content-range');
     if (contentRange) headers.set('Content-Range', contentRange);
+
+    let contentLength = upstream.headers.get('content-length');
+    if (!contentLength && contentRange) {
+      const m = contentRange.match(/^bytes\s+(\d+)-(\d+)\//i);
+      if (m) {
+        const start = Number(m[1]);
+        const end = Number(m[2]);
+        if (Number.isFinite(start) && Number.isFinite(end) && end >= start) {
+          contentLength = String(end - start + 1);
+        }
+      }
+    }
+    if (!contentLength && upstream.status === 200 && track.file_size_bytes) {
+      contentLength = String(track.file_size_bytes);
+    }
+    if (contentLength) headers.set('Content-Length', contentLength);
 
     return new Response(upstream.body, {
       status: upstream.status === 206 ? 206 : 200,

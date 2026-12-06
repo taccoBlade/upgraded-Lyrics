@@ -61,8 +61,8 @@ export function useMiniWindow() {
     }
 
     const canvas = document.createElement('canvas');
-    canvas.width = 720;
-    canvas.height = 280;
+    canvas.width = 840;
+    canvas.height = 360;
     const ctx = canvas.getContext('2d');
     if (!ctx || typeof canvas.captureStream !== 'function') return false;
 
@@ -76,70 +76,125 @@ export function useMiniWindow() {
     video.style.pointerEvents = 'none';
     document.body.appendChild(video);
 
+    let cachedArtSrc = '';
+    let cachedArtImg: HTMLImageElement | null = null;
+
     const drawCanvasFrame = (timeMs: number) => {
       const state = usePlayerStore.getState();
-      const { currentTrack, lyrics, activeLineIndex, syncOffsetMs, durationMs } = state;
+      const { currentTrack, lyrics, activeLineIndex, syncOffsetMs, durationMs, isPlaying } = state;
       const accent = currentTrack.palette?.[3] || '#38BDF8';
       const glow = currentTrack.palette?.[2] || '#4F46E5';
 
-      const grad = ctx.createRadialGradient(130, 40, 10, 130, 40, 460);
-      grad.addColorStop(0, `${glow}44`);
-      grad.addColorStop(1, '#040508');
-      ctx.fillStyle = '#040508';
+      if (currentTrack.albumArt && currentTrack.albumArt !== cachedArtSrc) {
+        cachedArtSrc = currentTrack.albumArt;
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.src = currentTrack.albumArt;
+        cachedArtImg = img;
+      }
+
+      ctx.fillStyle = '#040509';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      if (cachedArtImg && cachedArtImg.complete && cachedArtImg.naturalWidth > 0) {
+        ctx.save();
+        ctx.globalAlpha = 0.28;
+        ctx.filter = 'blur(34px) saturate(1.7)';
+        ctx.drawImage(cachedArtImg, -40, -40, canvas.width + 80, canvas.height + 80);
+        ctx.restore();
+      }
+
+      const grad = ctx.createRadialGradient(160, 50, 12, 160, 60, 560);
+      grad.addColorStop(0, `${glow}54`);
+      grad.addColorStop(1, 'rgba(4,5,9,0.72)');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      ctx.fillStyle = 'rgba(255,255,255,0.55)';
-      ctx.font = '600 18px Inter, system-ui, sans-serif';
-      ctx.fillText(
-        `${currentTrack.title || 'GATEKEEP MINI'}  ·  ${currentTrack.artist || 'LIVE'}`,
-        32,
-        42
-      );
+      // Reactive mirrored spectrum bars
+      const barCount = 36;
+      const barGap = 5;
+      const barW = (canvas.width - 64 - barGap * (barCount - 1)) / barCount;
+      const tSec = timeMs / 1000;
+      for (let i = 0; i < barCount; i++) {
+        const edge = Math.abs(i - (barCount - 1) * 0.5) / ((barCount - 1) * 0.5);
+        const wave = isPlaying
+          ? (0.2 + 0.35 * (0.5 + 0.5 * Math.sin(tSec * 4.5 + i * 0.45))) * (1 - edge * 0.45)
+          : 0.05;
+        const bh = Math.max(4, wave * 92);
+        ctx.fillStyle = `${accent}55`;
+        ctx.beginPath();
+        ctx.roundRect(32 + i * (barW + barGap), canvas.height - 14 - bh, barW, bh, barW * 0.5);
+        ctx.fill();
+      }
 
+      // Header cover thumbnail + metadata
+      if (cachedArtImg && cachedArtImg.complete && cachedArtImg.naturalWidth > 0) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(32, 24, 48, 48, 10);
+        ctx.clip();
+        ctx.drawImage(cachedArtImg, 32, 24, 48, 48);
+        ctx.restore();
+      }
+      ctx.fillStyle = 'rgba(255,255,255,0.96)';
+      ctx.font = '700 20px Inter, system-ui, sans-serif';
+      ctx.fillText(currentTrack.title || 'GATEKEEP MINI', 94, 45);
+      ctx.fillStyle = 'rgba(255,255,255,0.56)';
+      ctx.font = '600 13px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.fillText((currentTrack.artist || 'LIVE').toUpperCase(), 94, 65);
+
+      const prevL = activeLineIndex - 1 >= 0 ? lyrics[activeLineIndex - 1] : null;
       const line = activeLineIndex >= 0 && activeLineIndex < lyrics.length ? lyrics[activeLineIndex] : null;
       const next = activeLineIndex + 1 < lyrics.length ? lyrics[activeLineIndex + 1] : null;
       const words = line ? computeLineWordTimings(line, next?.timeMs, currentTrack.durationMs) : [];
       const activeIdx = resolveWordSyncState(words, timeMs + syncOffsetMs).activeWordIndex;
 
-      ctx.font = '700 32px Inter, system-ui, sans-serif';
+      if (prevL?.text) {
+        ctx.fillStyle = 'rgba(255,255,255,0.28)';
+        ctx.font = '500 18px Inter, system-ui, sans-serif';
+        ctx.fillText(prevL.text.slice(0, 62), 32, 128);
+      }
+
+      ctx.font = '800 36px Inter, system-ui, sans-serif';
       let cursorX = 32;
-      let cursorY = 135;
+      let cursorY = 186;
       for (let i = 0; i < words.length; i++) {
         const w = words[i].text;
         const wWidth = ctx.measureText(`${w} `).width;
         if (cursorX + wWidth > canvas.width - 32) {
           cursorX = 32;
-          cursorY += 42;
+          cursorY += 46;
         }
-        ctx.fillStyle =
-          i === activeIdx
-            ? '#FFFFFF'
-            : activeIdx >= 0 && i < activeIdx
-            ? 'rgba(255,255,255,0.82)'
-            : 'rgba(255,255,255,0.34)';
+        ctx.save();
+        if (i === activeIdx) {
+          ctx.shadowColor = accent;
+          ctx.shadowBlur = 18;
+          ctx.fillStyle = '#FFFFFF';
+        } else {
+          ctx.fillStyle = activeIdx >= 0 && i < activeIdx ? 'rgba(255,255,255,0.88)' : 'rgba(255,255,255,0.34)';
+        }
         ctx.fillText(w, cursorX, cursorY);
+        ctx.restore();
         cursorX += wWidth;
       }
 
       if (words.length === 0) {
-        ctx.fillStyle = 'rgba(255,255,255,0.5)';
-        ctx.fillText('Listening for lyrics…', 32, 138);
+        ctx.fillStyle = 'rgba(255,255,255,0.52)';
+        ctx.fillText('Listening for lyrics…', 32, 186);
       }
 
-      if (next?.text && cursorY < 165) {
-        ctx.fillStyle = 'rgba(255,255,255,0.32)';
-        ctx.font = '500 18px Inter, system-ui, sans-serif';
-        ctx.fillText(next.text.slice(0, 62), 32, 224);
+      if (next?.text && cursorY < 245) {
+        ctx.fillStyle = 'rgba(255,255,255,0.44)';
+        ctx.font = '500 20px Inter, system-ui, sans-serif';
+        ctx.fillText(next.text.slice(0, 62), 32, 286);
       }
 
       const dur = Math.max(1, durationMs || currentTrack.durationMs || 1);
       const pct = Math.max(0, Math.min(1, timeMs / dur));
-      ctx.fillStyle = 'rgba(255,255,255,0.12)';
-      ctx.fillRect(0, canvas.height - 4, canvas.width, 4);
+      ctx.fillStyle = 'rgba(255,255,255,0.14)';
+      ctx.fillRect(0, canvas.height - 5, canvas.width, 5);
       ctx.fillStyle = accent;
-      ctx.fillRect(0, canvas.height - 4, canvas.width * pct, 4);
+      ctx.fillRect(0, canvas.height - 5, canvas.width * pct, 5);
     };
 
     drawCanvasFrame(usePlayerStore.getState().currentTimeMs);
@@ -183,7 +238,7 @@ export function useMiniWindow() {
     // 1. Primary: Native always-on-top Document Picture-in-Picture
     if (docPip && typeof docPip.requestWindow === 'function') {
       try {
-        const pipWin = await docPip.requestWindow({ width: 440, height: 176 });
+        const pipWin = await docPip.requestWindow({ width: 480, height: 236 });
         pipWindowRef.current = pipWin;
         const styleEl = pipWin.document.createElement('style');
         styleEl.textContent = MINI_WINDOW_CSS;
@@ -209,7 +264,7 @@ export function useMiniWindow() {
     if (openedVideo) return;
 
     // 3. Fallback: Minimal Pop-out Window
-    const pop = window.open('', 'gatekeep_mini', 'popup=yes,width=430,height=175');
+    const pop = window.open('', 'gatekeep_mini', 'popup=yes,width=480,height=236');
     if (pop) {
       pipWindowRef.current = pop;
       const styleEl = pop.document.createElement('style');

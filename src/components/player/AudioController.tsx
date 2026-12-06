@@ -66,6 +66,36 @@ export function resolveLiveCrossfadeDurationMs(trackDurationMs: number, plannedC
   return Math.min(4500, Math.max(2000, Math.round(trackDurationMs * 0.22)));
 }
 
+export function isVaultTrackSource(
+  provider?: string | null,
+  trackId?: string | null,
+  url?: string | null
+): boolean {
+  return (
+    provider === 'vault' ||
+    Boolean(trackId?.startsWith('vault:')) ||
+    Boolean(url?.includes('/api/vault/stream/'))
+  );
+}
+
+async function refreshVaultSignedStreamUrl(trackId: string): Promise<string | null> {
+  const cleanId = trackId.replace(/^vault:/, '').trim();
+  if (!cleanId) return null;
+  try {
+    const { musicRequestHeaders } = await import('@/lib/account/client');
+    const headers = await musicRequestHeaders();
+    const res = await fetch(`/api/vault/stream/${encodeURIComponent(cleanId)}?sign=1`, {
+      headers,
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { url?: string };
+    return typeof data?.url === 'string' && data.url.startsWith('/api/vault/stream/') ? data.url : null;
+  } catch {
+    return null;
+  }
+}
+
 const STALL_ZERO_WATCHDOG_MS = 5000;
 const MID_STALL_WATCHDOG_MS = 2200;
 const LOW_BUFFER_AHEAD_SEC = 6;
@@ -420,6 +450,11 @@ export function AudioController() {
   const armZeroStallWatchdog = useCallback(
     (trackId: string, requestId: number) => {
       if (hasProgressedRef.current || stallWatchdogRef.current) return;
+      const snap = usePlayerStore.getState();
+      const qSnap = snap.queue.find((t) => t.id === trackId);
+      const isVault = isVaultTrackSource(qSnap?.provider, trackId, snap.currentTrack.audioSrc || routedSrcRef.current);
+      const timeoutMs = isVault ? 14_000 : STALL_ZERO_WATCHDOG_MS;
+
       stallWatchdogRef.current = setTimeout(() => {
         stallWatchdogRef.current = null;
         const latest = usePlayerStore.getState();
@@ -441,6 +476,44 @@ export function AudioController() {
         }
 
         const qTrack = latest.queue.find((t) => t.id === trackId);
+        const vaultTrack = isVaultTrackSource(qTrack?.provider, trackId, latest.currentTrack.audioSrc || routedSrcRef.current);
+
+        // Vault tracks stream privately from Google Drive; wait while actively loading or refresh signed URL instead of replacing via Audius/Jamendo
+        if (vaultTrack) {
+          const isLoading = (active?.readyState ?? 0) >= 1 || active?.networkState === 2;
+          if (isLoading && retryAttemptRef.current === 0) {
+            retryAttemptRef.current = 1;
+            armZeroStallWatchdog(trackId, requestId);
+            return;
+          }
+          if (retryAttemptRef.current < 2) {
+            retryAttemptRef.current = 2;
+            latest.setIsBuffering(true);
+            void (async () => {
+              const freshUrl = await refreshVaultSignedStreamUrl(trackId);
+              const after = usePlayerStore.getState();
+              if (
+                routeRequestIdRef.current !== requestId ||
+                after.mode !== 'demo' ||
+                after.currentTrack.id !== trackId ||
+                !after.isPlaying ||
+                hasProgressedRef.current
+              ) {
+                return;
+              }
+              const targetUrl = freshUrl || after.currentTrack.audioSrc || routedSrcRef.current;
+              if (targetUrl) {
+                await recoverStreamUrl(targetUrl, true, trackId, requestId, 0);
+              }
+            })();
+            return;
+          }
+          latest.setIsBuffering(false);
+          latest.setIsPlaying(false);
+          latest.setPlaybackError('Vault audio stream timed out — press play to retry.');
+          return;
+        }
+
         // If playback stayed stuck at 0:00 past 5s, resolve through NEXUS first before legacy fallbacks
         if (!audiusFallbackTriedRef.current && latest.currentTrack.title && qTrack?.provider !== 'audius' && qTrack?.provider !== 'demo') {
           audiusFallbackTriedRef.current = true;
@@ -505,7 +578,7 @@ export function AudioController() {
           latest.setIsBuffering(true);
           void recoverStreamUrl(primarySrc, false, trackId, requestId, 0);
         }
-      }, STALL_ZERO_WATCHDOG_MS);
+      }, timeoutMs);
     },
     [getActiveAudio, recoverStreamUrl]
   );
@@ -1360,6 +1433,45 @@ export function AudioController() {
       }
 
       const primarySrc = state.currentTrack.audioSrc || routedSrcRef.current;
+      const isVault = isVaultTrackSource(qTrack?.provider, trackIdAtError, primarySrc);
+      if (isVault) {
+        if (!audiusFallbackTriedRef.current && usePlayerStore.getState().isPlaying) {
+          audiusFallbackTriedRef.current = true;
+          fallbackInFlightRef.current = true;
+          state.setIsBuffering(true);
+          void (async () => {
+            try {
+              const freshUrl = await refreshVaultSignedStreamUrl(trackIdAtError);
+              const after = usePlayerStore.getState();
+              if (
+                routeRequestIdRef.current !== requestIdAtError ||
+                after.mode !== 'demo' ||
+                after.currentTrack.id !== trackIdAtError ||
+                !after.isPlaying
+              ) {
+                return;
+              }
+              if (freshUrl && !audio.src.endsWith(freshUrl)) {
+                await playRecovered(freshUrl, true);
+                return;
+              }
+              after.setIsBuffering(false);
+              after.setIsPlaying(false);
+              after.setPlaybackError('Vault audio stream unavailable right now — press play to retry.');
+            } finally {
+              if (routeRequestIdRef.current === requestIdAtError) {
+                fallbackInFlightRef.current = false;
+              }
+            }
+          })();
+          return;
+        }
+        state.setIsBuffering(false);
+        state.setIsPlaying(false);
+        state.setPlaybackError('Vault audio stream unavailable right now — press play to retry.');
+        return;
+      }
+
       const isMonochromePrimary = primarySrc.startsWith('https://tracks.monochrome.st');
       // Guard dead Monochrome origins with NEXUS circuit breaker while retaining transient backoff contract
       const retryDelays = isMonochromePrimary
@@ -1516,10 +1628,11 @@ export function AudioController() {
           return;
         }
 
-        // 2. Upgrade/failover giant FLAC or stalled external stream to compressed 320/160 kbps AAC
+        // 2. Upgrade/failover giant FLAC or stalled external stream to compressed 320/160 kbps AAC (never hijack private Vault tracks)
         if (
           !compressedFallbackActiveRef.current &&
           latest.currentTrack.title &&
+          !isVaultTrackSource(qTrack?.provider, trackId, currentSrc) &&
           qTrack?.provider !== 'audius' &&
           qTrack?.provider !== 'demo'
         ) {
@@ -1656,8 +1769,9 @@ export function AudioController() {
       audio.currentTime = pendingResumeSecRef.current;
       pendingResumeSecRef.current = 0;
     }
-    if (state.mode === 'demo' && !state.currentTrack.durationMs && audio === getActiveAudio() &&
-        state.currentTrack.audioSrc === routedSrcRef.current && Number.isFinite(audio.duration)) {
+    if (state.mode === 'demo' && audio === getActiveAudio() &&
+        (!state.currentTrack.durationMs || isVaultTrackSource(undefined, state.currentTrack.id, routedSrcRef.current)) &&
+        Number.isFinite(audio.duration) && audio.duration > 0) {
       state.setDurationMs(Math.round(audio.duration * 1000));
     }
   }, [getActiveAudio]);

@@ -13,6 +13,8 @@ import { buildVaultFlowAnalysisRecord } from '../../src/lib/vault/flowAnalyzer.t
 import { validateExternalMediaUrl } from '../../src/engine/nexus/security/urlValidator.ts';
 import { MonochromeProvider } from '../../src/engine/catalog/MonochromeProvider.ts';
 import { usePlayerStore } from '../../src/stores/usePlayerStore.ts';
+import { isVaultTrackSource } from '../../src/components/player/AudioController.tsx';
+import { MINI_WINDOW_CSS } from '../../src/components/mini/MiniLyricsPortal.tsx';
 
 suite('Tier 1 (F94): Cozy UI-Stacking Snow & Vault Integrity', () => {
   test('UI snow shelf accumulates landings, relaxes into rounded drifts, clamps max depth, and melts gently', () => {
@@ -168,9 +170,19 @@ suite('Tier 1 (F94): Cozy UI-Stacking Snow & Vault Integrity', () => {
       expect(vaultRes.tracks[0].provider).toBe('vault');
       expect(vaultRes.tracks[0].stream?.requiresCORS).toBe(true);
       expect(vaultRes.tracks[0].vibeTag).toBe('142 BPM · High Energy');
+      expect(isVaultTrackSource('vault', 'vault:1', '/api/vault/stream/1')).toBe(true);
+      expect(isVaultTrackSource(undefined, 'vault:1', undefined)).toBe(true);
+      expect(isVaultTrackSource('audius', 'audius:1', 'https://cdn.audius.co/1.mp3')).toBe(false);
     } finally {
       globalThis.fetch = prevFetch;
       usePlayerStore.setState({ isVaultLibraryEnabled: prevVault });
     }
+  });
+
+  test('MINI_WINDOW_CSS includes reactive spectrum, blurred backdrop, and seekable scrubber styling', () => {
+    expect(MINI_WINDOW_CSS).toContain('.gk-mini-backdrop');
+    expect(MINI_WINDOW_CSS).toContain('.gk-mini-spectrum');
+    expect(MINI_WINDOW_CSS).toContain('.gk-mini-eq-bar');
+    expect(MINI_WINDOW_CSS).toContain('.gk-mini-progress-rail');
   });
 });

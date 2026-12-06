@@ -127,6 +127,7 @@ interface RoseEl {
   y: number;
   R: number;
   rot: number;
+  tipAngle?: number;
   ph1: number;
   ph2: number;
   turns: number;
@@ -259,23 +260,22 @@ function curlTip(P: [number, number][], sign: number, rad: number): [number, num
   return P;
 }
 
-function weaveSegments(r: () => number, startLayer: number): VineSeg[] {
+function weaveSegments(r: () => number, startLayer: number, continuousLayer?: number): VineSeg[] {
+  if (continuousLayer != null) {
+    return [{ u0: 0, u1: 1, layer: continuousLayer }];
+  }
   const cuts: number[] = [];
-  const nc = 1 + Math.floor(r() * 3);
-  for (let i = 0; i < nc; i++) cuts.push(0.15 + r() * 0.7);
+  const nc = 1 + Math.floor(r() * 2);
+  for (let i = 0; i < nc; i++) cuts.push(0.22 + r() * 0.58);
   cuts.sort((a, b) => a - b);
   const segs: VineSeg[] = [];
   let u0 = 0;
   let layer = startLayer;
   for (const c of cuts) {
-    if (c <= u0) continue;
+    if (c <= u0 + 0.04) continue;
     segs.push({ u0, u1: c, layer });
-    if (r() < 0.3) {
-      const g = 0.02 + r() * 0.03;
-      u0 = Math.min(0.98, c + g);
-    } else {
-      u0 = c;
-    }
+    // Keep stems completely connected across layer weaves (no missing gaps)
+    u0 = c;
     layer = 1 - layer;
   }
   segs.push({ u0, u1: 1, layer });
@@ -331,6 +331,30 @@ function strokeRange(
   strokePts(g, pts, col, w);
 }
 
+function drawTaperedStemRange(
+  g: CanvasRenderingContext2D,
+  P: readonly [number, number][],
+  u0: number,
+  u1: number,
+  col: string,
+  baseWidth: number
+): void {
+  if (P.length < 2 || u1 <= u0) return;
+  const bands: ReadonlyArray<readonly [number, number, number]> = [
+    [0, 0.36, 1.38],
+    [0.32, 0.72, 1.0],
+    [0.68, 1.0, 0.68],
+  ];
+  for (const [b0, b1, mul] of bands) {
+    const s0 = Math.max(u0, b0);
+    const s1 = Math.min(u1, b1);
+    if (s1 <= s0) continue;
+    const w = Math.max(1.35, baseWidth * mul);
+    strokeRange(g, P, s0, s1, 'rgba(3, 8, 28, 0.78)', w + 1.4);
+    strokeRange(g, P, s0, s1, col, w);
+  }
+}
+
 function drawLeaf(
   g: CanvasRenderingContext2D,
   bx: number,
@@ -341,15 +365,24 @@ function drawLeaf(
   spriteSeed = 0
 ): void {
   if (Llen < 0.5) return;
-  if (Llen > 14) {
+  if (Llen > 5) {
     const sprite = pickFloraLeafSprite(spriteSeed);
     const img = getLoadedFloraImage(sprite.src);
     if (img) {
-      const targetH = Llen * 1.45;
+      const targetH = Llen * 1.48;
       const targetW = (sprite.w / sprite.h) * targetH;
       const rot = a - (sprite.naturalAngleDeg * Math.PI) / 180;
       g.save();
       g.translate(bx, by);
+      // Petiole bridge so leaf base fuses smoothly onto the stem curve
+      const petLen = Math.min(5, Llen * 0.2);
+      g.beginPath();
+      g.moveTo(-Math.cos(a) * 1.5, -Math.sin(a) * 1.5);
+      g.lineTo(Math.cos(a) * petLen, Math.sin(a) * petLen);
+      g.strokeStyle = ROSE_NOIR.blue;
+      g.lineWidth = Math.max(1.2, Llen * 0.08);
+      g.lineCap = 'round';
+      g.stroke();
       g.rotate(rot);
       g.drawImage(img, -sprite.anchorX * targetW, -sprite.anchorY * targetH, targetW, targetH);
       g.restore();
@@ -408,12 +441,38 @@ function drawRose(
     const targetW = aspect >= 1 ? maxSide : maxSide * aspect;
     const targetH = aspect >= 1 ? maxSide / aspect : maxSide;
     const tm = tl ? Math.hypot(tl[0], tl[1]) : 0;
+    const alignedRot =
+      variant !== 'full' && e.tipAngle != null
+        ? e.tipAngle - (sprite.naturalAngleDeg * Math.PI) / 180 + rot * 0.25
+        : rot;
+    const calyxDir = e.tipAngle != null ? e.tipAngle : -Math.PI / 2;
+
     g.save();
     g.globalAlpha *= clamp01(age / 240);
-    g.translate(cx + (tl ? tl[0] * R * 0.16 : 0), cy + (tl ? tl[1] * R * 0.12 : 0));
-    g.rotate(rot + (1 - Math.min(1, bloomT)) * -0.22);
+    // Keep anchor pinned strictly to the stem endpoint (never detach the rose off its stem)
+    g.translate(cx, cy);
+
+    // Draw tapered cobalt calyx socket at (0, 0) fusing stem directly into petals
+    const cupR = Math.max(2.6, R * 0.34) * Math.min(1, bloomT);
+    g.save();
+    g.rotate(calyxDir);
+    g.beginPath();
+    g.moveTo(-cupR * 0.55, -cupR * 0.32);
+    g.quadraticCurveTo(cupR * 0.45, -cupR * 0.85, cupR * 1.15, -cupR * 0.42);
+    g.lineTo(cupR * 0.85, 0);
+    g.lineTo(cupR * 1.15, cupR * 0.42);
+    g.quadraticCurveTo(cupR * 0.45, cupR * 0.85, -cupR * 0.55, cupR * 0.32);
+    g.closePath();
+    g.fillStyle = ROSE_NOIR.blue;
+    g.fill();
+    g.strokeStyle = 'rgba(3, 8, 28, 0.78)';
+    g.lineWidth = 1;
+    g.stroke();
+    g.restore();
+
+    g.rotate(alignedRot + (1 - Math.min(1, bloomT)) * -0.22 + (tl ? tl[0] * 0.14 : 0));
     if (tm > 0.01) {
-      g.scale(1 - tm * 0.06, 1 - tm * 0.1);
+      g.scale(1 - tm * 0.04, 1 - tm * 0.07);
     }
     g.drawImage(img, -sprite.anchorX * targetW, -sprite.anchorY * targetH, targetW, targetH);
     g.restore();
@@ -944,12 +1003,13 @@ export function TypeGardenTheme({
             34
           );
         if (tip === 'curl') P = curlTip(P, r() < 0.5 ? -1 : 1, 0.05 + r() * 0.05);
-        const segs = weaveSegments(r, o.layer0 != null ? o.layer0 : r() < 0.5 ? 0 : 1);
+        const tipLayer = o.layer0 ?? (r() < 0.55 ? 0 : 1);
+        const segs = weaveSegments(r, tipLayer, tip === 'rose' || o.depth ? tipLayer : undefined);
         const dur = Math.max(300, (o.len || 0.75) * 560);
         const thorns: ThornEl[] = [];
         const nt = Math.floor(r() * 2.2);
-        for (let i = 0; i < nt; i++) thorns.push({ u: 0.15 + r() * 0.65, s: r() < 0.5 ? -1 : 1 });
-        E.push({ t: 'stem', id: nid(), pts: P, segs, d0: o.d0, dur, w: o.depth ? 0.82 : 1, thorns });
+        for (let i = 0; i < nt; i++) thorns.push({ u: 0.18 + r() * 0.62, s: r() < 0.5 ? -1 : 1 });
+        E.push({ t: 'stem', id: nid(), pts: P, segs, d0: o.d0, dur, w: o.depth ? 0.85 : 1, thorns });
 
         const nl = Math.floor(r() * 2.6 * p.leafy);
         let sd = r() < 0.5 ? -1 : 1;
@@ -964,7 +1024,7 @@ export function TypeGardenTheme({
             x: q[0],
             y: q[1],
             a: a + sd * (0.55 + r() * 0.5),
-            L: (0.11 + r() * 0.15) * (o.depth ? 0.78 : 1),
+            L: (0.12 + r() * 0.15) * (o.depth ? 0.82 : 1),
             bend: (r() - 0.5) * 1.05,
             layer: overGlyph ? 0 : layerAt(segs, u),
             d0: o.d0 + dur * u,
@@ -972,20 +1032,21 @@ export function TypeGardenTheme({
         }
 
         const [tp, ta] = sampleAt(P, 1);
-        const td = o.d0 + dur * 0.78;
+        const td = o.d0 + dur * 0.9;
         const tl = layerAt(segs, 1);
 
         if (tip === 'rose') {
-          const R = (0.14 + r() * 0.12) * p.big * (o.depth ? 0.75 : 1);
-          const over = tp[1] > -0.82 && tp[1] < 0.08;
-          const layer = over ? 0 : r() < 0.55 ? 1 : tl;
+          const R = (0.145 + r() * 0.115) * p.big * (o.depth ? 0.78 : 1);
+          // Match rose layer to stem tip layer so flower and stem fuse seamlessly
+          const layer = tl;
           E.push({
             t: 'rose',
             id: nid(),
             x: tp[0],
             y: tp[1],
             R,
-            rot: (r() - 0.5) * 1.0,
+            rot: (r() - 0.5) * 0.85,
+            tipAngle: ta,
             ph1: r() * 6.28,
             ph2: r() * 6.28,
             turns: 1.8 + r(),
@@ -1083,14 +1144,15 @@ export function TypeGardenTheme({
 
         const isHeroWord = wordIdx === heroWordIdx;
 
-        // Protect Indic vowel signs/matras and lift decorative stems to crown/baseline so glyphs stay crisp
-        const nUp = diacriticProtected ? 0 : r() < (isHeroWord ? 0.8 : 0.55) ? 1 : 0;
+        // Root upward stems inside headline/shirorekha contour (`-0.58`) so Indic matras & glyphs stay crisp while stems visibly emerge out of letters
+        const nUp = r() < (isHeroWord ? 0.85 : diacriticProtected ? 0.42 : 0.58) ? 1 : 0;
         for (let i = 0; i < nUp; i++) {
           growEls(r, E, nid, p, {
-            base: [inX(), -0.66 - r() * 0.14],
-            dir: -Math.PI / 2 + p.lean * 0.45 + (r() - 0.5) * 0.65,
-            len: 0.48 + r() * 0.36,
+            base: [inX() * (diacriticProtected ? 0.55 : 1), diacriticProtected ? -0.58 - r() * 0.06 : -0.60 - r() * 0.10],
+            dir: -Math.PI / 2 + p.lean * 0.45 + (r() - 0.5) * 0.55,
+            len: 0.54 + r() * 0.34,
             d0: 35 + i * 110,
+            layer0: 0,
             tip: isHeroWord && l.wi === 0 && i === 0 ? 'rose' : null,
           });
         }
@@ -1156,13 +1218,14 @@ export function TypeGardenTheme({
         const n = 1 + (r() < 0.32 ? 1 : 0);
         p.w = w;
         for (let i = 0; i < n; i++) {
-          const dir = -Math.PI / 2 + 0.48 + (i - (n - 1) / 2) * 0.72 + (r() - 0.5) * 0.35;
+          const dir = -Math.PI / 2 + 0.44 + (i - (n - 1) / 2) * 0.66 + (r() - 0.5) * 0.32;
           growEls(r, E, nid, p, {
-            base: [w * 0.35 + (r() - 0.5) * 0.16, -0.66 - r() * 0.18],
+            base: [w * 0.24 + (r() - 0.5) * 0.14, -0.56 - r() * 0.10],
             dir,
-            len: 0.34 + r() * 0.32,
+            len: 0.44 + r() * 0.34,
             d0: rel + 35 + i * 85,
             depth: 1,
+            layer0: 0,
             tip: i === 0 ? 'rose' : 'fan',
           });
         }
@@ -1611,7 +1674,7 @@ export function TypeGardenTheme({
           if (sg.layer !== layer) continue;
           const b = Math.min(sg.u1, fr);
           if (b <= sg.u0) continue;
-          strokeRange(g, P, sg.u0, b, ROSE_NOIR.blue, S * 0.022 * (e.w || 1));
+          drawTaperedStemRange(g, P, sg.u0, b, ROSE_NOIR.blue, S * 0.028 * (e.w || 1));
         }
         for (const th of e.thorns) {
           if (fr > th.u && layerAt(e.segs, th.u) === layer) {
@@ -1863,8 +1926,8 @@ export function TypeGardenTheme({
             });
           });
 
-          // Primary crimson rose blooming near main stem tip
-          const [tipPt] = sampleAt(px1, 1);
+          // Primary crimson rose blooming cleanly along main stem tip tangent
+          const [tipPt, tipAng] = sampleAt(px1, 1);
           roses.push({
             el: {
               t: 'rose',
@@ -1873,6 +1936,7 @@ export function TypeGardenTheme({
               y: tipPt[1],
               R: (0.21 + r() * 0.05) * S,
               rot: (r() - 0.5) * 0.55,
+              tipAngle: tipAng,
               ph1: r() * 6.28,
               ph2: r() * 6.28,
               turns: 1.9,
@@ -1908,9 +1972,7 @@ export function TypeGardenTheme({
           const animatedPts = stItem.pts.map(
             (pt, pIdx): [number, number] => [pt[0] + breeze * (pIdx / stItem.pts.length) * (idx === 0 ? 1 : 0.7), pt[1]]
           );
-          const n = animatedPts.length - 1;
-          const endIdx = Math.max(1, Math.min(n, Math.floor(visibleFrac * n)));
-          strokePts(g, animatedPts.slice(0, endIdx + 1), ROSE_NOIR.blue, Math.max(1.15, S * 0.021 * stItem.w));
+          drawTaperedStemRange(g, animatedPts, 0, visibleFrac, ROSE_NOIR.blue, Math.max(1.4, S * 0.026 * stItem.w));
           for (const th of stItem.thorns) {
             if (visibleFrac > th.u) {
               const [tp, ta] = sampleAt(animatedPts, th.u);

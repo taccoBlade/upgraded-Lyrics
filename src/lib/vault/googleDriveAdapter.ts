@@ -62,7 +62,7 @@ export class GoogleDriveAdapter implements VaultStorageAdapter {
 
   private async fetchDrive(
     pathAndQuery: string,
-    init: { headers?: Record<string, string>; signal?: AbortSignal } = {}
+    init: { headers?: Record<string, string>; signal?: AbortSignal; isMediaStream?: boolean } = {}
   ): Promise<{ response: Response; authMode: VaultAuthMode }> {
     if (this.apiCallsUsed >= getDailyBudget()) {
       throw new Error('VAULT daily Google Drive API budget reached.');
@@ -77,18 +77,33 @@ export class GoogleDriveAdapter implements VaultStorageAdapter {
       const { accessToken, mode } = await getGoogleDriveAccessToken();
       this.apiCallsUsed += 1;
 
-      const reqSignal = init.signal
-        ? AbortSignal.any([init.signal, AbortSignal.timeout(15_000)])
-        : AbortSignal.timeout(15_000);
-      const response = await fetch(`${DRIVE_API_BASE}${pathAndQuery}`, {
-        method: 'GET',
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          ...init.headers,
-        },
-        signal: reqSignal,
-        cache: 'no-store',
-      });
+      const connectTimeout = init.isMediaStream ? new AbortController() : null;
+      const connectTimer = connectTimeout
+        ? setTimeout(() => connectTimeout.abort(), 15_000)
+        : null;
+      const reqSignal = connectTimeout
+        ? init.signal
+          ? AbortSignal.any([init.signal, connectTimeout.signal])
+          : connectTimeout.signal
+        : init.signal
+          ? AbortSignal.any([init.signal, AbortSignal.timeout(15_000)])
+          : AbortSignal.timeout(15_000);
+
+      let response: Response;
+      try {
+        response = await fetch(`${DRIVE_API_BASE}${pathAndQuery}`, {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            ...init.headers,
+          },
+          signal: reqSignal,
+          cache: 'no-store',
+        });
+      } finally {
+        // Clear connect timeout once headers arrive so long audio streams aren't cut off mid-playback
+        if (connectTimer) clearTimeout(connectTimer);
+      }
 
       if (response.status !== 429 && response.status < 500) {
         return { response, authMode: mode };
@@ -178,7 +193,7 @@ export class GoogleDriveAdapter implements VaultStorageAdapter {
 
     const { response } = await this.fetchDrive(
       `/files/${safeId}?alt=media&supportsAllDrives=true`,
-      { headers, signal }
+      { headers, signal, isMediaStream: true }
     );
     return response;
   }
