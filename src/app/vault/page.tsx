@@ -5,6 +5,13 @@ import { accountClient, accountsEnabled } from '@/lib/account/client';
 
 interface VaultDiagnostics {
   health: 'healthy' | 'attention';
+  driveAuth?: {
+    ok: boolean;
+    mode?: string;
+    folderName?: string;
+    code?: string;
+    detail?: string;
+  };
   totals: {
     songs: number;
     available: number;
@@ -145,6 +152,30 @@ export default function VaultDiagnosticsPage() {
 
       {data && (
         <>
+          {data.driveAuth && (
+            <div
+              className={`p-4 border text-sm mb-6 ${
+                data.driveAuth.ok
+                  ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-200'
+                  : 'border-[#FF1400]/60 bg-[#FF1400]/10 text-red-200'
+              }`}
+            >
+              {data.driveAuth.ok ? (
+                <span>
+                  <strong>Google Drive Audio:</strong> Connected ({data.driveAuth.mode} ·{' '}
+                  {data.driveAuth.folderName || 'Vault Folder'})
+                </span>
+              ) : (
+                <span>
+                  <strong>Google Drive Audio Error:</strong> {data.driveAuth.code} (
+                  {data.driveAuth.detail}). Check <code>GOOGLE_OAUTH_CLIENT_ID</code>,{' '}
+                  <code>GOOGLE_OAUTH_CLIENT_SECRET</code>, <code>GOOGLE_OAUTH_REFRESH_TOKEN</code>
+                  , and <code>GOOGLE_DRIVE_VAULT_FOLDER_ID</code> in Vercel Environment Variables.
+                </span>
+              )}
+            </div>
+          )}
+
           <section className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-8">
             {[
               ['Library Health', data.health.toUpperCase()],

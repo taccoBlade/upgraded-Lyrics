@@ -826,7 +826,7 @@ export function PersistentPlaybackDock() {
                           <span className="text-[10px] sm:text-[11px] text-neutral-400 truncate leading-tight mt-0.5">
                             {playbackError && mode === 'demo' ? (
                               <span className="text-neutral-300 flex items-center gap-2" role="status">
-                                <span className="truncate">{playbackError}</span>
+                                <span title={playbackError} className="truncate">{playbackError}</span>
                                 {isAuthenticated && (
                                   <button
                                     type="button"

@@ -7,6 +7,7 @@ import {
   verifyVaultMediaToken,
 } from '@/lib/vault/mediaToken';
 import { GoogleDriveAdapter } from '@/lib/vault/googleDriveAdapter';
+import { classifyVaultDriveError } from '@/lib/vault/googleDriveAuth';
 import { getSupabaseAdmin } from '@/lib/vault/supabaseAdmin';
 
 export const config = {
@@ -96,8 +97,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   const abortController = new AbortController();
+  let responseFinished = false;
+  res.on('finish', () => {
+    responseFinished = true;
+  });
   res.on('close', () => {
-    if (!res.writableEnded) {
+    if (!responseFinished && !res.writableEnded) {
       abortController.abort();
     }
   });
@@ -151,12 +156,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     );
 
     if (!upstream.ok && upstream.status !== 206) {
-      console.warn('[vault/stream] Upstream Drive response not OK:', upstream.status, cleanId);
+      const upstreamErr = await upstream.text().catch(() => '');
+      const reasonMatch = upstreamErr.match(/"reason"\s*:\s*"([^"]+)"/) || upstreamErr.match(/"message"\s*:\s*"([^"]+)"/);
+      const detail = reasonMatch ? `${upstream.status}:${reasonMatch[1]}` : `HTTP ${upstream.status}`;
+      console.warn('[vault/stream] Upstream Drive response not OK:', upstream.status, detail, cleanId);
       const code =
         upstream.status === 404 ? 'DRIVE_FILE_NOT_FOUND' : `DRIVE_UPSTREAM_${upstream.status}`;
       res
         .status(upstream.status === 404 ? 404 : 502)
-        .json({ error: 'Upstream audio stream unavailable.', code });
+        .json({ error: 'Upstream audio stream unavailable.', code, detail });
       return;
     }
 
@@ -222,22 +230,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (!res.headersSent) res.status(499).end();
       return;
     }
-    const msg = err instanceof Error ? err.message : String(err);
-    let status = 502;
-    let code = 'DRIVE_STREAM_ERROR';
-    let error = 'Failed to stream audio.';
-    if (/Missing Google Drive credentials/i.test(msg)) {
-      status = 503;
-      code = 'DRIVE_AUTH_MISSING';
-      error = 'Google Drive credentials missing on server.';
-    } else if (/OAuth2 token refresh failed|Service Account token exchange failed/i.test(msg)) {
-      status = 502;
-      code = 'DRIVE_TOKEN_FAILED';
-      error = 'Google Drive auth token exchange failed.';
-    }
-    console.error('[vault/stream]', code, msg.slice(0, 200));
+    const classified = classifyVaultDriveError(err);
+    console.error('[vault/stream]', classified.code, classified.detail);
     if (!res.headersSent) {
-      res.status(status).json({ error, code });
+      res.status(classified.status).json({
+        error: classified.error,
+        code: classified.code,
+        detail: classified.detail,
+      });
     } else {
       res.end();
     }

@@ -22,17 +22,36 @@ function base64Url(input: Buffer | string): string {
     .replace(/\//g, '_');
 }
 
-export function detectVaultAuthMode(): VaultAuthMode {
-  const hasOAuth =
-    Boolean(process.env.GOOGLE_OAUTH_CLIENT_ID?.trim()) &&
-    Boolean(process.env.GOOGLE_OAUTH_CLIENT_SECRET?.trim()) &&
-    Boolean(process.env.GOOGLE_OAUTH_REFRESH_TOKEN?.trim());
-  if (hasOAuth) return 'oauth2';
+function cleanEnvValue(value: string | undefined): string {
+  const trimmed = value?.trim() ?? '';
+  if (trimmed.length >= 2) {
+    const first = trimmed[0];
+    const last = trimmed[trimmed.length - 1];
+    if ((first === '"' && last === '"') || (first === "'" && last === "'")) {
+      return trimmed.slice(1, -1).trim();
+    }
+  }
+  return trimmed;
+}
 
-  const hasServiceAccount =
-    Boolean(process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL?.trim()) &&
-    Boolean(process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY?.trim());
-  if (hasServiceAccount) return 'service_account';
+function hasOAuthCreds(): boolean {
+  return (
+    Boolean(cleanEnvValue(process.env.GOOGLE_OAUTH_CLIENT_ID)) &&
+    Boolean(cleanEnvValue(process.env.GOOGLE_OAUTH_CLIENT_SECRET)) &&
+    Boolean(cleanEnvValue(process.env.GOOGLE_OAUTH_REFRESH_TOKEN))
+  );
+}
+
+function hasServiceAccountCreds(): boolean {
+  return (
+    Boolean(cleanEnvValue(process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL)) &&
+    Boolean(cleanEnvValue(process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY))
+  );
+}
+
+export function detectVaultAuthMode(): VaultAuthMode {
+  if (hasOAuthCreds()) return 'oauth2';
+  if (hasServiceAccountCreds()) return 'service_account';
 
   throw new Error(
     'Google Drive credentials are not configured. Set GOOGLE_OAUTH_* or GOOGLE_SERVICE_ACCOUNT_* env vars.'
@@ -40,9 +59,9 @@ export function detectVaultAuthMode(): VaultAuthMode {
 }
 
 async function exchangeOAuthRefreshToken(): Promise<CachedToken> {
-  const clientId = process.env.GOOGLE_OAUTH_CLIENT_ID!.trim();
-  const clientSecret = process.env.GOOGLE_OAUTH_CLIENT_SECRET!.trim();
-  const refreshToken = process.env.GOOGLE_OAUTH_REFRESH_TOKEN!.trim();
+  const clientId = cleanEnvValue(process.env.GOOGLE_OAUTH_CLIENT_ID);
+  const clientSecret = cleanEnvValue(process.env.GOOGLE_OAUTH_CLIENT_SECRET);
+  const refreshToken = cleanEnvValue(process.env.GOOGLE_OAUTH_REFRESH_TOKEN);
 
   const body = new URLSearchParams({
     client_id: clientId,
@@ -76,8 +95,8 @@ async function exchangeOAuthRefreshToken(): Promise<CachedToken> {
 }
 
 async function exchangeServiceAccountJwt(): Promise<CachedToken> {
-  const email = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL!.trim();
-  const privateKey = process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY!.replace(/\\n/g, '\n').trim();
+  const email = cleanEnvValue(process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL);
+  const privateKey = cleanEnvValue(process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY).replace(/\\n/g, '\n');
   const nowSec = Math.floor(Date.now() / 1000);
 
   const header = base64Url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
@@ -136,7 +155,20 @@ export async function getGoogleDriveAccessToken(): Promise<{
 
   if (!inFlight) {
     const mode = detectVaultAuthMode();
-    inFlight = (mode === 'oauth2' ? exchangeOAuthRefreshToken() : exchangeServiceAccountJwt())
+    const acquireToken = async (): Promise<CachedToken> => {
+      if (mode === 'oauth2') {
+        try {
+          return await exchangeOAuthRefreshToken();
+        } catch (oauthErr) {
+          if (hasServiceAccountCreds()) {
+            return await exchangeServiceAccountJwt();
+          }
+          throw oauthErr;
+        }
+      }
+      return await exchangeServiceAccountJwt();
+    };
+    inFlight = acquireToken()
       .then((next) => {
         cached = next;
         return next;
@@ -148,6 +180,52 @@ export async function getGoogleDriveAccessToken(): Promise<{
 
   const resolved = await inFlight;
   return { accessToken: resolved.accessToken, mode: resolved.mode };
+}
+
+export function classifyVaultDriveError(err: unknown): {
+  status: number;
+  code: string;
+  detail: string;
+  error: string;
+} {
+  const msg = err instanceof Error ? err.message : String(err);
+  if (/credentials are not configured|Missing Google Drive credentials/i.test(msg)) {
+    return {
+      status: 503,
+      code: 'NO_DRIVE_ENV',
+      detail: 'Missing Drive env',
+      error: 'Google Drive credentials are not configured on server.',
+    };
+  }
+  if (/OAuth2 token refresh failed|Service Account auth failed|missing access_token/i.test(msg)) {
+    const statusMatch = msg.match(/\((\d+)\)/);
+    const errMatch = msg.match(/"error"\s*:\s*"([^"]+)"/);
+    const detail = statusMatch
+      ? errMatch
+        ? `${statusMatch[1]}:${errMatch[1]}`
+        : `HTTP ${statusMatch[1]}`
+      : 'auth_err';
+    return {
+      status: 502,
+      code: 'DRIVE_TOKEN_FAILED',
+      detail,
+      error: 'Google Drive auth token exchange failed.',
+    };
+  }
+  if (err instanceof DOMException && err.name === 'TimeoutError') {
+    return {
+      status: 504,
+      code: 'DRIVE_TIMEOUT',
+      detail: 'Drive timeout',
+      error: 'Google Drive request timed out.',
+    };
+  }
+  return {
+    status: 502,
+    code: 'DRIVE_STREAM_ERROR',
+    detail: msg.replace(/[\r\n]+/g, ' ').slice(0, 60) || 'stream_err',
+    error: 'Failed to stream audio.',
+  };
 }
 
 export function clearVaultTokenCacheForTests(): void {

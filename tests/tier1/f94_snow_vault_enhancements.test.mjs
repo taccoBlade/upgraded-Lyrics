@@ -22,6 +22,7 @@ import { MonochromeProvider } from '../../src/engine/catalog/MonochromeProvider.
 import { usePlayerStore } from '../../src/stores/usePlayerStore.ts';
 import { isVaultTrackSource } from '../../src/components/player/AudioController.tsx';
 import { MINI_WINDOW_CSS } from '../../src/components/mini/MiniLyricsPortal.tsx';
+import { classifyVaultDriveError } from '../../src/lib/vault/googleDriveAuth.ts';
 
 suite('Tier 1 (F94): Cozy UI-Stacking Snow & Vault Integrity', () => {
   test('UI snow shelf accumulates landings, relaxes into rounded drifts, clamps max depth, and melts gently', () => {
@@ -264,5 +265,28 @@ suite('Tier 1 (F94): Cozy UI-Stacking Snow & Vault Integrity', () => {
         'sombr'
       )
     ).toBe(true);
+  });
+
+  test('classifyVaultDriveError distinguishes missing env, OAuth token failures, and timeouts', () => {
+    const missing = classifyVaultDriveError(
+      new Error('Google Drive credentials are not configured. Set GOOGLE_OAUTH_* env vars.')
+    );
+    expect(missing.status).toBe(503);
+    expect(missing.code).toBe('NO_DRIVE_ENV');
+
+    const oauth = classifyVaultDriveError(
+      new Error('Google OAuth2 token refresh failed (400): {"error":"invalid_grant"}')
+    );
+    expect(oauth.status).toBe(502);
+    expect(oauth.code).toBe('DRIVE_TOKEN_FAILED');
+    expect(oauth.detail).toBe('400:invalid_grant');
+
+    const sa = classifyVaultDriveError(new Error('Google Service Account auth failed (401): bad'));
+    expect(sa.status).toBe(502);
+    expect(sa.code).toBe('DRIVE_TOKEN_FAILED');
+
+    const timeout = classifyVaultDriveError(new DOMException('timed out', 'TimeoutError'));
+    expect(timeout.status).toBe(504);
+    expect(timeout.code).toBe('DRIVE_TIMEOUT');
   });
 });

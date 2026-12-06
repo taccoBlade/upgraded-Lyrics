@@ -113,9 +113,20 @@ async function diagnoseVaultStreamFailure(
       signal: typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(4000) : undefined,
     });
     if (!res.ok) {
-      const body = (await res.json().catch(() => null)) as { code?: string; error?: string } | null;
-      const reason = body?.code || body?.error || res.statusText || 'Error';
-      return `Vault ${res.status} (${reason})`;
+      const body = (await res.json().catch(() => null)) as {
+        code?: string;
+        detail?: string;
+        error?: string;
+      } | null;
+      const code = body?.code || '';
+      const detail = body?.detail || '';
+      if (code === 'NO_DRIVE_ENV') return 'No Drive env (503)';
+      if (code === 'DRIVE_TOKEN_FAILED') return `OAuth ${detail || 'err (502)'}`;
+      if (code === 'DRIVE_TIMEOUT') return 'Drive timeout (504)';
+      if (code.startsWith('DRIVE_UPSTREAM_')) return `Drive ${detail || code.replace('DRIVE_UPSTREAM_', 'HTTP ')}`;
+      if (detail) return `${detail} (${res.status})`;
+      const reason = code || body?.error || res.statusText || 'Error';
+      return `${reason} (${res.status})`;
     }
     void res.body?.cancel();
     return mediaErrorCode

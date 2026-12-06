@@ -81,13 +81,18 @@ export class GoogleDriveAdapter implements VaultStorageAdapter {
       const connectTimer = connectTimeout
         ? setTimeout(() => connectTimeout.abort(), 15_000)
         : null;
+      const timeoutSignal =
+        typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal
+          ? AbortSignal.timeout(15_000)
+          : undefined;
+      const canCombineSignals = typeof AbortSignal !== 'undefined' && 'any' in AbortSignal;
       const reqSignal = connectTimeout
-        ? init.signal
+        ? init.signal && canCombineSignals
           ? AbortSignal.any([init.signal, connectTimeout.signal])
           : connectTimeout.signal
-        : init.signal
-          ? AbortSignal.any([init.signal, AbortSignal.timeout(15_000)])
-          : AbortSignal.timeout(15_000);
+        : init.signal && timeoutSignal && canCombineSignals
+          ? AbortSignal.any([init.signal, timeoutSignal])
+          : init.signal ?? timeoutSignal;
 
       let response: Response;
       try {

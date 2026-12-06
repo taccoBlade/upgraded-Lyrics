@@ -3,6 +3,8 @@ import { runVaultFlowBackfill } from '@/lib/vault/flowAnalyzer';
 import { requireVaultOwner } from '@/lib/vault/ownerAuth';
 import { runVaultIncrementalSync } from '@/lib/vault/incrementalSync';
 import { runVaultRecursiveIndex } from '@/lib/vault/indexer';
+import { GoogleDriveAdapter } from '@/lib/vault/googleDriveAdapter';
+import { classifyVaultDriveError } from '@/lib/vault/googleDriveAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -71,9 +73,28 @@ export async function GET(request: Request) {
     const duplicateFiles = logRows.filter((l) => l.status === 'duplicate');
     const sync = syncStates?.[0] ?? null;
 
+    let driveAuth: {
+      ok: boolean;
+      mode?: string;
+      folderName?: string;
+      code?: string;
+      detail?: string;
+    };
+    try {
+      const check = await Promise.race([
+        new GoogleDriveAdapter().verifyAccess(),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Drive probe timeout')), 3500)),
+      ]);
+      driveAuth = { ok: check.ok, mode: check.authMode, folderName: check.folderName };
+    } catch (driveErr) {
+      const classified = classifyVaultDriveError(driveErr);
+      driveAuth = { ok: false, code: classified.code, detail: classified.detail };
+    }
+
     return Response.json(
       {
-        health: failedImports.length === 0 && unavailableCount === 0 ? 'healthy' : 'attention',
+        health: driveAuth.ok && failedImports.length === 0 && unavailableCount === 0 ? 'healthy' : 'attention',
+        driveAuth,
         totals: {
           songs: rows.length,
           available: availableCount,
