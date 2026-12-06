@@ -310,6 +310,7 @@ export interface PlayerState {
   isVaultLibraryEnabled: boolean;
   isMomentsDrawerOpen: boolean;
   activeMomentLoop: { id: string; startMs: number; endMs: number } | null;
+  isMiniOpen: boolean;
 
   // Actions
   setMode: (mode: PlaybackMode) => void;
@@ -373,6 +374,7 @@ export interface PlayerState {
   setIsMomentsDrawerOpen: (open: boolean) => void;
   toggleMomentsDrawer: () => void;
   setActiveMomentLoop: (loop: { id: string; startMs: number; endMs: number } | null) => void;
+  setIsMiniOpen: (open: boolean) => void;
 }
 
 export const EMPTY_TRACK: CurrentTrack = {
@@ -519,6 +521,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   isVaultLibraryEnabled: false,
   isMomentsDrawerOpen: false,
   activeMomentLoop: null,
+  isMiniOpen: false,
 
   setIsSearchDrawerOpen: (isSearchDrawerOpen) => set({ isSearchDrawerOpen }),
   toggleSearchDrawer: () => set((state) => ({ isSearchDrawerOpen: !state.isSearchDrawerOpen })),
@@ -1138,4 +1141,5 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   setIsMomentsDrawerOpen: (isMomentsDrawerOpen) => set({ isMomentsDrawerOpen }),
   toggleMomentsDrawer: () => set((state) => ({ isMomentsDrawerOpen: !state.isMomentsDrawerOpen })),
   setActiveMomentLoop: (activeMomentLoop) => set({ activeMomentLoop }),
+  setIsMiniOpen: (isMiniOpen) => set({ isMiniOpen }),
 }));

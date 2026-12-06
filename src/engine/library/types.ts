@@ -76,7 +76,7 @@ export interface DbHistoryItem {
 export interface DbImportJob {
   id: string;
   playlistName: string;
-  source: 'spotify_url' | 'spotify_uri' | 'spotify_account' | 'exportify_csv' | 'spotify_json' | 'text_list' | 'gatekeep_backup';
+  source: 'spotify_url' | 'spotify_uri' | 'spotify_account' | 'exportify_csv' | 'spotify_json' | 'text_list' | 'gatekeep_backup' | 'platform_url';
   sourceUrl?: string;
   totalTracks: number;
   matchedCount: number;
@@ -116,6 +116,7 @@ export interface RawImportTrack {
   readonly isrc?: string;
   readonly spotifyId?: string;
   readonly isExplicit?: boolean;
+  readonly sourceUrl?: string;
 }
 
 export interface RawImportPlaylist {

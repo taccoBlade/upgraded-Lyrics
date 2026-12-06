@@ -73,7 +73,8 @@ async function loadSuites() {
       import('./tier1/f92_depth_flow_theme.test.mjs'),
       import('./tier1/f93_unsent_theme.test.mjs'),
       import('./tier1/f94_snow_vault_enhancements.test.mjs'),
-      import('./tier1/f95_dj_flow_engine.test.mjs')
+      import('./tier1/f95_dj_flow_engine.test.mjs'),
+      import('./tier1/f96_migrate_matching_platforms.test.mjs')
     );
   }
 

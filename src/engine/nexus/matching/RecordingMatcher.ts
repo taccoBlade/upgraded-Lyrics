@@ -129,13 +129,28 @@ export class RecordingMatcher {
     const candClean = cleanTrackTitle(candidate.title).cleanTitle;
     const titleScore = computeTokenSimilarity(targetClean, candClean);
 
-    const targetPrimary = splitArtistCredits(target.artist)[0] || target.artist;
-    const candPrimary = splitArtistCredits(candidate.artist)[0] || candidate.artist;
-    const primaryArtistScore = computeTokenSimilarity(targetPrimary, candPrimary);
-    const fullArtistScore = computeTokenSimilarity(target.artist, candidate.artist);
-    const artistScore = Math.max(primaryArtistScore, fullArtistScore * 0.95);
+    const targetCredits = splitArtistCredits(target.artist);
+    const candCredits = splitArtistCredits(candidate.artist);
+    const targetPrimary = targetCredits[0] || target.artist;
+    const candPrimary = candCredits[0] || candidate.artist;
+    const isGenericTargetArtist =
+      !target.artist || /^(unknown artist|various artists|unknown|va)$/i.test(target.artist.trim());
 
-    if (artistScore < 0.35 && targetPrimary.length > 0) {
+    let bestCreditScore = computeTokenSimilarity(targetPrimary, candPrimary);
+    for (const tc of targetCredits) {
+      for (const cc of candCredits) {
+        const pairSim = computeTokenSimilarity(tc, cc);
+        if (pairSim > bestCreditScore) bestCreditScore = pairSim;
+      }
+    }
+    const fullArtistScore = computeTokenSimilarity(target.artist, candidate.artist);
+    const artistScore = isGenericTargetArtist
+      ? titleScore >= 0.85
+        ? 0.72
+        : 0.4
+      : Math.max(bestCreditScore, fullArtistScore * 0.95);
+
+    if (!isGenericTargetArtist && artistScore < 0.35 && targetPrimary.length > 0) {
       return {
         accepted: false,
         confidence: Number((titleScore * 0.4).toFixed(3)),

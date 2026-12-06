@@ -112,24 +112,58 @@ function stableHash(input: string): number {
   return h >>> 0;
 }
 
+const SHORTHAND_NOTE_MAP: Record<string, string> = {
+  ab: 'ab', 'g#': 'ab',
+  eb: 'eb', 'd#': 'eb',
+  bb: 'bb', 'a#': 'bb',
+  f: 'f',
+  c: 'c',
+  g: 'g',
+  d: 'd',
+  a: 'a',
+  e: 'e',
+  b: 'b', cb: 'b',
+  'f#': 'f#', gb: 'f#',
+  'c#': 'c#', db: 'db',
+};
+
 export function musicalKeyToCamelot(rawKey?: string | null): string {
-  if (!rawKey) return '8A';
-  const trimmed = rawKey.trim();
-  const camelotMatch = trimmed.match(/^(1[0-2]|[1-9])([ABab])$/);
+  if (!rawKey) return '—';
+  const cleaned = rawKey
+    .replace(/♯/g, '#')
+    .replace(/♭/g, 'b')
+    .replace(/\bsharp\b/gi, '#')
+    .replace(/\bflat\b/gi, 'b')
+    .trim();
+  if (!cleaned || /^(?:unknown|none|n\/a|-+|—)$/i.test(cleaned)) return '—';
+
+  const camelotMatch = cleaned.match(/^(1[0-2]|[1-9])([ABab])$/);
   if (camelotMatch) {
     return `${camelotMatch[1]}${camelotMatch[2].toUpperCase()}`;
   }
-  const normalized = trimmed.toLowerCase().replace(/\s+/g, ' ');
-  return KEY_TO_CAMELOT[normalized] ?? '8A';
+
+  const normalized = cleaned.toLowerCase().replace(/\s+/g, ' ');
+  if (KEY_TO_CAMELOT[normalized]) return KEY_TO_CAMELOT[normalized];
+
+  // Parse shorthand formats like "Am", "F#m", "C#min", "Bbmaj", "E", "G maj", "Eb min"
+  const shortMatch = normalized.match(/^([a-g][#b]?)\s*(maj(?:or)?|min(?:or)?|m)?$/i);
+  if (!shortMatch) return '—';
+  const note = SHORTHAND_NOTE_MAP[shortMatch[1].toLowerCase()];
+  if (!note) return '—';
+  const qualRaw = (shortMatch[2] || '').toLowerCase();
+  const mode = qualRaw === 'm' || qualRaw.startsWith('min') ? 'minor' : 'major';
+  return KEY_TO_CAMELOT[`${note} ${mode}`] ?? '—';
 }
 
 export function computeCamelotCompatibility(camelotA: string, camelotB: string): number {
   const parse = (code: string) => {
-    const m = code.match(/^(\d+)([AB])$/);
-    return m ? { num: Number(m[1]), mode: m[2] } : { num: 8, mode: 'A' };
+    const m = code.match(/^(1[0-2]|[1-9])([AB])$/);
+    return m ? { num: Number(m[1]), mode: m[2] } : null;
   };
   const a = parse(camelotA);
   const b = parse(camelotB);
+  if (!a || !b) return 0.68;
+
   const wheelDist = Math.min(Math.abs(a.num - b.num), 12 - Math.abs(a.num - b.num));
 
   if (wheelDist === 0 && a.mode === b.mode) return 1.0;
@@ -141,15 +175,24 @@ export function computeCamelotCompatibility(camelotA: string, camelotB: string):
 
 export function resolveTrackBpm(track: DjTrackInput): number {
   const explicit = track.flowAnalysis?.bpm;
-  if (typeof explicit === 'number' && Number.isFinite(explicit) && explicit >= 55 && explicit <= 200) {
-    return Math.round(explicit);
+  if (typeof explicit === 'number' && Number.isFinite(explicit) && explicit >= 30 && explicit <= 240) {
+    let bpm = explicit;
+    while (bpm < 60) bpm *= 2;
+    while (bpm > 195) bpm /= 2;
+    return Math.round(bpm);
   }
   const hay = `${track.title} ${track.vibeTag || ''}`.toLowerCase();
   const hash = stableHash(`${track.id}:${track.title}`);
-  if (/(slowed|reverb|ballad|ambient|lofi|acoustic)/.test(hay)) return 78 + (hash % 18);
-  if (/(drill|rage|trap|808|phonk)/.test(hay)) return 132 + (hash % 20);
-  if (/(house|techno|edm|dance|bhangra|club)/.test(hay)) return 118 + (hash % 14);
-  return 92 + (hash % 24);
+  if (/(slowed|reverb|ballad|ambient|lofi|acoustic|ghazal|qawwali|sufi|unplugged|interlude|classical)/.test(hay)) {
+    return 78 + (hash % 16);
+  }
+  if (/(drill|rage|trap|808|phonk|dnb|drum\s*&\s*bass)/.test(hay)) {
+    return 134 + (hash % 18);
+  }
+  if (/(house|techno|edm|dance|bhangra|club|garba|disco|remix)/.test(hay)) {
+    return 118 + (hash % 14);
+  }
+  return 94 + (hash % 18);
 }
 
 export function computeBeatmatchRate(
@@ -303,10 +346,15 @@ export function analyzeDecodedPcmCues(
 
   let cueOffsetMs = 0;
   if (mode === 'intro') {
-    // Scan first 75% of intro slice for where sustained beat/bass crosses 42% of slice peak
+    // Scan first 75% of intro slice for where sustained beat/body crosses both relative AND absolute RMS floor
     let firstBeatBin = 0;
     for (let b = 0; b < bins - 2; b++) {
-      if (midWave[b] >= 0.44 && (bassWave[b] >= 0.36 || midWave[b + 1] >= 0.44)) {
+      const aboveNoiseFloor = rawMid[b] >= 0.028;
+      if (
+        aboveNoiseFloor &&
+        midWave[b] >= 0.44 &&
+        (bassWave[b] >= 0.36 || midWave[b + 1] >= 0.44)
+      ) {
         firstBeatBin = b;
         break;
       }
@@ -315,10 +363,10 @@ export function analyzeDecodedPcmCues(
     // Only skip if intro silence/ambient build is noticeable (>= 3.5s) and under 28s
     cueOffsetMs = foundMs >= 3500 ? Math.min(28_000, foundMs) : 0;
   } else {
-    // Scan backwards from tail to trim trailing silence/low fade (< 34% peak)
+    // Scan backwards from tail to trim trailing silence/low fade (< 34% peak or silent noise floor)
     let activeTailBin = bins - 1;
     for (let b = bins - 1; b >= Math.floor(bins * 0.15); b--) {
-      if (midWave[b] >= 0.36) {
+      if (rawMid[b] >= 0.025 && midWave[b] >= 0.36) {
         activeTailBin = b;
         break;
       }
@@ -443,10 +491,11 @@ export function resolveEffectiveDjPreset(
   requested: DjMixPresetId,
   bpmDeltaPct: number,
   harmonicScore: number,
-  energyDelta: number
+  energyDelta: number,
+  tempoLocked = true
 ): EffectiveDjPresetId {
   if (requested !== 'auto') return requested;
-  if (bpmDeltaPct > 22) return 'filter_sweep';
+  if (!tempoLocked || bpmDeltaPct > 16) return 'filter_sweep';
   if (harmonicScore >= 0.78 && bpmDeltaPct <= 8) return 'cut_in_fade_out';
   if (energyDelta >= 0.18 || harmonicScore >= 0.65) return 'bass_swap';
   return 'cut_in_fade_out';
@@ -560,24 +609,30 @@ export function computeSmartDjTransition(
     requestedPreset,
     bpmDeltaPct,
     harmonicScore,
-    Math.abs(energyOut - energyIn)
+    Math.abs(energyOut - energyIn),
+    tempoLocked
   );
   const effectiveBars = resolveEffectiveBars(requestedBars, bpmDeltaPct, harmonicScore);
 
   const avgBpm = Math.max(60, (outgoingBpm + incomingBpm * (tempoLocked ? 1 / rateIncoming : 1)) / 2 || outgoingBpm);
   const barMs = (60_000 / avgBpm) * 4;
   const targetFadeMs = Math.round(barMs * effectiveBars);
-  // Keep within TransitionStateMachine [0, DEFAULT_FLOW_PRESET.maxCrossfadeMs (12000ms)] contract
+  // Keep within TransitionStateMachine [0, DEFAULT_FLOW_PRESET.maxCrossfadeMs (12000ms)] contract & short-track safety bounds
   const durOutMs = Math.max(0, outgoing.durationMs || 180_000);
-  const maxSafeFade = durOutMs > 30_000 ? DEFAULT_FLOW_PRESET.maxCrossfadeMs : Math.min(4000, Math.round(durOutMs * 0.25));
-  const durationMs = Math.max(2400, Math.min(maxSafeFade, targetFadeMs));
+  const maxSafeFade =
+    durOutMs > 30_000
+      ? DEFAULT_FLOW_PRESET.maxCrossfadeMs
+      : Math.max(1200, Math.min(4000, Math.round(durOutMs * 0.35)));
+  const minSafeFade = durOutMs > 30_000 ? 2400 : Math.min(1200, maxSafeFade);
+  const durationMs = Math.max(minSafeFade, Math.min(maxSafeFade, targetFadeMs));
 
   const skipOutMs = smartSkip && durOutMs >= 65_000
     ? Math.min(Math.round(durOutMs * 0.22), Math.max(0, outCues.outroTrimMs))
     : 0;
-  const cueOutMs = Math.max(
-    Math.round(durOutMs * 0.5),
-    durOutMs - skipOutMs - durationMs
+  const maxCueOut = Math.max(0, durOutMs - durationMs);
+  const cueOutMs = Math.min(
+    maxCueOut,
+    Math.max(Math.round(durOutMs * 0.45), durOutMs - skipOutMs - durationMs)
   );
 
   const durInMs = Math.max(0, incoming.durationMs || 180_000);

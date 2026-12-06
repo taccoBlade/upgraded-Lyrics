@@ -9,6 +9,8 @@ import {
 } from '../../src/engine/flow/index.ts';
 import { SoundCore } from '../../src/engine/sound/SoundCore.ts';
 import { createM8MockWebAudioEnvironment, createMockMediaElement } from '../helpers/sound-mocks.mjs';
+import { hasAccountFeatureAccess } from '../../src/lib/account/entitlements.ts';
+import { usePlayerStore } from '../../src/stores/usePlayerStore.ts';
 
 suite('Tier 1 (F95): DJ FLOW Engine (Camelot, Beatmatch, Bass Cut EQ, HPF & Smart Cue Skip)', () => {
   test('musicalKeyToCamelot and computeCamelotCompatibility score harmonic pairs accurately', () => {
@@ -136,5 +138,71 @@ suite('Tier 1 (F95): DJ FLOW Engine (Camelot, Beatmatch, Bass Cut EQ, HPF & Smar
     expect(dsp.playbackRate).toBe(1);
     expect(deckB.playbackRate).toBe(1);
     core.dispose();
+  });
+
+  test('Obscure song stress-test: shorthand keys, missing metadata, noise floor, wide tempo gap & short skits', () => {
+    // Shorthand + unicode key notations vs missing keys
+    expect(musicalKeyToCamelot('Am')).toBe('8A');
+    expect(musicalKeyToCamelot('F#m')).toBe('11A');
+    expect(musicalKeyToCamelot('B♭ major')).toBe('6B');
+    expect(musicalKeyToCamelot('C♯ minor')).toBe('12A');
+    expect(musicalKeyToCamelot('unknown')).toBe('—');
+    expect(computeCamelotCompatibility('—', '8A')).toBe(0.68);
+
+    // Wide un-lockable tempo gap (62 BPM ghazal -> 95 BPM phonk => 95*0.5=47.5, neither 95 nor 47.5 within 12%)
+    const extremeClash = computeSmartDjTransition(
+      {
+        id: 'obscure-1',
+        title: 'चुपके चुपके रात दिन (Slowed + Reverb)',
+        artist: 'Ghulam Ali',
+        durationMs: 312_000,
+        flowAnalysis: { bpm: 62, musicalKey: 'D min', energy: 0.25 },
+      },
+      {
+        id: 'obscure-2',
+        title: 'PHONK UNDERGROUND 2026',
+        artist: 'Unknown Producer',
+        durationMs: 148_000,
+        flowAnalysis: { bpm: 95, musicalKey: 'unknown', energy: 0.92 },
+      },
+      { preset: 'auto', bars: 'auto', smartSkip: true }
+    );
+    expect(extremeClash.tempoLocked).toBe(false);
+    expect(extremeClash.effectivePreset).toBe('filter_sweep');
+    expect(extremeClash.cueOutMs + extremeClash.durationMs).toBeLessThanOrEqual(312_000);
+
+    // Very short obscure skit/interlude (16s track) stays inside track duration bounds & disables 10-30s skip
+    const shortSkit = computeSmartDjTransition(
+      { id: 'skit-a', title: 'Hidden Tape Skit', durationMs: 16_000 },
+      { id: 'skit-b', title: 'Untitled Acoustic Demo', durationMs: 42_000 },
+      { preset: 'auto', bars: 'auto', smartSkip: true }
+    );
+    expect(shortSkit.skipOutSec).toBe(0);
+    expect(shortSkit.skipInSec).toBe(0);
+    expect(shortSkit.cueOutMs).toBeGreaterThan(0);
+    expect(shortSkit.cueOutMs + shortSkit.durationMs).toBeLessThanOrEqual(16_000);
+
+    // Vinyl hiss noise floor (< 0.025 amp) for 10s followed by punchy entrance is skipped cleanly
+    const sr = 8000;
+    const durSec = 20;
+    const noisyPcm = new Float32Array(sr * durSec);
+    for (let i = 0; i < noisyPcm.length; i++) {
+      const sec = i / sr;
+      const amp = sec < 10 ? 0.015 : 0.45;
+      noisyPcm[i] = amp * Math.sin(2 * Math.PI * 110 * sec);
+    }
+    const noisyCue = analyzeDecodedPcmCues('vinyl-noise', noisyPcm, sr, durSec, 'intro');
+    expect(noisyCue.cueOffsetMs).toBeGreaterThanOrEqual(8_000);
+  });
+
+  test('djFlowConsole entitlement is restricted to saumyaparekh937@gmail.com and isMiniOpen tracks PiP state', () => {
+    expect(hasAccountFeatureAccess('saumyaparekh937@gmail.com', 'djFlowConsole')).toBe(true);
+    expect(hasAccountFeatureAccess('otheruser@gmail.com', 'djFlowConsole')).toBe(false);
+    expect(hasAccountFeatureAccess(null, 'djFlowConsole')).toBe(false);
+
+    usePlayerStore.getState().setIsMiniOpen(true);
+    expect(usePlayerStore.getState().isMiniOpen).toBe(true);
+    usePlayerStore.getState().setIsMiniOpen(false);
+    expect(usePlayerStore.getState().isMiniOpen).toBe(false);
   });
 });

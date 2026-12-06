@@ -34,6 +34,7 @@ import { QueueDrawer } from './QueueDrawer';
 import { SearchDiscoveryDrawer } from '@/components/catalog/SearchDiscoveryDrawer';
 import { SoundLabDrawer } from '@/components/sound/SoundLabDrawer';
 import { DjFlowDrawer } from './DjFlowDrawer';
+import { useAccountFeatureAccess } from '@/lib/account/entitlements';
 import { useMiniWindow } from '@/components/mini/useMiniWindow';
 import { MiniLyricsPortal } from '@/components/mini/MiniLyricsPortal';
 import dockStyles from './PersistentPlaybackDock.module.css';
@@ -321,6 +322,7 @@ export function PersistentPlaybackDock() {
   const isFlowDrawerOpen = usePlayerStore((s) => s.isFlowDrawerOpen);
   const setIsFlowDrawerOpen = usePlayerStore((s) => s.setIsFlowDrawerOpen);
   const flowLiveStatus = usePlayerStore((s) => s.flowLiveTelemetry.status);
+  const canUseDjMix = useAccountFeatureAccess('djFlowConsole');
   const eqBandsDb = usePlayerStore((s) => s.eqBandsDb);
   const preampGainDb = usePlayerStore((s) => s.preampGainDb);
   const stereoBalance = usePlayerStore((s) => s.stereoBalance);
@@ -942,30 +944,32 @@ export function PersistentPlaybackDock() {
                           />
                         </div>
 
-                        {/* DJ FLOW Mix Console Button */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            triggerHaptic('light');
-                            playMechanicalClick();
-                            setIsFlowDrawerOpen(!isFlowDrawerOpen);
-                          }}
-                          className={`relative px-2 h-7 shrink-0 rounded-full flex items-center justify-center gap-1 text-[10px] font-mono font-semibold border transition cursor-pointer hover:scale-105 active:scale-95 ${
-                            isFlowDrawerOpen
-                              ? 'bg-[#1DB954]/20 border-[#1DB954]/50 text-[#1ed760]'
-                              : isFlowEnabled
-                                ? 'bg-white/[0.06] border-white/15 text-emerald-300 hover:border-emerald-400/50'
-                                : 'bg-transparent border-white/10 text-neutral-500 hover:text-white'
-                          }`}
-                          title="FLOW DJ Mix Console — Beatmatch, Bass Cut, Filter & Auto-Skip"
-                          aria-label="DJ Mix Console"
-                        >
-                          <SlidersHorizontal size={11} />
-                          <span className="hidden sm:inline">MIX</span>
-                          {flowLiveStatus === 'EXECUTING' && (
-                            <span className="w-1.5 h-1.5 rounded-full bg-[#1DB954] animate-pulse" />
-                          )}
-                        </button>
+                        {/* DJ FLOW Mix Console Button (Owner-gated) */}
+                        {canUseDjMix && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic('light');
+                              playMechanicalClick();
+                              setIsFlowDrawerOpen(!isFlowDrawerOpen);
+                            }}
+                            className={`relative px-2 h-7 shrink-0 rounded-full flex items-center justify-center gap-1 text-[10px] font-mono font-semibold border transition cursor-pointer hover:scale-105 active:scale-95 ${
+                              isFlowDrawerOpen
+                                ? 'bg-[#1DB954]/20 border-[#1DB954]/50 text-[#1ed760]'
+                                : isFlowEnabled
+                                  ? 'bg-white/[0.06] border-white/15 text-emerald-300 hover:border-emerald-400/50'
+                                  : 'bg-transparent border-white/10 text-neutral-500 hover:text-white'
+                            }`}
+                            title="FLOW DJ Mix Console — Beatmatch, Bass Cut, Filter & Auto-Skip"
+                            aria-label="DJ Mix Console"
+                          >
+                            <SlidersHorizontal size={11} />
+                            <span className="hidden sm:inline">MIX</span>
+                            {flowLiveStatus === 'EXECUTING' && (
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#1DB954] animate-pulse" />
+                            )}
+                          </button>
+                        )}
 
                         {/* Queue Button */}
                         <button
@@ -1034,24 +1038,26 @@ export function PersistentPlaybackDock() {
                               role="menu"
                               className="absolute bottom-full right-0 mb-2.5 min-w-[164px] p-1.5 rounded-xl bg-[#0C0E14]/90 border border-white/15 shadow-[0_16px_44px_rgba(0,0,0,0.9)] backdrop-blur-2xl winter-frost-subtle z-50 flex flex-col gap-0.5 text-left"
                             >
-                              <button
-                                type="button"
-                                role="menuitem"
-                                onClick={() => {
-                                  triggerHaptic('light');
-                                  playMechanicalClick();
-                                  setIsFlowDrawerOpen(!isFlowDrawerOpen);
-                                  setIsOverflowOpen(false);
-                                }}
-                                className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-[11px] font-mono transition cursor-pointer ${
-                                  isFlowDrawerOpen ? 'text-[#1DB954] bg-white/5' : 'text-neutral-300 hover:text-white hover:bg-white/10'
-                                }`}
-                              >
-                                <span className="flex items-center gap-2">
-                                  <SlidersHorizontal size={13} />
-                                  <span>DJ Mix (FLOW)</span>
-                                </span>
-                              </button>
+                              {canUseDjMix && (
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => {
+                                    triggerHaptic('light');
+                                    playMechanicalClick();
+                                    setIsFlowDrawerOpen(!isFlowDrawerOpen);
+                                    setIsOverflowOpen(false);
+                                  }}
+                                  className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-[11px] font-mono transition cursor-pointer ${
+                                    isFlowDrawerOpen ? 'text-[#1DB954] bg-white/5' : 'text-neutral-300 hover:text-white hover:bg-white/10'
+                                  }`}
+                                >
+                                  <span className="flex items-center gap-2">
+                                    <SlidersHorizontal size={13} />
+                                    <span>DJ Mix (FLOW)</span>
+                                  </span>
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 role="menuitem"
@@ -1112,10 +1118,12 @@ export function PersistentPlaybackDock() {
         isOpen={isSoundLabOpen}
         onClose={() => setIsSoundLabOpen(false)}
       />
-      <DjFlowDrawer
-        isOpen={isFlowDrawerOpen}
-        onClose={() => setIsFlowDrawerOpen(false)}
-      />
+      {canUseDjMix && (
+        <DjFlowDrawer
+          isOpen={isFlowDrawerOpen}
+          onClose={() => setIsFlowDrawerOpen(false)}
+        />
+      )}
       <MiniLyricsPortal container={pipContainer} />
     </>
   );

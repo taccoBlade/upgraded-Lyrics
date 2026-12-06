@@ -15,7 +15,8 @@
 import type { ICatalogProvider } from '../../types/catalog';
 import type { GatekeepTrack } from '../../types/track';
 import type { RawImportTrack, MatchedImportTrack, MatchStatus } from '../types';
-import { getNexusRuntime, RecordingMatcher } from '../../nexus';
+import { getNexusRuntime, RecordingMatcher, splitArtistCredits } from '../../nexus';
+import { cleanTrackTitle as stripTitleNoise } from '../../../lib/lrclib';
 
 export interface MatchingOptions {
   concurrency?: number;
@@ -217,15 +218,60 @@ export class CatalogMatcher {
     track: RawImportTrack,
     signal?: AbortSignal
   ): Promise<MatchedImportTrack> {
-    const searchQuery = `${track.title} ${track.artist}`.trim();
+    const cleanedTargetTitle =
+      (stripTitleNoise(track.title) || track.title)
+        .replace(/\[[^\]]+\]/g, ' ')
+        .replace(/\u00a0/g, ' ')
+        .split('|')[0]
+        ?.replace(/\s+/g, ' ')
+        .trim() || track.title;
+    const rawArtistTrim = (track.artist || '').replace(/\u00a0/g, ' ').trim();
+    const isGenericTargetArtist =
+      !rawArtistTrim || /^(unknown artist|various artists|unknown|va)$/i.test(rawArtistTrim);
+    const targetArtists = isGenericTargetArtist ? [] : splitArtistCredits(rawArtistTrim);
+    const primaryArtist = targetArtists[0] || '';
+
+    const primaryQuery = primaryArtist
+      ? `${cleanedTargetTitle} ${primaryArtist}`.trim()
+      : cleanedTargetTitle.trim();
+    const fallbackTitleQuery = cleanedTargetTitle.trim();
+
+    const searchOnce = async (q: string): Promise<readonly GatekeepTrack[]> => {
+      if (!q) return [];
+      const res = this.provider
+        ? await this.provider.search({ query: q, limit: 10, signal })
+        : await getNexusRuntime().discovery.search(q, { limit: 10, signal });
+      return res.tracks ?? [];
+    };
 
     try {
-      const rawCandidates: readonly GatekeepTrack[] = this.provider
-        ? (await this.provider.search({ query: searchQuery, limit: 8, signal })).tracks
-        : (await getNexusRuntime().discovery.search(searchQuery, { limit: 8, signal })).tracks;
+      const candidateMap = new Map<string, GatekeepTrack>();
+      const firstBatch = await searchOnce(primaryQuery);
+      for (const c of firstBatch) {
+        candidateMap.set(c.id, c);
+      }
 
-      const candidates = rawCandidates as GatekeepTrack[];
-      if (!candidates || candidates.length === 0) {
+      const normTargetClean = CatalogMatcher.normalizeTitle(cleanedTargetTitle);
+      const hasStrongCleanHit = Array.from(candidateMap.values()).some((c) => {
+        const candClean = CatalogMatcher.normalizeTitle(stripTitleNoise(c.title) || c.title);
+        return CatalogMatcher.computeStringSimilarity(normTargetClean, candClean) >= 0.8;
+      });
+
+      if (
+        (candidateMap.size === 0 || !hasStrongCleanHit) &&
+        fallbackTitleQuery &&
+        fallbackTitleQuery !== primaryQuery
+      ) {
+        const secondBatch = await searchOnce(fallbackTitleQuery);
+        for (const c of secondBatch) {
+          if (!candidateMap.has(c.id)) {
+            candidateMap.set(c.id, c);
+          }
+        }
+      }
+
+      const candidates = Array.from(candidateMap.values());
+      if (candidates.length === 0) {
         return {
           original: track,
           status: 'UNAVAILABLE',
@@ -234,7 +280,15 @@ export class CatalogMatcher {
         };
       }
 
-      // Rank candidates through both legacy scoreCandidate and strict NEXUS RecordingMatcher guards
+      const isRealVersionConflict = (reason?: string): boolean =>
+        Boolean(
+          reason &&
+            /(remix|live|acoustic|instrumental|karaoke|cover|sped up|slowed|version conflict|impersonation)/i.test(
+              reason
+            )
+        );
+
+      // Rank candidates through weighted scoring, clean title boost, multi-credit artist tolerance & RecordingMatcher guards
       const scored = candidates.map((cand) => {
         const legacyEval = CatalogMatcher.scoreCandidate(track, cand);
         const nexusEval = RecordingMatcher.evaluate(
@@ -248,12 +302,83 @@ export class CatalogMatcher {
           },
           cand
         );
+
+        const candCleanTitle = CatalogMatcher.normalizeTitle(stripTitleNoise(cand.title) || cand.title);
+        const cleanTitleSim = CatalogMatcher.computeStringSimilarity(normTargetClean, candCleanTitle);
+
+        let bestArtistSim = isGenericTargetArtist
+          ? track.title.toLowerCase().includes(cand.artist.toLowerCase())
+            ? 0.9
+            : cleanTitleSim >= 0.88
+              ? 0.78
+              : 0.4
+          : CatalogMatcher.computeStringSimilarity(
+              CatalogMatcher.normalizeArtist(track.artist),
+              CatalogMatcher.normalizeArtist(cand.artist)
+            );
+        if (!isGenericTargetArtist) {
+          const candCredits = splitArtistCredits(cand.artist);
+          for (const ta of targetArtists) {
+            const normTa = CatalogMatcher.normalizeArtist(ta);
+            for (const ca of candCredits) {
+              const sim = CatalogMatcher.computeStringSimilarity(
+                normTa,
+                CatalogMatcher.normalizeArtist(ca)
+              );
+              if (sim > bestArtistSim) bestArtistSim = sim;
+            }
+          }
+        }
+
+        const isTitleAndDurationExact =
+          cleanTitleSim >= 0.94 && legacyEval.durationScore >= 0.9;
+
+        const cleanWeightedScore = Math.max(
+          cleanTitleSim * 0.56 + bestArtistSim * 0.34 + legacyEval.durationScore * 0.1,
+          isTitleAndDurationExact ? 0.78 : 0
+        );
+
+        let swappedScore = 0;
+        if (!isGenericTargetArtist && cleanWeightedScore < 0.76) {
+          const normRawArtistAsTitle = CatalogMatcher.normalizeTitle(
+            stripTitleNoise(rawArtistTrim) || rawArtistTrim
+          );
+          const swapTitleSim = CatalogMatcher.computeStringSimilarity(
+            normRawArtistAsTitle,
+            candCleanTitle
+          );
+          if (swapTitleSim >= 0.78) {
+            const normTitleAsArtist = CatalogMatcher.normalizeArtist(cleanedTargetTitle);
+            let swapArtistSim = CatalogMatcher.computeStringSimilarity(
+              normTitleAsArtist,
+              CatalogMatcher.normalizeArtist(cand.artist)
+            );
+            for (const ca of splitArtistCredits(cand.artist)) {
+              const s = CatalogMatcher.computeStringSimilarity(
+                normTitleAsArtist,
+                CatalogMatcher.normalizeArtist(ca)
+              );
+              if (s > swapArtistSim) swapArtistSim = s;
+            }
+            swappedScore =
+              (swapTitleSim * 0.56 + swapArtistSim * 0.34 + legacyEval.durationScore * 0.1) * 0.96;
+          }
+        }
+
         const versionConflict =
           legacyEval.versionConflict ||
-          (!nexusEval.accepted && nexusEval.rejectReason ? nexusEval.rejectReason : null);
+          (!nexusEval.accepted && isRealVersionConflict(nexusEval.rejectReason)
+            ? nexusEval.rejectReason!
+            : null);
+
         return {
           candidate: cand,
-          score: Math.max(legacyEval.score, nexusEval.accepted ? nexusEval.confidence : 0),
+          score: Math.max(
+            legacyEval.score,
+            cleanWeightedScore,
+            swappedScore,
+            nexusEval.accepted ? nexusEval.confidence : 0
+          ),
           versionConflict,
         };
       });

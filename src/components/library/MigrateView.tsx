@@ -2,14 +2,9 @@
 
 import React, { useState, useRef } from 'react';
 import { useLibraryStore } from '@/stores/useLibraryStore';
-import { usePlayerStore } from '@/stores/usePlayerStore';
-import { useSpotifyStore } from '@/stores/useSpotifyStore';
 import { triggerHaptic } from '@/lib/haptics';
 import {
   Upload,
-  FileSpreadsheet,
-  FileText,
-  FileCode,
   Play,
   Plus,
   ListPlus,
@@ -18,7 +13,6 @@ import {
   AlertCircle,
   HelpCircle,
   Loader2,
-  X,
   Music,
   ArrowRight,
   Disc3,
@@ -28,10 +22,9 @@ import type { MatchedImportTrack } from '@/engine/library/types';
 import type { GatekeepTrack } from '@/engine/types/track';
 
 export function MigrateView() {
-  const [matchRecordings,setMatchRecordings]=useState(true);
-  const [inputUrl, setInputUrl] = useState('');
-  const [pasteText, setPasteText] = useState('');
-  const [activeMode, setActiveMode] = useState<'url' | 'file' | 'text'>('url');
+  const [matchRecordings, setMatchRecordings] = useState(true);
+  const [unifiedInput, setUnifiedInput] = useState('');
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
 
   const [exportLists, setExportLists] = useState<{ name: string; items: unknown[] }[]>([]);
@@ -49,33 +42,22 @@ export function MigrateView() {
   const applyImportResults = useLibraryStore((s) => s.applyImportResults);
   const updateMatchedCandidate = useLibraryStore((s) => s.updateMatchedCandidate);
 
-  const isAuthenticated = useSpotifyStore((s) => s.isAuthenticated);
-
-  const handleStartUrlImport = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!inputUrl.trim()) return;
+  const handleStartUnifiedImport = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!unifiedInput.trim() || isImporting) return;
     triggerHaptic('medium');
-    await startImport('spotify_url', inputUrl.trim(), matchRecordings);
+    await startImport('auto', unifiedInput.trim(), matchRecordings);
   };
 
-  const handleStartTextImport = async () => {
-    if (!pasteText.trim()) return;
+  const processFile = async (file: File) => {
     triggerHaptic('medium');
-    await startImport('text_list', pasteText.trim(), matchRecordings);
-  };
-
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    triggerHaptic('medium');
-
-    e.target.value = '';
     setExportLists([]);
-    if (file.size > 16 * 1024 * 1024) { useLibraryStore.setState({error: 'Choose a playlist file under 16 MB.'}); return; }
+    if (file.size > 16 * 1024 * 1024) {
+      useLibraryStore.setState({ error: 'Choose a playlist file under 16 MB.' });
+      return;
+    }
     const name = file.name.toLowerCase();
-    if (name.endsWith('.csv')) {
-      await startImport('exportify_csv', file, matchRecordings);
-    } else if (name.endsWith('.json')) {
+    if (name.endsWith('.json')) {
       try {
         const text = await file.text();
         const data = JSON.parse(text);
@@ -85,9 +67,32 @@ export function MigrateView() {
           return;
         }
         await startImport('spotify_json', text, matchRecordings);
-      } catch { useLibraryStore.setState({error: 'Choose a valid Spotify playlist JSON file.'}); }
-    } else {
-      await startImport('text_list', file, matchRecordings);
+      } catch {
+        useLibraryStore.setState({ error: 'Choose a valid Spotify playlist JSON file.' });
+      }
+      return;
+    }
+    await startImport('auto', file, matchRecordings);
+  };
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    await processFile(file);
+  };
+
+  const handleDropFile = async (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDraggingFile(false);
+    const file = e.dataTransfer?.files?.[0];
+    if (file) {
+      await processFile(file);
+      return;
+    }
+    const droppedText = e.dataTransfer?.getData('text/plain');
+    if (droppedText?.trim()) {
+      setUnifiedInput(droppedText);
     }
   };
 
@@ -298,58 +303,14 @@ export function MigrateView() {
 
   // Default Input Form
   return (
-    <div className="space-y-6">
-      {/* Editorial Header */}
+    <div className="space-y-5">
       <div className="space-y-1">
         <h2 className="text-lg sm:text-xl font-bold text-white tracking-tight">
-          Import a playlist
+          Import playlist or songs
         </h2>
-        <p className="text-xs text-neutral-400 max-w-lg">
-          Match songs from a Spotify playlist, an exported file, or a tracklist.
+        <p className="text-xs text-neutral-400 max-w-xl">
+          Paste any Spotify, YouTube, YouTube Music, Apple Music, JioSaavn, Deezer, SoundCloud, or Tidal link, a song list, or drop a CSV/JSON file in one place.
         </p>
-      </div>
-
-      <label className="flex items-center gap-2 text-xs text-neutral-300"><input type="checkbox" checked={matchRecordings} onChange={e=>setMatchRecordings(e.target.checked)}/> Match recordings for playback during import</label>
-      {!matchRecordings && <p className="text-xs text-neutral-400">Save the tracklist immediately, including songs unavailable in the catalog.</p>}
-      {/* Mode Selector Tabs */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-white/[0.06] pb-2">
-        <button
-          type="button"
-          onClick={() => setActiveMode('url')}
-          className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-sm transition cursor-pointer font-sans ${
-            activeMode === 'url'
-              ? 'bg-white text-black font-semibold'
-              : 'text-neutral-400 hover:text-white hover:bg-white/[0.04]'
-          }`}
-        >
-          <span>Spotify link</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveMode('file')}
-          className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-sm transition cursor-pointer font-sans ${
-            activeMode === 'file'
-              ? 'bg-white text-black font-semibold'
-              : 'text-neutral-400 hover:text-white hover:bg-white/[0.04]'
-          }`}
-        >
-          <FileSpreadsheet className="w-3.5 h-3.5" />
-          <span>Upload file</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveMode('text')}
-          className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-sm transition cursor-pointer font-sans ${
-            activeMode === 'text'
-              ? 'bg-white text-black font-semibold'
-              : 'text-neutral-400 hover:text-white hover:bg-white/[0.04]'
-          }`}
-        >
-          <FileText className="w-3.5 h-3.5" />
-          <span>Paste tracklist</span>
-        </button>
       </div>
 
       {error && (
@@ -358,111 +319,99 @@ export function MigrateView() {
         </div>
       )}
 
-      {/* 1. Spotify URL Mode */}
-      {activeMode === 'url' && (
-        <form onSubmit={handleStartUrlImport} className="space-y-4">
-          <div className="space-y-2">
-            <label htmlFor="playlist-url" className="text-[10px] font-sans  text-neutral-400 block">
-              Spotify playlist link or URI
-            </label>
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                id="playlist-url"
-                value={inputUrl}
-                onChange={(e) => setInputUrl(e.target.value)}
-                placeholder="https://open.spotify.com/playlist/... or spotify:playlist:..."
-                className="min-w-0 flex-1 bg-white/[0.03] border border-white/10 rounded px-4 py-2.5 text-sm text-white placeholder-neutral-500 focus:outline-none focus:border-white/30 font-sans"
-              />
-              <button
-                type="submit"
-                disabled={!inputUrl.trim() || isImporting}
-                className="px-5 py-2.5 rounded bg-white hover:bg-neutral-200 disabled:opacity-40 text-black text-xs font-semibold tracking-wide transition cursor-pointer "
-              >
-                Import
-              </button>
-            </div>
-          </div>
-
-          <div className="p-3 rounded bg-white/[0.02] border border-white/[0.05] text-[11px] text-neutral-400 leading-relaxed">
-            {isAuthenticated ? (
-              <span>Your connected Spotify account will be used to read your playlist metadata.</span>
-            ) : (
-              <span>
-                <button type="button" className="underline" onClick={()=>{usePlayerStore.getState().setIsSearchDrawerOpen(false);useSpotifyStore.getState().openSetupModal();}}>Connect Spotify</button> as the owner or a collaborator, or <button type="button" className="underline" onClick={()=>setActiveMode('file')}>upload your playlist export</button>.
-              </span>
-            )}
-          </div>
-          <section className="space-y-1 text-xs leading-relaxed text-neutral-400" aria-label="Copy a public playlist">
-            <h3 className="font-medium text-neutral-200">Importing someone else’s public playlist?</h3>
-            <ol className="list-decimal space-y-1 pl-4">
-              <li>In Spotify, open the playlist’s ⋯ menu and choose Add to other playlist → New playlist.</li>
-              <li>Open your new copy and choose Share → Copy link to playlist.</li>
-              <li>Connect that same Spotify account here, then paste the link to your copy above.</li>
-            </ol>
-          </section>
-        </form>
-      )}
-
-      {/* File import remains available without a Spotify developer account. */}
-      {activeMode === 'file' && (
-        <div className="space-y-4">
-          <p className="text-sm text-neutral-400">Unzip your Spotify Account Data download and select a Playlist JSON file. You can also import an Exportify CSV. <a className="underline" href="https://www.spotify.com/account/privacy/" target="_blank" rel="noreferrer">Request your Spotify data</a></p>
-          {exportLists.length > 0 && <div className="flex flex-wrap gap-2">
-            <select aria-label="Playlist in export" className="max-w-full bg-neutral-900 p-2" value={chosenList} onChange={e => setChosenList(Number(e.target.value))}>
-              {exportLists.map((list, i) => <option key={i} value={i}>{list.name} ({list.items.length})</option>)}
-            </select>
-            <button type="button" className="underline" onClick={() => startImport('spotify_json', JSON.stringify({playlists: [exportLists[chosenList]]}), matchRecordings)}>Import selected playlist</button>
-          </div>}
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".csv,.json,.txt"
-            onChange={handleFileUpload}
-            className="hidden"
-          />
-          <button type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="group w-full p-8 rounded border-2 border-dashed border-white/10 hover:border-white/30 bg-white/[0.02] hover:bg-white/[0.04] transition flex flex-col items-center justify-center text-center cursor-pointer space-y-2.5"
+      {exportLists.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 p-3 rounded bg-white/[0.03] border border-white/10 text-xs">
+          <select
+            aria-label="Playlist in export"
+            className="max-w-full bg-neutral-900 border border-white/15 rounded px-2.5 py-1.5 text-white"
+            value={chosenList}
+            onChange={(e) => setChosenList(Number(e.target.value))}
           >
-            <div className="w-12 h-12 rounded bg-white/[0.04] border border-white/10 flex items-center justify-center group-hover:scale-105 transition-transform">
-              <Upload className="w-5 h-5 text-neutral-400 group-hover:text-white" />
-            </div>
-            <div>
-              <p className="text-sm font-semibold text-white">Click to upload playlist file</p>
-              <p className="text-xs text-neutral-400 mt-0.5">Supports Exportify CSV, Spotify JSON, or GATEKEEP backup</p>
-            </div>
-          </button>
-        </div>
-      )}
-
-      {/* 3. Plain Text Tracklist Mode */}
-      {activeMode === 'text' && (
-        <div className="space-y-4">
-          <div className="space-y-1.5">
-            <label htmlFor="import-tracklist" className="text-[10px] font-sans  text-neutral-400 block">
-              Tracklist (one song per line)
-            </label>
-            <textarea
-              rows={6}
-              id="import-tracklist"
-              value={pasteText}
-              onChange={(e) => setPasteText(e.target.value)}
-              placeholder="e.g.&#10;The Weeknd - Blinding Lights&#10;Frank Ocean - Pink + White&#10;Arijit Singh - Tum Hi Ho&#10;Daft Punk - One More Time"
-              className="w-full bg-white/[0.03] border border-white/10 rounded p-3 text-xs sm:text-sm text-white placeholder-neutral-500 focus:outline-none focus:border-white/30 font-sans resize-none leading-relaxed"
-            />
-          </div>
-
+            {exportLists.map((list, i) => (
+              <option key={i} value={i}>
+                {list.name} ({list.items.length})
+              </option>
+            ))}
+          </select>
           <button
             type="button"
-            onClick={handleStartTextImport}
-            disabled={!pasteText.trim() || isImporting}
-            className="px-5 py-2.5 rounded bg-white hover:bg-neutral-200 disabled:opacity-40 text-black text-xs font-semibold tracking-wide transition cursor-pointer "
+            className="px-3 py-1.5 rounded bg-white text-black font-semibold cursor-pointer"
+            onClick={() =>
+              startImport(
+                'spotify_json',
+                JSON.stringify({ playlists: [exportLists[chosenList]] }),
+                matchRecordings
+              )
+            }
           >
-            Match tracks
+            Import selected playlist
           </button>
         </div>
       )}
+
+      <form onSubmit={handleStartUnifiedImport} className="space-y-3">
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            if (!isDraggingFile) setIsDraggingFile(true);
+          }}
+          onDragLeave={() => setIsDraggingFile(false)}
+          onDrop={handleDropFile}
+          className={`rounded border transition ${
+            isDraggingFile
+              ? 'border-white/50 bg-white/[0.06]'
+              : 'border-white/10 bg-white/[0.02]'
+          }`}
+        >
+          <textarea
+            id="unified-migrate-input"
+            aria-label="Paste playlist link, tracklist, or drop a file"
+            rows={6}
+            value={unifiedInput}
+            onChange={(e) => setUnifiedInput(e.target.value)}
+            placeholder={
+              'Paste anything here:\n• Spotify / YouTube / YouTube Music / Apple Music / JioSaavn / Deezer / Tidal / SoundCloud link\n• Multiple links or plain track names (one per line, e.g. Arijit Singh - Tum Hi Ho)\n• Or drop a CSV / JSON / TXT file here'
+            }
+            className="w-full bg-transparent px-4 py-3 text-xs sm:text-sm text-white placeholder-neutral-500 focus:outline-none font-sans resize-y leading-relaxed"
+          />
+
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 border-t border-white/[0.06] bg-white/[0.015]">
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".csv,.json,.txt"
+                onChange={handleFileUpload}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-[11px] text-neutral-300 hover:text-white transition cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>Upload CSV / JSON / TXT</span>
+              </button>
+              <label className="flex items-center gap-1.5 text-[11px] text-neutral-400 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={matchRecordings}
+                  onChange={(e) => setMatchRecordings(e.target.checked)}
+                />
+                <span>Match tracks</span>
+              </label>
+            </div>
+
+            <button
+              type="submit"
+              disabled={!unifiedInput.trim() || isImporting}
+              className="px-5 py-2 rounded bg-white hover:bg-neutral-200 disabled:opacity-40 text-black text-xs font-semibold tracking-wide transition cursor-pointer"
+            >
+              {isImporting ? 'Importing...' : 'Match & Import'}
+            </button>
+          </div>
+        </div>
+      </form>
     </div>
   );
 }

@@ -16,9 +16,13 @@ import {
   probeTrackAudioCues,
   getCachedTrackAudioCues,
   type TransitionPlan,
+  type DjMixPresetId,
+  type DjTransitionBars,
+  type DjTrackInput,
   type EffectiveDjPresetId,
   type DjTransitionSummary,
 } from '@/engine/flow';
+import { isFeatureEntitledForCurrentIdentity } from '@/lib/account/entitlements';
 import type { FrameSnapshot } from '@/engine/types/runtime';
 import {
   findAlternateStreamFallback,
@@ -221,12 +225,19 @@ export function AudioController() {
     targetSlot: 'A' | 'B';
     plan: TransitionPlan;
     effectivePreset: EffectiveDjPresetId;
+    requestedPreset: DjMixPresetId;
+    requestedBars: DjTransitionBars;
+    requestedSmartSkip: boolean;
+    outgoingTrack: DjTrackInput;
+    incomingTrack: DjTrackInput;
     cueOutMs: number;
     cueInMs: number;
     rateIncoming: number;
     summary: DjTransitionSummary;
   } | null>(null);
   const rafIdRef = useRef<number | null>(null);
+  const bgTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const miniRafRef = useRef<{ win: Window; id: number } | null>(null);
   const currentTrackIdRef = useRef<string>('');
   const routedSrcRef = useRef<string>('');
   const preloadedSrcRef = useRef<string>('');
@@ -1034,6 +1045,9 @@ export function AudioController() {
 
       const activeAudio = soundCore.getActiveElement() ?? dspAudioRef.current;
       if (document.hidden) {
+        if (state.isMiniOpen) {
+          void soundCore.resumeContext().catch(() => {});
+        }
         // Device locked or tab backgrounded: prevent suspension and ensure continuous playback
         if (activeAudio && activeAudio.paused && !activeAudio.ended && activeAudio.src) {
           activeAudio.play().catch(() => {});
@@ -1048,15 +1062,66 @@ export function AudioController() {
     return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
   }, []);
 
-  // High-frequency 60fps requestAnimationFrame synchronization loop (Milestone 10, 11, 12)
+  const cancelSyncLoopSchedules = useCallback(() => {
+    if (rafIdRef.current !== null) {
+      cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = null;
+    }
+    if (miniRafRef.current) {
+      try {
+        miniRafRef.current.win.cancelAnimationFrame(miniRafRef.current.id);
+      } catch {}
+      miniRafRef.current = null;
+    }
+    if (bgTimerRef.current !== null) {
+      clearTimeout(bgTimerRef.current);
+      bgTimerRef.current = null;
+    }
+  }, []);
+
+  // High-frequency 60fps requestAnimationFrame synchronization loop (with PiP / background fallback across app switches)
+  const syncLoopRef = useRef<() => void>(() => {});
+  const scheduleNextSyncTick = useCallback((hidden: boolean, allowBgTick: boolean, docPipWin: Window | null) => {
+    cancelSyncLoopSchedules();
+    const tick = () => syncLoopRef.current();
+    if (hidden) {
+      if (docPipWin && !docPipWin.closed && typeof docPipWin.requestAnimationFrame === 'function') {
+        try {
+          miniRafRef.current = {
+            win: docPipWin,
+            id: docPipWin.requestAnimationFrame(tick),
+          };
+          return;
+        } catch {}
+      }
+      if (allowBgTick) {
+        // Maintain ~20Hz clock, lyric word highlights, FrameBus & FLOW progression when main tab rAF is throttled
+        bgTimerRef.current = setTimeout(tick, 48);
+        return;
+      }
+    }
+    rafIdRef.current = requestAnimationFrame(tick);
+  }, [cancelSyncLoopSchedules]);
+
   const syncLoop = useCallback(() => {
-    if (typeof document !== 'undefined' && document.hidden) {
+    const playerState = usePlayerStore.getState();
+    const isHidden = typeof document !== 'undefined' && document.hidden;
+    const docPipWin =
+      typeof window !== 'undefined'
+        ? ((window as { documentPictureInPicture?: { window?: Window | null } }).documentPictureInPicture?.window ?? null)
+        : null;
+    const hasOpenDocPip = Boolean(docPipWin && !docPipWin.closed);
+    const keepRunningInBg =
+      hasOpenDocPip ||
+      playerState.isMiniOpen ||
+      (playerState.isPlaying && playerState.mode === 'demo' && playerState.isFlowEnabled);
+
+    if (isHidden && !keepRunningInBg) {
       lastRafTimeRef.current = 0;
-      rafIdRef.current = requestAnimationFrame(syncLoop);
+      scheduleNextSyncTick(true, false, null);
       return;
     }
 
-    const playerState = usePlayerStore.getState();
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const rawDelta = lastRafTimeRef.current > 0 ? now - lastRafTimeRef.current : RUNTIME_CONSTANTS.FRAME_BUDGET_MS;
     lastRafTimeRef.current = now;
@@ -1067,6 +1132,10 @@ export function AudioController() {
     const soundCore = getSharedSoundCore();
     const activeAudio = playerState.mode === 'demo' ? (soundCore.getActiveElement() ?? dspAudioRef.current) : null;
 
+    if (isHidden && playerState.isPlaying && playerState.isMiniOpen && soundCore.state.isInitialized) {
+      void soundCore.resumeContext().catch(() => {});
+    }
+
     // Rule 2 & Single Clock Authority: advance narrative clock only when actively playing audible audio (freeze on pause/buffer/seek)
     const isActivelyAudible =
       playerState.isPlaying &&
@@ -1076,7 +1145,7 @@ export function AudioController() {
         (activeAudio !== null && !activeAudio.paused && !activeAudio.seeking && activeAudio.readyState >= 3));
 
     if (isActivelyAudible) {
-      clockTimeMsRef.current += RUNTIME_CONSTANTS.FRAME_BUDGET_MS;
+      clockTimeMsRef.current += isHidden ? deltaTimeMs : RUNTIME_CONSTANTS.FRAME_BUDGET_MS;
     }
 
     let timeMs = playerState.currentTimeMs;
@@ -1103,10 +1172,10 @@ export function AudioController() {
       const lastPoll = spotifyState.lastPollTimestamp;
       const baseProgress = spotifyState.spotifyProgressMs;
 
-      // Only extrapolate if Spotify is actively playing, has an active device, and poll is fresh (< 3000ms)
+      // Only extrapolate if Spotify is actively playing, has an active device, and poll is fresh (allow wider window when background timers throttle)
       if (playerState.isPlaying && spotifyState.hasActiveDevice && lastPoll > 0) {
         const elapsed = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - lastPoll;
-        if (elapsed < 3000) {
+        if (elapsed < 12_000) {
           timeMs = Math.min(
             playerState.durationMs,
             Math.max(0, Math.round(baseProgress + elapsed))
@@ -1206,6 +1275,48 @@ export function AudioController() {
             Number.isFinite(activeAudio.duration) && activeAudio.duration > 0
               ? activeAudio.duration * 1000
               : playerState.durationMs;
+          const djEntitled = isFeatureEntitledForCurrentIdentity('djFlowConsole');
+          const effPreset: DjMixPresetId = djEntitled ? playerState.flowPreset : 'fade';
+          const effBars: DjTransitionBars = djEntitled ? playerState.flowBars : 2;
+          const effSmartSkip = djEntitled ? playerState.flowSmartSkip : false;
+
+          if (
+            activeCf.requestedPreset !== effPreset ||
+            activeCf.requestedBars !== effBars ||
+            activeCf.requestedSmartSkip !== effSmartSkip
+          ) {
+            const updated = computeSmartDjTransition(
+              { ...activeCf.outgoingTrack, durationMs: trackDurMs },
+              activeCf.incomingTrack,
+              {
+                preset: effPreset,
+                bars: effBars,
+                smartSkip: effSmartSkip,
+                outgoingAlbumArt: playerState.currentTrack.albumArt,
+                incomingAlbumArt: activeCf.summary.incomingAlbumArt,
+              }
+            );
+            activeCf.requestedPreset = effPreset;
+            activeCf.requestedBars = effBars;
+            activeCf.requestedSmartSkip = effSmartSkip;
+            activeCf.cueOutMs = updated.cueOutMs;
+            activeCf.cueInMs = updated.cueInMs;
+            activeCf.rateIncoming = updated.rateIncoming;
+            activeCf.durationMs = resolveLiveCrossfadeDurationMs(trackDurMs, updated.durationMs);
+            activeCf.effectivePreset = updated.effectivePreset;
+            activeCf.summary = updated;
+            if (standbyEl && Math.abs((standbyEl.currentTime || 0) * 1000 - updated.cueInMs) > 600) {
+              try {
+                standbyEl.currentTime = updated.cueInMs / 1000;
+              } catch {}
+            }
+            playerState.setFlowLiveTelemetry({
+              status: 'ARMED',
+              progress: 0,
+              plan: activeCf.summary,
+            });
+          }
+
           const remainingMs = trackDurMs - timeMs;
           if (timeMs >= activeCf.cueOutMs || remainingMs <= activeCf.durationMs) {
             if (standbyEl && standbyEl.readyState >= 2) {
@@ -1328,13 +1439,18 @@ export function AudioController() {
             audioSrc: playerState.currentTrack.audioSrc,
           } as const);
 
+        const djEntitled = isFeatureEntitledForCurrentIdentity('djFlowConsole');
+        const effPreset: DjMixPresetId = djEntitled ? playerState.flowPreset : 'fade';
+        const effBars: DjTransitionBars = djEntitled ? playerState.flowBars : 2;
+        const effSmartSkip = djEntitled ? playerState.flowSmartSkip : false;
+
         const initialSummary = computeSmartDjTransition(
           { ...fromQTrack, durationMs: trackDurMs },
           next,
           {
-            preset: playerState.flowPreset,
-            bars: playerState.flowBars,
-            smartSkip: playerState.flowSmartSkip,
+            preset: effPreset,
+            bars: effBars,
+            smartSkip: effSmartSkip,
             outgoingAlbumArt: playerState.currentTrack.albumArt,
             incomingAlbumArt: next.albumArt,
           }
@@ -1342,7 +1458,7 @@ export function AudioController() {
 
         const armTriggerMs = Math.max(8_000, initialSummary.cueOutMs - DEFAULT_FLOW_PRESET.armLeadMs);
         if (timeMs < armTriggerMs && trackDurMs - timeMs > DEFAULT_FLOW_PRESET.armLeadMs) {
-          rafIdRef.current = requestAnimationFrame(syncLoop);
+          scheduleNextSyncTick(isHidden, keepRunningInBg, docPipWin);
           return;
         }
 
@@ -1417,19 +1533,30 @@ export function AudioController() {
               targetSlot,
               plan,
               effectivePreset: initialSummary.effectivePreset,
+              requestedPreset: effPreset,
+              requestedBars: effBars,
+              requestedSmartSkip: effSmartSkip,
+              outgoingTrack: { ...fromQTrack, durationMs: trackDurMs },
+              incomingTrack: next,
               cueOutMs: initialSummary.cueOutMs,
               cueInMs: initialSummary.cueInMs,
               rateIncoming: initialSummary.rateIncoming,
               summary: initialSummary,
             };
 
-            // Run live CORS probe + incoming audio waveform/drop-cue decode in parallel (never blocks UI)
+            const currentSrc =
+              fromQTrack.audioSrc || playerState.currentTrack.audioSrc || activeAudio.currentSrc || '';
+
+            // Run live CORS probe + dual-deck waveform/drop-cue decode in parallel (never blocks UI)
             void Promise.all([
               verifyStreamCorsForCrossfade(nextSrc),
               getCachedTrackAudioCues(next.id)?.source === 'decoded'
                 ? Promise.resolve(getCachedTrackAudioCues(next.id)!)
                 : probeTrackAudioCues(next, nextSrc).catch(() => null),
-            ]).then(([corsOk, decodedIncomingCues]) => {
+              currentSrc && getCachedTrackAudioCues(fromQTrack.id)?.source !== 'decoded'
+                ? probeTrackAudioCues({ ...fromQTrack, durationMs: trackDurMs }, currentSrc).catch(() => null)
+                : Promise.resolve(getCachedTrackAudioCues(fromQTrack.id) ?? null),
+            ]).then(([corsOk, decodedIncomingCues, decodedOutgoingCues]) => {
               const cf = crossfadeRef.current;
               const latest = usePlayerStore.getState();
               if (!cf || cf.outgoingTrackId !== outgoingTrackId || cf.incomingTrackId !== next.id || latest.currentTrack.id !== outgoingTrackId) {
@@ -1443,19 +1570,27 @@ export function AudioController() {
                 return;
               }
 
-              if (decodedIncomingCues) {
+              if (decodedIncomingCues || decodedOutgoingCues) {
+                const latestEntitled = isFeatureEntitledForCurrentIdentity('djFlowConsole');
+                const latestPreset: DjMixPresetId = latestEntitled ? latest.flowPreset : 'fade';
+                const latestBars: DjTransitionBars = latestEntitled ? latest.flowBars : 2;
+                const latestSkip = latestEntitled ? latest.flowSmartSkip : false;
                 const refined = computeSmartDjTransition(
                   { ...fromQTrack, durationMs: trackDurMs },
                   next,
                   {
-                    preset: latest.flowPreset,
-                    bars: latest.flowBars,
-                    smartSkip: latest.flowSmartSkip,
+                    preset: latestPreset,
+                    bars: latestBars,
+                    smartSkip: latestSkip,
+                    outgoingCues: decodedOutgoingCues,
                     incomingCues: decodedIncomingCues,
                     outgoingAlbumArt: latest.currentTrack.albumArt,
                     incomingAlbumArt: next.albumArt,
                   }
                 );
+                cf.requestedPreset = latestPreset;
+                cf.requestedBars = latestBars;
+                cf.requestedSmartSkip = latestSkip;
                 cf.cueOutMs = refined.cueOutMs;
                 cf.cueInMs = refined.cueInMs;
                 cf.rateIncoming = refined.rateIncoming;
@@ -1477,17 +1612,18 @@ export function AudioController() {
               standbyEl.muted = false;
               standbyEl.preload = 'auto';
               standbyEl.src = nextSrc;
-              const cueInSec = Math.max(0, cf.cueInMs / 1000);
               const applyCueSeek = () => {
-                if (cueInSec > 0.25) {
+                const activeTargetSec = Math.max(0, (crossfadeRef.current?.cueInMs ?? cf.cueInMs) / 1000);
+                if (activeTargetSec > 0.25 && Math.abs((standbyEl.currentTime || 0) - activeTargetSec) > 0.6) {
                   try {
-                    standbyEl.currentTime = cueInSec;
+                    standbyEl.currentTime = activeTargetSec;
                   } catch {}
                 }
               };
               applyCueSeek();
-              if (cueInSec > 0.25) {
+              if (cf.cueInMs > 250) {
                 standbyEl.addEventListener('loadedmetadata', applyCueSeek, { once: true });
+                standbyEl.addEventListener('canplay', applyCueSeek, { once: true });
               }
               if (typeof standbyEl.load === 'function') standbyEl.load();
               cf.status = 'ARMED';
@@ -1499,17 +1635,37 @@ export function AudioController() {
       }
     }
 
-    rafIdRef.current = requestAnimationFrame(syncLoop);
-  }, [cancelActiveCrossfade]);
+    scheduleNextSyncTick(isHidden, keepRunningInBg, docPipWin);
+  }, [cancelActiveCrossfade, scheduleNextSyncTick]);
 
   useEffect(() => {
-    rafIdRef.current = requestAnimationFrame(syncLoop);
-    return () => {
-      if (rafIdRef.current) {
-        cancelAnimationFrame(rafIdRef.current);
-      }
-    };
+    syncLoopRef.current = syncLoop;
   }, [syncLoop]);
+
+  useEffect(() => {
+    syncLoopRef.current = syncLoop;
+    rafIdRef.current = requestAnimationFrame(() => syncLoopRef.current());
+
+    // Immediately switch between foreground rAF and background PiP/timeout ticker on app switch or PiP toggle
+    const wakeLoop = () => {
+      cancelSyncLoopSchedules();
+      syncLoopRef.current();
+    };
+    document.addEventListener('visibilitychange', wakeLoop);
+    let prevMiniOpen = usePlayerStore.getState().isMiniOpen;
+    const unsubStore = usePlayerStore.subscribe((state) => {
+      if (state.isMiniOpen !== prevMiniOpen) {
+        prevMiniOpen = state.isMiniOpen;
+        wakeLoop();
+      }
+    });
+
+    return () => {
+      document.removeEventListener('visibilitychange', wakeLoop);
+      unsubStore();
+      cancelSyncLoopSchedules();
+    };
+  }, [syncLoop, cancelSyncLoopSchedules]);
 
   // Resilient audio event listeners
   const handleEnded = useCallback(

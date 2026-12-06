@@ -16,6 +16,7 @@ import {
 import { resolveNextPreloadTrack } from '@/engine/catalog/streamFallback';
 import { triggerHaptic } from '@/lib/haptics';
 import { playMechanicalClick } from '@/lib/soundFx';
+import { useAccountFeatureAccess } from '@/lib/account/entitlements';
 
 interface DjFlowDrawerProps {
   isOpen: boolean;
@@ -183,6 +184,7 @@ function DjWaveformStrip({
 }
 
 export function DjFlowDrawer({ isOpen, onClose }: DjFlowDrawerProps) {
+  const canUseDjMix = useAccountFeatureAccess('djFlowConsole');
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const durationMs = usePlayerStore((s) => s.durationMs || s.currentTrack.durationMs || 180_000);
   const queue = usePlayerStore((s) => s.queue);
@@ -225,20 +227,25 @@ export function DjFlowDrawer({ isOpen, onClose }: DjFlowDrawerProps) {
     [queue, queueIndex, repeatMode]
   );
 
-  // Warm decoded intro audio cue & waveform whenever drawer opens on any new track/artist
+  // Warm decoded audio cues for both current & next track whenever drawer opens
   useEffect(() => {
-    if (!isOpen || !nextTrack) return;
-    const nextSrc = nextTrack.audioSrc || nextTrack.stream?.streamUrl;
-    if (!nextSrc || nextTrack.stream?.requiresCORS === false) return;
-    if (getCachedTrackAudioCues(nextTrack.id)?.source === 'decoded') return;
+    if (!isOpen) return;
     let alive = true;
-    void probeTrackAudioCues(nextTrack, nextSrc).then((res) => {
-      if (alive && res) setCueRevision((v) => v + 1);
-    });
+    const targets: Array<{ track: typeof currentQTrack; src?: string }> = [
+      { track: currentQTrack, src: currentQTrack.audioSrc },
+      ...(nextTrack ? [{ track: nextTrack, src: nextTrack.audioSrc || nextTrack.stream?.streamUrl }] : []),
+    ];
+    for (const item of targets) {
+      if (!item.src || getCachedTrackAudioCues(item.track.id)?.source === 'decoded') continue;
+      if ('stream' in item.track && item.track.stream?.requiresCORS === false) continue;
+      void probeTrackAudioCues(item.track, item.src).then((res) => {
+        if (alive && res) setCueRevision((v) => v + 1);
+      });
+    }
     return () => {
       alive = false;
     };
-  }, [isOpen, nextTrack]);
+  }, [isOpen, currentQTrack, nextTrack]);
 
   const summary = useMemo(() => {
     void cueRevision;
@@ -280,6 +287,8 @@ export function DjFlowDrawer({ isOpen, onClose }: DjFlowDrawerProps) {
     const previewPosMs = Math.max(0, summary.cueOutMs - 2200);
     seekTo(previewPosMs);
   };
+
+  if (!canUseDjMix) return null;
 
   return (
     <AnimatePresence>

@@ -4,6 +4,7 @@ import { memo, useCallback, useEffect, useRef, useState, type KeyboardEvent } fr
 import { ArrowRight, ArrowUpRight, Play } from 'lucide-react';
 import type { GatekeepTrack } from '@/engine/types';
 import { SpotifyParser } from '@/engine/library/importer/SpotifyParser';
+import { detectPlatformUrl } from '@/engine/library/importer/PlatformExtractor';
 import { FlowPlanner } from '@/engine/nexus';
 import { useLibraryStore } from '@/stores/useLibraryStore';
 import { usePlayerStore } from '@/stores/usePlayerStore';
@@ -76,10 +77,10 @@ export const SearchDiscoveryDrawer = memo(function SearchDiscoveryDrawer({ isOpe
     if (next === 'Search') input.current?.focus();
   }
   function search(value: string) {
-    if (SpotifyParser.extractPlaylistId(value)) {
+    if (detectPlatformUrl(value) || SpotifyParser.extractPlaylistId(value)) {
       setTab('Migrate');
       setQuery('');
-      void useLibraryStore.getState().startImport('spotify_url', value.trim());
+      void useLibraryStore.getState().startImport('auto', value.trim());
     } else {
       setQuery(value);
       setTab(value.trim() ? 'Search' : 'Discover');

@@ -53,6 +53,7 @@ export function useMiniWindow() {
     setPipContainer(null);
     setMiniMode(null);
     setIsMiniOpen(false);
+    usePlayerStore.getState().setIsMiniOpen(false);
   }, []);
 
   const openCanvasVideoPip = useCallback(async (): Promise<boolean> => {
@@ -218,6 +219,7 @@ export function useMiniWindow() {
 
       setMiniMode('video-pip');
       setIsMiniOpen(true);
+      usePlayerStore.getState().setIsMiniOpen(true);
       return true;
     } catch {
       closeMini();
@@ -253,6 +255,7 @@ export function useMiniWindow() {
         setPipContainer(mountNode);
         setMiniMode('document-pip');
         setIsMiniOpen(true);
+        usePlayerStore.getState().setIsMiniOpen(true);
         return;
       } catch {
         // Fall through to Video PiP fallback
@@ -278,6 +281,7 @@ export function useMiniWindow() {
       setPipContainer(mountNode);
       setMiniMode('popup');
       setIsMiniOpen(true);
+      usePlayerStore.getState().setIsMiniOpen(true);
     }
   }, [isMiniOpen, closeMini, openCanvasVideoPip]);
 

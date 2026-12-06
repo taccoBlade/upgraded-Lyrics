@@ -15,11 +15,16 @@ import type {
 } from '@/engine/library/types';
 import type { GatekeepTrack } from '@/engine/types/track';
 import { CatalogMatcher } from '@/engine/library/matching';
+import { MonochromeProvider } from '@/engine/catalog/MonochromeProvider';
+import type { ICatalogProvider } from '@/engine/types/catalog';
+import { musicRequestHeaders } from '@/lib/account/client';
 import {
   SpotifyParser,
   ExportifyCsvParser,
   TextTracklistParser,
   JsonPlaylistParser,
+  detectPlatformUrl,
+  detectUnifiedInputFormat,
 } from '@/engine/library/importer';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
@@ -67,7 +72,7 @@ export interface LibraryState {
 
   // MIGRATE Actions
   startImport: (
-    type: 'spotify_url' | 'exportify_csv' | 'spotify_json' | 'text_list' | 'gatekeep_backup',
+    type: 'auto' | 'spotify_url' | 'platform_url' | 'exportify_csv' | 'spotify_json' | 'text_list' | 'gatekeep_backup',
     input: string | File, matchRecordings?: boolean
   ) => Promise<void>;
   cancelImport: () => void;
@@ -242,18 +247,192 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
     });
 
     try {
-      let rawPlaylist: RawImportPlaylist;
-
-      if (type === 'spotify_url') {
-        const urlStr = typeof input === 'string' ? input : '';
-        const playlistId = SpotifyParser.extractPlaylistId(urlStr);
-        if (!playlistId) {
-          throw new Error('Invalid Spotify playlist URL or URI. Please paste a valid playlist link.');
+      const extractPlatformPlaylist = async (
+        targetUrl: string
+      ): Promise<RawImportPlaylist> => {
+        const spotifyPlaylistId = SpotifyParser.extractPlaylistId(targetUrl);
+        if (spotifyPlaylistId) {
+          const token = useSpotifyStore.getState().accessToken;
+          if (token) {
+            try {
+              const apiResult = await SpotifyParser.fetchPlaylistWithToken(
+                spotifyPlaylistId,
+                token,
+                controller.signal
+              );
+              if (apiResult.tracks.length > 0) return apiResult;
+            } catch {
+              // Fall back seamlessly to public server extractor below when token expired/editorial
+            }
+          }
         }
 
-        const token = useSpotifyStore.getState().accessToken;
-        if (!token) throw new Error('Connect Spotify to import a link, or upload Playlist1.json from your Spotify account-data export.');
-        rawPlaylist = await SpotifyParser.fetchPlaylistWithToken(playlistId, token, controller.signal);
+        let headers: HeadersInit = { 'Content-Type': 'application/json' };
+        try {
+          headers = { 'Content-Type': 'application/json', ...(await musicRequestHeaders()) };
+        } catch {
+          // Proceed cleanly in dev mode; server enforces account auth when enabled
+        }
+
+        const res = await fetch('/api/migrate/extract', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ url: targetUrl }),
+          signal: controller.signal,
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          playlist?: RawImportPlaylist;
+          error?: string;
+        };
+        if (!res.ok || !data?.playlist?.tracks?.length) {
+          throw new Error(data?.error || 'Could not fetch tracks from this playlist link.');
+        }
+        return data.playlist;
+      };
+
+      const createLiveCatalogProvider = (): ICatalogProvider => {
+        const monochrome = new MonochromeProvider();
+        return {
+          id: 'migrate-catalog',
+          name: 'GATEKEEP Catalog',
+          capabilities: monochrome.capabilities,
+          search: async (opts) => {
+            const useVault = usePlayerStore.getState().isVaultLibraryEnabled;
+            const [primaryRes, vaultRes] = await Promise.all([
+              monochrome.search({ query: opts.query, limit: opts.limit, signal: opts.signal }),
+              useVault
+                ? monochrome
+                    .search({
+                      query: opts.query,
+                      limit: opts.limit,
+                      source: 'vault',
+                      signal: opts.signal,
+                    })
+                    .catch(() => null)
+                : Promise.resolve(null),
+            ]);
+            if (!vaultRes || vaultRes.tracks.length === 0) return primaryRes;
+            const seen = new Set<string>();
+            const merged = [...vaultRes.tracks, ...primaryRes.tracks].filter((t) => {
+              if (seen.has(t.id)) return false;
+              seen.add(t.id);
+              return true;
+            });
+            return { ...primaryRes, tracks: merged, total: merged.length };
+          },
+          getTrack: (id) => monochrome.getTrack(id),
+          resolveStream: (track) => monochrome.resolveStream(track),
+        };
+      };
+
+      let rawPlaylist: RawImportPlaylist;
+
+      if (type === 'auto') {
+        if (typeof input !== 'string') {
+          const text = await input.text();
+          const lower = input.name.toLowerCase();
+          if (lower.endsWith('.csv')) {
+            rawPlaylist = ExportifyCsvParser.parseCsv(
+              text,
+              input.name.replace(/\.[^/.]+$/, '') || 'Exportify Playlist'
+            );
+          } else if (lower.endsWith('.json')) {
+            rawPlaylist = JsonPlaylistParser.parseJson(
+              text,
+              input.name.replace(/\.[^/.]+$/, '') || 'Imported Playlist'
+            );
+          } else {
+            const fmt = detectUnifiedInputFormat(text);
+            if (fmt === 'csv') {
+              rawPlaylist = ExportifyCsvParser.parseCsv(text, 'Exportify Playlist');
+            } else if (fmt === 'json') {
+              rawPlaylist = JsonPlaylistParser.parseJson(text);
+            } else if (fmt === 'url') {
+              const found = detectPlatformUrl(text.trim());
+              if (!found) throw new Error('Unsupported or invalid playlist URL.');
+              rawPlaylist = await extractPlatformPlaylist(found.url);
+            } else {
+              rawPlaylist = TextTracklistParser.parseText(
+                text,
+                input.name.replace(/\.[^/.]+$/, '') || 'Imported Tracklist'
+              );
+            }
+          }
+        } else {
+          const fmt = detectUnifiedInputFormat(input);
+          if (fmt === 'json') {
+            rawPlaylist = JsonPlaylistParser.parseJson(input);
+          } else if (fmt === 'csv') {
+            rawPlaylist = ExportifyCsvParser.parseCsv(input);
+          } else if (fmt === 'url') {
+            const found = detectPlatformUrl(input.trim());
+            if (!found) throw new Error('Unsupported or invalid playlist URL.');
+            rawPlaylist = await extractPlatformPlaylist(found.url);
+          } else if (fmt === 'mixed_urls') {
+            const lines = input
+              .split(/\r?\n/)
+              .map((l) => l.trim())
+              .filter(Boolean);
+            const combinedTracks = [];
+            let firstTitle = '';
+            let coverArt: string | undefined;
+            const plainLines: string[] = [];
+
+            for (const line of lines.slice(0, 40)) {
+              const link = detectPlatformUrl(line);
+              if (link) {
+                try {
+                  const extracted = await extractPlatformPlaylist(link.url);
+                  if (!firstTitle) firstTitle = extracted.name;
+                  if (!coverArt) coverArt = extracted.coverArt;
+                  for (const t of extracted.tracks) {
+                    combinedTracks.push({
+                      ...t,
+                      originalPosition: combinedTracks.length,
+                    });
+                  }
+                } catch {
+                  // Continue extracting remaining links cleanly
+                }
+              } else {
+                plainLines.push(line);
+              }
+            }
+
+            if (plainLines.length > 0) {
+              const parsedPlain = TextTracklistParser.parseText(plainLines.join('\n'));
+              for (const t of parsedPlain.tracks) {
+                combinedTracks.push({
+                  ...t,
+                  originalPosition: combinedTracks.length,
+                });
+              }
+            }
+
+            if (combinedTracks.length === 0) {
+              throw new Error(
+                'Could not fetch tracks from those links. Ensure playlists are public or paste track names directly.'
+              );
+            }
+
+            rawPlaylist = {
+              name: lines.length === 1 && firstTitle ? firstTitle : 'Imported Mix',
+              coverArt,
+              tracks: combinedTracks,
+            };
+          } else {
+            rawPlaylist = TextTracklistParser.parseText(input);
+          }
+        }
+      } else if (type === 'spotify_url' || type === 'platform_url') {
+        const urlStr = typeof input === 'string' ? input.trim() : '';
+        const found = detectPlatformUrl(urlStr);
+        if (!found) {
+          throw new Error(
+            'Invalid playlist link. Paste a Spotify, YouTube, YouTube Music, Apple Music, JioSaavn, Deezer, Tidal, or SoundCloud URL.'
+          );
+        }
+        rawPlaylist = await extractPlatformPlaylist(found.url);
       } else if (type === 'exportify_csv') {
         const text = typeof input === 'string' ? input : await (input as File).text();
         rawPlaylist = ExportifyCsvParser.parseCsv(text, (input as File)?.name?.replace(/\.[^/.]+$/, '') || 'Exportify Playlist');
@@ -277,8 +456,8 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
       if(rawPlaylist.tracks.length>10000)throw new Error('Choose a playlist with at most 10,000 recordings.');
       const identity=JSON.stringify([rawPlaylist.sourceUrl||rawPlaylist.name,rawPlaylist.tracks.map(t=>[t.spotifyId,t.title,t.artist,t.album])]);
       const importId='import-'+Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(identity))),b=>b.toString(16).padStart(2,'0')).join('');
-      // Progressively match tracks using the weighted CatalogMatcher
-      const matcher = new CatalogMatcher();
+      // Match tracks using the live GATEKEEP catalog (Monochrome + optional Vault)
+      const matcher = new CatalogMatcher(createLiveCatalogProvider());
       const matchedTracks = matchRecordings ? await matcher.matchAll(rawPlaylist.tracks, {
         concurrency: 3,
         signal: controller.signal,
