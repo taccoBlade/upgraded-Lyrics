@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { BATHROOM_VIBES_TRACKS } from '@/data/demoTracks';
 import { MonochromeProvider, type MonochromeRelease } from '@/engine/catalog/MonochromeProvider';
+import { useAccountFeatureAccess } from '@/lib/account/entitlements';
+import { usePlayerStore } from '@/stores/usePlayerStore';
 import type { GatekeepTrack } from '@/engine/types';
 
 export const catalog = new MonochromeProvider();
@@ -52,6 +54,9 @@ export function useCatalogSelection(open: boolean, query: string, presetIndex: n
   const [paging, setPaging] = useState(false);
   const [pageError, setPageError] = useState(false);
   const [revision, setRevision] = useState(0);
+  const canUseVaultLibrary = useAccountFeatureAccess('vaultLibrary');
+  const isVaultLibraryEnabled = usePlayerStore((s) => s.isVaultLibraryEnabled);
+  const vaultActive = canUseVaultLibrary && isVaultLibraryEnabled;
   const request = useRef<AbortController | null>(null);
   const pageBusy = useRef(false);
 
@@ -66,9 +71,19 @@ export function useCatalogSelection(open: boolean, query: string, presetIndex: n
     setSelection(empty);
     async function search() {
       const { signal } = controller;
-      const terms = query ? [query] : presets[presetIndex].queries;
+      const terms = query ? [query] : vaultActive ? ['all'] : presets[presetIndex].queries;
       const monoResults = await Promise.allSettled(
-        terms.map((term) => catalog.search({ query: term, limit: query ? 24 : 8, signal }, true))
+        terms.map((term) =>
+          catalog.search(
+            {
+              query: term,
+              limit: vaultActive ? 36 : query ? 24 : 8,
+              source: vaultActive ? 'vault' : undefined,
+              signal,
+            },
+            true
+          )
+        )
       );
       if (signal.aborted) return;
       const found: Array<{ tracks: readonly GatekeepTrack[]; total: number; availabilityStatus?: string }> =
@@ -98,13 +113,14 @@ export function useCatalogSelection(open: boolean, query: string, presetIndex: n
         const albums = new Map<string, MonochromeRelease>();
         for (const rel of sortedReleases) {
           if (!albums.has(rel.id)) albums.set(rel.id, rel);
-          if (!query && albums.size >= 16) break;
+          if (!query && !vaultActive && albums.size >= 16) break;
         }
         const onlyDemoHits = [...mixed.values()].every((t) => t.provider === 'demo');
+        const singleSource = Boolean(query || vaultActive);
         setSelection({
-          tracks: query ? found[0].tracks : [...mixed.values()],
+          tracks: singleSource ? found[0].tracks : [...mixed.values()],
           albums: [...albums.values()],
-          total: query ? found[0].total : mixed.size,
+          total: singleSource ? found[0].total : mixed.size,
           local: onlyDemoHits && hasOfflineBanner,
         });
       }
@@ -112,19 +128,20 @@ export function useCatalogSelection(open: boolean, query: string, presetIndex: n
     }
     const timer = window.setTimeout(search, query ? 180 : 0);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [open, query, presetIndex, revision]);
+  }, [open, query, presetIndex, revision, vaultActive]);
 
   async function loadMore() {
     const signal = request.current?.signal;
-    if (!signal || signal.aborted || pageBusy.current || !query || selection.tracks.length >= selection.total) return;
+    if (!signal || signal.aborted || pageBusy.current || (!query && !vaultActive) || selection.tracks.length >= selection.total) return;
     pageBusy.current = true;
     setPaging(true);
     setPageError(false);
     try {
       const result = await catalog.search({
-        query,
+        query: query || 'all',
         offset: selection.tracks.length,
-        limit: 24,
+        limit: vaultActive ? 36 : 24,
+        source: vaultActive ? 'vault' : undefined,
         signal,
       }, true);
       if (!signal.aborted) {

@@ -156,10 +156,37 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
       phase: Math.random() * Math.PI * 2,
     }));
 
-    // Occasional delicate background meteors
+    // Occasional delicate background meteors & font/width memo cache
     let activeMeteor: BackgroundMeteor | null = null;
     let nextMeteorTime = performance.now() + 3500 + Math.random() * 4500;
     let lastTime = performance.now();
+    let lastStaticPaintKey = '';
+    const fontMeasureCache = new Map<string, string>();
+    const textWidthCache = new Map<string, number>();
+
+    const getCachedFont = (text: string, size: number, weight: number): string => {
+      const key = `${text}|${size}|${weight}`;
+      let font = fontMeasureCache.get(key);
+      if (!font) {
+        if (fontMeasureCache.size > 400) {
+          fontMeasureCache.clear();
+          textWidthCache.clear();
+        }
+        font = getCanvasFontForWord(text, 'constellation', size, weight);
+        fontMeasureCache.set(key, font);
+      }
+      return font;
+    };
+
+    const getCachedWidth = (text: string, font: string): number => {
+      const key = `${text}|${font}`;
+      let w = textWidthCache.get(key);
+      if (w === undefined) {
+        w = ctx.measureText(text).width;
+        textWidthCache.set(key, w);
+      }
+      return w;
+    };
 
     const handleVisibilityChange = () => {
       isTabVisible = !document.hidden;
@@ -170,9 +197,10 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
     const handleResize = () => {
       if (!canvas) return;
       const rect = canvas.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       canvas.width = Math.floor(rect.width * dpr);
       canvas.height = Math.floor(rect.height * dpr);
+      lastStaticPaintKey = '';
     };
 
     handleResize();
@@ -510,13 +538,21 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
       const rawTimeMs = snap ? snap.timeMs : store.currentTimeMs;
       const effectiveTimeMs = rawTimeMs + store.syncOffsetMs;
 
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const width = canvas.width / dpr;
       const height = canvas.height / dpr;
       const director = snap?.director;
       const dropTension = director?.dropTension ?? 0;
       const dropRelease = director?.dropRelease ?? 0;
       const outroProgress = director?.outroProgress ?? 0;
+      const isPlayingNow = snap ? snap.isPlaying : store.isPlaying;
+
+      const currentPalette = paletteRef.current;
+      const currentWords = wordsRef.current;
+      const currentNodes = nodesRef.current;
+      const isReduced = reducedMotionRef.current;
+      const isMobile = width < 640;
+      const nodeCount = currentNodes.length;
 
       const hwScene =
         store.isHiddenWorldsEnabled && isFeatureEntitledForCurrentIdentity('hiddenWorlds')
@@ -527,13 +563,29 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
             syncOffsetMs: store.syncOffsetMs,
             lyrics: store.lyrics,
             lyricsStatus: store.lyricsStatus,
-            viewport: { width, height, isMobile: width < 640 },
-            reducedMotion: reducedMotionRef.current,
-            isPlaying: snap ? snap.isPlaying : store.isPlaying,
+            viewport: { width, height, isMobile },
+            reducedMotion: isReduced,
+            isPlaying: isPlayingNow,
           })
         : null;
 
       const currentMode = hwScene ? hwScene.mode : 'LYRICS_ACTIVE';
+      const staticPaintKey = `${Math.round(effectiveTimeMs)}|${width}x${height}|${nodeCount}|${currentMode}|${currentPalette.starActive}`;
+      if (
+        !isPlayingNow &&
+        !activeMeteor &&
+        !exitingConstellationRef.current &&
+        dropTension === 0 &&
+        dropRelease === 0 &&
+        outroProgress === 0 &&
+        lastStaticPaintKey === staticPaintKey &&
+        now - enterStartTimeRef.current > 350
+      ) {
+        animationFrameId = requestAnimationFrame(render);
+        return;
+      }
+      lastStaticPaintKey = staticPaintKey;
+
       if (prevSceneModeRef.current === 'LYRICS_ACTIVE' && currentMode === 'GAP') {
         const srcNodes = prevNodesRef.current.length > 0 ? prevNodesRef.current : nodesRef.current;
         if (srcNodes.length > 0) {
@@ -558,15 +610,8 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
         ctx.translate(-width * 0.5, -height * 0.5);
       }
 
-      const currentPalette = paletteRef.current;
-      const currentWords = wordsRef.current;
-      const currentNodes = nodesRef.current;
-      const isReduced = reducedMotionRef.current;
-      const isMobile = width < 640;
-      const nodeCount = currentNodes.length;
-      const isPlayingNow = snap ? snap.isPlaying : store.isPlaying;
-
-      // 1. Ambient Deep Space Twinkling Starfield (pauses drift cleanly when track paused)
+      // 1. Ambient Deep Space Twinkling Starfield (fast fillRect sprites, pauses drift when paused)
+      ctx.fillStyle = currentPalette.starInactive;
       for (let i = 0; i < stars.length; i++) {
         const s = stars[i];
         if (!isReduced && isPlayingNow) {
@@ -576,11 +621,9 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
         const px = s.x * width;
         const py = s.y * height;
         const twinkle = isReduced || !isPlayingNow ? 0.85 : 0.6 + 0.4 * Math.sin(now * 0.0012 * s.twinkleSpeed + s.phase);
-        ctx.fillStyle = currentPalette.starInactive;
+        const d = s.size * 1.8;
         ctx.globalAlpha = s.baseOpacity * twinkle;
-        ctx.beginPath();
-        ctx.arc(px, py, s.size, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.fillRect(px - s.size * 0.9, py - s.size * 0.9, d, d);
       }
 
       // STELLAR Hidden World Cartography during gaps / instrumental / no timed lyrics
@@ -593,7 +636,7 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
 
       // Background Meteors
       if (!isReduced) {
-        if (!activeMeteor && now > nextMeteorTime) {
+        if (!activeMeteor && isPlayingNow && now > nextMeteorTime) {
           const angle = Math.PI * 0.25 + (Math.random() - 0.5) * (Math.PI * 0.35);
           const speed = 360 + Math.random() * 240;
           activeMeteor = {
@@ -699,7 +742,7 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
 
             if (ew && ew.text) {
               const ewText = cleanWordPunctuation(ew.text);
-              ctx.font = getCanvasFontForWord(ewText, 'constellation', isMobile ? 14 : 18, 500);
+              ctx.font = getCachedFont(ewText, isMobile ? 14 : 18, 500);
               ctx.fillStyle = '#FFFFFF';
               ctx.globalAlpha = 0.30 * exitAlpha;
               ctx.textAlign = 'center';
@@ -835,35 +878,35 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
           const popExpansion = 0.42 * Math.sin(popProgress * Math.PI) * Math.exp(-popProgress * 1.6);
           const popScale = 1.0 + popExpansion;
 
-          // Expanding Luminous Shockwave Ripple Ring on POP (smooth cubic decay)
+          // Expanding Luminous Shockwave Ripple Ring on POP (double-pass halo without shadowBlur)
           if (popProgress < 1.0) {
             const shockRadius = 6 + 28 * Math.sin(popProgress * Math.PI * 0.5);
             const shockAlpha = (1 - popProgress * popProgress) * 0.85 * enterAlpha * dissolveAlpha;
-            ctx.save();
+            ctx.strokeStyle = currentPalette.starActive;
+            ctx.lineWidth = 4.2 * (1 - popProgress);
+            ctx.globalAlpha = shockAlpha * 0.32;
+            ctx.beginPath();
+            ctx.arc(node.x, node.y, shockRadius, 0, Math.PI * 2);
+            ctx.stroke();
+
             ctx.strokeStyle = '#FFFFFF';
             ctx.lineWidth = 1.5 * (1 - popProgress);
-            ctx.shadowColor = currentPalette.starActive;
-            ctx.shadowBlur = 10;
             ctx.globalAlpha = shockAlpha;
             ctx.beginPath();
             ctx.arc(node.x, node.y, shockRadius, 0, Math.PI * 2);
             ctx.stroke();
-            ctx.restore();
 
             // Celestial stardust sparks drifting outward smoothly
-            ctx.save();
+            ctx.fillStyle = '#FFFFFF';
+            ctx.globalAlpha = (1 - popProgress) * 0.8 * enterAlpha * dissolveAlpha;
+            const sparkSize = 2.4 * (1 - popProgress * 0.4);
             for (let s = 0; s < 6; s++) {
               const sAngle = (s / 6) * Math.PI * 2 + (node.x % 10);
               const sDist = 10 + 22 * popProgress;
               const sx = node.x + Math.cos(sAngle) * sDist;
               const sy = node.y + Math.sin(sAngle) * sDist;
-              ctx.fillStyle = '#FFFFFF';
-              ctx.globalAlpha = (1 - popProgress) * 0.8 * enterAlpha * dissolveAlpha;
-              ctx.beginPath();
-              ctx.arc(sx, sy, 1.2 * (1 - popProgress * 0.4), 0, Math.PI * 2);
-              ctx.fill();
+              ctx.fillRect(sx - sparkSize * 0.5, sy - sparkSize * 0.5, sparkSize, sparkSize);
             }
-            ctx.restore();
           }
 
           // Active Star Radiant 8-Pointed Starburst (Smoothly breathing)
@@ -929,29 +972,33 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
 
             if (isActive) {
               const baseFontSize = isMobile ? 32 : 44;
-              ctx.font = getCanvasFontForWord(cleanText, 'constellation', baseFontSize, 700);
+              const activeFont = getCachedFont(cleanText, baseFontSize, 700);
+              ctx.font = activeFont;
               ctx.textAlign = 'center';
               ctx.textBaseline = isElevated ? 'bottom' : 'top';
               const textOffsetY = isElevated ? -(isMobile ? 24 : 30) : (isMobile ? 24 : 30);
 
-              ctx.shadowColor = 'rgba(255, 255, 255, 0.95)';
-              ctx.shadowBlur = 22;
+              const labelWidth = Math.min(getCachedWidth(cleanText, activeFont), width * 0.88);
+              const labelX = Math.max(labelWidth / 2 + 8, Math.min(width - labelWidth / 2 - 8, node.x));
+              // Dual-pass soft halo instead of expensive GPU shadowBlur
+              ctx.strokeStyle = currentPalette.starActive;
+              ctx.lineWidth = isMobile ? 5 : 7;
+              ctx.lineJoin = 'round';
+              ctx.globalAlpha = 0.24 * enterAlpha * dissolveAlpha;
+              ctx.strokeText(cleanText, labelX, node.y + textOffsetY, width * 0.88);
+
               ctx.fillStyle = '#FFFFFF';
               ctx.globalAlpha = 1.0 * enterAlpha * dissolveAlpha;
-              const labelWidth = Math.min(ctx.measureText(cleanText).width, width * 0.88);
-              const labelX = Math.max(labelWidth / 2 + 8, Math.min(width - labelWidth / 2 - 8, node.x));
               ctx.fillText(cleanText, labelX, node.y + textOffsetY, width * 0.88);
             } else if (isVisited) {
               const fontSize = isMobile ? 13 : 15;
-              ctx.font = getCanvasFontForWord(cleanText, 'constellation', fontSize, 500);
+              ctx.font = getCachedFont(cleanText, fontSize, 500);
               ctx.textAlign = 'center';
               ctx.textBaseline = isElevated ? 'bottom' : 'top';
               const textOffsetY = isElevated ? -(isMobile ? 12 : 16) : (isMobile ? 12 : 16);
 
-              ctx.shadowColor = 'rgba(255, 255, 255, 0.4)';
-              ctx.shadowBlur = 6;
-              ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
-              ctx.globalAlpha = 0.82 * enterAlpha * dissolveAlpha;
+              ctx.fillStyle = 'rgba(255, 255, 255, 0.84)';
+              ctx.globalAlpha = 0.84 * enterAlpha * dissolveAlpha;
               ctx.fillText(cleanText, node.x, node.y + textOffsetY);
             } else if (isFuture) {
               // Future lyrics remain hidden until vocal onset arrival

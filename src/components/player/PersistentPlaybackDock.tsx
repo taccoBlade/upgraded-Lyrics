@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { usePlayerStore, DEFAULT_SYNC_OFFSET_MS } from '@/stores/usePlayerStore';
+import { usePlayerStore, DEFAULT_SYNC_OFFSET_MS, type VisualizerMode } from '@/stores/usePlayerStore';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
 import { useFullscreen } from '@/hooks/useFullscreen';
 import { triggerHaptic } from '@/lib/haptics';
@@ -37,10 +37,22 @@ import { useMiniWindow } from '@/components/mini/useMiniWindow';
 import { MiniLyricsPortal } from '@/components/mini/MiniLyricsPortal';
 import dockStyles from './PersistentPlaybackDock.module.css';
 
-// Isolated Elapsed Time Display: only this micro-component re-renders on 10 Hz time ticks
+function formatSec(sec: number): string {
+  const safeSec = Math.max(0, sec);
+  const m = Math.floor(safeSec / 60);
+  const s = Math.floor(safeSec % 60);
+  return `${m}:${s.toString().padStart(2, '0')}`;
+}
+
+function formatTime(totalSec: number): string {
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return `${m}:${s.toString().padStart(2, '0')}`;
+}
+
+// Isolated Elapsed Time Display: only this micro-component re-renders on 1 Hz sec ticks
 const DockElapsedTime = React.memo(function DockElapsedTime({ totalTime }: { totalTime: string }) {
-  const currentTimeMs = usePlayerStore((s) => s.currentTimeMs);
-  const currentSec = Math.floor(currentTimeMs / 1000);
+  const currentSec = usePlayerStore((s) => Math.floor(s.currentTimeMs / 1000));
   const m = Math.floor(currentSec / 60);
   const s = currentSec % 60;
   const elapsed = `${m}:${s.toString().padStart(2, '0')}`;
@@ -51,6 +63,148 @@ const DockElapsedTime = React.memo(function DockElapsedTime({ totalTime }: { tot
       <span className="text-neutral-600">/</span>
       <span className="text-neutral-400 tabular-nums">{totalTime}</span>
     </span>
+  );
+});
+
+// Isolated Collapsed Pill Progress: prevents 10 Hz parent dock re-renders when HUD is hidden
+const DockCollapsedProgress = React.memo(function DockCollapsedProgress({ durationMs }: { durationMs: number }) {
+  const currentTimeMs = usePlayerStore((s) => s.currentTimeMs);
+  const progressPct = durationMs > 0 ? Math.max(0, Math.min(100, (currentTimeMs / durationMs) * 100)) : 0;
+
+  return (
+    <>
+      <svg
+        className="pointer-events-none absolute -inset-x-3.5 -inset-y-1.5 w-[calc(100%+1.75rem)] h-[calc(100%+0.75rem)] overflow-visible"
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id="collapsed-loop-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#10B981" />
+            <stop offset="100%" stopColor="#1DB954" />
+          </linearGradient>
+        </defs>
+        <rect
+          x="1"
+          y="1"
+          width="calc(100% - 2px)"
+          height="calc(100% - 2px)"
+          rx="20"
+          ry="20"
+          fill="none"
+          stroke="rgba(255,255,255,0.08)"
+          strokeWidth="1.5"
+        />
+        <rect
+          x="1"
+          y="1"
+          width="calc(100% - 2px)"
+          height="calc(100% - 2px)"
+          rx="20"
+          ry="20"
+          fill="none"
+          stroke="url(#collapsed-loop-grad)"
+          strokeWidth="1.75"
+          strokeLinecap="round"
+          pathLength={1}
+          strokeDasharray="1"
+          strokeDashoffset={1 - progressPct / 100}
+          style={{ transition: 'stroke-dashoffset 120ms linear' }}
+        />
+      </svg>
+
+      <span className="text-[10px] font-mono tabular-nums text-neutral-300 min-w-[2.2rem] text-right">
+        {formatSec(Math.floor(currentTimeMs / 1000))}
+      </span>
+    </>
+  );
+});
+
+const DockCollapsedRemaining = React.memo(function DockCollapsedRemaining({ durationSec }: { durationSec: number }) {
+  const currentSec = usePlayerStore((s) => Math.floor(s.currentTimeMs / 1000));
+  return (
+    <span className="text-[10px] font-mono tabular-nums text-neutral-400 min-w-[2.5rem] text-left">
+      -{formatSec(Math.max(0, durationSec - currentSec))}
+    </span>
+  );
+});
+
+// Isolated Scrubber Fill Bar: only this bar updates on 10 Hz currentTimeMs ticks
+const DockScrubberFill = React.memo(function DockScrubberFill({
+  durationMs,
+  isDraggingScrubber,
+  hoverTimeMs,
+}: {
+  durationMs: number;
+  isDraggingScrubber: boolean;
+  hoverTimeMs: number | null;
+}) {
+  const currentTimeMs = usePlayerStore((s) => s.currentTimeMs);
+  const displayedTimeMs = isDraggingScrubber && hoverTimeMs !== null ? hoverTimeMs : currentTimeMs;
+  const progressPct = durationMs > 0 ? Math.max(0, Math.min(100, (displayedTimeMs / durationMs) * 100)) : 0;
+
+  return (
+    <div
+      className="h-full bg-gradient-to-r from-emerald-500 to-[#1DB954] shadow-[0_0_12px_#1DB954] rounded-full"
+      style={{
+        width: `${progressPct}%`,
+        transition: isDraggingScrubber ? 'none' : 'width 80ms linear',
+      }}
+    />
+  );
+});
+
+// Isolated Scrubber Companion Icon: avoids re-rendering full dock for companion position updates
+const DockScrubberCompanion = React.memo(function DockScrubberCompanion({
+  durationMs,
+  isDraggingScrubber,
+  hoverTimeMs,
+  visualizerMode,
+}: {
+  durationMs: number;
+  isDraggingScrubber: boolean;
+  hoverTimeMs: number | null;
+  visualizerMode: VisualizerMode;
+}) {
+  const currentTimeMs = usePlayerStore((s) => s.currentTimeMs);
+  const displayedTimeMs = isDraggingScrubber && hoverTimeMs !== null ? hoverTimeMs : currentTimeMs;
+  const progressPct = durationMs > 0 ? Math.max(0, Math.min(100, (displayedTimeMs / durationMs) * 100)) : 0;
+
+  return (
+    <div
+      className="absolute -top-2.5 pointer-events-none z-30 flex items-center justify-center select-none"
+      style={{
+        left: `calc(16px + (100% - 32px) * ${progressPct / 100})`,
+        transform: 'translateX(-50%)',
+        transition: isDraggingScrubber ? 'none' : 'left 80ms linear',
+      }}
+    >
+      {visualizerMode === 'overworld' && (
+        <svg viewBox="0 0 16 16" className="w-4 h-4 drop-shadow-[0_0_8px_#FBBF24]" fill="none">
+          <rect x="7" y="1" width="2" height="2" fill="#FEF08A" />
+          <rect x="6" y="3" width="4" height="2" fill="#FDE047" />
+          <rect x="1" y="5" width="14" height="2" fill="#FACC15" />
+          <rect x="2" y="7" width="12" height="2" fill="#EAB308" />
+          <rect x="4" y="9" width="8" height="2" fill="#CA8A04" />
+          <rect x="3" y="11" width="3" height="3" fill="#A16207" />
+          <rect x="10" y="11" width="3" height="3" fill="#A16207" />
+        </svg>
+      )}
+
+      {visualizerMode === 'constellation' && (
+        <svg viewBox="0 0 24 24" className="w-4 h-4 drop-shadow-[0_0_8px_#FFFFFF]" fill="none">
+          <path d="M12 0L13.8 8.8L24 12L13.8 15.2L12 24L10.2 15.2L0 12L10.2 8.8Z" fill="#FFFFFF" />
+          <circle cx="12" cy="12" r="2.4" fill="#E2B857" />
+        </svg>
+      )}
+
+      {visualizerMode === 'spotify-card-3d' && (
+        <svg viewBox="0 0 24 16" className="w-5 h-3.5 drop-shadow-[0_0_8px_rgba(255,255,255,0.7)]" fill="none">
+          <path d="M2 14L10 6L18 8L22 2" stroke="#E2E8F0" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+          <rect x="17" y="7" width="4" height="3" rx="1" fill="#38BDF8" />
+          <circle cx="21" cy="10" r="1.2" fill="#F43F5E" />
+        </svg>
+      )}
+    </div>
   );
 });
 
@@ -138,7 +292,6 @@ const StreamFormat = React.memo(function StreamFormat({ src }: { src?: string })
 
 export function PersistentPlaybackDock() {
   const currentTrack = usePlayerStore((s) => s.currentTrack);
-  const currentTimeMs = usePlayerStore((s) => s.currentTimeMs);
   const durationMs = usePlayerStore((s) => s.durationMs || s.currentTrack.durationMs || 1000);
   const durationSec = Math.floor(durationMs / 1000);
   const visualizerMode = usePlayerStore((s) => s.visualizerMode);
@@ -235,13 +388,6 @@ export function PersistentPlaybackDock() {
     }
   };
 
-  const formatSec = (sec: number) => {
-    const safeSec = Math.max(0, sec);
-    const m = Math.floor(safeSec / 60);
-    const s = Math.floor(safeSec % 60);
-    return `${m}:${s.toString().padStart(2, '0')}`;
-  };
-
   // Sync Delay popover & narrow-viewport overflow menu state
   const [isSyncPopoverOpen, setIsSyncPopoverOpen] = useState(false);
   const [isOverflowOpen, setIsOverflowOpen] = useState(false);
@@ -294,7 +440,7 @@ export function PersistentPlaybackDock() {
     triggerHaptic('light');
     if (mode === 'spotify') {
       const spotify = useSpotifyStore.getState();
-      if (!isPlaying && (!spotify.hasActiveDevice || currentTimeMs === 0) && currentTrack.spotifyUri) {
+      if (!isPlaying && (!spotify.hasActiveDevice || usePlayerStore.getState().currentTimeMs === 0) && currentTrack.spotifyUri) {
         await spotify.playTrackUri(currentTrack.spotifyUri);
       } else {
         await executePlaybackCommand(isPlaying ? 'pause' : 'play');
@@ -359,15 +505,6 @@ export function PersistentPlaybackDock() {
     } else {
       pollCurrentlyPlaying();
     }
-  };
-
-  const displayedTimeMs = isDraggingScrubber && hoverTimeMs !== null ? hoverTimeMs : currentTimeMs;
-  const progressPct = durationMs > 0 ? Math.max(0, Math.min(100, (displayedTimeMs / durationMs) * 100)) : 0;
-
-  const formatTime = (totalSec: number) => {
-    const m = Math.floor(totalSec / 60);
-    const s = totalSec % 60;
-    return `${m}:${s.toString().padStart(2, '0')}`;
   };
 
   const totalTime = formatTime(durationSec);
@@ -522,7 +659,7 @@ export function PersistentPlaybackDock() {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.92, y: 6 }}
               transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-              className="pointer-events-auto relative bg-black/70 backdrop-blur-2xl border rounded-full border-white/15 px-3.5 py-1.5 shadow-[0_16px_50px_rgba(0,0,0,0.85)] winter-frost-subtle"
+              className="pointer-events-auto relative bg-black/75 backdrop-blur-md border rounded-full border-white/15 px-3.5 py-1.5 shadow-[0_16px_50px_rgba(0,0,0,0.85)] winter-frost-subtle"
             >
               <AmbientUnderglow
                 subtle
@@ -531,49 +668,7 @@ export function PersistentPlaybackDock() {
                 lineInsetClass="inset-x-6"
               />
               <div className="relative flex items-center gap-2.5">
-                {/* 1-Loop Perimeter Song Progress Tracker */}
-                <svg
-                  className="pointer-events-none absolute -inset-x-3.5 -inset-y-1.5 w-[calc(100%+1.75rem)] h-[calc(100%+0.75rem)] overflow-visible"
-                  aria-hidden="true"
-                >
-                  <defs>
-                    <linearGradient id="collapsed-loop-grad" x1="0%" y1="0%" x2="100%" y2="0%">
-                      <stop offset="0%" stopColor="#10B981" />
-                      <stop offset="100%" stopColor="#1DB954" />
-                    </linearGradient>
-                  </defs>
-                  <rect
-                    x="1"
-                    y="1"
-                    width="calc(100% - 2px)"
-                    height="calc(100% - 2px)"
-                    rx="20"
-                    ry="20"
-                    fill="none"
-                    stroke="rgba(255,255,255,0.08)"
-                    strokeWidth="1.5"
-                  />
-                  <rect
-                    x="1"
-                    y="1"
-                    width="calc(100% - 2px)"
-                    height="calc(100% - 2px)"
-                    rx="20"
-                    ry="20"
-                    fill="none"
-                    stroke="url(#collapsed-loop-grad)"
-                    strokeWidth="1.75"
-                    strokeLinecap="round"
-                    pathLength={1}
-                    strokeDasharray="1"
-                    strokeDashoffset={1 - progressPct / 100}
-                    style={{ transition: 'stroke-dashoffset 120ms linear' }}
-                  />
-                </svg>
-
-                <span className="text-[10px] font-mono tabular-nums text-neutral-300 min-w-[2.2rem] text-right">
-                  {formatSec(Math.floor(displayedTimeMs / 1000))}
-                </span>
+                <DockCollapsedProgress durationMs={durationMs} />
 
                 <button
                   type="button"
@@ -601,9 +696,7 @@ export function PersistentPlaybackDock() {
                   <SkipForward size={13} />
                 </button>
 
-                <span className="text-[10px] font-mono tabular-nums text-neutral-400 min-w-[2.5rem] text-left">
-                  -{formatSec(Math.max(0, durationSec - Math.floor(displayedTimeMs / 1000)))}
-                </span>
+                <DockCollapsedRemaining durationSec={durationSec} />
               </div>
             </motion.div>
           ) : !hasSelectedTrack ? (
@@ -615,7 +708,7 @@ export function PersistentPlaybackDock() {
               exit={{ opacity: 0, scale: 0.95, y: 6 }}
               transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
               onClick={handleIdleClick}
-              className="pointer-events-auto relative bg-black/70 backdrop-blur-2xl border rounded-2xl border-white/15 px-4 py-2 shadow-[0_16px_50px_rgba(0,0,0,0.85)] winter-frost flex items-center gap-3 cursor-pointer group"
+              className="pointer-events-auto relative bg-black/75 backdrop-blur-md border rounded-2xl border-white/15 px-4 py-2 shadow-[0_16px_50px_rgba(0,0,0,0.85)] winter-frost flex items-center gap-3 cursor-pointer group"
             >
               <AmbientUnderglow
                 subtle={false}
@@ -649,7 +742,7 @@ export function PersistentPlaybackDock() {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.97, y: 6 }}
               transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-              className="pointer-events-auto w-full relative bg-black/70 backdrop-blur-2xl border rounded-2xl border-white/15 px-3 py-1.5 sm:px-3 sm:py-2 shadow-[0_16px_50px_rgba(0,0,0,0.85)] winter-frost"
+              className="pointer-events-auto w-full relative bg-black/75 backdrop-blur-md border rounded-2xl border-white/15 px-3 py-1.5 sm:px-3 sm:py-2 shadow-[0_16px_50px_rgba(0,0,0,0.85)] winter-frost"
             >
               <AmbientUnderglow
                 subtle={false}
@@ -672,12 +765,10 @@ export function PersistentPlaybackDock() {
                     {isBuffering && mode === 'demo' ? (
                         <div className="h-full w-full bg-neutral-500 rounded-full" />
                     ) : (
-                      <div
-                        className="h-full bg-gradient-to-r from-emerald-500 to-[#1DB954] shadow-[0_0_12px_#1DB954] rounded-full"
-                        style={{
-                          width: `${progressPct}%`,
-                          transition: isDraggingScrubber ? 'none' : 'width 80ms linear',
-                        }}
+                      <DockScrubberFill
+                        durationMs={durationMs}
+                        isDraggingScrubber={isDraggingScrubber}
+                        hoverTimeMs={hoverTimeMs}
                       />
                     )}
                   </div>
@@ -696,81 +787,15 @@ export function PersistentPlaybackDock() {
                 </div>
 
                 {/* Theme-Specific 60fps Ultra-Smooth Scrubber Companion */}
-                {(visualizerMode === 'abyssal-trench' ||
-                  visualizerMode === 'overworld' ||
+                {(visualizerMode === 'overworld' ||
                   visualizerMode === 'constellation' ||
                   visualizerMode === 'spotify-card-3d') && (
-                  <motion.div
-                    className="absolute -top-2.5 pointer-events-none z-30 flex items-center justify-center select-none"
-                    style={{
-                      left: `calc(16px + (100% - 32px) * ${progressPct / 100})`,
-                      transform: 'translateX(-50%)',
-                      transition: isDraggingScrubber ? 'none' : 'left 80ms linear',
-                    }}
-                    animate={{
-                      rotate: [-4, 4, -4],
-                    }}
-                    transition={{
-                      repeat: Infinity,
-                      duration: 2.5,
-                      ease: 'easeInOut',
-                    }}
-                  >
-                    {visualizerMode === 'abyssal-trench' && (
-                      /* Bioluminescent Swimming Dolphin (Abyssal Trench exclusive) */
-                      <svg
-                        viewBox="0 0 28 16"
-                        className="w-5 h-3.5 drop-shadow-[0_0_8px_rgba(0,240,255,0.9)] filter"
-                        fill="none"
-                        xmlns="http://www.w3.org/2000/svg"
-                      >
-                        <path
-                          d="M1 8.5C3.5 5.5 8 3.5 13.5 3.5C18.5 3.5 22 5.5 24.5 4.5C26 4 27.5 2.5 28 2C27.5 4.5 26 6.5 24 7.5C26 8.5 27.5 9 28 9C26 9.5 23.5 8 21.5 8C17.5 8 13.5 11 9 13C6 14.5 3 12 1 8.5Z"
-                          fill="url(#dolphin-glow-grad)"
-                        />
-                        <path d="M14 3.5C13.5 1.5 15 0.5 16 0.5C16 1.8 15.2 3.2 14 3.5Z" fill="#A5F3FC" />
-                        <path d="M9.5 8.5C8.5 10 7.5 11 6.5 11C7.2 10 8.2 9 9.5 8.5Z" fill="#38BDF8" />
-                        <circle cx="23" cy="5.5" r="0.6" fill="#02080E" />
-                        <defs>
-                          <linearGradient id="dolphin-glow-grad" x1="1" y1="2" x2="28" y2="13" gradientUnits="userSpaceOnUse">
-                            <stop stopColor="#F0FDF4" />
-                            <stop offset="0.35" stopColor="#38BDF8" />
-                            <stop offset="1" stopColor="#0284C7" />
-                          </linearGradient>
-                        </defs>
-                      </svg>
-                    )}
-
-                    {visualizerMode === 'overworld' && (
-                      /* 8-Bit Glowing Gold Pixel Star (Last Save exclusive) */
-                      <svg viewBox="0 0 16 16" className="w-4 h-4 drop-shadow-[0_0_8px_#FBBF24]" fill="none">
-                        <rect x="7" y="1" width="2" height="2" fill="#FEF08A" />
-                        <rect x="6" y="3" width="4" height="2" fill="#FDE047" />
-                        <rect x="1" y="5" width="14" height="2" fill="#FACC15" />
-                        <rect x="2" y="7" width="12" height="2" fill="#EAB308" />
-                        <rect x="4" y="9" width="8" height="2" fill="#CA8A04" />
-                        <rect x="3" y="11" width="3" height="3" fill="#A16207" />
-                        <rect x="10" y="11" width="3" height="3" fill="#A16207" />
-                      </svg>
-                    )}
-
-                    {visualizerMode === 'constellation' && (
-                      /* Shimmering Celestial Needle Star Point (Heaven in Morse exclusive) */
-                      <svg viewBox="0 0 24 24" className="w-4 h-4 drop-shadow-[0_0_10px_#FFFFFF]" fill="none">
-                        <path d="M12 0L13.8 8.8L24 12L13.8 15.2L12 24L10.2 15.2L0 12L10.2 8.8Z" fill="#FFFFFF" />
-                        <circle cx="12" cy="12" r="2.4" fill="#E2B857" className="animate-pulse" />
-                      </svg>
-                    )}
-
-                    {visualizerMode === 'spotify-card-3d' && (
-                      /* Turntable Stylus Head Tracking Grooves (Needle Kiss exclusive) */
-                      <svg viewBox="0 0 24 16" className="w-5 h-3.5 drop-shadow-[0_0_8px_rgba(255,255,255,0.7)]" fill="none">
-                        <path d="M2 14L10 6L18 8L22 2" stroke="#E2E8F0" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                        <rect x="17" y="7" width="4" height="3" rx="1" fill="#38BDF8" />
-                        <circle cx="21" cy="10" r="1.2" fill="#F43F5E" />
-                      </svg>
-                    )}
-                  </motion.div>
+                  <DockScrubberCompanion
+                    durationMs={durationMs}
+                    isDraggingScrubber={isDraggingScrubber}
+                    hoverTimeMs={hoverTimeMs}
+                    visualizerMode={visualizerMode}
+                  />
                 )}
 
                 <div className={`${dockStyles.dockContainer} mt-0.5`}>

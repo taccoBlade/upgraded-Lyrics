@@ -137,10 +137,13 @@ export class SourceResolver {
         }
 
         const allowRelative = providerId === 'demo';
+        const allowRelativeVault =
+          (providerId === 'vault' || track.provider === 'vault' || providerId === 'monochrome') &&
+          stream.streamUrl.startsWith('/api/vault/');
         const securityCheck = validateExternalMediaUrl(
           stream.streamUrl,
           adapter.descriptor.allowedMediaHosts,
-          { allowRelativeDemo: allowRelative }
+          { allowRelativeDemo: allowRelative, allowRelativeVault }
         );
         if (!securityCheck.valid) {
           this.diagnostics?.recordEvent({

@@ -2,6 +2,8 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { detectAudioFormat, parseAudioMetadataFromBytes } from './audioMetadata';
 import { getVaultRootFolderIds, GoogleDriveAdapter } from './googleDriveAdapter';
 import { runVaultRecursiveIndex } from './indexer';
+import { fetchAllVaultRows } from './supabaseAdmin';
+import { runVaultFlowBackfill } from './flowAnalyzer';
 
 export interface VaultIncrementalSyncReport {
   mode: 'full_bootstrap' | 'incremental_changes';
@@ -69,9 +71,17 @@ export async function runVaultIncrementalSync(): Promise<VaultIncrementalSyncRep
   let newStartPageToken = pageToken;
 
   // Build known folder set from indexed tracks + roots so changes outside GATEKEEP_VAULT are ignored
-  const { data: existingRows } = await supabase
-    .from('vault_tracks')
-    .select('storage_file_id, storage_parent_id, md5_checksum');
+  const existingRows = await fetchAllVaultRows<{
+    storage_file_id: string;
+    storage_parent_id: string | null;
+    md5_checksum: string | null;
+  }>((from, to) =>
+    supabase
+      .from('vault_tracks')
+      .select('storage_file_id, storage_parent_id, md5_checksum')
+      .order('id', { ascending: true })
+      .range(from, to)
+  );
   const knownFileIds = new Set((existingRows ?? []).map((r) => r.storage_file_id));
   const knownFolders = new Set<string>([
     ...rootIds,
@@ -184,6 +194,10 @@ export async function runVaultIncrementalSync(): Promise<VaultIncrementalSyncRep
 
     if (res.newStartPageToken) newStartPageToken = res.newStartPageToken;
     cursor = res.nextPageToken;
+  }
+
+  if (upsertedCount > 0) {
+    await runVaultFlowBackfill(supabase, { onlyPending: true });
   }
 
   const { count } = await supabase

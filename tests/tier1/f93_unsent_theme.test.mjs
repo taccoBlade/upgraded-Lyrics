@@ -123,6 +123,14 @@ suite('Tier 1 (F93): UNSENT. Conversational Lyrics Theme', () => {
     expect(cssSrc).toContain('max-aspect-ratio: 4 / 5');
     expect(cssSrc).toContain('animation-play-state: paused');
     expect(cssSrc).toContain('prefers-reduced-motion: reduce');
+    expect(cssSrc).toContain('flex-shrink: 0');
     expect(fs.existsSync(path.join(process.cwd(), 'public/themes/previews/unsent.svg'))).toBe(true);
+
+    const unsentSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/components/visualizer/themes/UnsentTheme.tsx'),
+      'utf8'
+    );
+    expect(unsentSrc.includes('inner.scrollHeight - vp.clientHeight')).toBe(false);
+    expect(unsentSrc.includes('(-scrollYRef.current)')).toBe(false);
   });
 });

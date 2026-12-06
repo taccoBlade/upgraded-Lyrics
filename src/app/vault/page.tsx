@@ -67,7 +67,13 @@ export default function VaultDiagnosticsPage() {
     const headers = await authHeaders();
     const res = await fetch('/api/vault/admin', { headers, cache: 'no-store' });
     if (!res.ok) {
-      setError(res.status === 403 ? 'Forbidden: Owner access only.' : `HTTP ${res.status}`);
+      setError(
+        res.status === 401
+          ? 'Sign in with your owner account on / to access Vault admin controls.'
+          : res.status === 403
+            ? 'Forbidden: Owner access only.'
+            : `HTTP ${res.status}`
+      );
       return;
     }
     setData((await res.json()) as VaultDiagnostics);
@@ -113,6 +119,14 @@ export default function VaultDiagnosticsPage() {
             className="px-4 py-2 text-sm border border-[#3257FF] text-white hover:bg-[#3257FF]/20 disabled:opacity-40"
           >
             {busy === 'sync' ? 'Syncing...' : 'Incremental Sync'}
+          </button>
+          <button
+            type="button"
+            disabled={Boolean(busy)}
+            onClick={() => void runAction({ action: 'analyze_flow' }, 'analyze')}
+            className="px-4 py-2 text-sm border border-emerald-400/50 text-emerald-200 hover:bg-emerald-500/15 disabled:opacity-40"
+          >
+            {busy === 'analyze' ? 'Analyzing...' : 'Analyze FLOW'}
           </button>
           <button
             type="button"

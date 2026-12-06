@@ -32,9 +32,7 @@ export type VisualizerMode =
   | 'js-terminal'
   | 'thermal-flir'
   | 'void'
-  | 'riot-zone'
   | 'xerox-89'
-  | 'abyssal-trench'
   | 'type-garden'
   | 'depth-flow'
   | 'unsent';
@@ -45,11 +43,9 @@ export const THEME_MODES: VisualizerMode[] = [
   'thermal-flir',
   'swiss-editorial',
   'void',
-  'riot-zone',
   'spotify-card-3d',
   'xerox-89',
   'overworld',
-  'abyssal-trench',
   'type-garden',
   'depth-flow',
   'unsent',
@@ -296,6 +292,8 @@ export interface PlayerState {
   isThermalAlbumArtMode: boolean;
   isOledProtocol: boolean;
   isSnowVisible: boolean;
+  isFlowEnabled: boolean;
+  isVaultLibraryEnabled: boolean;
   isMomentsDrawerOpen: boolean;
   activeMomentLoop: { id: string; startMs: number; endMs: number } | null;
 
@@ -327,7 +325,7 @@ export interface PlayerState {
   setHiddenWorldsEnabled: (enabled: boolean) => void;
   selectDemoTrack: (index: number) => void;
   loadCustomTrack: (track: DemoTrack) => void;
-  nextTrack: () => void;
+  nextTrack: (options?: { seamlessHandover?: boolean; incomingTimeMs?: number }) => void;
   prevTrack: () => void;
   seekTo: (timeMs: number) => void;
   clearSeekTarget: () => void;
@@ -344,6 +342,10 @@ export interface PlayerState {
   toggleOledProtocol: () => void;
   setIsSnowVisible: (visible: boolean) => void;
   toggleSnow: () => void;
+  setIsFlowEnabled: (enabled: boolean) => void;
+  toggleFlow: () => void;
+  setIsVaultLibraryEnabled: (enabled: boolean) => void;
+  toggleVaultLibrary: () => void;
   setIsMomentsDrawerOpen: (open: boolean) => void;
   toggleMomentsDrawer: () => void;
   setActiveMomentLoop: (loop: { id: string; startMs: number; endMs: number } | null) => void;
@@ -484,6 +486,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   isThermalAlbumArtMode: true,
   isOledProtocol: false,
   isSnowVisible: true,
+  isFlowEnabled: true,
+  isVaultLibraryEnabled: false,
   isMomentsDrawerOpen: false,
   activeMomentLoop: null,
 
@@ -904,11 +908,16 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     }
   },
 
-  nextTrack: () => {
+  nextTrack: (options) => {
+    const seamlessMs =
+      options?.seamlessHandover && typeof options.incomingTimeMs === 'number' && Number.isFinite(options.incomingTimeMs)
+        ? Math.max(0, options.incomingTimeMs)
+        : null;
     const qTrack = queueManager.next();
     if (qTrack) {
       const current = mapGatekeepTrackToCurrentTrack(qTrack);
       const initialLyrics = getTrackLyrics(qTrack.id);
+      const nextTimeMs = seamlessMs ?? 0;
       set({
         mode: 'demo',
         currentTrack: current,
@@ -916,11 +925,11 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         lyrics: initialLyrics,
         lyricsStatus: initialLyrics.length > 0 ? 'loaded' : qTrack.title ? 'loading' : 'unavailable',
         durationMs: qTrack.durationMs,
-        currentTimeMs: 0,
-        activeLineIndex: findActiveLineIndex(initialLyrics, get().syncOffsetMs),
+        currentTimeMs: nextTimeMs,
+        activeLineIndex: findActiveLineIndex(initialLyrics, nextTimeMs + get().syncOffsetMs),
         isPlaying: true,
-        isBuffering: true,
-        seekTarget: 0,
+        isBuffering: seamlessMs !== null ? false : true,
+        seekTarget: seamlessMs !== null ? null : 0,
         queue: [...queueManager.state.queue],
         queueIndex: queueManager.state.currentIndex,
       });
@@ -934,9 +943,17 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     if (allIndex !== -1) {
       const nextAllIndex = (allIndex + 1) % ALL_DEMO_TRACKS.length;
       loadCustomTrack(ALL_DEMO_TRACKS[nextAllIndex]);
-      return;
+    } else {
+      loadCustomTrack(ALL_DEMO_TRACKS[0]);
     }
-    loadCustomTrack(ALL_DEMO_TRACKS[0]);
+    if (seamlessMs !== null) {
+      set((state) => ({
+        currentTimeMs: seamlessMs,
+        activeLineIndex: findActiveLineIndex(state.lyrics, seamlessMs + state.syncOffsetMs),
+        isBuffering: false,
+        seekTarget: null,
+      }));
+    }
   },
 
   prevTrack: () => {
@@ -1062,6 +1079,26 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         } catch {}
       }
       return { isSnowVisible: next };
+    }),
+  setIsFlowEnabled: (isFlowEnabled) => set({ isFlowEnabled }),
+  toggleFlow: () => set((state) => ({ isFlowEnabled: !state.isFlowEnabled })),
+  setIsVaultLibraryEnabled: (isVaultLibraryEnabled) => {
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('gatekeep_vault_library_v1', isVaultLibraryEnabled ? '1' : '0');
+      } catch {}
+    }
+    set({ isVaultLibraryEnabled });
+  },
+  toggleVaultLibrary: () =>
+    set((state) => {
+      const next = !state.isVaultLibraryEnabled;
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.setItem('gatekeep_vault_library_v1', next ? '1' : '0');
+        } catch {}
+      }
+      return { isVaultLibraryEnabled: next };
     }),
   setIsMomentsDrawerOpen: (isMomentsDrawerOpen) => set({ isMomentsDrawerOpen }),
   toggleMomentsDrawer: () => set((state) => ({ isMomentsDrawerOpen: !state.isMomentsDrawerOpen })),

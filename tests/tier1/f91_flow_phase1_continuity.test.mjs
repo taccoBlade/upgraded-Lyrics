@@ -7,6 +7,8 @@ import {
   validateTransitionPlan,
 } from '../../src/engine/flow/index.ts';
 import { SoundCore } from '../../src/engine/sound/SoundCore.ts';
+import { usePlayerStore } from '../../src/stores/usePlayerStore.ts';
+import { resolveLiveCrossfadeDurationMs } from '../../src/components/player/AudioController.tsx';
 import { createM8MockWebAudioEnvironment, createMockMediaElement } from '../helpers/sound-mocks.mjs';
 
 function createMockDeck(id, supportsPCM = true) {
@@ -241,5 +243,84 @@ suite('Tier 1 (F91): FLOW Phase 1 Shared Dual-Deck Continuity & State Machine', 
     core.setActiveDspSlot('B');
     expect(core.getActiveDspSlot()).toBe('B');
     expect(core.getActiveElement()).toBe(deckB);
+  });
+
+  test('Seamless crossfade handover preserves incomingTimeMs without rewinding seekTarget to 0', () => {
+    const prev = usePlayerStore.getState();
+    const t1 = {
+      id: 'demo:flow-a',
+      title: 'Flow Track A',
+      artist: 'Artist A',
+      album: 'Test',
+      albumArt: '',
+      durationMs: 24_000,
+      palette: ['#000', '#111', '#222', '#fff'],
+      vibeTag: 'Test',
+      provider: 'demo',
+      audioSrc: '/demo/a.mp3',
+    };
+    const t2 = {
+      ...t1,
+      id: 'demo:flow-b',
+      title: 'Flow Track B',
+      audioSrc: '/demo/b.mp3',
+    };
+
+    try {
+      const store = usePlayerStore.getState();
+      store.clearQueue();
+      store.playGatekeepTrack(t1);
+      store.addToQueue(t2);
+      usePlayerStore.setState({
+        currentTimeMs: 22_000,
+        durationMs: 24_000,
+        isFlowEnabled: true,
+      });
+
+      usePlayerStore.getState().nextTrack({ seamlessHandover: true, incomingTimeMs: 4_350 });
+      const afterHandover = usePlayerStore.getState();
+      expect(afterHandover.currentTrack?.id).toBe('demo:flow-b');
+      expect(afterHandover.currentTimeMs).toBe(4_350);
+      expect(afterHandover.seekTarget).toBe(null);
+      expect(afterHandover.isBuffering).toBe(false);
+
+      usePlayerStore.getState().jumpToQueueIndex(0);
+      usePlayerStore.getState().nextTrack();
+      const afterSkip = usePlayerStore.getState();
+      expect(afterSkip.currentTrack?.id).toBe('demo:flow-b');
+      expect(afterSkip.currentTimeMs).toBe(0);
+      expect(afterSkip.seekTarget).toBe(0);
+
+      usePlayerStore.getState().toggleFlow();
+      expect(usePlayerStore.getState().isFlowEnabled).toBe(false);
+      usePlayerStore.getState().setIsFlowEnabled(true);
+      expect(usePlayerStore.getState().isFlowEnabled).toBe(true);
+    } finally {
+      const store = usePlayerStore.getState();
+      store.clearQueue();
+      for (const item of prev.queue) {
+        store.addToQueue(item);
+      }
+      if (prev.queueIndex >= 0 && prev.queueIndex < prev.queue.length) {
+        store.jumpToQueueIndex(prev.queueIndex);
+      }
+      usePlayerStore.setState({
+        queue: prev.queue,
+        queueIndex: prev.queueIndex,
+        currentTrack: prev.currentTrack,
+        currentTimeMs: prev.currentTimeMs,
+        durationMs: prev.durationMs,
+        seekTarget: prev.seekTarget,
+        isBuffering: prev.isBuffering,
+        isFlowEnabled: prev.isFlowEnabled,
+      });
+    }
+  });
+
+  test('resolveLiveCrossfadeDurationMs scales proportionally for demo-length tracks and keeps full 6s above 30s', () => {
+    expect(resolveLiveCrossfadeDurationMs(180_000, 6_000)).toBe(6_000);
+    expect(resolveLiveCrossfadeDurationMs(22_000, 6_000)).toBe(4_500);
+    expect(resolveLiveCrossfadeDurationMs(15_000, 6_000)).toBe(3_300);
+    expect(resolveLiveCrossfadeDurationMs(4_000, 6_000)).toBe(0);
   });
 });

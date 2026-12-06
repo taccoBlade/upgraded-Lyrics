@@ -137,6 +137,7 @@ export function UnsentTheme({
   const ambientGlowRef = useRef<HTMLDivElement | null>(null);
   const activeWordRefs = useRef<Array<HTMLSpanElement | null>>([]);
   const scrollYRef = useRef(0);
+  const prevThreadHeightRef = useRef(0);
   const lastTimeMsRef = useRef(Number.NaN);
   const lastTrackKeyRef = useRef('');
   const stateKeyRef = useRef('');
@@ -159,6 +160,7 @@ export function UnsentTheme({
       if (trackChanged) {
         lastTrackKeyRef.current = trackKey;
         scrollYRef.current = 0;
+        prevThreadHeightRef.current = 0;
         stateKeyRef.current = '';
       }
       lastTimeMsRef.current = snap.timeMs;
@@ -181,17 +183,23 @@ export function UnsentTheme({
         setTimelineState(next);
       }
 
-      // 2. Smooth 60 FPS GPU thread scrolling (instant snap on seek/track change, frozen when paused at target)
-      const vp = viewportRef.current;
+      // 2. Smooth bottom-anchored entrance glide (never shifts container by -overflow so latest stays fixed)
       const inner = threadRef.current;
-      if (vp && inner) {
-        const overflow = Math.max(0, inner.scrollHeight - vp.clientHeight);
+      if (inner) {
+        const curH = inner.scrollHeight;
         if (shouldSnap || prefersReducedMotion) {
-          scrollYRef.current = overflow;
-        } else if (!nextPaused || Math.abs(overflow - scrollYRef.current) > 0.5) {
-          scrollYRef.current = lerpexp(scrollYRef.current, overflow, 9.5, dtSec);
+          scrollYRef.current = 0;
+        } else if (prevThreadHeightRef.current > 0 && curH > prevThreadHeightRef.current) {
+          const deltaH = Math.min(140, curH - prevThreadHeightRef.current);
+          scrollYRef.current = Math.min(140, scrollYRef.current + deltaH);
+        } else if (!nextPaused && scrollYRef.current > 0.25) {
+          scrollYRef.current = lerpexp(scrollYRef.current, 0, 12, dtSec);
+        } else if (!nextPaused && scrollYRef.current <= 0.25) {
+          scrollYRef.current = 0;
         }
-        inner.style.transform = `translate3d(0, ${(-scrollYRef.current).toFixed(2)}px, 0)`;
+        prevThreadHeightRef.current = curH;
+        inner.style.transform =
+          scrollYRef.current > 0.25 ? `translate3d(0, ${scrollYRef.current.toFixed(2)}px, 0)` : 'translate3d(0, 0, 0)';
       }
 
       // 3. Natural word-by-word illumination (subtle crisp focus without half-blank karaoke look)

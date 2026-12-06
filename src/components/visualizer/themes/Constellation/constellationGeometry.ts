@@ -82,10 +82,73 @@ export interface ConstellationEdge {
   hasTicks?: boolean;
 }
 
+const starGlowSpriteCache = new Map<string, HTMLCanvasElement>();
+
+function getStarGlowSprite(color: string): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  let sprite = starGlowSpriteCache.get(color);
+  if (sprite) return sprite;
+
+  if (starGlowSpriteCache.size > 32) {
+    starGlowSpriteCache.clear();
+  }
+
+  sprite = document.createElement('canvas');
+  sprite.width = 128;
+  sprite.height = 128;
+  const sctx = sprite.getContext('2d');
+  if (!sctx) return null;
+
+  const half = 64;
+  const glowGrad = sctx.createRadialGradient(half, half, 0, half, half, half);
+  glowGrad.addColorStop(0, '#FFFFFF');
+  glowGrad.addColorStop(0.2, colorWithAlpha(color, 1.0));
+  glowGrad.addColorStop(0.55, colorWithAlpha(color, 0.2));
+  glowGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  sctx.fillStyle = glowGrad;
+  sctx.beginPath();
+  sctx.arc(half, half, half, 0, Math.PI * 2);
+  sctx.fill();
+
+  starGlowSpriteCache.set(color, sprite);
+  return sprite;
+}
+
+function appendCrossDiamonds(ctx: CanvasRenderingContext2D, len: number, width: number): void {
+  ctx.moveTo(0, -len);
+  ctx.lineTo(width, 0);
+  ctx.lineTo(0, len);
+  ctx.lineTo(-width, 0);
+  ctx.closePath();
+
+  ctx.moveTo(-len, 0);
+  ctx.lineTo(0, width);
+  ctx.lineTo(len, 0);
+  ctx.lineTo(0, -width);
+  ctx.closePath();
+}
+
+function appendDiagonalDiamonds(ctx: CanvasRenderingContext2D, len: number, width: number): void {
+  const l = len * Math.SQRT1_2;
+  const w = width * Math.SQRT1_2;
+
+  ctx.moveTo(l, -l);
+  ctx.lineTo(w, w);
+  ctx.lineTo(-l, l);
+  ctx.lineTo(-w, -w);
+  ctx.closePath();
+
+  ctx.moveTo(l, l);
+  ctx.lineTo(-w, w);
+  ctx.lineTo(-l, -l);
+  ctx.lineTo(w, -w);
+  ctx.closePath();
+}
+
 /**
  * Draw a brilliant celestial starburst (Reference 5: fd6268babe85cb23760517b6c7ed633b.jpg).
  * Features 4 primary elongated needle rays, 4 secondary diagonal rays,
- * a pure white central core, and a soft radial luminous halo.
+ * a pure white central core, and a cached radial luminous halo.
  */
 export function drawCelestialStar(
   ctx: CanvasRenderingContext2D,
@@ -105,48 +168,30 @@ export function drawCelestialStar(
 
   const clampedBrightness = Math.max(0, Math.min(1.5, brightness));
 
-  // 1. Soft radial glow halo
+  // 1. Soft radial glow halo from cached offscreen sprite (avoids per-frame gradient allocation)
   const haloRadius = Math.max(8, rayLength * 0.9);
-  const glowGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, haloRadius);
-  glowGrad.addColorStop(0, '#FFFFFF');
-  glowGrad.addColorStop(0.2, colorWithAlpha(color, 1.0));
-  glowGrad.addColorStop(0.55, colorWithAlpha(color, 0.2));
-  glowGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-
   ctx.globalAlpha = 0.65 * clampedBrightness;
-  ctx.fillStyle = glowGrad;
-  ctx.beginPath();
-  ctx.arc(0, 0, haloRadius, 0, Math.PI * 2);
-  ctx.fill();
+  const glowSprite = getStarGlowSprite(color);
+  if (glowSprite) {
+    ctx.drawImage(glowSprite, -haloRadius, -haloRadius, haloRadius * 2, haloRadius * 2);
+  }
 
   // 2. Primary 4 Cardinal Elongated Rays (North, South, East, West)
-  const drawNeedleRay = (len: number, baseWidth: number, angle: number) => {
-    ctx.save();
-    ctx.rotate(angle);
-    ctx.beginPath();
-    ctx.moveTo(0, -len);
-    ctx.lineTo(baseWidth, 0);
-    ctx.lineTo(0, len);
-    ctx.lineTo(-baseWidth, 0);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-  };
-
-  // Outer ray color
   ctx.globalAlpha = 0.9 * clampedBrightness;
   ctx.fillStyle = color;
   const cardinalWidth = Math.max(1.8, rayLength * 0.08);
-  drawNeedleRay(rayLength, cardinalWidth, 0); // Vertical
-  drawNeedleRay(rayLength, cardinalWidth, Math.PI / 2); // Horizontal
+  ctx.beginPath();
+  appendCrossDiamonds(ctx, rayLength, cardinalWidth);
+  ctx.fill();
 
   // Secondary 4 Diagonal Rays (45, 135, 225, 315 deg)
   if (isEightPoint) {
     const diagLen = rayLength * 0.52;
     const diagWidth = Math.max(1.2, cardinalWidth * 0.65);
     ctx.globalAlpha = 0.75 * clampedBrightness;
-    drawNeedleRay(diagLen, diagWidth, Math.PI / 4);
-    drawNeedleRay(diagLen, diagWidth, (3 * Math.PI) / 4);
+    ctx.beginPath();
+    appendDiagonalDiamonds(ctx, diagLen, diagWidth);
+    ctx.fill();
   }
 
   // 3. Inner White Brilliant Spine
@@ -154,8 +199,9 @@ export function drawCelestialStar(
   ctx.globalAlpha = 0.95 * clampedBrightness;
   const coreRayLen = rayLength * 0.45;
   const coreRayWidth = Math.max(1.2, cardinalWidth * 0.45);
-  drawNeedleRay(coreRayLen, coreRayWidth, 0);
-  drawNeedleRay(coreRayLen, coreRayWidth, Math.PI / 2);
+  ctx.beginPath();
+  appendCrossDiamonds(ctx, coreRayLen, coreRayWidth);
+  ctx.fill();
 
   // 4. Pure White Star Center Core
   const coreRadius = Math.max(2.0, rayLength * 0.12);

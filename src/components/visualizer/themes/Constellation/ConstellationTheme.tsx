@@ -91,8 +91,8 @@ export const ConstellationTheme: React.FC<VisualizerThemeProps> = ({
             className="block h-auto w-auto max-h-[86%] max-w-[92%] object-contain opacity-[.35]"
             style={{
               width: 'min(92vw, 86dvh)',
-              maskImage: 'linear-gradient(to right, transparent, black 14%, black 86%, transparent), linear-gradient(to bottom, transparent, black 14%, black 86%, transparent)',
-              maskComposite: 'intersect',
+              maskImage: 'radial-gradient(ellipse 72% 72% at 50% 50%, #000 38%, transparent 88%)',
+              WebkitMaskImage: 'radial-gradient(ellipse 72% 72% at 50% 50%, #000 38%, transparent 88%)',
             }}
           />
         </div>

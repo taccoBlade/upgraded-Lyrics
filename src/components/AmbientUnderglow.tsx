@@ -24,29 +24,47 @@ export function AmbientUnderglow({
 
   useEffect(() => {
     const reduced = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) return;
+
     let phase = 0;
     let energy = 0;
+    let lastOpacity = -1;
+    let lastTranslate = -999;
 
     return getSharedFrameBus().subscribe((snapshot) => {
-      if (reduced) return;
-      const target = snapshot.isPlaying
+      const playing = snapshot.isPlaying;
+      const target = playing
         ? Math.min(1, snapshot.pulse.overall * 0.65 + snapshot.pulse.bass * 0.45)
         : 0;
       energy += (target - energy) * 0.08;
-      // Continuous sideways sweep driven by audio energy (no opacity blinking)
-      const step = snapshot.isPlaying ? 0.14 + energy * 0.42 : 0.04;
-      phase = (phase + step) % 200;
-      const pos = `${(phase <= 100 ? phase : 200 - phase).toFixed(2)}% 50%`;
+
+      if (!playing && energy < 0.005) {
+        if (lastOpacity !== 0 && haloRef.current) {
+          lastOpacity = 0;
+          haloRef.current.style.opacity = subtle ? '0.45' : '0.68';
+        }
+        return;
+      }
 
       if (haloRef.current) {
-        const mixPct = subtle ? 16 + energy * 18 : 22 + energy * 22;
-        haloRef.current.style.setProperty('--glow-mix', `${mixPct.toFixed(1)}%`);
+        const nextOpacity = (subtle ? 0.45 : 0.68) + energy * (subtle ? 0.25 : 0.32);
+        if (Math.abs(nextOpacity - lastOpacity) > 0.015) {
+          lastOpacity = nextOpacity;
+          haloRef.current.style.opacity = nextOpacity.toFixed(2);
+        }
       }
-      if (rimRef.current) {
-        rimRef.current.style.backgroundPosition = pos;
+
+      if (bottomStrip && rimRef.current) {
+        const step = 0.3 + energy * 0.75;
+        phase = (phase + step) % 200;
+        const pct = phase <= 100 ? phase - 50 : 150 - phase;
+        if (Math.abs(pct - lastTranslate) > 0.25) {
+          lastTranslate = pct;
+          rimRef.current.style.transform = `translate3d(${pct.toFixed(1)}%, 0, 0)`;
+        }
       }
     });
-  }, [subtle]);
+  }, [subtle, bottomStrip]);
 
   const paletteStyle = (
     crimson
@@ -64,46 +82,47 @@ export function AmbientUnderglow({
 
   return (
     <div style={paletteStyle} aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-[inherit]">
-      {/* Strictly outside-only border glow via outer box-shadow (never fills interior under translucent glass) */}
+      {/* Compositor-friendly halo opacity (never mutates box-shadow blur per frame) */}
       <div
         ref={haloRef}
         className="pointer-events-none absolute inset-0 -z-10 rounded-[inherit]"
         style={{
+          opacity: subtle ? 0.45 : 0.68,
+          willChange: 'opacity',
           boxShadow: subtle
-            ? '0 0 14px -1px color-mix(in srgb, var(--art-accent) var(--glow-mix, 20%), transparent)'
-            : '0 0 22px 0px color-mix(in srgb, var(--art-accent) var(--glow-mix, 28%), transparent)',
+            ? '0 0 12px -1px color-mix(in srgb, var(--art-accent) 26%, transparent)'
+            : '0 0 18px 0px color-mix(in srgb, var(--art-accent) 34%, transparent)',
         }}
       />
-      {/* Crisp 1px full-perimeter border accent matching element contour (outside interior) */}
+      {/* Crisp 1px perimeter border accent */}
       <div
-        ref={bottomStrip ? undefined : rimRef}
         className={`pointer-events-none absolute inset-0 rounded-[inherit] p-[1px] ${amber.light}`}
         style={{
           opacity: subtle ? 0.32 : 0.62,
-          backgroundSize: '200% 100%',
-          backgroundPosition: '50% 50%',
           mask: 'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
           WebkitMask: 'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
           maskComposite: 'exclude',
           WebkitMaskComposite: 'xor',
         }}
       />
-      {/* Cinematic side-to-side sweeping bottom ambient light strip (dock only) */}
+      {/* Compositor-only bottom sweep highlight strip (dock only) */}
       {bottomStrip && (
         <div
-          ref={rimRef}
-          className="pointer-events-none absolute inset-x-4 bottom-0 h-[1.5px] rounded-full"
+          className="pointer-events-none absolute inset-x-4 bottom-0 h-[1.5px] rounded-full overflow-hidden"
           style={{
             opacity: subtle ? 0.65 : 0.92,
-            backgroundImage:
-              'linear-gradient(90deg, transparent 0%, var(--art-base) 22%, var(--art-accent) 50%, var(--art-light) 78%, transparent 100%)',
-            backgroundSize: '200% 100%',
-            backgroundPosition: '50% 50%',
-            boxShadow: subtle
-              ? '0 2px 10px color-mix(in srgb, var(--art-accent) 40%, transparent)'
-              : '0 2px 16px color-mix(in srgb, var(--art-accent) 60%, transparent)',
           }}
-        />
+        >
+          <div
+            ref={rimRef}
+            className="w-full h-full"
+            style={{
+              willChange: 'transform',
+              backgroundImage:
+                'linear-gradient(90deg, transparent 0%, var(--art-base) 22%, var(--art-accent) 50%, var(--art-light) 78%, transparent 100%)',
+            }}
+          />
+        </div>
       )}
     </div>
   );

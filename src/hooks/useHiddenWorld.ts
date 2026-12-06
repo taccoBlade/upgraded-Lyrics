@@ -31,7 +31,6 @@ export function useHiddenWorld(
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const durationMs = usePlayerStore((s) => s.durationMs || s.currentTrack.durationMs || 0);
   const syncOffsetMs = usePlayerStore((s) => s.syncOffsetMs);
-  const currentTimeMs = usePlayerStore((s) => s.currentTimeMs);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const isHiddenWorldsEnabled = usePlayerStore((s) => s.isHiddenWorldsEnabled);
   const hasHiddenWorldAccess = useAccountFeatureAccess('hiddenWorlds');
@@ -93,14 +92,25 @@ export function useHiddenWorld(
     });
 
   const [coarseScene, setCoarseScene] = useState<HiddenWorldSceneState>(() =>
-    buildScene(currentTimeMs)
+    buildScene(usePlayerStore.getState().currentTimeMs)
   );
   const sceneRef = useRef<HiddenWorldSceneState>(coarseScene);
   const coarseKeyRef = useRef<string>('');
+  const wasGapProjectedRef = useRef<boolean>(false);
 
   const projectToDom = (scene: HiddenWorldSceneState) => {
     const el = containerRef?.current;
     if (!el) return;
+    const isGap = scene.mode !== 'LYRICS_ACTIVE';
+    if (!isGap) {
+      if (wasGapProjectedRef.current) {
+        wasGapProjectedRef.current = false;
+        el.style.setProperty('--hw-is-gap', '0');
+        el.style.setProperty('--hw-handoff', '0');
+      }
+      return;
+    }
+    wasGapProjectedRef.current = true;
     const style = el.style;
     const sec = scene.elapsedMs / 1000;
     const osc = 0.5 + 0.5 * Math.sin(sec * 0.72);
@@ -112,12 +122,12 @@ export function useHiddenWorld(
     style.setProperty('--hw-sheen-pct', `${sheenPct.toFixed(2)}%`);
     style.setProperty('--hw-handoff', scene.handoffProgress.toFixed(4));
     style.setProperty('--hw-chapter', String(scene.chapter));
-    style.setProperty('--hw-is-gap', scene.mode === 'LYRICS_ACTIVE' ? '0' : '1');
+    style.setProperty('--hw-is-gap', '1');
   };
 
-  // Immediate deterministic update when dependencies or seeked position change (even when paused)
+  // Immediate deterministic update when dependencies change
   useEffect(() => {
-    const next = buildScene(currentTimeMs);
+    const next = buildScene(usePlayerStore.getState().currentTimeMs);
     sceneRef.current = next;
     projectToDom(next);
 
@@ -151,7 +161,6 @@ export function useHiddenWorld(
     isPlaying,
     effectiveHiddenWorldsEnabled,
     daily.seed,
-    currentTimeMs,
   ]);
 
   // High-frequency 60 FPS updates bypassing React unless coarse phase/chapter/mode flips

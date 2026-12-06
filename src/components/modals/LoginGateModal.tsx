@@ -67,9 +67,12 @@ export function LoginGateModal() {
   const [scope, setScope] = useState<'global' | 'song' | 'playlist'>('global');
   const isOledProtocol = usePlayerStore((s) => s.isOledProtocol);
   const toggleOledProtocol = usePlayerStore((s) => s.toggleOledProtocol);
+  const isVaultLibraryEnabled = usePlayerStore((s) => s.isVaultLibraryEnabled);
+  const toggleVaultLibrary = usePlayerStore((s) => s.toggleVaultLibrary);
   const setIsMomentsDrawerOpen = usePlayerStore((s) => s.setIsMomentsDrawerOpen);
   const canUseTheMoment = useAccountFeatureAccess('theMoment');
   const canUseNexusDiagnostics = useAccountFeatureAccess('nexusDiagnostics');
+  const canUseVaultLibrary = useAccountFeatureAccess('vaultLibrary');
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const show = () => {
@@ -153,6 +156,22 @@ export function LoginGateModal() {
   const accountToolsSection = (
     <section className={styles.section} aria-labelledby="account-studio-heading">
       <h2 id="account-studio-heading" className={styles.sectionTitle}>DISPLAY &amp; HIGHLIGHTS</h2>
+      {canUseVaultLibrary && user && (
+        <button
+          type="button"
+          className={styles.actionRow}
+          aria-pressed={isVaultLibraryEnabled}
+          onClick={toggleVaultLibrary}
+        >
+          <span>
+            <span>VAULT LIBRARY · Personal Catalog</span>
+            <span className={styles.actionMeta}>
+              Switch your library &amp; search catalog to your analyzed Drive Vault
+            </span>
+          </span>
+          <span className={styles.actionRight}>{isVaultLibraryEnabled ? 'ON' : 'OFF'}</span>
+        </button>
+      )}
       {canUseTheMoment && (
         <button
           type="button"

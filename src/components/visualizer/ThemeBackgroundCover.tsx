@@ -15,9 +15,7 @@ export function ThemeBackgroundCover() {
     'js-terminal',
     'thermal-flir',
     'void',
-    'riot-zone',
     'xerox-89',
-    'abyssal-trench',
     'type-garden',
     'depth-flow',
     'unsent',
@@ -32,7 +30,6 @@ export function ThemeBackgroundCover() {
       displayedMode === 'constellation' ||
       displayedMode === 'overworld' ||
       displayedMode === 'thermal-flir' ||
-      displayedMode === 'abyssal-trench' ||
       displayedMode === 'type-garden' ||
       displayedMode === 'depth-flow' ||
       displayedMode === 'unsent'
@@ -42,7 +39,6 @@ export function ThemeBackgroundCover() {
     if (displayedMode === 'void') return 0.20; // Crisp, bright ethereal ambient void artwork (+15%)
     if (displayedMode === 'swiss-editorial') return 0.06;
     if (displayedMode === 'xerox-89') return 0.12;
-    if (displayedMode === 'riot-zone') return 0.14;
     return isBespokeTheme ? 0.15 : 0.3;
   }, [displayedMode, isBespokeTheme]);
 
@@ -50,7 +46,7 @@ export function ThemeBackgroundCover() {
     <div className="fixed inset-0 -z-20 overflow-hidden bg-[#040507]" aria-hidden="true">
       {/* 1. Base Ambient Artwork Blur Layer with Smooth Cinematic Cross-Dissolve */}
       <AnimatePresence>
-        {Boolean(albumArt) && (
+        {Boolean(albumArt) && bgOpacity > 0 && (
           <motion.div
             key={`${albumArt}-${displayedMode}`}
             initial={{ opacity: 0, scale: 1.05 }}
@@ -108,19 +104,6 @@ export function ThemeBackgroundCover() {
           }
           transition={{ duration: phase === 'exit' ? 0.6 : 0.9, ease: 'easeInOut' }}
           className="absolute inset-0 pointer-events-none z-20 mix-blend-screen"
-        />
-      )}
-
-      {/* Riot Zone: Violent Anarchy Screen Shake Flash */}
-      {displayedMode === 'riot-zone' && phase === 'exit' && (
-        <motion.div
-          key="riot-shake-flash"
-          animate={{
-            x: [0, -12, 10, -8, 12, -4, 0],
-            opacity: [0, 0.4, 0.1, 0.5, 0],
-          }}
-          transition={{ duration: 0.35, ease: 'linear' }}
-          className="absolute inset-0 bg-red-600 pointer-events-none z-20 mix-blend-overlay"
         />
       )}
 

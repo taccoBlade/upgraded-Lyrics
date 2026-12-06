@@ -1,0 +1,176 @@
+import { suite, test, expect } from '../helpers/test-harness.mjs';
+import {
+  createSnowShelf,
+  depositSnowOnShelf,
+  relaxAndDecaySnowShelf,
+} from '../../src/components/seasonal/Snowfall.tsx';
+import {
+  appendSignedVaultMediaParams,
+  verifyVaultMediaToken,
+} from '../../src/lib/vault/mediaToken.ts';
+import { fetchAllVaultRows } from '../../src/lib/vault/supabaseAdmin.ts';
+import { buildVaultFlowAnalysisRecord } from '../../src/lib/vault/flowAnalyzer.ts';
+import { validateExternalMediaUrl } from '../../src/engine/nexus/security/urlValidator.ts';
+import { MonochromeProvider } from '../../src/engine/catalog/MonochromeProvider.ts';
+import { usePlayerStore } from '../../src/stores/usePlayerStore.ts';
+
+suite('Tier 1 (F94): Cozy UI-Stacking Snow & Vault Integrity', () => {
+  test('UI snow shelf accumulates landings, relaxes into rounded drifts, clamps max depth, and melts gently', () => {
+    const shelf = createSnowShelf({ left: 0, top: 200, width: 120, cornerPad: 10, maxDepth: 11 });
+    expect(shelf.bins.length).toBeGreaterThan(5);
+
+    for (let i = 0; i < 40; i++) {
+      depositSnowOnShelf(shelf, 60, 2.2);
+    }
+
+    const centerBin = Math.floor(shelf.bins.length / 2);
+    expect(shelf.bins[centerBin]).toBeGreaterThan(0);
+    expect(shelf.bins[centerBin]).toBeLessThanOrEqual(11);
+    expect(shelf.bins[centerBin - 1]).toBeGreaterThan(0);
+    expect(shelf.bins[centerBin + 1]).toBeGreaterThan(0);
+
+    const beforeMass = shelf.totalMass;
+    relaxAndDecaySnowShelf(shelf, 0.5);
+    expect(shelf.totalMass).toBeLessThan(beforeMass);
+  });
+
+  test('Vault HMAC media tokens validate stream/artwork URLs while rejecting tampered or expired requests', () => {
+    const secret = 'test-vault-signing-secret-32chars!';
+    const trackId = '11111111-2222-4333-8444-555555555555';
+    const signedStream = appendSignedVaultMediaParams(
+      `/api/vault/stream/${trackId}`,
+      trackId,
+      'stream',
+      3600,
+      secret
+    );
+
+    expect(signedStream.includes('exp=') && signedStream.includes('sig=')).toBe(true);
+    expect(verifyVaultMediaToken(signedStream, trackId, 'stream', secret)).toBe(true);
+    expect(verifyVaultMediaToken(signedStream, trackId, 'artwork', secret)).toBe(false);
+    expect(verifyVaultMediaToken(signedStream, '99999999-2222-4333-8444-555555555555', 'stream', secret)).toBe(false);
+    expect(verifyVaultMediaToken(`${signedStream}tamper`, trackId, 'stream', secret)).toBe(false);
+
+    const futureCheck = Math.floor(Date.now() / 1000) + 99_999;
+    expect(verifyVaultMediaToken(signedStream, trackId, 'stream', secret, futureCheck)).toBe(false);
+  });
+
+  test('fetchAllVaultRows paginates past PostgREST 1,000-row cap without truncation', async () => {
+    const allRows = Array.from({ length: 1543 }, (_, idx) => ({ id: `row-${idx}` }));
+    const collected = await fetchAllVaultRows(async (from, to) => ({
+      data: allRows.slice(from, to + 1),
+      error: null,
+    }));
+
+    expect(collected.length).toBe(1543);
+    expect(collected[0].id).toBe('row-0');
+    expect(collected[1542].id).toBe('row-1542');
+  });
+
+  test('validateExternalMediaUrl permits signed relative /api/vault/ paths only when allowRelativeVault is true', () => {
+    expect(
+      validateExternalMediaUrl(
+        '/api/vault/stream/11111111-2222-4333-8444-555555555555?exp=999999&sig=abc_123',
+        ['self'],
+        { allowRelativeVault: true }
+      ).valid
+    ).toBe(true);
+
+    expect(
+      validateExternalMediaUrl('/api/vault/stream/../secrets', ['self'], { allowRelativeVault: true }).valid
+    ).toBe(false);
+
+    expect(
+      validateExternalMediaUrl('/api/vault/stream/11111111-2222-4333-8444-555555555555', ['self']).valid
+    ).toBe(false);
+  });
+
+  test('buildVaultFlowAnalysisRecord produces complete audio analysis profiles for Vault tracks', () => {
+    const rageTrack = buildVaultFlowAnalysisRecord({
+      id: 'aaaa1111-2222-4333-8444-555555555555',
+      title: 'Night Rage 808',
+      artist_name: 'Carti',
+      album_title: 'Vault Tape',
+      genre: 'Trap / Rage',
+      recording_version: 'studio',
+    });
+    const slowedTrack = buildVaultFlowAnalysisRecord({
+      id: 'bbbb1111-2222-4333-8444-555555555555',
+      title: 'Moonlight (Slowed + Reverb)',
+      artist_name: 'Frank',
+      album_title: 'Vault Tape',
+      recording_version: 'slowed_reverb',
+    });
+
+    expect(rageTrack.bpm).toBeGreaterThan(slowedTrack.bpm);
+    expect(rageTrack.bass_energy).toBeGreaterThan(0.6);
+    expect(slowedTrack.subgenre).toBe('Slowed + Reverb');
+    expect(rageTrack.profile.source).toBe('vault_flow_v1');
+  });
+
+  test('usePlayerStore toggles isVaultLibraryEnabled cleanly and MonochromeProvider isolates source=vault queries & pagination', async () => {
+    const prevVault = usePlayerStore.getState().isVaultLibraryEnabled;
+    const prevFetch = globalThis.fetch;
+    const requestedUrls = [];
+
+    try {
+      usePlayerStore.getState().setIsVaultLibraryEnabled(false);
+      expect(usePlayerStore.getState().isVaultLibraryEnabled).toBe(false);
+      usePlayerStore.getState().toggleVaultLibrary();
+      expect(usePlayerStore.getState().isVaultLibraryEnabled).toBe(true);
+      usePlayerStore.getState().setIsVaultLibraryEnabled(false);
+
+      globalThis.fetch = async (url) => {
+        const str = String(url);
+        requestedUrls.push(str);
+        const isVaultReq = str.includes('source=vault');
+        return new Response(
+          JSON.stringify({
+            total: isVaultReq ? 1543 : 1,
+            source: isVaultReq ? 'vault' : 'monochrome',
+            tracks: [
+              isVaultReq
+                ? {
+                    id: 'vault:11111111-2222-4333-8444-555555555555',
+                    title: 'Owner Vault Anthem',
+                    artist: 'Carti',
+                    album: 'Vault Tape',
+                    durationMs: 210000,
+                    audioFormat: 'mp3',
+                    provider: 'vault',
+                    src: '/api/vault/stream/11111111-2222-4333-8444-555555555555',
+                    flowAnalysis: { bpm: 142, mood: 'High Energy', musicalKey: 'C Minor' },
+                  }
+                : {
+                    id: '98765',
+                    title: 'Standard Online Track',
+                    artist: 'Drake',
+                    album: 'Online LP',
+                    durationMs: 200000,
+                  },
+            ],
+            releases: [],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      };
+
+      const provider = new MonochromeProvider();
+      const autoRes = await provider.search({ query: 'all', limit: 48, offset: 0 });
+      expect(autoRes.tracks[0].provider).toBe('monochrome');
+      expect(requestedUrls[0].includes('source=vault')).toBe(false);
+
+      const vaultRes = await provider.search({ query: 'all', limit: 48, offset: 48, source: 'vault' });
+      expect(requestedUrls[1].includes('source=vault')).toBe(true);
+      expect(requestedUrls[1].includes('offset=48')).toBe(true);
+      expect(vaultRes.total).toBe(1543);
+      expect(vaultRes.tracks.length).toBe(1);
+      expect(vaultRes.tracks[0].provider).toBe('vault');
+      expect(vaultRes.tracks[0].stream?.requiresCORS).toBe(true);
+      expect(vaultRes.tracks[0].vibeTag).toBe('142 BPM · High Energy');
+    } finally {
+      globalThis.fetch = prevFetch;
+      usePlayerStore.setState({ isVaultLibraryEnabled: prevVault });
+    }
+  });
+});

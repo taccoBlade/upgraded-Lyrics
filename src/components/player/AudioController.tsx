@@ -8,13 +8,63 @@ import { getSharedSoundCore } from '@/engine/sound';
 import { getSharedFrameBus, ThrottledReactBridge, RUNTIME_CONSTANTS, clampDeltaTime } from '@/engine/runtime';
 import { SyncCore } from '@/engine/sync';
 import { SeekTransactionController } from '@/engine/playback/SeekTransactionController';
-import { computeEqualPowerGainPair, DEFAULT_FLOW_PRESET } from '@/engine/flow';
+import {
+  computeEqualPowerGainPair,
+  DEFAULT_FLOW_PRESET,
+  TransitionStateMachine,
+  type TransitionPlan,
+} from '@/engine/flow';
 import type { FrameSnapshot } from '@/engine/types/runtime';
 import {
   findAlternateStreamFallback,
   resolveNextPreloadTrack,
 } from '@/engine/catalog/streamFallback';
-import { getNexusRuntime } from '@/engine/nexus';
+import { FlowPlanner, getNexusRuntime } from '@/engine/nexus';
+
+const corsPreflightCache = new Map<string, boolean>();
+
+async function verifyStreamCorsForCrossfade(streamUrl: string): Promise<boolean> {
+  if (typeof window === 'undefined') return true;
+  if (streamUrl.startsWith('/') || streamUrl.startsWith('blob:')) return true;
+  const cached = corsPreflightCache.get(streamUrl);
+  if (cached !== undefined) return cached;
+  try {
+    const parsed = new URL(streamUrl, window.location.origin);
+    if (
+      parsed.origin === window.location.origin ||
+      parsed.hostname === 'aac.saavncdn.com' ||
+      parsed.hostname === 'tracks.monochrome.st'
+    ) {
+      corsPreflightCache.set(streamUrl, true);
+      return true;
+    }
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const tid = ctrl ? setTimeout(() => ctrl.abort(), 2000) : null;
+    try {
+      const res = await fetch(streamUrl, { method: 'HEAD', mode: 'cors', signal: ctrl?.signal });
+      const ok = res.ok || (res.status === 405 && res.type === 'cors') || res.status === 429;
+      if (corsPreflightCache.size > 200) corsPreflightCache.clear();
+      corsPreflightCache.set(streamUrl, ok);
+      return ok;
+    } finally {
+      if (tid !== null) clearTimeout(tid);
+    }
+  } catch {
+    corsPreflightCache.set(streamUrl, false);
+    return false;
+  }
+}
+
+export function resolveLiveCrossfadeDurationMs(trackDurationMs: number, plannedCrossfadeMs: number): number {
+  if (!Number.isFinite(trackDurationMs) || trackDurationMs < 12_000) return 0;
+  if (trackDurationMs >= DEFAULT_FLOW_PRESET.minTrackDurationForCrossfadeMs) {
+    return Math.min(
+      DEFAULT_FLOW_PRESET.maxCrossfadeMs,
+      Math.max(2500, plannedCrossfadeMs || DEFAULT_FLOW_PRESET.defaultCrossfadeMs)
+    );
+  }
+  return Math.min(4500, Math.max(2000, Math.round(trackDurationMs * 0.22)));
+}
 
 const STALL_ZERO_WATCHDOG_MS = 5000;
 const MID_STALL_WATCHDOG_MS = 2200;
@@ -84,13 +134,16 @@ export function AudioController() {
   const deck2AudioRef = useRef<HTMLAudioElement | null>(null);
   const nativeAudioRef = useRef<HTMLAudioElement | null>(null);
   const preloadAudioRef = useRef<HTMLAudioElement | null>(null);
+  const flowFsmRef = useRef<TransitionStateMachine>(new TransitionStateMachine());
   const crossfadeRef = useRef<{
+    status: 'CHECKING_CORS' | 'ARMED' | 'EXECUTING' | 'FAILED';
     outgoingTrackId: string;
     incomingTrackId: string;
     incomingSrc: string;
     startTimeMs: number;
     durationMs: number;
     targetSlot: 'A' | 'B';
+    plan: TransitionPlan;
   } | null>(null);
   const rafIdRef = useRef<number | null>(null);
   const currentTrackIdRef = useRef<string>('');
@@ -208,11 +261,13 @@ export function AudioController() {
     const cf = crossfadeRef.current;
     if (!cf) return;
     crossfadeRef.current = null;
+    flowFsmRef.current.cancel('pause');
+    flowFsmRef.current.resetToIdle();
     const soundCore = getSharedSoundCore();
     const activeSlot = soundCore.getActiveDspSlot();
     soundCore.setDeckGains(activeSlot === 'A' ? 1 : 0, activeSlot === 'B' ? 1 : 0);
     const standbyEl = soundCore.getDeckElement(cf.targetSlot);
-    if (standbyEl) {
+    if (standbyEl && standbyEl !== soundCore.getActiveElement()) {
       standbyEl.pause();
       if (typeof standbyEl.removeAttribute === 'function') {
         standbyEl.removeAttribute('src');
@@ -220,6 +275,12 @@ export function AudioController() {
       } else {
         standbyEl.src = '';
       }
+    }
+  }, []);
+
+  const pauseAllAudioDecks = useCallback(() => {
+    for (const el of [dspAudioRef.current, deck2AudioRef.current, nativeAudioRef.current]) {
+      if (el && !el.paused) el.pause();
     }
   }, []);
 
@@ -255,6 +316,10 @@ export function AudioController() {
       dspAudioRef.current.volume = 1.0;
       dspAudioRef.current.muted = false;
     }
+    if (deck2AudioRef.current) {
+      deck2AudioRef.current.volume = 1.0;
+      deck2AudioRef.current.muted = false;
+    }
   }, [volume, isMuted]);
 
   // Sync DSP parameters to SoundCore when updated
@@ -278,12 +343,7 @@ export function AudioController() {
       routedSrcRef.current = '';
       clearPendingAudioTimers();
       clearPreloadElement();
-      if (dspAudioRef.current && !dspAudioRef.current.paused) {
-        dspAudioRef.current.pause();
-      }
-      if (nativeAudioRef.current && !nativeAudioRef.current.paused) {
-        nativeAudioRef.current.pause();
-      }
+      pauseAllAudioDecks();
       if (mode === 'spotify') {
         registerSoundCore(null);
         setAudioAnalysisStatus(false, 'UNSUPPORTED');
@@ -464,8 +524,7 @@ export function AudioController() {
       seekTxRef.current.cancelAll('aborted');
       routeRequestIdRef.current += 1;
       isRoutingRef.current = false;
-      if (dspAudioRef.current && !dspAudioRef.current.paused) dspAudioRef.current.pause();
-      if (nativeAudioRef.current && !nativeAudioRef.current.paused) nativeAudioRef.current.pause();
+      pauseAllAudioDecks();
       routedSrcRef.current = '';
       return;
     }
@@ -737,8 +796,7 @@ export function AudioController() {
   // Handle Play / Pause commands in Demo / Online Catalog mode
   useEffect(() => {
     if (mode !== 'demo' || !currentTrack.audioSrc) {
-      if (dspAudioRef.current && !dspAudioRef.current.paused) dspAudioRef.current.pause();
-      if (nativeAudioRef.current && !nativeAudioRef.current.paused) nativeAudioRef.current.pause();
+      pauseAllAudioDecks();
       return;
     }
 
@@ -824,12 +882,7 @@ export function AudioController() {
         clearTimeout(midStallWatchdogRef.current);
         midStallWatchdogRef.current = null;
       }
-      if (dspAudioRef.current && !dspAudioRef.current.paused) {
-        dspAudioRef.current.pause();
-      }
-      if (nativeAudioRef.current && !nativeAudioRef.current.paused) {
-        nativeAudioRef.current.pause();
-      }
+      pauseAllAudioDecks();
     }
   }, [
     isPlaying,
@@ -842,6 +895,8 @@ export function AudioController() {
     setAudioAnalysisStatus,
     handlePlayError,
     armZeroStallWatchdog,
+    cancelActiveCrossfade,
+    pauseAllAudioDecks,
   ]);
 
   // Mobile lock screen and background audio persistence (keeps playing when screen is locked)
@@ -965,43 +1020,101 @@ export function AudioController() {
       });
     }
 
-    // 3. FLOW Phase 1: Live Dual-Deck Equal-Power Crossfade & Seamless Handover (CORS/PCM decks only)
+    // 3. FLOW Phase 1: Capability-Verified Dual-Deck Equal-Power Crossfade & Seamless Handover
+    const commitCrossfadeHandover = (activeCf: NonNullable<typeof crossfadeRef.current>) => {
+      const standbyEl = soundCore.getDeckElement(activeCf.targetSlot);
+      if (!standbyEl || standbyEl.error || standbyEl.readyState < 2 || standbyEl.paused) {
+        cancelActiveCrossfade();
+        return false;
+      }
+      const outgoingEl = soundCore.getDeckElement(activeCf.targetSlot === 'A' ? 'B' : 'A');
+      soundCore.setActiveDspSlot(activeCf.targetSlot);
+      soundCore.setDeckGains(activeCf.targetSlot === 'A' ? 1 : 0, activeCf.targetSlot === 'B' ? 1 : 0);
+      if (outgoingEl) {
+        outgoingEl.pause();
+        if (typeof outgoingEl.removeAttribute === 'function') {
+          outgoingEl.removeAttribute('src');
+          if (typeof outgoingEl.load === 'function') outgoingEl.load();
+        } else {
+          outgoingEl.src = '';
+        }
+      }
+      const incomingTimeMs = Math.round((standbyEl.currentTime || 0) * 1000);
+      flowFsmRef.current.handover();
+      flowFsmRef.current.complete();
+      flowFsmRef.current.resetToIdle();
+      currentTrackIdRef.current = activeCf.incomingTrackId;
+      routedSrcRef.current = activeCf.incomingSrc;
+      lastTrackChangeTimeRef.current = Date.now();
+      lastSyncTimeMsRef.current = incomingTimeMs;
+      hasProgressedRef.current = true;
+      preloadScheduledForTrackRef.current = false;
+      crossfadeRef.current = null;
+      playerState.nextTrack({ seamlessHandover: true, incomingTimeMs });
+      return true;
+    };
+
     const activeCf = crossfadeRef.current;
     if (activeCf) {
-      if (!isActivelyAudible || playerState.mode !== 'demo' || playerState.currentTrack.id !== activeCf.outgoingTrackId) {
+      if (
+        !playerState.isFlowEnabled ||
+        playerState.mode !== 'demo' ||
+        playerState.currentTrack.id !== activeCf.outgoingTrackId
+      ) {
         cancelActiveCrossfade();
-      } else {
-        const elapsed = Math.max(0, timeMs - activeCf.startTimeMs);
-        const progress = elapsed / Math.max(1, activeCf.durationMs);
-        const { outgoingGain, incomingGain } = computeEqualPowerGainPair(progress);
-        soundCore.setDeckGains(
-          activeCf.targetSlot === 'B' ? outgoingGain : incomingGain,
-          activeCf.targetSlot === 'B' ? incomingGain : outgoingGain
-        );
-
-        if (progress >= 1) {
-          const outgoingEl = soundCore.getDeckElement(activeCf.targetSlot === 'A' ? 'B' : 'A');
-          soundCore.setActiveDspSlot(activeCf.targetSlot);
-          soundCore.setDeckGains(activeCf.targetSlot === 'A' ? 1 : 0, activeCf.targetSlot === 'B' ? 1 : 0);
-          if (outgoingEl) {
-            outgoingEl.pause();
-            if (typeof outgoingEl.removeAttribute === 'function') {
-              outgoingEl.removeAttribute('src');
-              if (typeof outgoingEl.load === 'function') outgoingEl.load();
-            } else {
-              outgoingEl.src = '';
+      } else if (activeCf.status === 'FAILED' || activeCf.status === 'CHECKING_CORS') {
+        // Wait for async probe or rely on clean sequenced cut when failed
+      } else if (activeCf.status === 'ARMED') {
+        const standbyEl = soundCore.getDeckElement(activeCf.targetSlot);
+        if (standbyEl?.error) {
+          activeCf.status = 'FAILED';
+          flowFsmRef.current.triggerFallback('network_error');
+          flowFsmRef.current.resetToIdle();
+        } else if (isActivelyAudible && activeAudio) {
+          const trackDurMs =
+            Number.isFinite(activeAudio.duration) && activeAudio.duration > 0
+              ? activeAudio.duration * 1000
+              : playerState.durationMs;
+          const remainingMs = trackDurMs - timeMs;
+          if (remainingMs <= activeCf.durationMs) {
+            if (standbyEl && standbyEl.readyState >= 2) {
+              const execRes = flowFsmRef.current.beginExecution(playerState.queue.length);
+              if (execRes.valid) {
+                activeCf.status = 'EXECUTING';
+                activeCf.startTimeMs = timeMs;
+                activeCf.durationMs = Math.min(activeCf.durationMs, Math.max(800, remainingMs - 120));
+                soundCore.setDeckGains(activeCf.targetSlot === 'B' ? 1 : 0, activeCf.targetSlot === 'B' ? 0 : 1);
+                void standbyEl.play().catch(() => {
+                  cancelActiveCrossfade();
+                });
+              } else {
+                activeCf.status = 'FAILED';
+                flowFsmRef.current.resetToIdle();
+              }
+            } else if (remainingMs <= 400) {
+              activeCf.status = 'FAILED';
+              flowFsmRef.current.triggerFallback('network_error');
+              flowFsmRef.current.resetToIdle();
             }
           }
-          currentTrackIdRef.current = activeCf.incomingTrackId;
-          routedSrcRef.current = activeCf.incomingSrc;
-          lastTrackChangeTimeRef.current = Date.now();
-          lastSyncTimeMsRef.current = 0;
-          hasProgressedRef.current = true;
-          crossfadeRef.current = null;
-          playerState.nextTrack();
+        }
+      } else if (activeCf.status === 'EXECUTING') {
+        if (isActivelyAudible) {
+          const elapsed = Math.max(0, timeMs - activeCf.startTimeMs);
+          const progress = elapsed / Math.max(1, activeCf.durationMs);
+          const { outgoingGain, incomingGain } = computeEqualPowerGainPair(progress);
+          soundCore.setDeckGains(
+            activeCf.targetSlot === 'B' ? outgoingGain : incomingGain,
+            activeCf.targetSlot === 'B' ? incomingGain : outgoingGain
+          );
+
+          if (progress >= 1) {
+            commitCrossfadeHandover(activeCf);
+          }
         }
       }
     } else if (
+      playerState.isFlowEnabled &&
       isActivelyAudible &&
       playerState.mode === 'demo' &&
       activeAudio &&
@@ -1013,39 +1126,130 @@ export function AudioController() {
         Number.isFinite(activeAudio.duration) && activeAudio.duration > 0
           ? activeAudio.duration * 1000
           : playerState.durationMs;
-      if (trackDurMs >= DEFAULT_FLOW_PRESET.minTrackDurationForCrossfadeMs) {
-        const remainingMs = trackDurMs - timeMs;
-        const fadeMs = DEFAULT_FLOW_PRESET.defaultCrossfadeMs;
-        if (remainingMs > 350 && remainingMs <= fadeMs) {
-          const next = resolveNextPreloadTrack(playerState.queue, playerState.queueIndex, playerState.repeatMode);
-          const nextSrc = next?.audioSrc || next?.stream?.streamUrl;
-          if (
-            next &&
-            next.id !== playerState.currentTrack.id &&
-            nextSrc &&
-            next.stream?.requiresCORS !== false
-          ) {
-            const targetSlot: 'A' | 'B' = soundCore.getActiveDspSlot() === 'A' ? 'B' : 'A';
-            const standbyEl = soundCore.getDeckElement(targetSlot);
-            if (standbyEl) {
+      const next = resolveNextPreloadTrack(playerState.queue, playerState.queueIndex, playerState.repeatMode);
+      const nextSrc = next?.audioSrc || next?.stream?.streamUrl;
+      if (
+        trackDurMs >= 12_000 &&
+        trackDurMs - timeMs <= DEFAULT_FLOW_PRESET.armLeadMs &&
+        next &&
+        next.id !== playerState.currentTrack.id &&
+        nextSrc &&
+        next.stream?.requiresCORS !== false
+      ) {
+        const fromQTrack =
+          playerState.queue.find((t) => t.id === playerState.currentTrack.id) ??
+          ({
+            id: playerState.currentTrack.id,
+            title: playerState.currentTrack.title,
+            artist: playerState.currentTrack.artist,
+            album: playerState.currentTrack.album,
+            albumArt: playerState.currentTrack.albumArt,
+            durationMs: trackDurMs,
+            palette: playerState.currentTrack.palette,
+            provider: 'demo',
+            audioSrc: playerState.currentTrack.audioSrc,
+          } as const);
+        const registry = getNexusRuntime().registry;
+        const defaultFlowCaps = {
+          supportsSearch: true,
+          permitsFullStreaming: true,
+          permitsBackgroundPlayback: true,
+          permitsSeeking: true,
+          permitsPreloading: true,
+          permitsCrossfade: true,
+          permitsGapless: true,
+          permitsWebAudioPCM: true,
+          supportsDirectCORS: true,
+          supportsByteRangeSeeking: true,
+          requiresVisibleMediaElement: false,
+          requiresUserAuth: false,
+          requiresAppCredentials: false,
+          allowsCommercialUse: false,
+          maxDurationSec: null,
+          supportedFormats: [],
+          maxBitrateKbps: 320,
+          expiresAfterMs: null,
+        } as const;
+        const fromCaps = registry.getAdapter(fromQTrack.provider)?.descriptor.capabilities ?? defaultFlowCaps;
+        const toCaps = registry.getAdapter(next.provider)?.descriptor.capabilities ?? defaultFlowCaps;
+        const planned = FlowPlanner.planTransition(fromQTrack, next, fromCaps, toCaps);
+        const fadeMs = resolveLiveCrossfadeDurationMs(trackDurMs, planned.crossfadeMs);
+
+        if (planned.mode === 'harmonic_crossfade' && fadeMs > 0) {
+          const activeSlot = soundCore.getActiveDspSlot();
+          const targetSlot: 'A' | 'B' = activeSlot === 'A' ? 'B' : 'A';
+          const outgoingDeckId = activeSlot === 'A' ? 'deckA' : 'deckB';
+          const incomingDeckId = targetSlot === 'A' ? 'deckA' : 'deckB';
+          const nowMs = Date.now();
+          const outgoingTrackId = playerState.currentTrack.id;
+          const queueRev = playerState.queue.length;
+          const plan: TransitionPlan = {
+            planId: `flow-${outgoingTrackId}-${next.id}-${nowMs}`,
+            queueRevision: queueRev,
+            outgoingDeckId,
+            incomingDeckId,
+            outgoingTrackId,
+            incomingTrackId: next.id,
+            strategy: 'dissolve',
+            cueOutMs: Math.max(0, trackDurMs - fadeMs),
+            cueInMs: 0,
+            durationMs: fadeMs,
+            rateOutgoing: 1,
+            rateIncoming: 1,
+            lyricOwnership: 'outgoing',
+            artworkOwnership: 'outgoing',
+            headroomDb: -1,
+            confidence: planned.compatibilityScore,
+            fallbackStrategy: 'energy_reset',
+            createdAtMs: nowMs,
+            expiresAtMs: nowMs + DEFAULT_FLOW_PRESET.planExpiryMs,
+            configVersion: DEFAULT_FLOW_PRESET.configVersion,
+          };
+
+          flowFsmRef.current.resetToIdle();
+          flowFsmRef.current.beginAnalysis();
+          const setPlannedRes = flowFsmRef.current.setPlanned(plan, queueRev, nowMs);
+          if (setPlannedRes.valid) {
+            crossfadeRef.current = {
+              status: 'CHECKING_CORS',
+              outgoingTrackId,
+              incomingTrackId: next.id,
+              incomingSrc: nextSrc,
+              startTimeMs: 0,
+              durationMs: fadeMs,
+              targetSlot,
+              plan,
+            };
+            void verifyStreamCorsForCrossfade(nextSrc).then((corsOk) => {
+              const cf = crossfadeRef.current;
+              const latest = usePlayerStore.getState();
+              if (!cf || cf.outgoingTrackId !== outgoingTrackId || cf.incomingTrackId !== next.id || latest.currentTrack.id !== outgoingTrackId) {
+                return;
+              }
+              if (!corsOk) {
+                cf.status = 'FAILED';
+                flowFsmRef.current.triggerFallback('network_error');
+                flowFsmRef.current.resetToIdle();
+                return;
+              }
+              const armRes = flowFsmRef.current.arm(latest.queue.length);
+              const standbyEl = soundCore.getDeckElement(targetSlot);
+              if (!armRes.valid || !standbyEl) {
+                cf.status = 'FAILED';
+                flowFsmRef.current.resetToIdle();
+                return;
+              }
+              standbyEl.pause();
               standbyEl.crossOrigin = 'anonymous';
               standbyEl.volume = 1.0;
               standbyEl.muted = false;
+              standbyEl.preload = 'auto';
               standbyEl.src = nextSrc;
               standbyEl.currentTime = 0;
-              crossfadeRef.current = {
-                outgoingTrackId: playerState.currentTrack.id,
-                incomingTrackId: next.id,
-                incomingSrc: nextSrc,
-                startTimeMs: timeMs,
-                durationMs: Math.min(fadeMs, Math.max(1000, remainingMs)),
-                targetSlot,
-              };
-              soundCore.setDeckGains(targetSlot === 'B' ? 1 : 0, targetSlot === 'B' ? 0 : 1);
-              void standbyEl.play().catch(() => {
-                cancelActiveCrossfade();
-              });
-            }
+              if (typeof standbyEl.load === 'function') standbyEl.load();
+              cf.status = 'ARMED';
+              preloadScheduledForTrackRef.current = true;
+            });
           }
         }
       }
@@ -1083,6 +1287,35 @@ export function AudioController() {
 
       // Only advance when audio actually reached the end of the track
       if (audio.duration && audio.currentTime >= audio.duration - 1.5) {
+        const cf = crossfadeRef.current;
+        if (cf && cf.status === 'EXECUTING') {
+          const standbyEl = soundCore.getDeckElement(cf.targetSlot);
+          if (standbyEl && !standbyEl.paused && !standbyEl.error && standbyEl.readyState >= 2) {
+            soundCore.setActiveDspSlot(cf.targetSlot);
+            soundCore.setDeckGains(cf.targetSlot === 'A' ? 1 : 0, cf.targetSlot === 'B' ? 1 : 0);
+            audio.pause();
+            if (typeof audio.removeAttribute === 'function') {
+              audio.removeAttribute('src');
+              if (typeof audio.load === 'function') audio.load();
+            } else {
+              audio.src = '';
+            }
+            const incomingTimeMs = Math.round((standbyEl.currentTime || 0) * 1000);
+            flowFsmRef.current.handover();
+            flowFsmRef.current.complete();
+            flowFsmRef.current.resetToIdle();
+            currentTrackIdRef.current = cf.incomingTrackId;
+            routedSrcRef.current = cf.incomingSrc;
+            lastTrackChangeTimeRef.current = Date.now();
+            lastSyncTimeMsRef.current = incomingTimeMs;
+            hasProgressedRef.current = true;
+            preloadScheduledForTrackRef.current = false;
+            crossfadeRef.current = null;
+            nextTrack({ seamlessHandover: true, incomingTimeMs });
+            return;
+          }
+          cancelActiveCrossfade();
+        }
         nextTrack();
       }
     },

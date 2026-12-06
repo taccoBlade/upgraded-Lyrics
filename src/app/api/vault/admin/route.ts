@@ -1,4 +1,5 @@
-import { createClient } from '@supabase/supabase-js';
+import { getSupabaseAdmin, fetchAllVaultRows } from '@/lib/vault/supabaseAdmin';
+import { runVaultFlowBackfill } from '@/lib/vault/flowAnalyzer';
 import { requireVaultOwner } from '@/lib/vault/ownerAuth';
 import { runVaultIncrementalSync } from '@/lib/vault/incrementalSync';
 import { runVaultRecursiveIndex } from '@/lib/vault/indexer';
@@ -7,13 +8,17 @@ export const dynamic = 'force-dynamic';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function getSupabaseAdmin() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
-  if (!url || !key) throw new Error('Supabase configuration incomplete');
-  return createClient(url, key, {
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-  });
+interface VaultAdminTrackRow {
+  id: string;
+  title: string;
+  artist_name: string;
+  album_title: string | null;
+  file_size_bytes: number | null;
+  availability_status: string;
+  metadata_confidence: number | null;
+  analysis_status: string;
+  recording_version: string | null;
+  created_at: string;
 }
 
 export async function GET(request: Request) {
@@ -22,15 +27,18 @@ export async function GET(request: Request) {
 
   try {
     const supabase = getSupabaseAdmin();
-    const [{ data: tracks }, { count: artistCount }, { count: albumCount }, { data: syncStates }, { data: logs }] =
+    const [tracks, { count: artistCount }, { count: albumCount }, { data: syncStates }, { data: logs }] =
       await Promise.all([
-        supabase
-          .from('vault_tracks')
-          .select(
-            'id, title, artist_name, album_title, file_size_bytes, availability_status, metadata_confidence, analysis_status, recording_version, created_at'
-          )
-          .order('created_at', { ascending: false })
-          .limit(3000),
+        fetchAllVaultRows<VaultAdminTrackRow>((from, to) =>
+          supabase
+            .from('vault_tracks')
+            .select(
+              'id, title, artist_name, album_title, file_size_bytes, availability_status, metadata_confidence, analysis_status, recording_version, created_at'
+            )
+            .order('created_at', { ascending: false })
+            .order('id', { ascending: true })
+            .range(from, to)
+        ),
         supabase.from('vault_artists').select('id', { count: 'exact', head: true }),
         supabase.from('vault_albums').select('id', { count: 'exact', head: true }),
         supabase.from('vault_sync_state').select('*').order('updated_at', { ascending: false }).limit(5),
@@ -116,6 +124,12 @@ export async function POST(request: Request) {
 
     if (action === 'retry_failed') {
       const report = await runVaultRecursiveIndex();
+      return Response.json({ ok: true, report });
+    }
+
+    if (action === 'analyze_flow') {
+      const supabase = getSupabaseAdmin();
+      const report = await runVaultFlowBackfill(supabase, { onlyPending: !body.force });
       return Response.json({ ok: true, report });
     }
 

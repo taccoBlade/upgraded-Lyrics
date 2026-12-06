@@ -30,6 +30,28 @@ import { UnreleasedVaultDrawer } from '@/components/catalog/UnreleasedVaultDrawe
 import { AmbientUnderglow } from '@/components/AmbientUnderglow';
 import { UpNextBento } from '@/components/player/UpNextBento';
 
+const HudClock = React.memo(function HudClock() {
+  const [currentTime, setCurrentTime] = useState<string>('');
+
+  useEffect(() => {
+    const updateClock = () => {
+      const now = new Date();
+      setCurrentTime(
+        now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })
+      );
+    };
+    updateClock();
+    const timer = setInterval(updateClock, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  return (
+    <span className="text-xs sm:text-sm font-mono font-medium tracking-wider text-neutral-200">
+      {currentTime}
+    </span>
+  );
+});
+
 export function ControlBar() {
   const visualizerMode = usePlayerStore((s) => s.visualizerMode);
   const setVisualizerMode = usePlayerStore((s) => s.setVisualizerMode);
@@ -68,21 +90,6 @@ export function ControlBar() {
   const [isVaultOpen, setIsVaultOpen] = useState(false);
   const [syncToast, setSyncToast] = useState<{ offset: number } | null>(null);
   const syncToastTimerRef = useRef<NodeJS.Timeout | null>(null);
-
-  // Live clock for minimal HUD hidden mode
-  const [currentTime, setCurrentTime] = useState<string>('');
-
-  useEffect(() => {
-    const updateClock = () => {
-      const now = new Date();
-      setCurrentTime(
-        now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })
-      );
-    };
-    updateClock();
-    const timer = setInterval(updateClock, 1000);
-    return () => clearInterval(timer);
-  }, []);
 
   const triggerSyncToast = (offset: number) => {
     setSyncToast({ offset });
@@ -265,7 +272,7 @@ export function ControlBar() {
               triggerHaptic('light');
               playMechanicalClick();
               setIsVaultOpen(true);
-            }} className={`relative hidden sm:flex items-center justify-center h-9 w-9 rounded-full text-red-200/90 bg-black/70 backdrop-blur-2xl ring-1 ring-red-500/25 shadow-[0_0_16px_rgba(239,68,68,0.14)] winter-frost-subtle hover:text-white hover:ring-red-400/45 hover:shadow-[0_0_20px_rgba(239,68,68,0.25)] transition-all duration-500 ease-out ${
+            }} className={`relative hidden sm:flex items-center justify-center h-9 w-9 rounded-full text-red-200/90 bg-black/75 backdrop-blur-md ring-1 ring-red-500/25 shadow-[0_0_16px_rgba(239,68,68,0.14)] winter-frost-subtle hover:text-white hover:ring-red-400/45 hover:shadow-[0_0_20px_rgba(239,68,68,0.25)] transition-all duration-500 ease-out ${
               isHudVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-95 pointer-events-none'
             }`}
               aria-label="Unreleased Vault" title="Unreleased Vault" aria-haspopup="dialog" tabIndex={isHudVisible ? 0 : -1}>
@@ -273,13 +280,13 @@ export function ControlBar() {
               <AmbientUnderglow insetClass="inset-x-1" lineInsetClass="inset-x-2" subtle crimson />
             </button>
 
-            <div className="relative group p-0.5 rounded-full ring-1 ring-white/15 bg-black/70 backdrop-blur-2xl shadow-[0_2px_8px_rgba(0,0,0,0.3)] winter-frost-subtle">
+            <div className="relative group p-0.5 rounded-full ring-1 ring-white/15 bg-black/75 backdrop-blur-md shadow-[0_2px_8px_rgba(0,0,0,0.3)] winter-frost-subtle">
               <InteractiveThemeCapsule />
               <AmbientUnderglow insetClass="inset-x-3" lineInsetClass="inset-x-5" />
             </div>
 
               <button type="button" onClick={() => { triggerHaptic('light'); toggleSearchDrawer(); }}
-                className={`relative hidden sm:flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-full text-neutral-200 bg-black/70 backdrop-blur-2xl ring-1 ring-white/15 shadow-[0_0_16px_rgba(255,255,255,0.06)] winter-frost-subtle hover:text-white hover:ring-white/30 hover:shadow-[0_0_20px_rgba(255,255,255,0.12)] transition-all duration-500 ease-out cursor-pointer ${
+                className={`relative hidden sm:flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-full text-neutral-200 bg-black/75 backdrop-blur-md ring-1 ring-white/15 shadow-[0_0_16px_rgba(255,255,255,0.06)] winter-frost-subtle hover:text-white hover:ring-white/30 hover:shadow-[0_0_20px_rgba(255,255,255,0.12)] transition-all duration-500 ease-out cursor-pointer ${
                   isHudVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-95 pointer-events-none'
                 }`}
                 title="Frequencies (/)" aria-label="Search Online Catalog" aria-haspopup="dialog" tabIndex={isHudVisible ? 0 : -1}>
@@ -323,9 +330,7 @@ export function ControlBar() {
                 className="select-none cursor-pointer"
                 title="Click or press 'H' to show controls"
               >
-                <span className="text-xs sm:text-sm font-mono font-medium tracking-wider text-neutral-200">
-                  {currentTime}
-                </span>
+                <HudClock />
               </motion.div>
             )}
           </AnimatePresence>
@@ -342,7 +347,7 @@ export function ControlBar() {
             transition={{ duration: 0.16, ease: 'easeOut' }}
             className="fixed top-14 sm:top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none select-none"
           >
-            <div className="relative flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-[#0A0C10]/95 border border-white/20 backdrop-blur-2xl shadow-[0_8px_32px_rgba(0,0,0,0.7)] winter-frost-subtle text-xs font-mono text-neutral-200">
+            <div className="relative flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-[#0A0C10]/95 border border-white/20 backdrop-blur-md shadow-[0_8px_32px_rgba(0,0,0,0.7)] winter-frost-subtle text-xs font-mono text-neutral-200">
               <span className={`w-2 h-2 rounded-full inline-block ${
                 syncToast.offset === 0 ? 'bg-emerald-400 shadow-[0_0_8px_#10B981]' : syncToast.offset < 0 ? 'bg-amber-400 shadow-[0_0_8px_#F59E0B]' : 'bg-cyan-400 shadow-[0_0_8px_#06B6D4]'
               }`} />
@@ -429,7 +434,7 @@ export function ControlBar() {
             playMechanicalClick();
             setIsVaultOpen(true);
           }}
-          className="relative flex items-center justify-center h-7 w-7 rounded-full text-red-200/90 bg-black/70 backdrop-blur-2xl ring-1 ring-red-500/25 shadow-[0_0_16px_rgba(239,68,68,0.14)] winter-frost-subtle hover:text-white hover:ring-red-400/45 transition-all duration-200"
+          className="relative flex items-center justify-center h-7 w-7 rounded-full text-red-200/90 bg-black/75 backdrop-blur-md ring-1 ring-red-500/25 shadow-[0_0_16px_rgba(239,68,68,0.14)] winter-frost-subtle hover:text-white hover:ring-red-400/45 transition-all duration-200"
           aria-label="Unreleased Vault"
           title="Unreleased Vault"
           aria-haspopup="dialog"
@@ -444,7 +449,7 @@ export function ControlBar() {
             triggerHaptic('light');
             toggleSearchDrawer();
           }}
-          className="relative flex items-center justify-center gap-1.5 h-7 px-2.5 rounded-full text-neutral-200 bg-black/70 backdrop-blur-2xl ring-1 ring-white/15 shadow-[0_0_16px_rgba(255,255,255,0.06)] winter-frost-subtle hover:text-white hover:ring-white/30 transition-all duration-200"
+          className="relative flex items-center justify-center gap-1.5 h-7 px-2.5 rounded-full text-neutral-200 bg-black/75 backdrop-blur-md ring-1 ring-white/15 shadow-[0_0_16px_rgba(255,255,255,0.06)] winter-frost-subtle hover:text-white hover:ring-white/30 transition-all duration-200"
           title="Frequencies (/)"
           aria-label="Search Online Catalog"
           aria-haspopup="dialog"

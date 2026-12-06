@@ -71,7 +71,8 @@ async function loadSuites() {
       import('./tier1/f90_precise_playback_seeking.test.mjs'),
       import('./tier1/f91_flow_phase1_continuity.test.mjs'),
       import('./tier1/f92_depth_flow_theme.test.mjs'),
-      import('./tier1/f93_unsent_theme.test.mjs')
+      import('./tier1/f93_unsent_theme.test.mjs'),
+      import('./tier1/f94_snow_vault_enhancements.test.mjs')
     );
   }
 

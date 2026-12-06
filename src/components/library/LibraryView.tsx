@@ -6,7 +6,10 @@ import { usePlayerStore } from '@/stores/usePlayerStore';
 import { getLibraryRepository } from '@/engine/library/repository';
 import { getLibraryDb } from '@/engine/library/db';
 import { triggerHaptic } from '@/lib/haptics';
+import { useAccountFeatureAccess } from '@/lib/account/entitlements';
 import { ProfileButton } from '@/components/modals/LoginGateModal';
+import { TrackRow } from '@/components/catalog/TrackRow';
+import { catalog } from '@/components/catalog/useCatalogSelection';
 import {
   Heart,
   Clock,
@@ -36,8 +39,15 @@ export function LibraryView() {
   const [newPlaylistTitle, setNewPlaylistTitle] = useState('');
   const [isCreating, setIsCreating] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [vaultQuery, setVaultQuery] = useState('');
+  const [vaultTracks, setVaultTracks] = useState<GatekeepTrack[]>([]);
+  const [vaultTotal, setVaultTotal] = useState(0);
+  const [vaultLoading, setVaultLoading] = useState(false);
+  const [vaultPaging, setVaultPaging] = useState(false);
+  const [vaultError, setVaultError] = useState<string | null>(null);
 
   const fileRestoreRef = useRef<HTMLInputElement | null>(null);
+  const vaultAbortRef = useRef<AbortController | null>(null);
 
   const playlists = useLibraryStore((s) => s.playlists);
   const activePlaylist = useLibraryStore((s) => s.activePlaylist);
@@ -59,12 +69,86 @@ export function LibraryView() {
   const addToQueue = usePlayerStore((s) => s.addToQueue);
   const playNext = usePlayerStore((s) => s.playNext);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const isSearchDrawerOpen = usePlayerStore((s) => s.isSearchDrawerOpen);
+  const canUseVaultLibrary = useAccountFeatureAccess('vaultLibrary');
+  const isVaultLibraryEnabled = usePlayerStore((s) => s.isVaultLibraryEnabled);
+  const setIsVaultLibraryEnabled = usePlayerStore((s) => s.setIsVaultLibraryEnabled);
+  const vaultModeActive = canUseVaultLibrary && isVaultLibraryEnabled && !activePlaylist;
 
   useEffect(() => {
     if (!isInitialized) {
       initLibrary();
     }
   }, [isInitialized, initLibrary]);
+
+  useEffect(() => {
+    if (!vaultModeActive || !isSearchDrawerOpen) return;
+    const controller = new AbortController();
+    vaultAbortRef.current = controller;
+    setVaultLoading(true);
+    setVaultError(null);
+
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await catalog.search(
+          {
+            query: vaultQuery.trim() || 'all',
+            limit: 48,
+            offset: 0,
+            source: 'vault',
+            signal: controller.signal,
+          },
+          true
+        );
+        if (!controller.signal.aborted) {
+          setVaultTracks([...res.tracks]);
+          setVaultTotal(res.total);
+          setVaultLoading(false);
+        }
+      } catch (err: unknown) {
+        if (!controller.signal.aborted) {
+          setVaultError(err instanceof Error ? err.message : 'Unable to load Vault library.');
+          setVaultLoading(false);
+        }
+      }
+    }, vaultQuery.trim() ? 180 : 0);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [vaultModeActive, vaultQuery, isSearchDrawerOpen]);
+
+  const loadMoreVaultTracks = async () => {
+    if (vaultPaging || vaultTracks.length >= vaultTotal) return;
+    setVaultPaging(true);
+    try {
+      const res = await catalog.search(
+        {
+          query: vaultQuery.trim() || 'all',
+          limit: 48,
+          offset: vaultTracks.length,
+          source: 'vault',
+          signal: vaultAbortRef.current?.signal,
+        },
+        true
+      );
+      setVaultTracks((prev) => {
+        const seen = new Set(prev.map((t) => t.id));
+        const merged = [...prev];
+        for (const t of res.tracks) {
+          if (!seen.has(t.id)) {
+            seen.add(t.id);
+            merged.push(t);
+          }
+        }
+        return merged;
+      });
+      setVaultTotal(res.total);
+    } finally {
+      setVaultPaging(false);
+    }
+  };
 
   const handleCreatePlaylist = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -302,7 +386,136 @@ export function LibraryView() {
 
   return (
     <div className="space-y-5">
-      {/* Sub navigation rail */}
+      {canUseVaultLibrary && (
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-white/[0.08]">
+          <div className="inline-flex items-center rounded-md bg-white/[0.04] p-0.5 border border-white/[0.08]">
+            <button
+              type="button"
+              aria-pressed={!isVaultLibraryEnabled}
+              onClick={() => {
+                triggerHaptic('light');
+                setIsVaultLibraryEnabled(false);
+              }}
+              className={`px-3 py-1 text-xs rounded transition cursor-pointer font-sans ${
+                !isVaultLibraryEnabled
+                  ? 'bg-white text-black font-semibold'
+                  : 'text-neutral-300 hover:text-white'
+              }`}
+            >
+              Personal Library
+            </button>
+            <button
+              type="button"
+              aria-pressed={isVaultLibraryEnabled}
+              onClick={() => {
+                triggerHaptic('light');
+                setIsVaultLibraryEnabled(true);
+              }}
+              className={`px-3 py-1 text-xs rounded transition cursor-pointer font-sans ${
+                isVaultLibraryEnabled
+                  ? 'bg-emerald-400 text-black font-semibold'
+                  : 'text-neutral-300 hover:text-white'
+              }`}
+            >
+              Vault Library{vaultTotal > 0 ? ` (${vaultTotal})` : ''}
+            </button>
+          </div>
+          <span className="text-[11px] font-mono text-neutral-400">
+            {isVaultLibraryEnabled ? 'Drive Vault · FLOW Analyzed' : 'Synced Playlists & Likes'}
+          </span>
+        </div>
+      )}
+
+      {vaultModeActive ? (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <input
+              type="search"
+              value={vaultQuery}
+              onChange={(e) => setVaultQuery(e.target.value)}
+              placeholder="Filter Vault tracks, artists, albums..."
+              aria-label="Filter Vault library"
+              className="flex-1 min-w-[200px] px-3 py-1.5 rounded bg-white/[0.04] border border-white/[0.1] text-xs text-white placeholder:text-neutral-400 focus:outline-none focus:border-emerald-400/60"
+            />
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={vaultTracks.length === 0}
+                onClick={() => {
+                  usePlayerStore.getState().clearQueue();
+                  handlePlayAll(vaultTracks, false);
+                }}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-white text-black text-xs font-semibold hover:bg-neutral-200 transition disabled:opacity-40 cursor-pointer"
+              >
+                <Play className="w-3 h-3" fill="currentColor" />
+                <span>Play All</span>
+              </button>
+              <button
+                type="button"
+                disabled={vaultTracks.length === 0}
+                onClick={() => {
+                  usePlayerStore.getState().clearQueue();
+                  handlePlayAll(vaultTracks, true);
+                }}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-xs text-neutral-200 transition disabled:opacity-40 cursor-pointer"
+              >
+                <Shuffle className="w-3 h-3" />
+                <span>Shuffle</span>
+              </button>
+              <ProfileButton />
+            </div>
+          </div>
+
+          {vaultError && (
+            <div className="p-3 rounded bg-red-500/10 border border-red-500/30 text-xs text-red-200">
+              {vaultError}
+            </div>
+          )}
+
+          {vaultLoading ? (
+            <p className="py-10 text-center text-xs text-neutral-400" role="status">
+              Loading Vault recordings...
+            </p>
+          ) : vaultTracks.length === 0 ? (
+            <p className="py-10 text-center text-xs text-neutral-400">
+              No matching Vault tracks found.
+            </p>
+          ) : (
+            <>
+              <div className="space-y-1">
+                {vaultTracks.map((track, idx) => (
+                  <TrackRow
+                    key={track.id}
+                    track={track}
+                    index={idx}
+                    detail={`${track.artist}${track.vibeTag ? ` · ${track.vibeTag}` : ''}`}
+                    onPlay={(selected, selectedIdx) => {
+                      triggerHaptic('medium');
+                      usePlayerStore.getState().clearQueue();
+                      const queueTail = vaultTracks.slice(selectedIdx + 1, selectedIdx + 25);
+                      handlePlayAll([selected, ...queueTail], false);
+                    }}
+                  />
+                ))}
+              </div>
+              {vaultTracks.length < vaultTotal && (
+                <div className="pt-2 text-center">
+                  <button
+                    type="button"
+                    disabled={vaultPaging}
+                    onClick={() => void loadMoreVaultTracks()}
+                    className="px-4 py-1.5 rounded bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-xs text-neutral-200 transition disabled:opacity-40 cursor-pointer"
+                  >
+                    {vaultPaging ? 'Loading...' : `Load more Vault tracks (${vaultTracks.length} / ${vaultTotal})`}
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      ) : (
+        <>
+          {/* Sub navigation rail */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.1] pb-2.5">
         <div className="flex items-center gap-1.5 sm:gap-2">
           <button
@@ -600,6 +813,8 @@ export function LibraryView() {
           Clear library
         </button>
       </div>
+        </>
+      )}
     </div>
   );
 }

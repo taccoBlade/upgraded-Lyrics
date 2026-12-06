@@ -57,10 +57,11 @@ export class MonochromeProvider implements ICatalogProvider {
 
     const limit = query.limit ?? 20;
     const offset = query.offset ?? 0;
+    const sourceMode = query.source === 'vault' ? 'vault' : 'auto';
     const rawQuery = (query.query || '').trim();
-    // Default to 'top' if query is blank so drawer displays popular songs immediately
-    const searchTerm = rawQuery || 'top';
-    const cacheKey = `${searchTerm.toLowerCase()}:${limit}:${offset}`;
+    // Default to 'top' (or 'all' in explicit Vault library browse) if query is blank
+    const searchTerm = rawQuery || (sourceMode === 'vault' ? 'all' : 'top');
+    const cacheKey = `${sourceMode}:${searchTerm.toLowerCase()}:${limit}:${offset}`;
 
     const cached = this.cache.get(cacheKey);
     if (cached && Date.now() < cached.expiresAt) {
@@ -71,7 +72,10 @@ export class MonochromeProvider implements ICatalogProvider {
     }
 
     const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    const url = `${this.searchPath}?q=${encodeURIComponent(searchTerm)}`;
+    const url =
+      this.searchPath === '/api/catalog/search'
+        ? `${this.searchPath}?q=${encodeURIComponent(searchTerm)}&limit=${limit}&offset=${offset}${sourceMode === 'vault' ? '&source=vault' : ''}`
+        : `${this.searchPath}?q=${encodeURIComponent(searchTerm)}`;
 
     try {
       const res = await fetch(url, { signal: query.signal, headers: this.searchPath === '/api/catalog/search' ? await (await import('../../lib/account/client')).musicRequestHeaders() : undefined });
@@ -127,6 +131,13 @@ export class MonochromeProvider implements ICatalogProvider {
         const fullId = isVault ? trackId : `monochrome:${trackId}`;
         const providerId = isVault ? 'vault' : this.id;
 
+        const flowAnalysis =
+          item.flowAnalysis && typeof item.flowAnalysis === 'object' ? item.flowAnalysis : undefined;
+        const vaultVibeTag =
+          flowAnalysis?.bpm && (flowAnalysis.mood || flowAnalysis.genre)
+            ? `${Math.round(flowAnalysis.bpm)} BPM · ${flowAnalysis.mood || flowAnalysis.genre}`
+            : flowAnalysis?.genre || 'Vault';
+
         const track: GatekeepTrack = {
           id: fullId,
           title,
@@ -135,13 +146,14 @@ export class MonochromeProvider implements ICatalogProvider {
           albumArt,
           durationMs,
           palette: ['#0A0A0F', '#1E1B4B', '#38BDF8', '#F8FAFC'] as [string, string, string, string],
-          vibeTag: item.explicit ? 'Explicit' : isVault ? 'Vault' : 'Hi-Fi FLAC',
+          vibeTag: item.explicit ? 'Explicit' : isVault ? vaultVibeTag : 'Hi-Fi FLAC',
+          ...(flowAnalysis ? { flowAnalysis } : {}),
           provider: providerId,
           audioSrc: streamUrl,
           stream: {
             streamUrl,
             format: isVault ? `audio/${item.audioFormat === 'mp3' ? 'mpeg' : 'mp4'}` : 'audio/flac',
-            requiresCORS: !isVault,
+            requiresCORS: true,
             isPermitted: true,
             providerId,
             bitrateKbps: isVault ? 256 : 1411,
@@ -153,11 +165,12 @@ export class MonochromeProvider implements ICatalogProvider {
         return track;
       });
 
-      const sliced = tracks.slice(offset, offset + limit);
+      const serverTotal = typeof data.total === 'number' && Number.isFinite(data.total) ? data.total : null;
+      const sliced = serverTotal !== null ? tracks : tracks.slice(offset, offset + limit);
       const end = typeof performance !== 'undefined' ? performance.now() : Date.now();
       const result: CatalogSearchResult = {
         tracks: sliced,
-        total: tracks.length,
+        total: serverTotal !== null ? serverTotal : tracks.length,
         offset,
         limit,
         providerId: this.id,

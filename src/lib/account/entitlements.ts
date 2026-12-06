@@ -6,13 +6,15 @@ export type AccountFeature =
   | 'hiddenWorlds'
   | 'cinematicThemeGallery'
   | 'theMoment'
-  | 'nexusDiagnostics';
+  | 'nexusDiagnostics'
+  | 'vaultLibrary';
 
 const OWNER_ALLOWLIST = new Set(['saumyaparekh937@gmail.com']);
 
 const FEATURE_EMAIL_ALLOWLIST: Partial<Record<AccountFeature, ReadonlySet<string>>> = {
   theMoment: OWNER_ALLOWLIST,
   nexusDiagnostics: OWNER_ALLOWLIST,
+  vaultLibrary: OWNER_ALLOWLIST,
 };
 
 /**

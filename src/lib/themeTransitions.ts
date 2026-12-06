@@ -16,9 +16,7 @@ export interface ThemeCoverTransitionConfig {
     | 'perspective-card'
     | 'vermillion-slash'
     | 'thermal-bloom'
-    | 'riot-tear'
     | 'xerox-sweep'
-    | 'viscous-melt'
     | 'singularity-collapse'
     | 'none';
   dockVariant:
@@ -26,9 +24,7 @@ export interface ThemeCoverTransitionConfig {
     | 'card-flip'
     | 'letterpress-stamp'
     | 'flir-cool'
-    | 'torn-smash'
     | 'dither-resolve'
-    | 'viscous-drip'
     | 'star-birth'
     | 'default';
   accentColor: string;
@@ -63,13 +59,6 @@ export const THEME_COVER_TRANSITIONS: Record<VisualizerMode, ThemeCoverTransitio
     dockVariant: 'flir-cool',
     accentColor: '#FF7800',
   },
-  'riot-zone': {
-    exitDurationMs: 380,
-    enterDurationMs: 420,
-    bgBehavior: 'riot-tear',
-    dockVariant: 'torn-smash',
-    accentColor: '#E60000',
-  },
   'xerox-89': {
     exitDurationMs: 520,
     enterDurationMs: 880,
@@ -83,13 +72,6 @@ export const THEME_COVER_TRANSITIONS: Record<VisualizerMode, ThemeCoverTransitio
     bgBehavior: 'singularity-collapse',
     dockVariant: 'star-birth',
     accentColor: '#E2E8F0',
-  },
-  'abyssal-trench': {
-    exitDurationMs: 600,
-    enterDurationMs: 900,
-    bgBehavior: 'viscous-melt',
-    dockVariant: 'viscous-drip',
-    accentColor: '#00F5FF',
   },
   'constellation': {
     exitDurationMs: 300,

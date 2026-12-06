@@ -28,31 +28,31 @@ export const OverworldTheme: React.FC<VisualizerThemeProps> = ({
   const currentBiome = BIOMES.plains;
   const dailyWeather = useMemo(() => {
     const v = getDailyVariation('overworld', currentTrack.id || 'default');
-    if (v.weatherPreset === 'flurry') return { bgCount: 34, fgCount: 14, wind: v.windBias + 0.35 };
-    if (v.weatherPreset === 'crosswind') return { bgCount: 26, fgCount: 10, wind: v.windBias + 0.75 };
-    if (v.weatherPreset === 'mist') return { bgCount: 14, fgCount: 4, wind: v.windBias * 0.4 };
-    return { bgCount: 22, fgCount: 8, wind: v.windBias };
+    if (v.weatherPreset === 'flurry') return { bgCount: 160, fgCount: 72, wind: v.windBias + 0.55 };
+    if (v.weatherPreset === 'crosswind') return { bgCount: 140, fgCount: 58, wind: v.windBias + 0.95 };
+    if (v.weatherPreset === 'mist') return { bgCount: 105, fgCount: 42, wind: v.windBias * 0.45 };
+    return { bgCount: 128, fgCount: 54, wind: v.windBias + 0.25 };
   }, [currentTrack.id]);
 
   return (
     <div
       ref={rootRef}
       className={`fixed inset-0 w-screen h-screen overflow-hidden select-none pointer-events-none ${className}`}
-      style={{ backgroundColor: '#07030b' }}
+      style={{ backgroundColor: '#060c18' }}
     >
-      {/* 1. CINEMATIC LIVING MINECRAFT LANDSCAPE + LUCID INTERVAL DEPTH / ANOMALY */}
+      {/* 1. CINEMATIC LIVING MINECRAFT CHRISTMAS CABIN VIDEO + LUCID INTERVAL DEPTH */}
       <OverworldLandscape
         albumArt={currentTrack.albumArt}
         albumName={currentTrack.album || currentTrack.title}
         lucidScene={isHiddenWorldActive ? hwScene : null}
       />
 
-      {/* 2. BACKGROUND SNOW LAYER */}
+      {/* 2. BACKGROUND WINTER PIXEL SNOWFALL */}
       <OverworldSnow
         layer="background"
-        paused={!isPlaying}
-        particleCount={isHiddenWorldActive ? Math.max(8, Math.round(dailyWeather.bgCount * 0.65)) : dailyWeather.bgCount}
-        wind={[dailyWeather.wind - 0.3, dailyWeather.wind + 0.3]}
+        paused={false}
+        particleCount={isHiddenWorldActive ? Math.max(55, Math.round(dailyWeather.bgCount * 0.72)) : dailyWeather.bgCount}
+        wind={[dailyWeather.wind - 0.35, dailyWeather.wind + 0.4]}
       />
 
       {/* 3. FLOATING KINETIC MINECRAFT LYRICS */}
@@ -66,12 +66,12 @@ export const OverworldTheme: React.FC<VisualizerThemeProps> = ({
         />
       </div>
 
-      {/* 4. FOREGROUND SNOW LAYER */}
+      {/* 4. FOREGROUND HOLIDAY SNOWFLAKES & GOLDEN GLINTS */}
       <OverworldSnow
         layer="foreground"
-        paused={!isPlaying}
-        particleCount={isHiddenWorldActive ? Math.max(4, Math.round(dailyWeather.fgCount * 0.6)) : dailyWeather.fgCount}
-        wind={[dailyWeather.wind - 0.2, dailyWeather.wind + 0.4]}
+        paused={false}
+        particleCount={isHiddenWorldActive ? Math.max(24, Math.round(dailyWeather.fgCount * 0.72)) : dailyWeather.fgCount}
+        wind={[dailyWeather.wind - 0.25, dailyWeather.wind + 0.5]}
       />
     </div>
   );

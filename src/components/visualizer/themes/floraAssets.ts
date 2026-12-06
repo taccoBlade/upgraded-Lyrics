@@ -196,6 +196,7 @@ export function getLoadedFloraImage(src: string): HTMLImageElement | null {
   const img = new window.Image();
   img.decoding = 'async';
   img.src = src;
+  void img.decode?.().catch(() => {});
   loadedCache.set(src, img);
   return null;
 }

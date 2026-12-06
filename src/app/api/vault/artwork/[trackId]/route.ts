@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { requireAccount } from '@/lib/account/requireAccount';
+import { verifyVaultMediaToken } from '@/lib/vault/mediaToken';
 import { extractEmbeddedArtworkFromBytes } from '@/lib/vault/audioMetadata';
 import { GoogleDriveAdapter } from '@/lib/vault/googleDriveAdapter';
 
@@ -18,11 +19,16 @@ export async function GET(
   request: Request,
   context: { params: Promise<{ trackId: string }> }
 ) {
-  const denied = await requireAccount(request);
-  if (denied) return denied;
-
   const { trackId } = await context.params;
   const cleanId = trackId.replace(/^vault:/, '').trim();
+  if (!UUID_RE.test(cleanId)) {
+    return Response.json({ error: 'Invalid track ID.' }, { status: 400 });
+  }
+
+  if (!verifyVaultMediaToken(request.url, cleanId, 'artwork')) {
+    const denied = await requireAccount(request);
+    if (denied) return denied;
+  }
   if (!UUID_RE.test(cleanId)) {
     return new Response(null, { status: 400 });
   }

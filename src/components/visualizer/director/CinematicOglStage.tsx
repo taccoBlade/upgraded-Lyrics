@@ -99,6 +99,7 @@ export function CinematicOglStage({
     wireProg: Program;
     wireMesh: Mesh;
     lastVariationKey: string;
+    lastPausedPaintKey: string;
   } | null>(null);
 
   useEffect(() => {
@@ -110,8 +111,8 @@ export function CinematicOglStage({
       renderer = new Renderer({
         alpha: true,
         premultipliedAlpha: false,
-        antialias: true,
-        dpr: Math.min(window.devicePixelRatio || 1, 2),
+        antialias: false,
+        dpr: Math.min(window.devicePixelRatio || 1, 1.5),
       });
     } catch {
       return;
@@ -156,7 +157,7 @@ export function CinematicOglStage({
         uTension: { value: 0 },
         uRelease: { value: 0 },
         uOutro: { value: 0 },
-        uDpr: { value: Math.min(window.devicePixelRatio || 1, 2) },
+        uDpr: { value: Math.min(window.devicePixelRatio || 1, 1.5) },
         uColor: { value: [1, 1, 1] },
       },
     });
@@ -191,6 +192,7 @@ export function CinematicOglStage({
       wireProg,
       wireMesh,
       lastVariationKey: '',
+      lastPausedPaintKey: '',
     };
 
     return () => {
@@ -249,7 +251,7 @@ export function CinematicOglStage({
       ctx.particleProg.uniforms.uOutro.value = outro;
       ctx.particleProg.uniforms.uColor.value = accent;
 
-      const showWireframe = ['constellation', 'void', 'swiss-editorial', 'abyssal-trench'].includes(mode);
+      const showWireframe = ['constellation', 'void', 'swiss-editorial'].includes(mode);
       ctx.wireProg.uniforms.uColor.value = accent;
       ctx.wireProg.uniforms.uTension.value = tension;
       ctx.wireProg.uniforms.uRelease.value = release;
@@ -257,6 +259,14 @@ export function CinematicOglStage({
       ctx.wireProg.uniforms.uAlpha.value = showWireframe
         ? (0.045 + tension * 0.08 + release * 0.14) * (1 - outro)
         : 0;
+
+      const pausedPaintKey = `${varKey}|${showWireframe}|${Math.round(snap.timeMs)}`;
+      if (!snap.isPlaying && tension === 0 && release === 0 && outro === 0) {
+        if (ctx.lastPausedPaintKey === pausedPaintKey) return;
+        ctx.lastPausedPaintKey = pausedPaintKey;
+      } else {
+        ctx.lastPausedPaintKey = '';
+      }
 
       ctx.renderer.render({ scene: ctx.scene, camera: ctx.camera });
     },

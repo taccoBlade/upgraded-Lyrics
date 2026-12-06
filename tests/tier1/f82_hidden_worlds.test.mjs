@@ -48,20 +48,18 @@ const SAMPLE_TIMED_LYRICS = [
 ];
 
 suite('HIDDEN WORLDS: Theme Registry & Naming Parity', () => {
-  test('T1.HW.1: All 13 themes exist in registry and store modes with expected names', () => {
+  test('T1.HW.1: All 11 themes exist in registry and store modes with expected names', () => {
     const names = VISUALIZER_THEMES.map((t) => t.name);
-    expect(THEME_MODES.length).toBe(13);
+    expect(THEME_MODES.length).toBe(11);
     expect(names).toEqual([
       'STELLAR',
       'GHOST',
       'PYRAXIS',
       'AXIOM',
       'VOID',
-      'RIOT',
       'EUPHONIA',
       'ECHO',
       'DREAM',
-      'ABYSS',
       'FLORA',
       'DEPTH',
       'UNSENT.',

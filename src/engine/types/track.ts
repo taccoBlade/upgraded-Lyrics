@@ -43,6 +43,16 @@ export interface GatekeepTrack {
   readonly palette: PaletteColors;
   /** Optional mood/vibe classification tag */
   readonly vibeTag?: string;
+  /** Optional analyzed FLOW metadata from vault_audio_analysis */
+  readonly flowAnalysis?: {
+    readonly bpm?: number;
+    readonly musicalKey?: string;
+    readonly energy?: number;
+    readonly mood?: string;
+    readonly genre?: string;
+    readonly subgenre?: string;
+    readonly language?: string;
+  };
   /** Optional narrative quote or context snippet */
   readonly storyQuote?: string;
   /** Optional direct audio source (for local demo assets) */

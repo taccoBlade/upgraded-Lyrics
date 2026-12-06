@@ -76,16 +76,6 @@ export const VISUALIZER_THEMES: ThemeMeta[] = [
     bgPreviewClass: 'bg-black border border-white/10',
   },
   {
-    id: 'riot-zone',
-    previewImage: '/themes/previews/riot-zone.webp',
-    name: 'RIOT',
-    category: 'Experimental',
-    tagline: 'Punk DIY fanzine & rebel collage',
-    exhibitionNote: 'Language without restraint.',
-    accentColor: '#E60000',
-    bgPreviewClass: 'bg-[#181818] border border-red-600/40',
-  },
-  {
     id: 'spotify-card-3d',
     previewImage: '/themes/previews/spotify-card-3d.webp',
     name: 'EUPHONIA',
@@ -114,16 +104,6 @@ export const VISUALIZER_THEMES: ThemeMeta[] = [
     exhibitionNote: 'Somewhere between sleep and sound.',
     accentColor: '#55FF55',
     bgPreviewClass: 'bg-[#1a3c1a] border border-emerald-500/50',
-  },
-  {
-    id: 'abyssal-trench',
-    previewImage: '/themes/previews/abyssal-trench.webp',
-    name: 'ABYSS',
-    category: 'Atmospheric',
-    tagline: 'Mariana deep pelagic zone — siphonophores & bioluminescent pulses',
-    exhibitionNote: 'A signal from the depths.',
-    accentColor: '#00F5FF',
-    bgPreviewClass: 'bg-gradient-to-b from-[#020b18] via-[#010610] to-[#000205] border border-cyan-500/40',
   },
   {
     id: 'type-garden',

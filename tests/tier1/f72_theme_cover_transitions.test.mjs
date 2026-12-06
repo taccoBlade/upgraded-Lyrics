@@ -55,16 +55,8 @@ const flirSrc = fs.readFileSync(
   path.join(process.cwd(), 'src/components/visualizer/ThermalFlirLyrics.tsx'),
   'utf-8'
 );
-const riotSrc = fs.readFileSync(
-  path.join(process.cwd(), 'src/components/visualizer/themes/RiotZone.tsx'),
-  'utf-8'
-);
 const xeroxSrc = fs.readFileSync(
   path.join(process.cwd(), 'src/components/visualizer/Xerox89Lyrics.tsx'),
-  'utf-8'
-);
-const abyssalSrc = fs.readFileSync(
-  path.join(process.cwd(), 'src/components/visualizer/themes/AbyssalTrenchTheme.tsx'),
   'utf-8'
 );
 const voidSrc = fs.readFileSync(
@@ -78,12 +70,11 @@ suite('Tier 1: Per-Theme Song Cover Transitions Engine', () => {
     'spotify-card-3d',
     'swiss-editorial',
     'thermal-flir',
-    'riot-zone',
     'xerox-89',
     'void',
   ];
 
-  test('THEME_COVER_TRANSITIONS defines all 7 bespoke non-constellation themes', () => {
+  test('THEME_COVER_TRANSITIONS defines all 6 bespoke non-constellation themes', () => {
     for (const theme of bespokeThemes) {
       expect(THEME_COVER_TRANSITIONS[theme] !== undefined).toBe(true);
       const conf = THEME_COVER_TRANSITIONS[theme];
@@ -106,9 +97,6 @@ suite('Tier 1: Per-Theme Song Cover Transitions Engine', () => {
 
     expect(THEME_COVER_TRANSITIONS['thermal-flir'].bgBehavior).toBe('thermal-bloom');
     expect(THEME_COVER_TRANSITIONS['thermal-flir'].dockVariant).toBe('flir-cool');
-
-    expect(THEME_COVER_TRANSITIONS['riot-zone'].bgBehavior).toBe('riot-tear');
-    expect(THEME_COVER_TRANSITIONS['riot-zone'].dockVariant).toBe('torn-smash');
 
     expect(THEME_COVER_TRANSITIONS['xerox-89'].bgBehavior).toBe('xerox-sweep');
     expect(THEME_COVER_TRANSITIONS['xerox-89'].dockVariant).toBe('dither-resolve');
@@ -146,24 +134,10 @@ suite('Tier 1: Per-Theme Song Cover Transitions Engine', () => {
     expect(flirSrc.includes('AnimatePresence')).toBe(true);
   });
 
-  test('RiotZone implements violent camera shake and torn paper collage slam-in', () => {
-    expect(riotSrc.includes('useThemeTransition')).toBe(true);
-    expect(riotSrc.includes('clipPath')).toBe(true);
-    expect(riotSrc.includes('polygon(0 0, 100% 0, 100% 45%, 0 100%)')).toBe(true);
-    expect(riotSrc.includes('scale: 1.45, rotate: -12')).toBe(true);
-  });
-
   test('Xerox89Lyrics types the active lyric according to playback timing', () => {
     expect(xeroxSrc.includes('resolveWordSyncState')).toBe(true);
     expect(xeroxSrc.includes('text.slice(0, split)')).toBe(true);
     expect(xeroxSrc.includes('state.currentTimeMs + state.syncOffsetMs')).toBe(true);
-  });
-
-  test('AbyssalTrenchTheme implements viscous fluid drip and submerged bubble-up overshoot', () => {
-    expect(abyssalSrc.includes('useThemeTransition')).toBe(true);
-    expect(abyssalSrc.includes('scaleY: 2.2')).toBe(true);
-    expect(abyssalSrc.includes('y: 80')).toBe(true);
-    expect(abyssalSrc.includes('AnimatePresence')).toBe(true);
   });
 
   test('VoidTheme implements gravitational singularity collapse and star birth shockwave', () => {

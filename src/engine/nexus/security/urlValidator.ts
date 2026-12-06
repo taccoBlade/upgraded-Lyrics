@@ -1,4 +1,5 @@
 const SAFE_DEMO_PATH_RE = /^\/demo\/[a-zA-Z0-9._/-]+$/;
+const SAFE_VAULT_PATH_RE = /^\/api\/vault\/(stream|artwork)\/[a-zA-Z0-9._:-]+(\?[a-zA-Z0-9=&._%-]+)?$/;
 const IPV4_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 
 export interface UrlValidationResult {
@@ -54,7 +55,7 @@ function matchesHostAllowlist(hostname: string, allowlist: readonly string[]): b
 export function validateExternalMediaUrl(
   rawUrl: string | undefined | null,
   allowedHosts: readonly string[],
-  options: { allowRelativeDemo?: boolean; allowWildcardHttps?: boolean } = {}
+  options: { allowRelativeDemo?: boolean; allowRelativeVault?: boolean; allowWildcardHttps?: boolean } = {}
 ): UrlValidationResult {
   if (!rawUrl || typeof rawUrl !== 'string') {
     return { valid: false, reason: 'Empty URL' };
@@ -67,10 +68,15 @@ export function validateExternalMediaUrl(
     return { valid: false, reason: 'Control characters in URL' };
   }
 
-  // Same-origin bundled demo assets only (block path traversal '..')
+  // Same-origin bundled demo & authenticated Vault API paths (block path traversal '..')
   if (trimmed.startsWith('/')) {
-    if (options.allowRelativeDemo && SAFE_DEMO_PATH_RE.test(trimmed) && !trimmed.includes('..')) {
-      return { valid: true, normalizedUrl: trimmed, hostname: 'self' };
+    if (!trimmed.includes('..')) {
+      if (options.allowRelativeDemo && SAFE_DEMO_PATH_RE.test(trimmed)) {
+        return { valid: true, normalizedUrl: trimmed, hostname: 'self' };
+      }
+      if (options.allowRelativeVault && SAFE_VAULT_PATH_RE.test(trimmed)) {
+        return { valid: true, normalizedUrl: trimmed, hostname: 'self' };
+      }
     }
     return { valid: false, reason: 'Relative path outside permitted /demo/ namespace' };
   }

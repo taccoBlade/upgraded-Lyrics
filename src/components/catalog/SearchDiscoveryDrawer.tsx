@@ -10,6 +10,7 @@ import { usePlayerStore } from '@/stores/usePlayerStore';
 import { LibraryView } from '@/components/library/LibraryView';
 import { MigrateView } from '@/components/library/MigrateView';
 import { triggerHaptic } from '@/lib/haptics';
+import { useAccountFeatureAccess } from '@/lib/account/entitlements';
 import { CatalogDialog, CatalogHeader, Cover } from './CatalogDialog';
 import { QueueActions, TrackRow } from './TrackRow';
 import { catalog, localTracks, presets, useCatalogSelection } from './useCatalogSelection';
@@ -44,6 +45,10 @@ export const SearchDiscoveryDrawer = memo(function SearchDiscoveryDrawer({ isOpe
   const body = useRef<HTMLDivElement>(null);
   const visible = usePlayerStore(s => s.isHudVisible) && isOpen;
   const queue = usePlayerStore(s => s.queue);
+  const canUseVaultLibrary = useAccountFeatureAccess('vaultLibrary');
+  const isVaultLibraryEnabled = usePlayerStore(s => s.isVaultLibraryEnabled);
+  const toggleVaultLibrary = usePlayerStore(s => s.toggleVaultLibrary);
+  const vaultActive = canUseVaultLibrary && isVaultLibraryEnabled;
   const catalogTab = tab === 'Discover' || tab === 'Tracks' || tab === 'Albums' || tab === 'Search';
   const selection = useCatalogSelection(visible && catalogTab, query.trim(), preset);
   const { tracks, albums, local, loading } = selection;
@@ -99,7 +104,8 @@ export const SearchDiscoveryDrawer = memo(function SearchDiscoveryDrawer({ isOpe
     window.setTimeout(() => {
       const current = usePlayerStore.getState();
       if (current.mode !== 'demo' || current.currentTrack.id !== track.id) return;
-      void Promise.all(terms.map((term, i) => catalog.search({ query: term, limit: i ? 8 : 12 }, true)))
+      const source = current.isVaultLibraryEnabled || track.provider === 'vault' ? 'vault' : undefined;
+      void Promise.all(terms.map((term, i) => catalog.search({ query: term, limit: i ? 8 : 12, source }, true)))
         .then((results) => {
           const state = usePlayerStore.getState();
           if (state.mode !== 'demo' || state.currentTrack.id !== track.id || !state.queue.some((t) => t.id === track.id)) return;
@@ -166,6 +172,20 @@ export const SearchDiscoveryDrawer = memo(function SearchDiscoveryDrawer({ isOpe
             {name}{count > 0 && <small>{count}</small>}
           </button>;
         })}
+        {canUseVaultLibrary && (
+          <button
+            type="button"
+            aria-pressed={vaultActive}
+            onClick={() => {
+              triggerHaptic('light');
+              toggleVaultLibrary();
+            }}
+            className={vaultActive ? '!text-emerald-300 font-semibold' : undefined}
+            title="Switch between standard catalog and your private Vault Library"
+          >
+            Vault {vaultActive ? 'ON' : 'OFF'}
+          </button>
+        )}
       </nav>
       <div ref={body} className={styles.body}>
         <div key={tab} className={styles.page}>
@@ -191,13 +211,13 @@ export const SearchDiscoveryDrawer = memo(function SearchDiscoveryDrawer({ isOpe
                 </div>
               </div>
             </section>}
-            <section><div className={styles.sectionHead}><h2>{local ? 'Local collection' : presets[preset].name}</h2>
+            <section><div className={styles.sectionHead}><h2>{local ? 'Local collection' : vaultActive ? 'Vault catalog' : presets[preset].name}</h2>
               <div className="flex items-center gap-4">
                 {tracks.length > 0 && <button type="button" onClick={playAllPreset}>Play playlist <Play size={12} fill="currentColor" /></button>}
                 {tracks.length > 7 && <button type="button" onClick={() => navigate('Tracks')}>All tracks <ArrowRight size={14} /></button>}
               </div>
             </div>
-            {!local && <nav className={styles.presets} aria-label="Discovery categories" onKeyDown={focusAdjacent}>{presets.map((p, i) =>
+            {!local && !vaultActive && <nav className={styles.presets} aria-label="Discovery categories" onKeyDown={focusAdjacent}>{presets.map((p, i) =>
               <button type="button" key={p.name} aria-pressed={i === preset} onClick={() => setPreset(i)}>{p.name}</button>)}</nav>}
             {rows(tracks.slice(0, 7))}
             {!loading && !tracks.length && <p className={styles.status}>No recordings in this selection.</p>}

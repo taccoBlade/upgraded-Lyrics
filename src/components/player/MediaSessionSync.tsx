@@ -10,7 +10,7 @@ export function MediaSessionSync() {
 
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
-  const currentTimeMs = usePlayerStore((s) => s.currentTimeMs);
+  const currentSec = usePlayerStore((s) => Math.floor(s.currentTimeMs / 1000));
   const durationMs = usePlayerStore((s) => s.durationMs);
 
   // Initialize and wire action handlers
@@ -99,11 +99,11 @@ export function MediaSessionSync() {
     if (durationMs > 0) {
       manager.updatePositionState({
         duration: durationMs / 1000,
-        position: currentTimeMs / 1000,
+        position: currentSec,
         playbackRate: 1.0,
       });
     }
-  }, [currentTimeMs, durationMs]);
+  }, [currentSec, durationMs]);
 
   return null;
 }

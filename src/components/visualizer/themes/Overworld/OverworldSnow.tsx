@@ -32,21 +32,27 @@ export const OverworldSnow: React.FC<OverworldSnowProps> = ({
     if (isForeground) {
       return {
         color: '#FFFFFF',
-        snowflakeCount: particleCount ?? 18,
-        speed: [1.2, 2.5],
-        wind: wind ?? [-0.3, 0.7],
-        radius: [1.6, 3.2],
-        opacity: [0.55, 0.95],
+        accentColor: '#FDE68A',
+        accentRatio: 0.16,
+        shape: 'square',
+        snowflakeCount: particleCount ?? 56,
+        speed: [1.35, 2.95],
+        wind: wind ?? [-0.45, 0.95],
+        radius: [1.5, 3.6],
+        opacity: [0.65, 0.98],
         transitionTime: 400,
       };
     }
     return {
-      color: 'rgba(230, 238, 255, 0.85)',
-      snowflakeCount: particleCount ?? 45,
-      speed: [0.5, 1.3],
-      wind: wind ?? [-0.2, 0.4],
-      radius: [0.7, 1.8],
-      opacity: [0.2, 0.5],
+      color: 'rgba(235, 245, 255, 0.94)',
+      accentColor: '#BAE6FD',
+      accentRatio: 0.24,
+      shape: 'square',
+      snowflakeCount: particleCount ?? 125,
+      speed: [0.65, 1.65],
+      wind: wind ?? [-0.3, 0.65],
+      radius: [1.0, 2.2],
+      opacity: [0.35, 0.72],
       transitionTime: 400,
     };
   }, [isForeground, particleCount, wind]);

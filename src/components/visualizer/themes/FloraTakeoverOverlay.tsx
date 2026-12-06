@@ -55,14 +55,14 @@ function WebpCobaltLeaf({
   const ox = -sprite.anchorX * targetW;
   const oy = -sprite.anchorY * targetH;
   const rotateDeg = angleDeg - sprite.naturalAngleDeg;
-  const opacity = dark ? 0.62 : 0.94;
-  const filter = dark ? 'brightness(0.72) contrast(1.08)' : 'drop-shadow(0 3px 6px rgba(0, 0, 0, 0.85))';
+  const opacity = dark ? 0.52 : 0.94;
 
   return (
     <g transform={`translate(${x.toFixed(1)}, ${y.toFixed(1)}) rotate(${rotateDeg.toFixed(1)})`}>
       <g
         style={{
           transformOrigin: '0px 0px',
+          willChange: reduced ? undefined : 'transform',
           animation: reduced
             ? 'none'
             : `flora-leaf-unfold 620ms cubic-bezier(0.22, 1, 0.36, 1) ${delayMs}ms both, flora-ambient-sway 11s ease-in-out ${delayMs + 1500}ms infinite`,
@@ -76,7 +76,6 @@ function WebpCobaltLeaf({
           height={targetH.toFixed(1)}
           preserveAspectRatio="xMidYMid meet"
           opacity={opacity}
-          style={{ filter }}
         />
       </g>
     </g>
@@ -119,13 +118,7 @@ function WebpBotanicalRose({
   const ox = -sprite.anchorX * targetW;
   const oy = -sprite.anchorY * targetH;
 
-  const depthOpacity = depth === 'recessed' ? 0.68 : depth === 'main' ? 0.96 : 1;
-  const filter =
-    depth === 'foreground'
-      ? 'drop-shadow(0 6px 14px rgba(0, 0, 0, 0.94))'
-      : depth === 'recessed'
-        ? 'brightness(0.76) contrast(1.06)'
-        : 'drop-shadow(0 4px 10px rgba(0, 0, 0, 0.88))';
+  const depthOpacity = depth === 'recessed' ? 0.58 : depth === 'main' ? 0.95 : 1;
 
   // For 'bud' and 'half' orient along stem tip; for full blooms apply gentle organic tilt
   const appliedRot = variant === 'full' ? rotDeg : rotDeg * 0.65;
@@ -138,6 +131,7 @@ function WebpBotanicalRose({
       <g
         style={{
           transformOrigin: '0px 0px',
+          willChange: reduced ? undefined : 'transform',
           animation: reduced
             ? 'none'
             : `flora-petal-bloom 880ms cubic-bezier(0.22, 1, 0.36, 1) ${delayMs}ms both, flora-ambient-sway 13s ease-in-out ${delayMs + 1700}ms infinite`,
@@ -150,7 +144,6 @@ function WebpBotanicalRose({
           width={targetW.toFixed(1)}
           height={targetH.toFixed(1)}
           preserveAspectRatio="xMidYMid meet"
-          style={{ filter }}
         />
       </g>
     </g>
@@ -169,44 +162,35 @@ function SvgVineCluster({
   return (
     <>
       {vines.map((v) => {
-        const clipId = `${gradPrefix}-clip-${v.id}`;
         const opacity = v.depth === 'recessed' ? 0.68 : v.depth === 'main' ? 0.94 : 1;
         const vineSeed = hashStrSeed(v.id);
+        const vineAnimStyle = reduced
+          ? undefined
+          : {
+              strokeDasharray: v.lengthEstimate,
+              strokeDashoffset: v.lengthEstimate,
+              animation: `flora-vine-draw ${v.durMs}ms cubic-bezier(0.22, 1, 0.36, 1) ${v.delayMs}ms forwards`,
+            };
         return (
-          <g key={v.id} opacity={opacity}>
-            {/* Reveal tapered procedural stem progressively using animated SVG path-length mask */}
-            <defs>
-              <mask id={clipId}>
-                <path
-                  d={v.d}
-                  fill="none"
-                  stroke="#FFFFFF"
-                  strokeWidth={v.width * 3.5}
-                  strokeLinecap="round"
-                  style={
-                    reduced
-                      ? undefined
-                      : {
-                          strokeDasharray: v.lengthEstimate,
-                          strokeDashoffset: v.lengthEstimate,
-                          animation: `flora-vine-draw ${v.durMs}ms cubic-bezier(0.22, 1, 0.36, 1) ${v.delayMs}ms forwards`,
-                        }
-                  }
-                />
-              </mask>
-            </defs>
-
-            <g mask={`url(#${clipId})`}>
-              <path d={v.taperedD} fill={v.depth === 'recessed' ? FLORA_PALETTE.vineShadow : FLORA_PALETTE.vineMuted} />
-              <path
-                d={v.d}
-                fill="none"
-                stroke={FLORA_PALETTE.vineHighlight}
-                strokeWidth={Math.max(0.55, v.width * 0.28)}
-                strokeLinecap="round"
-                opacity="0.45"
-              />
-            </g>
+          <g key={`${gradPrefix}-${v.id}`} opacity={opacity}>
+            {/* Direct strokeDashoffset reveal eliminates expensive per-vine SVG <mask> offscreen passes */}
+            <path
+              d={v.d}
+              fill="none"
+              stroke={v.depth === 'recessed' ? FLORA_PALETTE.vineShadow : FLORA_PALETTE.vineMuted}
+              strokeWidth={v.width * 1.45}
+              strokeLinecap="round"
+              style={vineAnimStyle}
+            />
+            <path
+              d={v.d}
+              fill="none"
+              stroke={FLORA_PALETTE.vineHighlight}
+              strokeWidth={Math.max(0.55, v.width * 0.34)}
+              strokeLinecap="round"
+              opacity="0.52"
+              style={vineAnimStyle}
+            />
 
             {/* Irregular curling SVG tendrils */}
             {v.tendrils.map((td, idx) => (
@@ -323,7 +307,7 @@ export function FloraTakeoverOverlay({ seed }: { seed: number }) {
       window.clearTimeout(t2);
       window.removeEventListener('resize', measure);
     };
-  }, [isPlaying, trackId, isHudVisible]);
+  }, [trackId, isHudVisible]);
 
   const { bgVines, fgVines } = useMemo(() => {
     if (!viewport.w || !viewport.h) return { bgVines: [], fgVines: [] };

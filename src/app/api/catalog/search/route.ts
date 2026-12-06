@@ -1,20 +1,13 @@
-import { createClient } from '@supabase/supabase-js';
 import { requireAccount } from '@/lib/account/requireAccount';
+import { requireOwner } from '@/lib/account/requireOwner';
+import { getSupabaseAdmin } from '@/lib/vault/supabaseAdmin';
+import { appendSignedVaultMediaParams } from '@/lib/vault/mediaToken';
 import { getNexusRuntime } from '@/engine/nexus';
 import {
   recordMonochromeFailure,
   recordMonochromeSuccess,
   shouldUseVaultCatalog,
 } from '@/lib/vault/catalogCircuit';
-
-function getSupabaseAdmin() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
-  if (!url || !key) throw new Error('Supabase configuration incomplete');
-  return createClient(url, key, {
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-  });
-}
 
 function normalizeQuery(q: string): string {
   return q
@@ -24,44 +17,98 @@ function normalizeQuery(q: string): string {
     .trim();
 }
 
-async function searchVaultCatalog(rawQuery: string) {
+async function searchVaultCatalog(rawQuery: string, offset = 0, limit = 40) {
   const supabase = getSupabaseAdmin();
   const norm = normalizeQuery(rawQuery);
+  const safeOffset = Math.max(0, Math.floor(offset));
+  const safeLimit = Math.max(1, Math.min(100, Math.floor(limit)));
+  const isAllBrowse = norm === 'all' || norm === '';
+
   let queryBuilder = supabase
     .from('vault_tracks')
     .select(
-      'id, title, artist_name, featured_artists, album_title, duration_ms, audio_format, recording_version, has_embedded_artwork'
+      'id, title, artist_name, featured_artists, album_title, duration_ms, audio_format, recording_version, has_embedded_artwork, genre, vault_audio_analysis(bpm, musical_key, energy, mood, genre, subgenre, language)',
+      { count: 'exact' }
     )
-    .eq('availability_status', 'available')
-    .limit(40);
+    .eq('availability_status', 'available');
 
-  if (norm && norm !== 'top') {
+  if (!isAllBrowse && norm !== 'top') {
     const tokens = norm.split(' ').filter(Boolean).slice(0, 5);
     for (const tok of tokens) {
       queryBuilder = queryBuilder.ilike('search_text', `%${tok}%`);
     }
+    queryBuilder = queryBuilder
+      .order('artist_name', { ascending: true })
+      .order('title', { ascending: true })
+      .order('id', { ascending: true });
+  } else if (isAllBrowse) {
+    queryBuilder = queryBuilder
+      .order('artist_name', { ascending: true })
+      .order('album_title', { ascending: true })
+      .order('title', { ascending: true })
+      .order('id', { ascending: true });
   } else {
-    queryBuilder = queryBuilder.order('created_at', { ascending: false });
+    queryBuilder = queryBuilder
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: true });
   }
 
-  const { data, error } = await queryBuilder;
+  const { data, count, error } = await queryBuilder.range(safeOffset, safeOffset + safeLimit - 1);
   if (error) throw new Error('Vault catalog search failed');
 
-  const tracks = (data ?? []).map((row) => ({
-    id: `vault:${row.id}`,
-    title: row.title,
-    artist: row.artist_name,
-    featuredArtists: row.featured_artists ?? [],
-    album: row.album_title ?? '',
-    albumArt: `/api/vault/artwork/${row.id}`,
-    durationMs: row.duration_ms ?? 180_000,
-    audioFormat: row.audio_format,
-    recordingVersion: row.recording_version,
-    provider: 'vault',
-    src: `/api/vault/stream/${row.id}`,
-  }));
+  const releaseMap = new Map<
+    string,
+    { id: string; title: string; artistNames: string[]; releaseType: string; artwork: string }
+  >();
 
-  return Response.json({ tracks, releases: [], source: 'vault' });
+  const tracks = (data ?? []).map((row: any) => {
+    const rawAnalysis = Array.isArray(row.vault_audio_analysis)
+      ? row.vault_audio_analysis[0]
+      : row.vault_audio_analysis;
+    const artworkUrl = appendSignedVaultMediaParams(`/api/vault/artwork/${row.id}`, row.id, 'artwork');
+    if (row.album_title && !releaseMap.has(`${row.artist_name}:${row.album_title}`)) {
+      releaseMap.set(`${row.artist_name}:${row.album_title}`, {
+        id: `vault-alb:${row.id}`,
+        title: row.album_title,
+        artistNames: [row.artist_name],
+        releaseType: 'VAULT',
+        artwork: row.has_embedded_artwork ? artworkUrl : '',
+      });
+    }
+    return {
+      id: `vault:${row.id}`,
+      title: row.title,
+      artist: row.artist_name,
+      featuredArtists: row.featured_artists ?? [],
+      album: row.album_title ?? '',
+      albumArt: artworkUrl,
+      durationMs: row.duration_ms ?? 180_000,
+      audioFormat: row.audio_format,
+      recordingVersion: row.recording_version,
+      flowAnalysis: rawAnalysis
+        ? {
+            bpm: typeof rawAnalysis.bpm === 'number' ? rawAnalysis.bpm : undefined,
+            musicalKey: rawAnalysis.musical_key ?? undefined,
+            energy: typeof rawAnalysis.energy === 'number' ? rawAnalysis.energy : undefined,
+            mood: rawAnalysis.mood ?? undefined,
+            genre: rawAnalysis.genre ?? row.genre ?? undefined,
+            subgenre: rawAnalysis.subgenre ?? undefined,
+            language: rawAnalysis.language ?? undefined,
+          }
+        : undefined,
+      provider: 'vault',
+      src: appendSignedVaultMediaParams(`/api/vault/stream/${row.id}`, row.id, 'stream'),
+    };
+  });
+
+  return Response.json({
+    tracks,
+    releases: Array.from(releaseMap.values()),
+    total: count ?? tracks.length,
+    offset: safeOffset,
+    limit: safeLimit,
+    source: 'vault',
+  });
 }
 
 const UNWANTED_VARIANT_RE =
@@ -98,20 +145,34 @@ function filterAndRankTracks(rawTracks: any[], rawQuery: string): any[] {
 
 // Search metadata route combining NEXUS health/circuit controls with Vault catalog failover.
 export async function GET(request: Request) {
-  const denied = await requireAccount(request);
-  if (denied) return denied;
+  const urlObj = new URL(request.url);
+  const requestedSource = urlObj.searchParams.get('source')?.trim().toLowerCase();
+  const forceVault = requestedSource === 'vault';
 
-  const rawQuery = new URL(request.url).searchParams.get('q')?.trim() ?? '';
-  if (!rawQuery || rawQuery.length > 256) {
+  if (forceVault) {
+    const ownerDenied = await requireOwner(request);
+    if (ownerDenied) return ownerDenied;
+  } else {
+    const denied = await requireAccount(request);
+    if (denied) return denied;
+  }
+
+  const rawQuery = urlObj.searchParams.get('q')?.trim() ?? (forceVault ? 'all' : '');
+  if ((!forceVault && !rawQuery) || rawQuery.length > 256) {
     return Response.json({ error: 'Enter a search term of up to 256 characters.' }, { status: 400 });
   }
+
+  const rawOffset = Number(urlObj.searchParams.get('offset') ?? '0');
+  const rawLimit = Number(urlObj.searchParams.get('limit') ?? '40');
+  const offset = Number.isFinite(rawOffset) && rawOffset >= 0 ? Math.floor(rawOffset) : 0;
+  const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(100, Math.floor(rawLimit)) : 40;
 
   const runtime = getNexusRuntime();
 
   try {
-    // If circuit breaker is tripped (10 Monochrome failures -> 2-day VAULT mode), use VAULT
-    if (await shouldUseVaultCatalog()) {
-      return await searchVaultCatalog(rawQuery);
+    // Owner-requested Vault toggle OR tripped circuit breaker (10 Monochrome failures -> 2-day VAULT mode)
+    if (forceVault || (await shouldUseVaultCatalog())) {
+      return await searchVaultCatalog(rawQuery, offset, limit);
     }
 
     const url = new URL('https://tracks.monochrome.st/search');

@@ -38,11 +38,7 @@ suite('Feature 73: Theme-Specific Typography System', () => {
     expect(THEME_TYPOGRAPHY_CONFIG.void.lyricsFont).toBe('Dealerplate California');
     expect(THEME_TYPOGRAPHY_CONFIG.void.metadataFont).toBe('Geist Mono');
 
-    // 7. Riot Zone
-    expect(THEME_TYPOGRAPHY_CONFIG['riot-zone'].lyricsFont).toBe('Warriot Strange');
-    expect(THEME_TYPOGRAPHY_CONFIG['riot-zone'].metadataFont).toBe('Special Elite');
-
-    // 8. Xerox 89
+    // 7. Xerox 89
     expect(THEME_TYPOGRAPHY_CONFIG['xerox-89'].lyricsFont).toBe('F25 Blackletter Typewriter');
     expect(THEME_TYPOGRAPHY_CONFIG['xerox-89'].metadataFont).toBe('Courier Prime');
   });
@@ -106,9 +102,9 @@ suite('Feature 74: Universal Multilingual Typography Engine', () => {
     expect(parseFloat(swissGujStyle.lineHeight)).toBeGreaterThanOrEqual(1.28);
 
     const hindiScript = detectScript('घिर घिर बादल');
-    const riotHindiStyle = getThemeTypographyStyles('riot-zone', hindiScript);
-    expect(riotHindiStyle.textTransform).toBe('none');
-    expect(parseFloat(riotHindiStyle.lineHeight)).toBeGreaterThanOrEqual(1.28);
+    const voidHindiStyle = getThemeTypographyStyles('void', hindiScript);
+    expect(voidHindiStyle.textTransform).toBe('none');
+    expect(parseFloat(voidHindiStyle.lineHeight)).toBeGreaterThanOrEqual(1.28);
   });
 
   test('T1.F74.5: HTML5 Canvas font resolver produces script-aware font strings for Constellation', () => {

@@ -212,26 +212,6 @@ function renderThemeMicroScene(
       break;
     }
 
-    case 'riot-zone': {
-      ctx.fillStyle = 'rgba(20, 20, 20, 0.92)';
-      ctx.fillRect(0, 0, w, h);
-      const step = Math.floor(t * 1.6) % 3;
-      ctx.save();
-      ctx.translate(w / 2, h / 2);
-      ctx.rotate(step === 1 ? -0.025 : step === 2 ? 0.018 : -0.008);
-      ctx.fillStyle = '#F5F0E6';
-      ctx.fillRect(-94, -18, 188, 36);
-      ctx.fillStyle = '#111111';
-      ctx.font = '900 17px Impact, Arial Black, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('UNRESTRAINED', 0, 1);
-      ctx.fillStyle = '#E60000';
-      ctx.fillRect(-94, 22, 64, 5);
-      ctx.restore();
-      break;
-    }
-
     case 'spotify-card-3d': {
       ctx.fillStyle = 'rgba(13, 14, 16, 0.92)';
       ctx.fillRect(0, 0, w, h);
@@ -280,31 +260,6 @@ function renderThemeMicroScene(
       }
       ctx.fillStyle = '#55FF55';
       ctx.fillRect(20, h - 18, Math.min(w - 40, (t * 28) % (w - 40)), 2);
-      break;
-    }
-
-    case 'abyssal-trench': {
-      ctx.fillStyle = 'rgba(2, 10, 22, 0.9)';
-      ctx.fillRect(0, 0, w, h);
-      const ax = w * 0.36 + Math.sin(t * 0.6) * 8;
-      const ay = h * 0.52 + Math.cos(t * 0.5) * 5;
-      const bx = w * 0.66 - Math.sin(t * 0.55) * 8;
-      const by = h * 0.46 + Math.sin(t * 0.45) * 6;
-      ctx.strokeStyle = 'rgba(0, 245, 255, 0.34)';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(ax, ay);
-      ctx.quadraticCurveTo(w * 0.5, h * (0.4 + 0.08 * Math.sin(t * 0.9)), bx, by);
-      ctx.stroke();
-      for (const [x, y, r] of [[ax, ay, 5], [bx, by, 4]]) {
-        const g = ctx.createRadialGradient(x, y, 1, x, y, r * 4);
-        g.addColorStop(0, 'rgba(0, 245, 255, 0.95)');
-        g.addColorStop(1, 'rgba(0, 245, 255, 0)');
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(x, y, r * 4, 0, Math.PI * 2);
-        ctx.fill();
-      }
       break;
     }
 

@@ -38,8 +38,8 @@ test('parseSpotifyUrl: successfully handles raw spotify: URI format', () => {
   expect(res.id).toBe('7qiZfU4dY1lWllzX7mPBI3');
 });
 
-test('ThemeRegistry: total theme count is 13 and getThemeMeta correctly looks up metadata', () => {
-  expect(VISUALIZER_THEMES).toHaveLength(13);
+test('ThemeRegistry: total theme count is 11 and getThemeMeta correctly looks up metadata', () => {
+  expect(VISUALIZER_THEMES).toHaveLength(11);
   const unsent = getThemeMeta('unsent');
   expect(unsent).not.toBe(undefined);
   expect(unsent.name).toBe('UNSENT.');
@@ -52,10 +52,6 @@ test('ThemeRegistry: total theme count is 13 and getThemeMeta correctly looks up
   expect(flora).not.toBe(undefined);
   expect(flora.name).toBe('FLORA');
   expect(flora.accentColor).toBe('#FF1400');
-  const abyssal = getThemeMeta('abyssal-trench');
-  expect(abyssal).not.toBe(undefined);
-  expect(abyssal.name).toBe('ABYSS');
-  expect(abyssal.accentColor).toBe('#00F5FF');
 
   const overworld = getThemeMeta('overworld');
   expect(overworld).not.toBe(undefined);
@@ -79,6 +75,8 @@ test('ThemeRegistry: total theme count is 13 and getThemeMeta correctly looks up
     'video-edit',
     'apple-spatial',
     'emotional-damage',
+    'riot-zone',
+    'abyssal-trench',
   ];
   for (const id of decommissioned) {
     expect(getThemeMeta(id)).toBe(undefined);

@@ -5,6 +5,8 @@ import {
   type ParsedAudioMetadata,
 } from './audioMetadata';
 import { getVaultRootFolderIds, GoogleDriveAdapter } from './googleDriveAdapter';
+import { fetchAllVaultRows } from './supabaseAdmin';
+import { runVaultFlowBackfill } from './flowAnalyzer';
 import type { VaultDriveItem } from './types';
 
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
@@ -107,11 +109,16 @@ export async function runVaultRecursiveIndex(options: {
   const supabase = options.dryRun ? null : getOptionalSupabaseAdmin();
   const existingByFileId = new Map<string, string | null>();
   if (supabase) {
-    const { data: existingRows } = await supabase
-      .from('vault_tracks')
-      .select('storage_file_id, md5_checksum')
-      .eq('availability_status', 'available');
-    for (const row of existingRows ?? []) {
+    const existingRows = await fetchAllVaultRows<{ storage_file_id: string; md5_checksum: string | null }>(
+      (from, to) =>
+        supabase
+          .from('vault_tracks')
+          .select('storage_file_id, md5_checksum')
+          .eq('availability_status', 'available')
+          .order('id', { ascending: true })
+          .range(from, to)
+    );
+    for (const row of existingRows) {
       existingByFileId.set(row.storage_file_id, row.md5_checksum ?? null);
     }
   }
@@ -275,6 +282,8 @@ async function persistRecordsToSupabase(
       .upsert(rows.slice(i, i + CHUNK), { onConflict: 'storage_provider,storage_file_id' });
     if (error) throw new Error(`Supabase vault_tracks upsert failed: ${error.message}`);
   }
+
+  await runVaultFlowBackfill(supabase, { onlyPending: true });
 
   const { count: totalAvailable } = await supabase
     .from('vault_tracks')

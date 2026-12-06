@@ -839,12 +839,23 @@ export function TypeGardenTheme({
 
     (canvas as unknown as { _layoutGarden?: (snap: boolean) => void })._layoutGarden = layoutGarden;
 
+    const rmQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    reducedMotionRef.current = rmQuery.matches;
+    const onRmChange = () => {
+      reducedMotionRef.current = rmQuery.matches;
+    };
+    rmQuery.addEventListener('change', onRmChange);
+
     return () => {
+      rmQuery.removeEventListener('change', onRmChange);
       window.removeEventListener('resize', resize);
       window.removeEventListener('pointermove', onMove);
       document.removeEventListener('pointerleave', onLeave);
     };
   }, []);
+
+  const reducedMotionRef = useRef(false);
+  const segmentedUnitsCacheRef = useRef<{ key: string; units: string[] }>({ key: '', units: [] });
 
   useThemeLifecycle({
     onFrame: (snap) => {
@@ -863,13 +874,18 @@ export function TypeGardenTheme({
       const dt = st.lastClock > 0 ? Math.min(48, Math.max(8, clockNow - st.lastClock)) : 16.67;
       st.lastClock = clockNow;
 
-      const reduced =
-        typeof window !== 'undefined' &&
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const reduced = reducedMotionRef.current;
 
       const curLine = activeLineRef.current;
       const words = lineWordsRef.current;
       const lineKey = curLine ? `${curLine.timeMs}|${curLine.text}` : '';
+      let cachedUnits: string[] = [];
+      if (curLine?.text) {
+        if (segmentedUnitsCacheRef.current.key !== lineKey) {
+          segmentedUnitsCacheRef.current = { key: lineKey, units: segmentBotanicalUnits(curLine.text) };
+        }
+        cachedUnits = segmentedUnitsCacheRef.current.units;
+      }
 
       const measureChar = (ch: string): number => {
         const cache = widthCacheRef.current;
@@ -1399,7 +1415,7 @@ export function TypeGardenTheme({
 
         // 2. Determine target grapheme/akshara units revealed so far based on word-by-word sync
         if (curLine && curLine.text) {
-          const units = segmentBotanicalUnits(curLine.text);
+          const units = cachedUnits;
           const sync = resolveWordSyncState(words, snap.timeMs + store.syncOffsetMs);
           let targetCodeUnits = 0;
 
@@ -1544,8 +1560,12 @@ export function TypeGardenTheme({
         lean[1] += (ty - lean[1]) * 0.08;
       }
 
-      const warpPt = (l: GardenLetter, x: number, y: number): [number, number] => {
-        if (l.x == null || l.y == null) return [x, y];
+      const warpPtInto = (l: GardenLetter, x: number, y: number, out: [number, number]): [number, number] => {
+        if (l.x == null || l.y == null) {
+          out[0] = x;
+          out[1] = y;
+          return out;
+        }
         const hh = Math.min(2.5, Math.max(0, (l.y - y) / S));
         if (!reduced) {
           const t = (clockNow - l.birth) / 1000;
@@ -1565,16 +1585,28 @@ export function TypeGardenTheme({
           x += l.lean[0] * S * 0.09 * f;
           y += l.lean[1] * S * 0.045 * f;
         }
-        return [x, y];
+        out[0] = x;
+        out[1] = y;
+        return out;
       };
+
+      const warpPt = (l: GardenLetter, x: number, y: number): [number, number] => warpPtInto(l, x, y, [0, 0]);
 
       const kd = (l: GardenLetter) => (l.dead ? 1 - eo((wallNow - l.dead) / 280) : 1);
 
-      const drawStem = (e: StemEl, l: GardenLetter, age: number, kk: number, layer: number, frO?: number) => {
+      const drawStem = (e: StemEl & { _warp?: [number, number][] }, l: GardenLetter, age: number, kk: number, layer: number, frO?: number) => {
         if (l.x == null || l.y == null) return;
         const fr = frO != null ? frO : eo((age - e.d0) / e.dur) * kk;
         if (fr <= 0) return;
-        const P = e.pts.map((p) => warpPt(l, l.x! + p[0] * S, l.y! + p[1] * S));
+        let P = e._warp;
+        if (!P || P.length !== e.pts.length) {
+          P = e.pts.map(() => [0, 0] as [number, number]);
+          e._warp = P;
+        }
+        for (let pi = 0; pi < e.pts.length; pi++) {
+          const p = e.pts[pi];
+          warpPtInto(l, l.x + p[0] * S, l.y + p[1] * S, P[pi]);
+        }
         for (const sg of e.segs) {
           if (sg.layer !== layer) continue;
           const b = Math.min(sg.u1, fr);
@@ -1617,6 +1649,11 @@ export function TypeGardenTheme({
         }
       };
 
+      const actIndexMap = new Map<GardenLetter, number>();
+      for (let ai = 0; ai < act.length; ai++) {
+        actIndexMap.set(act[ai], ai);
+      }
+
       const drawLayer = (layer: number) => {
         for (const l of L) {
           if (l.ch === ' ' || !l.els) continue;
@@ -1629,7 +1666,7 @@ export function TypeGardenTheme({
           l.els.forEach(each);
           if (l.endEls) l.endEls.forEach(each);
 
-          const idx = act.indexOf(l);
+          const idx = actIndexMap.get(l) ?? -1;
           const nx = idx >= 0 ? act[idx + 1] : null;
           if (l.tend && (l.dead || !nx || nx.ch === ' ')) {
             let fr = eo((clockNow - l.tb - 140) / 420);
@@ -1657,9 +1694,6 @@ export function TypeGardenTheme({
         g.font = `700 ${S}px ${FONT_STACK}`;
         g.textAlign = 'center';
         g.textBaseline = 'alphabetic';
-        // Crisp dark ink separation behind serif glyphs even over blue foliage
-        g.shadowColor = 'rgba(2, 2, 5, 0.96)';
-        g.shadowBlur = Math.max(9, S * 0.22);
         g.translate(l.x, l.y + floatUpY + gentleSwayY);
         g.scale(settleScale, settleScale);
         // Smooth left-to-right typewriter wipe for multi-char Indic shaped words
@@ -1669,6 +1703,11 @@ export function TypeGardenTheme({
           g.rect(-l.tw / 2 - 4, -S * 1.2, (l.tw + 8) * wipe, S * 1.6);
           g.clip();
         }
+        // Ink separation outline (GPU-friendly strokeText instead of per-glyph shadowBlur)
+        g.lineJoin = 'round';
+        g.lineWidth = Math.max(2, S * 0.075);
+        g.strokeStyle = 'rgba(2, 2, 5, 0.9)';
+        g.strokeText(l.ch, 0, 0);
         g.fillStyle = ROSE_NOIR.text;
         g.fillText(l.ch, 0, 0);
         g.restore();
@@ -1681,7 +1720,7 @@ export function TypeGardenTheme({
         const last = act[act.length - 1];
         const isIndicWiping =
           last.ch.length > 1 && /[\u0900-\u0D7F]/.test(last.ch) && typeClockNow - last.birth < 280;
-        const stillTyping = st.typedCharCount < segmentBotanicalUnits(curLine.text).length || isIndicWiping;
+        const stillTyping = st.typedCharCount < cachedUnits.length || isIndicWiping;
         if (stillTyping && last.x != null && last.y != null) {
           const w = last.tw ?? S * 0.35;
           const wipe = isIndicWiping
@@ -1707,12 +1746,18 @@ export function TypeGardenTheme({
         const lineH = S * 0.84;
         const pulse = 0.65 + 0.35 * Math.sin(wallNow * 0.008);
         g.save();
+        g.lineCap = 'round';
+        g.globalAlpha = globalAlpha * caret.alpha * pulse * 0.32;
+        g.strokeStyle = 'rgba(255, 196, 190, 0.9)';
+        g.lineWidth = lineW * 3;
+        g.beginPath();
+        g.moveTo(caret.x, caret.y - lineH * 0.5);
+        g.lineTo(caret.x, caret.y + lineH * 0.5);
+        g.stroke();
+
         g.globalAlpha = globalAlpha * caret.alpha * pulse;
         g.strokeStyle = 'rgba(255, 248, 245, 0.96)';
         g.lineWidth = lineW;
-        g.lineCap = 'round';
-        g.shadowColor = 'rgba(255, 196, 190, 0.85)';
-        g.shadowBlur = Math.max(8, S * 0.22);
         g.beginPath();
         g.moveTo(caret.x, caret.y - lineH * 0.5);
         g.lineTo(caret.x, caret.y + lineH * 0.5);

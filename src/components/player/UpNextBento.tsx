@@ -29,7 +29,7 @@ export function UpNextBento() {
         isHudVisible ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-2 scale-95 pointer-events-none'
       }`}
     >
-      <div className="relative w-[228px] rounded-2xl bg-black/70 backdrop-blur-2xl border border-white/15 p-1.5 shadow-[0_12px_36px_rgba(0,0,0,0.55)] winter-frost-subtle">
+      <div className="relative w-[228px] rounded-2xl bg-black/75 backdrop-blur-md border border-white/15 p-1.5 shadow-[0_12px_36px_rgba(0,0,0,0.55)] winter-frost-subtle">
         <div className="grid grid-cols-3 gap-1.5">
           {/* Primary Up Next tile */}
           <button

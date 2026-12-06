@@ -278,8 +278,10 @@ export function AmbientShader() {
         'js-terminal',
         'thermal-flir',
         'void',
-        'riot-zone',
         'xerox-89',
+        'type-garden',
+        'depth-flow',
+        'unsent',
       ].includes(activeMode);
 
       if (isBespoke) {

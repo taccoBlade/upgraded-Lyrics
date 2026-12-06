@@ -45,6 +45,7 @@ function PlayerHome({ owner }: { owner: string }) {
   const isMomentsDrawerOpen = usePlayerStore((s) => s.isMomentsDrawerOpen);
   const setIsMomentsDrawerOpen = usePlayerStore((s) => s.setIsMomentsDrawerOpen);
   const canUseTheMoment = useAccountFeatureAccess('theMoment');
+  const canUseVaultLibrary = useAccountFeatureAccess('vaultLibrary');
 
   useEffect(() => {
     initAuth();
@@ -56,10 +57,13 @@ function PlayerHome({ owner }: { owner: string }) {
       if (localStorage.getItem('gatekeep_seasonal_snow_v1') === '0') {
         usePlayerStore.getState().setIsSnowVisible(false);
       }
+      usePlayerStore.setState({
+        isVaultLibraryEnabled: canUseVaultLibrary && localStorage.getItem('gatekeep_vault_library_v1') === '1',
+      });
     } catch {
       // Ignore storage access failures
     }
-  }, [initAuth]);
+  }, [initAuth, canUseVaultLibrary]);
 
   const isBespokeTheme = [
     'overworld',
@@ -69,9 +73,7 @@ function PlayerHome({ owner }: { owner: string }) {
     'js-terminal',
     'thermal-flir',
     'void',
-    'riot-zone',
     'xerox-89',
-    'abyssal-trench',
     'type-garden',
     'depth-flow',
     'unsent',

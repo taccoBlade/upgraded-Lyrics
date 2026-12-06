@@ -11,13 +11,11 @@ import { Terminal } from 'lucide-react';
 import { ConstellationTheme } from './themes/Constellation/ConstellationTheme';
 import { SwissEditorial } from './themes/SwissEditorial';
 import { ThermalFlirLyrics } from './ThermalFlirLyrics';
-import { RiotZone } from './themes/RiotZone';
 import { Xerox89Lyrics } from './Xerox89Lyrics';
 import { JsTerminalLyrics } from './themes/JsTerminalLyrics';
 import { SpotifyCard3d } from './themes/SpotifyCard3d';
 import { VoidTheme } from './themes/VoidTheme';
 import { OverworldTheme } from './themes/Overworld/OverworldTheme';
-import { AbyssalTrenchTheme } from './themes/AbyssalTrenchTheme';
 import { TypeGardenTheme } from './themes/TypeGardenTheme';
 import { DepthFlowTheme } from './themes/DepthFlowTheme';
 import { UnsentTheme } from './themes/UnsentTheme';
@@ -197,9 +195,7 @@ export function KineticLyrics({
             {activeMode === 'js-terminal' && <JsTerminalLyrics lyrics={lyrics} />}
             {activeMode === 'thermal-flir' && <ThermalFlirLyrics customLyrics={lyrics} />}
             {activeMode === 'void' && <VoidTheme lyrics={lyrics} />}
-            {activeMode === 'riot-zone' && <RiotZone lyrics={lyrics} />}
             {activeMode === 'xerox-89' && <Xerox89Lyrics customLyrics={lyrics} />}
-            {activeMode === 'abyssal-trench' && <AbyssalTrenchTheme lyrics={lyrics} />}
             {activeMode === 'type-garden' && <TypeGardenTheme lyrics={lyrics} />}
             {activeMode === 'depth-flow' && <DepthFlowTheme lyrics={lyrics} />}
             {activeMode === 'unsent' && <UnsentTheme lyrics={lyrics} />}

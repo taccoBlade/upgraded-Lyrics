@@ -33,10 +33,8 @@ const { usePlayerStore, THEME_MODES } = await import('../../src/stores/usePlayer
 const { VISUALIZER_THEMES, getThemeMeta } = await import('../../src/components/visualizer/themes/ThemeRegistry.ts');
 
 const { SwissEditorial } = await import('../../src/components/visualizer/themes/SwissEditorial.tsx');
-const { AbyssalTrenchTheme } = await import('../../src/components/visualizer/themes/AbyssalTrenchTheme.tsx');
 const { VoidTheme } = await import('../../src/components/visualizer/themes/VoidTheme.tsx');
-const { RiotZone } = await import('../../src/components/visualizer/themes/RiotZone.tsx');
-const { JsTerminalLyrics } = await import('../../src/components/visualizer/themes/JsTerminalLyrics.tsx');
+const { JsTerminalLyrics, buildTerminalCodeFormation } = await import('../../src/components/visualizer/themes/JsTerminalLyrics.tsx');
 const { SpotifyCard3d } = await import('../../src/components/visualizer/themes/SpotifyCard3d.tsx');
 const { InteractiveThemeCapsule } = await import('../../src/components/navigation/InteractiveThemeCapsule.tsx');
 const {
@@ -46,9 +44,7 @@ const {
 } = await import('../../src/lib/motionSystem.ts');
 
 const swissSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/visualizer/themes/SwissEditorial.tsx'), 'utf-8');
-const abyssalSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/visualizer/themes/AbyssalTrenchTheme.tsx'), 'utf-8');
 const voidSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/visualizer/themes/VoidTheme.tsx'), 'utf-8');
-const riotSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/visualizer/themes/RiotZone.tsx'), 'utf-8');
 const jsTerminalSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/visualizer/themes/JsTerminalLyrics.tsx'), 'utf-8');
 const spotifyCardSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/visualizer/themes/SpotifyCard3d.tsx'), 'utf-8');
 const constellationCanvasSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/visualizer/themes/Constellation/ConstellationCanvas.tsx'), 'utf-8');
@@ -73,6 +69,8 @@ suite('Master Expansion: Decommissioned Themes Removed & ThemeRegistry Active', 
       'video-edit',
       'apple-spatial',
       'emotional-damage',
+      'riot-zone',
+      'abyssal-trench',
     ];
     for (const id of removedThemes) {
       expect(THEME_MODES).not.toContain(id);
@@ -90,9 +88,7 @@ suite('Master Expansion: Decommissioned Themes Removed & ThemeRegistry Active', 
       'js-terminal',
       'thermal-flir',
       'void',
-      'riot-zone',
       'xerox-89',
-      'abyssal-trench',
       'depth-flow',
       'unsent',
     ];
@@ -110,8 +106,8 @@ suite('Master Expansion: Decommissioned Themes Removed & ThemeRegistry Active', 
       visited.add(usePlayerStore.getState().visualizerMode);
       store.cycleTheme();
     }
-    expect(THEME_MODES).toHaveLength(13);
-    expect(visited.size).toBe(13);
+    expect(THEME_MODES).toHaveLength(11);
+    expect(visited.size).toBe(11);
     expect(VISUALIZER_THEMES.map((theme) => theme.id)).toEqual(THEME_MODES);
     expect(usePlayerStore.getState().visualizerMode).toBe(THEME_MODES[0]);
   });
@@ -136,73 +132,13 @@ suite('Theme: Swiss Editorial', () => {
 });
 
 // =========================================================================
-// Suite 3: Theme (ABYSSAL TRENCH)
+// Suite 3: Theme (VOID)
 // =========================================================================
-suite('Theme: Abyssal Trench', () => {
-  test('T1.M03.2: Abyssal Trench implements bioluminescent pelagic simulation and SVG caustic displacement', () => {
-    expect(abyssalSrc).toContain('feTurbulence');
-    expect(abyssalSrc).toContain('feDisplacementMap');
-    expect(abyssalSrc).toContain('Siphonophore');
-    expect(typeof AbyssalTrenchTheme).toBe('function');
-  });
-
-  test('T1.M03.3: Abyssal Trench implements deep-sea anglerfish, medusa jellies, and lanternfish school', () => {
-    // Anglerfish with spring-damped esca stalk and jaw modulation
-    expect(abyssalSrc).toContain('anglerfish');
-    expect(abyssalSrc).toContain('escaGlow');
-    expect(abyssalSrc).toContain('upperTeeth');
-    expect(abyssalSrc).toContain('Illicium');
-    expect(abyssalSrc).toContain('stalkNodes');
-    expect(abyssalSrc).toContain('springK');
-    expect(abyssalSrc).toContain('springDamp');
-    expect(abyssalSrc).toContain('mouthOpen');
-
-    // Medusa jellyfish with fluid drag trailing tentacles
-    expect(abyssalSrc).toContain('jellyfishList');
-    expect(abyssalSrc).toContain('propulsionSpeed');
-    expect(abyssalSrc).toContain('tentacles');
-
-    // School of lanternfish with photophores and shockwave scattering
-    expect(abyssalSrc).toContain('lanternfishSchool');
-    expect(abyssalSrc).toContain('photophoreCount');
-    expect(abyssalSrc).toContain('scatterTimer');
-    expect(abyssalSrc).toContain('distToShock');
-  });
-
-  test('T1.M03.4: Abyssal Trench implements submarine spotlight beam and hydrothermal vent bubbles', () => {
-    // Submarine spotlight with illumination evaluator
-    expect(abyssalSrc).toContain('searchlight');
-    expect(abyssalSrc).toContain('beamAngle');
-    expect(abyssalSrc).toContain('beamGrad');
-    expect(abyssalSrc).toContain('getSearchlightIllumination');
-
-    // Hydrothermal vents and wobbling bubbles with interactive popping
-    expect(abyssalSrc).toContain('ventChimneys');
-    expect(abyssalSrc).toContain('bubbles');
-    expect(abyssalSrc).toContain('isPopping');
-    expect(abyssalSrc).toContain('popProgress');
-
-    // Active vocal bioluminescent surge and High-DPI support
-    expect(abyssalSrc).toContain('lyricPulseRef');
-    expect(abyssalSrc).toContain('devicePixelRatio');
-  });
-});
-
-// =========================================================================
-// Suite 5: Theme (VOID) & Theme (RIOT ZONE)
-// =========================================================================
-suite('Themes: Void & Riot Zone', () => {
+suite('Theme: Void', () => {
   test('T1.M04.1: Void theme enforces vast negative space and weightless celestial drift', () => {
     expect(voidSrc).toContain('tracking-[0.35em]');
     expect(voidSrc).toContain('bg-[#000000]');
     expect(typeof VoidTheme).toBe('function');
-  });
-
-  test('T1.M04.2: Riot Zone implements cut-and-paste punk zine collage with masking tape', () => {
-    expect(riotSrc).toContain('RIOT ZONE // ZINE');
-    expect(riotSrc).toContain('rotate(');
-    expect(riotSrc).toContain('shadow-[4px_4px_0px_#000]');
-    expect(typeof RiotZone).toBe('function');
   });
 });
 
@@ -215,6 +151,12 @@ suite('Modern Expansion: JavaScript Console, 3D Spotify Card & Constellation', (
     expect(jsTerminalSrc).toContain('#00FF66');
     expect(jsTerminalSrc).toContain('Terminal Stdout');
     expect(typeof JsTerminalLyrics).toBe('function');
+
+    const kinds = new Set(
+      [0, 1, 2, 3, 4, 5, 6].map((idx) => buildTerminalCodeFormation(idx, 5, idx === 6 ? 'are you awake?' : 'hello world').kind)
+    );
+    expect(kinds.size).toBeGreaterThanOrEqual(5);
+    expect(buildTerminalCodeFormation(0, 4, 'are you there?').kind).toBe('conditional-yield');
   });
 
   test('T1.M07.2: SpotifyCard3d implements album-colored vinyl and sleeve lighting', () => {
