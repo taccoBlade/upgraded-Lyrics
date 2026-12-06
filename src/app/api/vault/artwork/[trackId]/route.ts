@@ -3,6 +3,7 @@ import { requireAccount } from '@/lib/account/requireAccount';
 import { verifyVaultMediaToken } from '@/lib/vault/mediaToken';
 import { extractEmbeddedArtworkFromBytes } from '@/lib/vault/audioMetadata';
 import { GoogleDriveAdapter } from '@/lib/vault/googleDriveAdapter';
+import { cleanTrackTitle } from '@/lib/lrclib';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -78,32 +79,37 @@ export async function GET(
 
     // Fallback: free public iTunes artwork lookup when audio file has no embedded cover art
     const artistPart = track.artist_name && track.artist_name !== 'Unknown Artist' ? track.artist_name : '';
-    const term = `${artistPart} ${track.title}`.trim();
-    if (term) {
+    const cleanedTitle = cleanTrackTitle(track.title) || track.title;
+    const prefixTitle = cleanedTitle.split(/\s+/).slice(0, 3).join(' ');
+    const terms = [
+      `${artistPart} ${cleanedTitle}`.trim(),
+      `${artistPart} ${prefixTitle}`.trim(),
+      cleanedTitle.trim(),
+    ].filter((q, idx, arr) => q.length > 0 && arr.indexOf(q) === idx);
+
+    for (const term of terms) {
       const itunesRes = await fetch(
         `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&entity=song&limit=1`,
         { signal: AbortSignal.any([request.signal, AbortSignal.timeout(4000)]) }
       );
-      if (itunesRes.ok) {
-        const itunesJson = (await itunesRes.json()) as {
-          results?: Array<{ artworkUrl100?: string }>;
-        };
-        const url100 = itunesJson.results?.[0]?.artworkUrl100;
-        if (url100) {
-          const url600 = url100.replace(/100x100bb\./, '600x600bb.');
-          const imgRes = await fetch(url600, {
-            signal: AbortSignal.any([request.signal, AbortSignal.timeout(4000)]),
-          });
-          if (imgRes.ok && imgRes.body) {
-            return new Response(imgRes.body, {
-              status: 200,
-              headers: {
-                'Content-Type': imgRes.headers.get('content-type') || 'image/jpeg',
-                'Cache-Control': 'private, max-age=86400',
-              },
-            });
-          }
-        }
+      if (!itunesRes.ok) continue;
+      const itunesJson = (await itunesRes.json()) as {
+        results?: Array<{ artworkUrl100?: string }>;
+      };
+      const url100 = itunesJson.results?.[0]?.artworkUrl100;
+      if (!url100) continue;
+      const url600 = url100.replace(/100x100bb\./, '600x600bb.');
+      const imgRes = await fetch(url600, {
+        signal: AbortSignal.any([request.signal, AbortSignal.timeout(4000)]),
+      });
+      if (imgRes.ok && imgRes.body) {
+        return new Response(imgRes.body, {
+          status: 200,
+          headers: {
+            'Content-Type': imgRes.headers.get('content-type') || 'image/jpeg',
+            'Cache-Control': 'private, max-age=86400',
+          },
+        });
       }
     }
 

@@ -328,14 +328,16 @@ export function cleanTrackTitle(title: string): string {
     .replace(/\s*-\s*(remaster(ed)?(\s*\d+)?|bonus\s*track|radio\s*edit|acoustic|deluxe(\s*edition)?|live(\s*(?:at|from)\s*[^)]+)?|single\s*version|album\s*version|mono|stereo|reimagined.*|slowed\s*(?:\+|&|and)?\s*reverb|sped\s*up).*/gi, '')
     .replace(/\s*-\s*[^|]*(?:official\s*(?:music\s*|lyric\s*)?(?:video|audio|visualizer)|song\s*video|video\s*song|full\s*(?:song|video|audio)|title\s*track|new\s*song(?:\s*\d{4})?|amazon\s*prime|netflix|t-?series|zee\s*music|tips|saregama|sony\s*music|yrf|\d{2,3}\s*kbps|mp3).*/gi, '')
     .replace(/\s*\|\s*.*$/g, '')
-    .replace(/\s*(\(|\[)\s*(remaster(ed)?(\s*\d+)?|bonus\s*track|radio\s*edit|acoustic|deluxe(\s*edition)?|live(\s*(?:at|from)\s*[^)\]]+)?|from\s+[^)\]]+|soundtrack\s*version|official\s*(?:music\s*|lyric\s*)?(?:video|audio|visualizer)|lyric\s*video|lyrics|full\s*(?:song|video|audio)|slowed\s*(?:\+|&|and)?\s*reverb|sped\s*up|\d{2,3}\s*kbps|v\d+|og|leak|snippet|unreleased|demo)(\)|\])/gi, '')
-    .replace(/\s+(?:official\s*(?:music\s*|lyric\s*)?(?:video|audio|visualizer)|lyric\s*video|full\s*(?:music\s*)?(?:video|audio|song)|title\s*track|reimagined(?:\s+live\s+from.*)?|live\s+(?:from|at)\s+.+|slowed\s*(?:\+|&|and)?\s*reverb|sped\s*up|amazon\s*prime\s*video|\d{2,3}\s*kbps)\s*$/gi, '')
+    .replace(/\s*(\(|\[)\s*(remaster(ed)?(\s*\d+)?|bonus\s*track|radio\s*edit|acoustic|deluxe(\s*edition)?|live(\s*(?:at|from)\s*[^)\]]+)?|from\s+[^)\]]+|soundtrack\s*version|official\s*(?:music\s*|lyric\s*)?(?:video|audio|visualizer)|lyric\s*video|lyrics|full\s*(?:song|video|audio)|slowed\s*(?:\+|&|and)?\s*reverb|sped\s*up|\d{2,3}\s*kbps|v\d+|og|leak|snippet|unreleased|demo)(\)|\])/gi, '');
+
+  // Handle "Main Song + Encore Live at ..." combos before stripping trailing live/event suffixes
+  out = out
+    .replace(/\s*\+\s*[^+]+$/i, (m) => (/live|reimagined|medley|mashup|awards/i.test(m) ? '' : m))
+    .replace(/\s+(?:(?:latest\s+)?(?:punjabi|hindi|bollywood|english|desi|haryanvi|tamil|telugu|new)\s+songs?(?:\s+\d{4})?.*|official\s*(?:music\s*|lyric\s*)?(?:video|audio|visualizer)|lyric\s*video|full\s*(?:music\s*)?(?:video|audio|song)|title\s*track|reimagined(?:\s+live\s+from.*)?|live\s+(?:from|at)\s+.+|slowed\s*(?:\+|&|and)?\s*reverb|sped\s*up|amazon\s*prime\s*video|\d{2,3}\s*kbps)\s*$/gi, '')
     .replace(/[*]+/g, '')
     .replace(/\s+/g, ' ')
     .trim();
 
-  // Handle "Main Song + Encore Live at ..." combos cleanly
-  out = out.replace(/\s*\+\s*[^+]+$/i, (m) => (/live|reimagined|medley|mashup/i.test(m) ? '' : m));
   return restoreContractions(out).trim();
 }
 
@@ -372,14 +374,22 @@ export function isLikelyTrackMatch(title: string, artist: string, candidateTitle
 
   const expectedTitle = normalize(cleanTrackTitle(title));
   const actualTitle = normalize(cleanTrackTitle(trimmedCandidateTitle));
-  if (!expectedTitle || !actualTitle || expectedTitle !== actualTitle) return false;
-
   const isGenericArtist =
     !expectedArtist ||
     expectedArtist === 'unknown artist' ||
     expectedArtist === 'various artists' ||
     expectedArtist === 'vault';
   if (!isGenericArtist && (!actualArtist || !actualArtist.includes(expectedArtist))) return false;
+  if (!expectedTitle || !actualTitle) return false;
+  if (expectedTitle !== actualTitle) {
+    // Allow matching the core song title when a Vault/YouTube filename appends album/collab/year words, provided artist matches.
+    const actualWords = actualTitle.split(' ').filter(Boolean);
+    const strongCandidatePrefix =
+      !isGenericArtist &&
+      (actualWords.length >= 2 || actualTitle.length >= 7) &&
+      expectedTitle.startsWith(`${actualTitle} `);
+    if (!strongCandidatePrefix) return false;
+  }
   if (duration && candidateDuration && Math.abs(duration - candidateDuration) > Math.max(12, duration * 0.08)) return false;
   return true;
 }
@@ -489,9 +499,21 @@ async function fetchFromLrclib(
   }
 
   // 3. Fallback: Query search endpoint with ranked filtering (deduplicated clean queries)
+  const cleanWords = cleanTitle.split(/\s+/).filter(Boolean);
+  const plusHead = cleanTitle.includes('+') ? cleanTitle.split(/\s*\+\s*/)[0].trim() : '';
+  const prefix3 = cleanWords.length > 3 ? cleanWords.slice(0, 3).join(' ') : '';
+  const prefix2 = cleanWords.length > 2 ? cleanWords.slice(0, 2).join(' ') : '';
+  const isGenericArtist = !primaryArtist || /^(?:unknown artist|various artists|vault)$/i.test(primaryArtist);
+  const artistPrefix = isGenericArtist ? '' : primaryArtist;
+
   const searchQueries = [
-    `${primaryArtist} ${cleanTitle}`.trim(),
+    `${artistPrefix} ${cleanTitle}`.trim(),
     cleanTitle.trim(),
+    plusHead ? `${artistPrefix} ${plusHead}`.trim() : '',
+    plusHead,
+    prefix3 ? `${artistPrefix} ${prefix3}`.trim() : '',
+    prefix2 && prefix2.length >= 4 ? `${artistPrefix} ${prefix2}`.trim() : '',
+    prefix3 && isGenericArtist ? prefix3 : '',
     `${artistName} ${trackName}`.trim(),
   ].filter((q, idx, arr) => q.length > 0 && arr.indexOf(q) === idx);
 

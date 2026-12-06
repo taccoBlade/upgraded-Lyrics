@@ -65,9 +65,7 @@ async function searchVaultCatalog(rawQuery: string, offset = 0, limit = 40) {
     const rawAnalysis = Array.isArray(row.vault_audio_analysis)
       ? row.vault_audio_analysis[0]
       : row.vault_audio_analysis;
-    const artworkUrl = row.has_embedded_artwork
-      ? appendSignedVaultMediaParams(`/api/vault/artwork/${row.id}`, row.id, 'artwork')
-      : '';
+    const artworkUrl = appendSignedVaultMediaParams(`/api/vault/artwork/${row.id}`, row.id, 'artwork');
     if (row.album_title && !releaseMap.has(`${row.artist_name}:${row.album_title}`)) {
       releaseMap.set(`${row.artist_name}:${row.album_title}`, {
         id: `vault-alb:${row.id}`,

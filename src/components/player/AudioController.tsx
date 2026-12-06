@@ -96,6 +96,36 @@ async function refreshVaultSignedStreamUrl(trackId: string): Promise<string | nu
   }
 }
 
+async function diagnoseVaultStreamFailure(
+  streamUrl: string | null | undefined,
+  mediaErrorCode?: number
+): Promise<string> {
+  const codeSuffix = mediaErrorCode ? ` [MediaError ${mediaErrorCode}]` : '';
+  if (!streamUrl) {
+    return `Vault audio stream unavailable${codeSuffix} — press play to retry.`;
+  }
+  try {
+    const { musicRequestHeaders } = await import('@/lib/account/client');
+    const authHeaders = await musicRequestHeaders();
+    const res = await fetch(streamUrl, {
+      headers: { ...authHeaders, Range: 'bytes=0-1' },
+      cache: 'no-store',
+      signal: typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(4000) : undefined,
+    });
+    if (!res.ok) {
+      const body = (await res.json().catch(() => null)) as { code?: string; error?: string } | null;
+      const reason = body?.code || body?.error || res.statusText || 'Error';
+      return `Vault ${res.status} (${reason})`;
+    }
+    void res.body?.cancel();
+    return mediaErrorCode
+      ? `Vault audio decode failed [MediaError ${mediaErrorCode}] — press play to retry.`
+      : 'Vault audio playback blocked — press play to retry.';
+  } catch {
+    return `Vault audio network/stream error${codeSuffix} — press play to retry.`;
+  }
+}
+
 const STALL_ZERO_WATCHDOG_MS = 5000;
 const MID_STALL_WATCHDOG_MS = 2200;
 const LOW_BUFFER_AHEAD_SEC = 6;
@@ -1435,6 +1465,24 @@ export function AudioController() {
       const primarySrc = state.currentTrack.audioSrc || routedSrcRef.current;
       const isVault = isVaultTrackSource(qTrack?.provider, trackIdAtError, primarySrc);
       if (isVault) {
+        const mediaErrCode = audio.error?.code;
+        const reportVaultDiagnostic = (probeUrl: string | null | undefined) => {
+          void (async () => {
+            const detail = await diagnoseVaultStreamFailure(probeUrl, mediaErrCode);
+            console.error('[AudioController] Vault stream diagnostic:', detail);
+            const cur = usePlayerStore.getState();
+            if (
+              routeRequestIdRef.current === requestIdAtError &&
+              cur.mode === 'demo' &&
+              cur.currentTrack.id === trackIdAtError
+            ) {
+              cur.setIsBuffering(false);
+              cur.setIsPlaying(false);
+              cur.setPlaybackError(detail);
+            }
+          })();
+        };
+
         if (!audiusFallbackTriedRef.current && usePlayerStore.getState().isPlaying) {
           audiusFallbackTriedRef.current = true;
           fallbackInFlightRef.current = true;
@@ -1457,7 +1505,8 @@ export function AudioController() {
               }
               after.setIsBuffering(false);
               after.setIsPlaying(false);
-              after.setPlaybackError('Vault audio stream unavailable right now — press play to retry.');
+              after.setPlaybackError('Checking Vault stream…');
+              reportVaultDiagnostic(freshUrl || primarySrc);
             } finally {
               if (routeRequestIdRef.current === requestIdAtError) {
                 fallbackInFlightRef.current = false;
@@ -1468,7 +1517,8 @@ export function AudioController() {
         }
         state.setIsBuffering(false);
         state.setIsPlaying(false);
-        state.setPlaybackError('Vault audio stream unavailable right now — press play to retry.');
+        state.setPlaybackError('Checking Vault stream…');
+        reportVaultDiagnostic(audio.currentSrc || primarySrc);
         return;
       }
 

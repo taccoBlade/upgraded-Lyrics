@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useThemeTransition } from '../visualizer/ThemeTransitionOrchestrator';
 import { Music } from 'lucide-react';
@@ -8,8 +8,9 @@ import { Music } from 'lucide-react';
 export function DockThumbnailCover() {
   const { displayedTrack, displayedMode, phase } = useThemeTransition();
   const albumArt = displayedTrack?.albumArt;
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
 
-  if (!albumArt) {
+  if (!albumArt || failedUrl === albumArt) {
     return (
       <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg bg-white/[0.04] flex items-center justify-center text-neutral-500 shrink-0">
         <Music size={16} />
@@ -34,6 +35,7 @@ export function DockThumbnailCover() {
             src={albumArt}
             alt={displayedTrack?.album || displayedTrack?.title || ''}
             crossOrigin="anonymous"
+            onError={() => setFailedUrl(albumArt)}
             className="w-full h-full object-cover select-none"
           />
         </motion.div>

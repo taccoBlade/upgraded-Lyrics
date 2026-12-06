@@ -230,5 +230,39 @@ suite('Tier 1 (F94): Cozy UI-Stacking Snow & Vault Integrity', () => {
         'sombr'
       )
     ).toBe(true);
+    expect(cleanTrackTitle('Admirin You Ikky Making Memories Latest Punjabi Songs 2023')).toBe(
+      'Admirin You Ikky Making Memories'
+    );
+    expect(cleanTrackTitle('undressed + back to friends Live at The BRIT Awards 2026')).toBe(
+      'undressed'
+    );
+    expect(
+      isLikelyTrackMatch(
+        'Admirin You Ikky Making Memories Latest Punjabi Songs 2023',
+        'Karan Aujla',
+        "Admirin' You",
+        'Karan Aujla',
+        215,
+        215
+      )
+    ).toBe(true);
+    expect(
+      isLikelyTrackMatch(
+        'Admirin You Ikky Making Memories Latest Punjabi Songs 2023',
+        'Karan Aujla',
+        "Admirin' You",
+        'Different Artist',
+        215,
+        215
+      )
+    ).toBe(false);
+    expect(
+      isLikelyTrackMatch(
+        'undressed + back to friends Live at The BRIT Awards 2026',
+        'sombr',
+        'undressed',
+        'sombr'
+      )
+    ).toBe(true);
   });
 });
