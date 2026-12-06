@@ -4,6 +4,7 @@ import React, { useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Command, Sparkles } from 'lucide-react';
 import { playMechanicalClick } from '@/lib/soundFx';
+import { useAccountFeatureAccess } from '@/lib/account/entitlements';
 
 interface KeyboardShortcutOverlayProps {
   isOpen: boolean;
@@ -20,9 +21,9 @@ const SHORTCUTS: ShortcutItem[] = [
   { key: 'T', label: 'Cycle Visualizer Theme', description: 'Switch between 10 kinetic shader aesthetics' },
   { key: 'Space', label: 'Play / Pause', description: 'Toggle live audio and lyric tracking' },
   { key: 'E', label: 'Toggle Sound Lab & EQ', description: 'Open 10-band equalizer, spectrum & DSP controls' },
-  { key: '/', label: 'Search Online Catalog', description: 'Open searchable Audius, Jamendo & Demo catalog' },
-  { key: '[ / ]', label: 'Nudge Sync Timing', description: 'Fine-tune lyric sync offset (-50ms / +50ms, Shift: 200ms)' },
-  { key: '\\', label: 'Reset Sync Offset', description: 'Reset lyric synchronization offset to 0ms' },
+  { key: '/', label: 'Search Music Catalog', description: 'Open searchable GATEKEEP music library' },
+  { key: '[ / ]', label: 'Nudge Sync Timing (Studio)', description: 'Fine-tune lyric sync offset (-50ms / +50ms, Shift: 200ms)' },
+  { key: '\\', label: 'Reset Sync Offset (Studio)', description: 'Reset lyric synchronization offset to 0ms' },
   { key: 'F', label: 'Toggle Fullscreen', description: 'Immersive edge-to-edge ambient display' },
   { key: 'M', label: 'GATEKEEP MINI', description: 'Always-on-top floating lyrics window' },
   { key: 'O', label: 'OLED Protocol', description: 'Pure black, low brightness & pixel-shift profile' },
@@ -33,6 +34,10 @@ const SHORTCUTS: ShortcutItem[] = [
 ];
 
 export function KeyboardShortcutOverlay({ isOpen, onClose }: KeyboardShortcutOverlayProps) {
+  const canUseStudioControls = useAccountFeatureAccess('djFlowConsole');
+  const visibleShortcuts = canUseStudioControls
+    ? SHORTCUTS
+    : SHORTCUTS.filter((s) => s.key !== '[ / ]' && s.key !== '\\' && s.key !== 'E');
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -97,7 +102,7 @@ export function KeyboardShortcutOverlay({ isOpen, onClose }: KeyboardShortcutOve
 
           {/* Shortcuts Grid */}
           <div className="p-4 space-y-2 max-h-[60vh] overflow-y-auto">
-            {SHORTCUTS.map((item) => (
+            {visibleShortcuts.map((item) => (
               <div
                 key={item.key}
                 className="flex items-center justify-between p-2.5 rounded-2xl bg-white/[0.02] border border-white/5 hover:border-white/10 transition"

@@ -32,6 +32,20 @@ import { FlowPlanner, getNexusRuntime } from '@/engine/nexus';
 
 const corsPreflightCache = new Map<string, boolean>();
 
+function resolveAutonomousDjSettings(state: {
+  flowPreset: DjMixPresetId;
+  flowBars: DjTransitionBars;
+  flowSmartSkip: boolean;
+}): { effPreset: DjMixPresetId; effBars: DjTransitionBars; effSmartSkip: boolean } {
+  // All listeners receive the full proprietary automated DJ engine; owner Studio can override.
+  const isOwnerStudio = isFeatureEntitledForCurrentIdentity('djFlowConsole');
+  return {
+    effPreset: isOwnerStudio ? state.flowPreset : 'auto',
+    effBars: isOwnerStudio ? state.flowBars : 'auto',
+    effSmartSkip: isOwnerStudio ? state.flowSmartSkip : true,
+  };
+}
+
 async function verifyStreamCorsForCrossfade(streamUrl: string): Promise<boolean> {
   if (typeof window === 'undefined') return true;
   if (streamUrl.startsWith('/') || streamUrl.startsWith('blob:')) return true;
@@ -1275,10 +1289,7 @@ export function AudioController() {
             Number.isFinite(activeAudio.duration) && activeAudio.duration > 0
               ? activeAudio.duration * 1000
               : playerState.durationMs;
-          const djEntitled = isFeatureEntitledForCurrentIdentity('djFlowConsole');
-          const effPreset: DjMixPresetId = djEntitled ? playerState.flowPreset : 'fade';
-          const effBars: DjTransitionBars = djEntitled ? playerState.flowBars : 2;
-          const effSmartSkip = djEntitled ? playerState.flowSmartSkip : false;
+          const { effPreset, effBars, effSmartSkip } = resolveAutonomousDjSettings(playerState);
 
           if (
             activeCf.requestedPreset !== effPreset ||
@@ -1571,10 +1582,11 @@ export function AudioController() {
               }
 
               if (decodedIncomingCues || decodedOutgoingCues) {
-                const latestEntitled = isFeatureEntitledForCurrentIdentity('djFlowConsole');
-                const latestPreset: DjMixPresetId = latestEntitled ? latest.flowPreset : 'fade';
-                const latestBars: DjTransitionBars = latestEntitled ? latest.flowBars : 2;
-                const latestSkip = latestEntitled ? latest.flowSmartSkip : false;
+                const {
+                  effPreset: latestPreset,
+                  effBars: latestBars,
+                  effSmartSkip: latestSkip,
+                } = resolveAutonomousDjSettings(latest);
                 const refined = computeSmartDjTransition(
                   { ...fromQTrack, durationMs: trackDurMs },
                   next,

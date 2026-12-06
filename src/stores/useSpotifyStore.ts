@@ -6,7 +6,7 @@ import {
   clearSpotifyStorage,
   refreshSpotifyToken,
 } from '@/lib/spotifyAuth';
-import { usePlayerStore } from '@/stores/usePlayerStore';
+import { EMPTY_TRACK, usePlayerStore } from '@/stores/usePlayerStore';
 import { fetchLyrics, fetchLyricsFromLrclib, cleanTrackTitle } from '@/lib/lrclib';
 import { SpotifyItemType } from '@/lib/spotifyUrl';
 
@@ -35,6 +35,8 @@ interface SpotifyState {
   isSetupModalOpen: boolean;
   webPlaybackDeviceId: string | null;
   isNoDeviceModalOpen: boolean;
+  profileName: string | null;
+  profileProduct: string | null;
 
   // Actions
   initAuth: () => void;
@@ -51,6 +53,7 @@ interface SpotifyState {
   closeNoDeviceModal: () => void;
   setWebPlaybackDeviceId: (id: string | null) => void;
   executePlaybackCommand: (action: 'play' | 'pause' | 'next' | 'previous' | 'seek' | 'volume', param?: any) => Promise<boolean>;
+  fetchUserProfile: () => Promise<void>;
   fetchUserPlaylists: () => Promise<Array<{ id: string; name: string; uri: string; imageUrl: string; totalTracks: number }>>;
   playTrackUri: (spotifyUri: string) => Promise<boolean>;
   fetchAndPlayItem: (type: SpotifyItemType, id: string) => Promise<boolean>;
@@ -62,9 +65,17 @@ let pollingIntervalId: NodeJS.Timeout | null = null;
 let retryTimeoutId: NodeJS.Timeout | null = null;
 let listenersAttached = false;
 
-function catalogSelected() {
+function isNativePlaybackProtected() {
   const player = usePlayerStore.getState();
-  return player.mode === 'demo' && Boolean(player.currentTrack.audioSrc);
+  if (player.preferredPlaybackSource === 'gatekeep') return true;
+  return (
+    player.mode === 'demo' &&
+    (player.isPlaying || Boolean(player.currentTrack.audioSrc) || Boolean(player.currentTrack.id))
+  );
+}
+
+function catalogSelected() {
+  return isNativePlaybackProtected();
 }
 
 export const useSpotifyStore = create<SpotifyState>((set, get) => ({
@@ -84,6 +95,8 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
   isSetupModalOpen: false,
   webPlaybackDeviceId: null,
   isNoDeviceModalOpen: false,
+  profileName: null,
+  profileProduct: null,
 
   openSetupModal: () => set({ isSetupModalOpen: true }),
   closeSetupModal: () => set({ isSetupModalOpen: false }),
@@ -108,6 +121,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
     if (isValid) {
       set({ isAuthLoading: false });
       if (!catalogSelected()) usePlayerStore.getState().setMode('spotify');
+      void get().fetchUserProfile();
       get().fetchRecentlyPlayedTrack();
       if (!get().isPolling) {
         get().startPolling();
@@ -157,6 +171,7 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
       isAuthenticated: true,
     });
     if (!catalogSelected()) usePlayerStore.getState().setMode('spotify');
+    void get().fetchUserProfile();
     get().startPolling();
   },
 
@@ -167,8 +182,15 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
       tokenExpiry: expiry,
       isAuthenticated: true,
     });
-    // Credentials can also refresh while a library track is playing.
-    if (selectPlayback) usePlayerStore.getState().setMode('spotify');
+    const playerState = usePlayerStore.getState();
+    if (
+      selectPlayback &&
+      playerState.preferredPlaybackSource !== 'gatekeep' &&
+      !(playerState.mode === 'demo' && playerState.isPlaying)
+    ) {
+      playerState.setMode('spotify');
+    }
+    void get().fetchUserProfile();
     get().startPolling();
   },
 
@@ -184,6 +206,11 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
     if (typeof window !== 'undefined') {
       localStorage.removeItem('gatekeep_login_gate_dismissed');
     }
+    if (usePlayerStore.getState().mode === 'spotify') {
+      usePlayerStore.getState().setMode('demo');
+      usePlayerStore.getState().setIsPlaying(false);
+      usePlayerStore.getState().setTrack(EMPTY_TRACK);
+    }
     set({
       clientId: getStoredClientId(),
       accessToken: null,
@@ -192,6 +219,8 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
       isAuthenticated: false,
       isAuthLoading: false,
       hasActiveDevice: false,
+      profileName: null,
+      profileProduct: null,
       currentDevice: null,
       observerMode: false,
       lastPollTimestamp: 0,
@@ -199,8 +228,6 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
       webPlaybackDeviceId: null,
       isNoDeviceModalOpen: false,
     });
-    usePlayerStore.getState().selectDemoTrack(0);
-    usePlayerStore.setState({ isPlaying: false, seekTarget: null });
   },
 
   startPolling: () => {
@@ -346,8 +373,8 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
         const playerStore = usePlayerStore.getState();
         const currentId = playerStore.currentTrack.id;
 
-        // Switch to Spotify mode ONLY if Spotify is actively playing music!
-        if (data.is_playing && playerStore.mode !== 'spotify') {
+        // Switch to Spotify mode ONLY if Spotify is actively playing music and native playback is not active/preferred
+        if (data.is_playing && playerStore.mode !== 'spotify' && !isNativePlaybackProtected()) {
           playerStore.setMode('spotify');
         }
 
@@ -419,6 +446,24 @@ export const useSpotifyStore = create<SpotifyState>((set, get) => ({
       }
     } catch (err) {
       console.error('Spotify poll error:', err);
+    }
+  },
+
+  fetchUserProfile: async () => {
+    const { accessToken } = get();
+    if (!accessToken) return;
+    try {
+      const res = await fetch('https://api.spotify.com/v1/me', {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      if (!res.ok) return;
+      const data: any = await res.json();
+      set({
+        profileName: data?.display_name || data?.id || null,
+        profileProduct: data?.product || null,
+      });
+    } catch {
+      // Optional metadata — non-fatal if rate-limited or offline
     }
   },
 

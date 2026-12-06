@@ -85,6 +85,7 @@ test('ThemeRegistry: total theme count is 11 and getThemeMeta correctly looks up
 });
 
 test('useSpotifyStore: initAuth automatically switches to spotify mode when credentials exist', () => {
+  usePlayerStore.setState({ isPlaying: false, preferredPlaybackSource: 'auto' });
   useSpotifyStore.getState().setToken('mock_access_token_123', 3600);
   
   const player = usePlayerStore.getState();

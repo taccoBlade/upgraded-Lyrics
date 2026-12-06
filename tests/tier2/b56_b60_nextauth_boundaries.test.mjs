@@ -242,6 +242,7 @@ suite('Boundary 60: Rapid Sign-In / Sign-Out Fuzzing & Hybrid Resilience', () =>
   });
 
   test('T2.B60.3: Rapid mode switching between demo and spotify preserves track and lyrics integrity', () => {
+    usePlayerStore.getState().selectDemoTrack(0);
     for (let i = 0; i < 10; i++) {
       usePlayerStore.getState().setMode(i % 2 === 0 ? 'spotify' : 'demo');
     }

@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { usePlayerStore, DEFAULT_SYNC_OFFSET_MS, type VisualizerMode } from '@/stores/usePlayerStore';
+import { usePlayerStore, type VisualizerMode } from '@/stores/usePlayerStore';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
 import { useFullscreen } from '@/hooks/useFullscreen';
 import { triggerHaptic } from '@/lib/haptics';
@@ -17,14 +17,9 @@ import {
   SkipBack,
   Maximize2,
   Minimize2,
-  Timer,
-  Minus,
-  Plus,
   X,
-  RotateCcw,
-  Search,
   ListMusic,
-  SlidersHorizontal,
+  Disc3,
   Loader2,
   PictureInPicture2,
   MoreHorizontal,
@@ -33,8 +28,6 @@ import { VolumeControl } from './VolumeControl';
 import { QueueDrawer } from './QueueDrawer';
 import { SearchDiscoveryDrawer } from '@/components/catalog/SearchDiscoveryDrawer';
 import { SoundLabDrawer } from '@/components/sound/SoundLabDrawer';
-import { DjFlowDrawer } from './DjFlowDrawer';
-import { useAccountFeatureAccess } from '@/lib/account/entitlements';
 import { useMiniWindow } from '@/components/mini/useMiniWindow';
 import { MiniLyricsPortal } from '@/components/mini/MiniLyricsPortal';
 import dockStyles from './PersistentPlaybackDock.module.css';
@@ -306,8 +299,6 @@ export function PersistentPlaybackDock() {
   const togglePlay = usePlayerStore((s) => s.togglePlay);
   const nextTrack = usePlayerStore((s) => s.nextTrack);
   const prevTrack = usePlayerStore((s) => s.prevTrack);
-  const syncOffsetMs = usePlayerStore((s) => s.syncOffsetMs);
-  const setSyncOffsetMs = usePlayerStore((s) => s.setSyncOffsetMs);
   const volume = usePlayerStore((s) => s.volume);
   const isMuted = usePlayerStore((s) => s.isMuted);
   const setVolume = usePlayerStore((s) => s.setVolume);
@@ -318,11 +309,6 @@ export function PersistentPlaybackDock() {
   const setIsQueueDrawerOpen = usePlayerStore((s) => s.setIsQueueDrawerOpen);
   const isSoundLabOpen = usePlayerStore((s) => s.isSoundLabOpen);
   const setIsSoundLabOpen = usePlayerStore((s) => s.setIsSoundLabOpen);
-  const isFlowEnabled = usePlayerStore((s) => s.isFlowEnabled);
-  const isFlowDrawerOpen = usePlayerStore((s) => s.isFlowDrawerOpen);
-  const setIsFlowDrawerOpen = usePlayerStore((s) => s.setIsFlowDrawerOpen);
-  const flowLiveStatus = usePlayerStore((s) => s.flowLiveTelemetry.status);
-  const canUseDjMix = useAccountFeatureAccess('djFlowConsole');
   const eqBandsDb = usePlayerStore((s) => s.eqBandsDb);
   const preampGainDb = usePlayerStore((s) => s.preampGainDb);
   const stereoBalance = usePlayerStore((s) => s.stereoBalance);
@@ -395,33 +381,21 @@ export function PersistentPlaybackDock() {
     }
   };
 
-  // Sync Delay popover & narrow-viewport overflow menu state
-  const [isSyncPopoverOpen, setIsSyncPopoverOpen] = useState(false);
+  // Narrow-viewport overflow menu state
   const [isOverflowOpen, setIsOverflowOpen] = useState(false);
-  const popoverRef = useRef<HTMLDivElement | null>(null);
-  const syncButtonRef = useRef<HTMLButtonElement | null>(null);
   const overflowRef = useRef<HTMLDivElement | null>(null);
 
-  // Close sync popover / overflow menu on click outside or Escape
+  // Close overflow menu on click outside or Escape
   useEffect(() => {
-    if (!isSyncPopoverOpen && !isOverflowOpen) return;
+    if (!isOverflowOpen) return;
     const handleClickOutside = (e: MouseEvent) => {
       const target = e.target as Node;
-      if (
-        isSyncPopoverOpen &&
-        popoverRef.current &&
-        !popoverRef.current.contains(target) &&
-        !syncButtonRef.current?.contains(target)
-      ) {
-        setIsSyncPopoverOpen(false);
-      }
       if (isOverflowOpen && overflowRef.current && !overflowRef.current.contains(target)) {
         setIsOverflowOpen(false);
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setIsSyncPopoverOpen(false);
         setIsOverflowOpen(false);
       }
     };
@@ -431,11 +405,10 @@ export function PersistentPlaybackDock() {
       window.removeEventListener('mousedown', handleClickOutside);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isSyncPopoverOpen, isOverflowOpen]);
+  }, [isOverflowOpen]);
 
   useEffect(() => {
     if (!isHudVisible) {
-      setIsSyncPopoverOpen(false);
       setIsOverflowOpen(false);
     }
   }, [isHudVisible]);
@@ -507,11 +480,8 @@ export function PersistentPlaybackDock() {
 
   const handleIdleClick = () => {
     triggerHaptic('medium');
-    if (!isAuthenticated) {
-      openSetupModal();
-    } else {
-      pollCurrentlyPlaying();
-    }
+    playMechanicalClick();
+    usePlayerStore.getState().setIsSearchDrawerOpen(true);
   };
 
   const totalTime = formatTime(durationSec);
@@ -525,137 +495,6 @@ export function PersistentPlaybackDock() {
         className="relative w-[calc(100%-1.5rem)] max-w-[640px] flex justify-center pointer-events-none select-none"
         aria-label="Playback dock"
       >
-        {/* SYNC CALIBRATION MICRO-POPOVER */}
-        <AnimatePresence>
-          {isSyncPopoverOpen && (
-            <motion.div
-              ref={popoverRef}
-              initial={{ opacity: 0, y: 8, scale: 0.95 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 6, scale: 0.95 }}
-              transition={{ duration: 0.16, ease: 'easeOut' }}
-              className="pointer-events-auto absolute bottom-full mb-3 right-0 max-w-[calc(100vw-2rem)] w-72 sm:w-80 p-3.5 rounded-2xl bg-[#0C0E14]/90 border border-white/15 shadow-[0_20px_60px_rgba(0,0,0,0.9)] backdrop-blur-2xl winter-frost-subtle z-40 text-white"
-            >
-              {/* Header */}
-              <div className="flex items-center justify-between pb-2.5 border-b border-white/10">
-                <div className="flex items-center gap-2">
-                  <div className="p-1 rounded-md bg-emerald-500/10 text-emerald-400">
-                    <Timer size={13} />
-                  </div>
-                  <div>
-                    <span className="text-[11px] font-bold tracking-tight text-white uppercase font-mono block leading-none">
-                      Lyric Sync Timing
-                    </span>
-                    <span className="text-[9px] text-neutral-400 font-mono">Calibrate audio & lyrics offset</span>
-                  </div>
-                </div>
-                <button
-                  onClick={() => setIsSyncPopoverOpen(false)}
-                  className="text-neutral-400 hover:text-white transition p-1 rounded-lg hover:bg-white/10"
-                >
-                  <X size={14} />
-                </button>
-              </div>
-
-              {/* Live Offset Display & Stepper */}
-              <div className="flex items-center justify-between py-3 px-1">
-                <button
-                  onClick={() => {
-                    triggerHaptic('light');
-                    playMechanicalClick();
-                    setSyncOffsetMs(Math.max(-2000, syncOffsetMs - 50));
-                  }}
-                  className="w-9 h-9 rounded-xl bg-white/5 hover:bg-white/10 active:scale-95 border border-white/10 flex items-center justify-center text-white transition cursor-pointer"
-                  title="Nudge -50ms (Delay lyrics)"
-                >
-                  <Minus size={15} />
-                </button>
-
-                <div className="flex flex-col items-center">
-                  <span
-                    className={`text-2xl font-mono font-bold tracking-tight ${
-                      syncOffsetMs !== 0 ? 'text-emerald-400 drop-shadow-[0_0_10px_rgba(16,185,129,0.5)]' : 'text-white'
-                    }`}
-                  >
-                    {syncOffsetMs > 0 ? `+${syncOffsetMs}ms` : `${syncOffsetMs}ms`}
-                  </span>
-                  <span className="text-[10px] text-neutral-400 font-mono mt-0.5">
-                    {syncOffsetMs === DEFAULT_SYNC_OFFSET_MS
-                      ? `Calibrated default (${DEFAULT_SYNC_OFFSET_MS}ms)`
-                      : syncOffsetMs > 0
-                      ? 'Lyrics advanced (+)'
-                      : 'Lyrics delayed (-)'}
-                  </span>
-                </div>
-
-                <button
-                  onClick={() => {
-                    triggerHaptic('light');
-                    playMechanicalClick();
-                    setSyncOffsetMs(Math.min(2000, syncOffsetMs + 50));
-                  }}
-                  className="w-9 h-9 rounded-xl bg-white/5 hover:bg-white/10 active:scale-95 border border-white/10 flex items-center justify-center text-white transition cursor-pointer"
-                  title="Nudge +50ms (Advance lyrics)"
-                >
-                  <Plus size={15} />
-                </button>
-              </div>
-
-              {/* Quick Preset Buttons */}
-              <div className="grid grid-cols-5 gap-1.5 pt-1 pb-2.5">
-                {[-300, -150, 0, 150, 300].map((preset) => {
-                  const isCurrent = syncOffsetMs === preset;
-                  return (
-                    <button
-                      key={preset}
-                      onClick={() => {
-                        triggerHaptic('light');
-                        playMechanicalClick();
-                        setSyncOffsetMs(preset);
-                      }}
-                      className={`py-1.5 rounded-lg text-[10px] font-mono font-medium transition cursor-pointer border ${
-                        isCurrent
-                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50 shadow-[0_0_8px_rgba(16,185,129,0.3)]'
-                          : preset === 0
-                          ? 'bg-neutral-800/80 hover:bg-neutral-700 text-neutral-200 border-white/10'
-                          : 'bg-white/5 hover:bg-white/10 text-neutral-300 border-white/5'
-                      }`}
-                    >
-                      {preset === 0 ? '0★' : preset > 0 ? `+${preset}` : `${preset}`}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Reset to the calibrated default. */}
-              {syncOffsetMs !== DEFAULT_SYNC_OFFSET_MS && (
-                <button
-                  onClick={() => {
-                    triggerHaptic('light');
-                    playMechanicalClick();
-                    setSyncOffsetMs(DEFAULT_SYNC_OFFSET_MS);
-                  }}
-                  className="w-full py-1 mb-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/5 text-[10px] font-mono text-neutral-300 flex items-center justify-center gap-1.5 transition cursor-pointer"
-                >
-                  <RotateCcw size={11} className="text-neutral-400" />
-                  <span>Reset timing to default ({DEFAULT_SYNC_OFFSET_MS}ms)</span>
-                </button>
-              )}
-
-              {/* Keyboard Shortcut Hints */}
-              <div className="flex items-center justify-between pt-2 border-t border-white/5 text-[9px] font-mono text-neutral-400">
-                <span>Keyboard Shortcuts</span>
-                <div className="flex items-center gap-1 text-neutral-300">
-                  <kbd className="px-1.5 py-0.5 bg-white/10 rounded border border-white/10 text-[9px]">[</kbd>
-                  <span>/</span>
-                  <kbd className="px-1.5 py-0.5 bg-white/10 rounded border border-white/10 text-[9px]">]</kbd>
-                  <span className="text-neutral-500 ml-1">(\ to reset)</span>
-                </div>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
         {/* Keep surface inside each animated state so container-query dock never squishes during collapse/expand */}
         <AnimatePresence mode="wait" initial={false}>
           {!isHudVisible ? (
@@ -707,15 +546,18 @@ export function PersistentPlaybackDock() {
               </div>
             </motion.div>
           ) : !hasSelectedTrack ? (
-            /* Centered Idle State: "Play song from Spotify" */
-            <motion.div
+            /* Centered Source-Neutral Idle State */
+            <motion.button
               key="idle-prompt"
-              initial={{ opacity: 0, scale: 0.95, y: 6 }}
+              type="button"
+              data-flora-hud="dock"
+              initial={{ opacity: 0, scale: 0.96, y: 6 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 6 }}
+              exit={{ opacity: 0, scale: 0.96, y: 6 }}
               transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
               onClick={handleIdleClick}
-              className="pointer-events-auto relative bg-black/75 backdrop-blur-md border rounded-2xl border-white/15 px-4 py-2 shadow-[0_16px_50px_rgba(0,0,0,0.85)] winter-frost flex items-center gap-3 cursor-pointer group"
+              aria-label="Nothing playing. Choose a track to begin."
+              className="pointer-events-auto relative bg-black/75 backdrop-blur-md border rounded-2xl border-white/15 px-4 py-2 shadow-[0_16px_50px_rgba(0,0,0,0.85)] winter-frost flex items-center gap-3 cursor-pointer group focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
             >
               <AmbientUnderglow
                 subtle={false}
@@ -723,23 +565,21 @@ export function PersistentPlaybackDock() {
                 insetClass="inset-x-6 sm:inset-x-10"
                 lineInsetClass="inset-x-10 sm:inset-x-14"
               />
-                {/* Cinematic Pulsing Spotify Icon */}
-                <div className="relative w-9 h-9 rounded-xl bg-[#1DB954]/15 border border-[#1DB954]/30 flex items-center justify-center shrink-0 shadow-[0_0_20px_rgba(29,185,84,0.3)] group-hover:scale-105 transition-transform">
-                  <span className="absolute inset-0 rounded-xl bg-[#1DB954]/25 animate-ping opacity-60 pointer-events-none" />
-                  <SpotifyBrandIcon className="w-5 h-5 relative z-10" fill="#1DB954" />
+                {/* Source-neutral disc emblem */}
+                <div className="relative w-9 h-9 rounded-xl bg-white/[0.06] border border-white/15 flex items-center justify-center shrink-0 group-hover:scale-105 group-hover:border-white/30 transition-all">
+                  <Disc3 className="w-4 h-4 text-neutral-200 relative z-10" />
                 </div>
 
                 {/* Text Prompt */}
                 <div className="flex flex-col text-left pr-2">
-                  <span className="text-xs sm:text-sm font-bold text-white tracking-tight leading-snug group-hover:text-emerald-300 transition-colors">
-                    Play song from Spotify
+                  <span className="text-xs sm:text-sm font-semibold text-white tracking-tight leading-snug group-hover:text-neutral-100 transition-colors">
+                    Nothing playing.
                   </span>
-                  <span className="text-[10px] text-neutral-400 font-mono flex items-center gap-1.5 mt-0.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                    <span>Waiting for playback...</span>
+                  <span className="text-[11px] text-neutral-400 leading-tight mt-0.5">
+                    Choose a track to begin.
                   </span>
                 </div>
-            </motion.div>
+            </motion.button>
           ) : (
             /* Active Playback Dock State */
             <motion.div
@@ -846,8 +686,13 @@ export function PersistentPlaybackDock() {
                               </span>
                             ) : isBuffering && mode === 'demo' ? (
                               <span className="text-neutral-300" role="status">Loading audio…</span>
+                            ) : mode === 'spotify' ? (
+                              <span className="inline-flex items-center gap-1.5 max-w-full">
+                                <SpotifyBrandIcon className="w-3 h-3 shrink-0 opacity-90" fill="#1DB954" />
+                                <span className="truncate">{currentTrack.artist || 'Spotify'}</span>
+                              </span>
                             ) : (
-                              currentTrack.artist || 'Spotify Stream'
+                              currentTrack.artist || 'GATEKEEP Library'
                             )}
                           </span>
                         </div>
@@ -861,35 +706,6 @@ export function PersistentPlaybackDock() {
 
                     {/* Controls Container */}
                     <div className={dockStyles.controlsCluster}>
-                      {/* Sync Timing Calibration (Left on Mobile / Second on Desktop) */}
-                      <div className={`${dockStyles.syncGroup} sm:order-2`}>
-                        <button
-                          ref={syncButtonRef}
-                          type="button"
-                          onClick={() => {
-                            triggerHaptic('light');
-                            playMechanicalClick();
-                            setIsSyncPopoverOpen((prev) => !prev);
-                          }}
-                          className={`relative h-6 sm:h-7 px-2 sm:px-2.5 rounded-full flex items-center gap-1 text-[10px] sm:text-[11px] font-mono transition-all cursor-pointer shrink-0 ${
-                            syncOffsetMs !== 0
-                              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-[0_0_12px_rgba(16,185,129,0.3)]'
-                              : 'bg-[#14151B]/90 text-neutral-400 hover:text-white border border-white/5 hover:border-white/20'
-                          }`}
-                          title="Calibrate Lyric Sync Timing (Keyboard shortcuts: [ and ])"
-                          aria-label={
-                            syncOffsetMs !== 0
-                              ? `Calibrate sync timing (${syncOffsetMs > 0 ? `+${syncOffsetMs}` : syncOffsetMs}ms)`
-                              : 'Calibrate sync timing'
-                          }
-                        >
-                          <Timer size={12} className={`shrink-0 ${syncOffsetMs !== 0 ? 'text-emerald-400' : 'text-neutral-400'}`} />
-                          <span className={`${dockStyles.syncText} text-[9px] sm:text-[11px] whitespace-nowrap`}>
-                            {syncOffsetMs > 0 ? `+${syncOffsetMs}ms` : syncOffsetMs < 0 ? `${syncOffsetMs}ms` : 'Sync'}
-                          </span>
-                        </button>
-                      </div>
-
                       {/* Transport Controls (Centered on Mobile / First on Desktop) */}
                       <div className={`${dockStyles.transportGroup} sm:order-1`}>
                         <button
@@ -944,42 +760,15 @@ export function PersistentPlaybackDock() {
                           />
                         </div>
 
-                        {/* DJ FLOW Mix Console Button (Owner-gated) */}
-                        {canUseDjMix && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              triggerHaptic('light');
-                              playMechanicalClick();
-                              setIsFlowDrawerOpen(!isFlowDrawerOpen);
-                            }}
-                            className={`relative px-2 h-7 shrink-0 rounded-full flex items-center justify-center gap-1 text-[10px] font-mono font-semibold border transition cursor-pointer hover:scale-105 active:scale-95 ${
-                              isFlowDrawerOpen
-                                ? 'bg-[#1DB954]/20 border-[#1DB954]/50 text-[#1ed760]'
-                                : isFlowEnabled
-                                  ? 'bg-white/[0.06] border-white/15 text-emerald-300 hover:border-emerald-400/50'
-                                  : 'bg-transparent border-white/10 text-neutral-500 hover:text-white'
-                            }`}
-                            title="FLOW DJ Mix Console — Beatmatch, Bass Cut, Filter & Auto-Skip"
-                            aria-label="DJ Mix Console"
-                          >
-                            <SlidersHorizontal size={11} />
-                            <span className="hidden sm:inline">MIX</span>
-                            {flowLiveStatus === 'EXECUTING' && (
-                              <span className="w-1.5 h-1.5 rounded-full bg-[#1DB954] animate-pulse" />
-                            )}
-                          </button>
-                        )}
-
-                        {/* Queue Button */}
+                        {/* Contextual Queue Trigger on Mobile/Tablet (< lg); desktop uses Up Next card directly */}
                         <button
                           type="button"
                           onClick={() => {
                             triggerHaptic('light');
                             setIsQueueDrawerOpen(!isQueueDrawerOpen);
                           }}
-                          className={`w-7 h-7 shrink-0 flex items-center justify-center transition cursor-pointer hover:scale-110 active:scale-95 ${
-                            isQueueDrawerOpen ? 'text-[#1DB954]' : 'text-neutral-400 hover:text-white'
+                          className={`lg:hidden w-7 h-7 shrink-0 flex items-center justify-center transition cursor-pointer hover:scale-110 active:scale-95 ${
+                            isQueueDrawerOpen ? 'text-white' : 'text-neutral-400 hover:text-white'
                           }`}
                           title="Play Queue"
                           aria-label="Play Queue"
@@ -1038,26 +827,6 @@ export function PersistentPlaybackDock() {
                               role="menu"
                               className="absolute bottom-full right-0 mb-2.5 min-w-[164px] p-1.5 rounded-xl bg-[#0C0E14]/90 border border-white/15 shadow-[0_16px_44px_rgba(0,0,0,0.9)] backdrop-blur-2xl winter-frost-subtle z-50 flex flex-col gap-0.5 text-left"
                             >
-                              {canUseDjMix && (
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  onClick={() => {
-                                    triggerHaptic('light');
-                                    playMechanicalClick();
-                                    setIsFlowDrawerOpen(!isFlowDrawerOpen);
-                                    setIsOverflowOpen(false);
-                                  }}
-                                  className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-[11px] font-mono transition cursor-pointer ${
-                                    isFlowDrawerOpen ? 'text-[#1DB954] bg-white/5' : 'text-neutral-300 hover:text-white hover:bg-white/10'
-                                  }`}
-                                >
-                                  <span className="flex items-center gap-2">
-                                    <SlidersHorizontal size={13} />
-                                    <span>DJ Mix (FLOW)</span>
-                                  </span>
-                                </button>
-                              )}
                               <button
                                 type="button"
                                 role="menuitem"
@@ -1118,12 +887,6 @@ export function PersistentPlaybackDock() {
         isOpen={isSoundLabOpen}
         onClose={() => setIsSoundLabOpen(false)}
       />
-      {canUseDjMix && (
-        <DjFlowDrawer
-          isOpen={isFlowDrawerOpen}
-          onClose={() => setIsFlowDrawerOpen(false)}
-        />
-      )}
       <MiniLyricsPortal container={pipContainer} />
     </>
   );

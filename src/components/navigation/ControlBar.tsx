@@ -2,32 +2,23 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { usePlayerStore, THEME_MODES, DEFAULT_SYNC_OFFSET_MS } from '@/stores/usePlayerStore';
+import { usePlayerStore, DEFAULT_SYNC_OFFSET_MS } from '@/stores/usePlayerStore';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
 import { useThemeUnlockStore } from '@/stores/useThemeUnlockStore';
 import { useFullscreen } from '@/hooks/useFullscreen';
+import { isFeatureEntitledForCurrentIdentity } from '@/lib/account/entitlements';
 import { triggerHaptic } from '@/lib/haptics';
 import { playMechanicalClick, playModeWhoosh } from '@/lib/soundFx';
-import { VISUALIZER_THEMES, getThemeMeta } from '@/components/visualizer/themes/ThemeRegistry';
+import { THEME_MODES } from '@/stores/usePlayerStore';
 import {
-  ChevronDown,
-  X,
-  Coffee,
-  Palette,
-  Sparkles,
-  Lock,
   Command,
   Music,
-  SlidersHorizontal,
   Archive,
-  Snowflake,
 } from 'lucide-react';
 import { ProfileButton } from '@/components/modals/LoginGateModal';
-import { SpotifyLoginButton } from '@/components/auth/SpotifyLoginButton';
 import { KeyboardShortcutOverlay } from '@/components/overlays/KeyboardShortcutOverlay';
 import { InteractiveThemeCapsule } from '@/components/navigation/InteractiveThemeCapsule';
 import { UnreleasedVaultDrawer } from '@/components/catalog/UnreleasedVaultDrawer';
-import { AmbientUnderglow } from '@/components/AmbientUnderglow';
 import { UpNextBento } from '@/components/player/UpNextBento';
 
 const HudClock = React.memo(function HudClock() {
@@ -60,32 +51,20 @@ export function ControlBar() {
   const nextTrack = usePlayerStore((s) => s.nextTrack);
   const prevTrack = usePlayerStore((s) => s.prevTrack);
   const mode = usePlayerStore((s) => s.mode);
+  const currentTrack = usePlayerStore((s) => s.currentTrack);
   const isHudVisible = usePlayerStore((s) => s.isHudVisible);
+  const isHudDimmed = usePlayerStore((s) => s.isHudDimmed);
   const toggleSearchDrawer = usePlayerStore((s) => s.toggleSearchDrawer);
-  const isSoundLabOpen = usePlayerStore((s) => s.isSoundLabOpen);
-  const toggleSoundLab = usePlayerStore((s) => s.toggleSoundLab);
   const toggleOledProtocol = usePlayerStore((s) => s.toggleOledProtocol);
-  const isOledProtocol = usePlayerStore((s) => s.isOledProtocol);
-  const isSnowVisible = usePlayerStore((s) => s.isSnowVisible);
-  const toggleSnow = usePlayerStore((s) => s.toggleSnow);
-  const eqBandsDb = usePlayerStore((s) => s.eqBandsDb);
-  const preampGainDb = usePlayerStore((s) => s.preampGainDb);
-  const stereoBalance = usePlayerStore((s) => s.stereoBalance);
-  const isMono = usePlayerStore((s) => s.isMono);
-  const isDspModified =
-    eqBandsDb.some((g) => g !== 0) || preampGainDb !== 0 || stereoBalance !== 0 || isMono;
-
-  const openSetupModal = useSpotifyStore((s) => s.openSetupModal);
+  const hasSelectedTrack = Boolean(currentTrack?.title && (mode === 'demo' ? currentTrack.audioSrc : currentTrack.spotifyUri));
 
   // Theme unlocking
   const isThemeUnlocked = useThemeUnlockStore((s) => s.isThemeUnlocked);
-  const openUnlockModal = useThemeUnlockStore((s) => s.openUnlockModal);
 
   // Fullscreen
-  const { isFullscreen, toggleFullscreen } = useFullscreen();
+  const { toggleFullscreen } = useFullscreen();
 
   // Modals & Popovers
-  const [activePopover, setActivePopover] = useState<'theme' | null>(null);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [isVaultOpen, setIsVaultOpen] = useState(false);
   const [syncToast, setSyncToast] = useState<{ offset: number } | null>(null);
@@ -101,16 +80,10 @@ export function ControlBar() {
     }, 1800);
   };
 
-  const activeTheme = getThemeMeta(visualizerMode);
-
   // Handle outside click & Keyboard Shortcuts
   const containerRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setActivePopover(null);
-      }
-    };
+    const handleClickOutside = () => {};
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (document.querySelector('dialog[open]')) return;
@@ -121,14 +94,12 @@ export function ControlBar() {
         (e.target as HTMLElement | null)?.isContentEditable
       ) {
         if (e.key === 'Escape') {
-          setActivePopover(null);
           setIsShortcutsOpen(false);
         }
         return;
       }
 
       if (e.key === 'Escape') {
-        setActivePopover(null);
         setIsShortcutsOpen(false);
       } else if (e.code === 'Space' || e.key === ' ') {
         e.preventDefault();
@@ -199,6 +170,7 @@ export function ControlBar() {
           prevTrack();
         }
       } else if (e.key === '[' || e.key === '{') {
+        if (!isFeatureEntitledForCurrentIdentity('djFlowConsole')) return;
         e.preventDefault();
         triggerHaptic('light');
         playMechanicalClick();
@@ -208,6 +180,7 @@ export function ControlBar() {
         player.setSyncOffsetMs(newOffset);
         triggerSyncToast(newOffset);
       } else if (e.key === ']' || e.key === '}') {
+        if (!isFeatureEntitledForCurrentIdentity('djFlowConsole')) return;
         e.preventDefault();
         triggerHaptic('light');
         playMechanicalClick();
@@ -217,6 +190,7 @@ export function ControlBar() {
         player.setSyncOffsetMs(newOffset);
         triggerSyncToast(newOffset);
       } else if (e.key === '\\' || e.key === '|') {
+        if (!isFeatureEntitledForCurrentIdentity('djFlowConsole')) return;
         e.preventDefault();
         triggerHaptic('light');
         playMechanicalClick();
@@ -247,7 +221,6 @@ export function ControlBar() {
     nextTrack,
     prevTrack,
     toggleSearchDrawer,
-    toggleSoundLab,
     toggleOledProtocol,
   ]);
 
@@ -262,59 +235,85 @@ export function ControlBar() {
           </div>
         </div>
 
-        {/* CENTER TOP: Theme Capsule (always centered) + Vault & Search (Desktop) */}
+        {/* CENTER TOP: Unified Desktop Navigation Capsule (UNRELEASED · THEME · MUSIC) + Mobile Theme Capsule */}
         <div
           data-flora-hud="top-pill"
-          className="pointer-events-auto absolute left-1/2 -translate-x-1/2 top-2.5 sm:top-3 z-50"
+          className={`pointer-events-auto absolute left-1/2 -translate-x-1/2 top-2.5 sm:top-3 z-50 transition-all duration-500 ease-out ${
+            isHudVisible
+              ? isHudDimmed
+                ? 'opacity-25 hover:opacity-100 focus-within:opacity-100 scale-100'
+                : 'opacity-100 scale-100'
+              : 'opacity-0 scale-95 pointer-events-none'
+          }`}
         >
-          <div className="flex items-center gap-2.5">
-            <button type="button" onClick={() => {
-              triggerHaptic('light');
-              playMechanicalClick();
-              setIsVaultOpen(true);
-            }} className={`relative hidden sm:flex items-center justify-center h-9 w-9 rounded-full text-red-200/90 bg-black/75 backdrop-blur-md ring-1 ring-red-500/25 shadow-[0_0_16px_rgba(239,68,68,0.14)] winter-frost-subtle hover:text-white hover:ring-red-400/45 hover:shadow-[0_0_20px_rgba(239,68,68,0.25)] transition-all duration-500 ease-out ${
-              isHudVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-95 pointer-events-none'
-            }`}
-              aria-label="Unreleased Vault" title="Unreleased Vault" aria-haspopup="dialog" tabIndex={isHudVisible ? 0 : -1}>
-              <Archive size={16} strokeWidth={1.6} />
-              <AmbientUnderglow insetClass="inset-x-1" lineInsetClass="inset-x-2" subtle crimson />
+          {/* Desktop unified navigation capsule (~42px) */}
+          <nav
+            aria-label="Primary navigation"
+            className="hidden sm:inline-flex items-center h-[42px] rounded-full bg-[#090B10]/85 backdrop-blur-xl border border-white/15 shadow-[0_10px_32px_rgba(0,0,0,0.55)] winter-frost-subtle p-1 gap-0.5"
+          >
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('light');
+                playMechanicalClick();
+                setIsVaultOpen(true);
+              }}
+              tabIndex={isHudVisible ? 0 : -1}
+              aria-label="Unreleased Archive"
+              title="Unreleased Collection"
+              aria-haspopup="dialog"
+              className="h-full px-3.5 rounded-l-full rounded-r-lg flex items-center gap-1.5 text-[11px] font-mono font-semibold uppercase tracking-[0.14em] text-[#F28B99] bg-[#8F1D2C]/15 hover:bg-[#8F1D2C]/30 hover:text-white transition-colors duration-150 cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-white/40"
+            >
+              <Archive size={13} strokeWidth={1.7} className="shrink-0" />
+              <span>Unreleased</span>
             </button>
 
-            <div className="relative group p-0.5 rounded-full ring-1 ring-white/15 bg-black/75 backdrop-blur-md shadow-[0_2px_8px_rgba(0,0,0,0.3)] winter-frost-subtle">
-              <InteractiveThemeCapsule />
-              <AmbientUnderglow insetClass="inset-x-3" lineInsetClass="inset-x-5" />
-            </div>
+            <span aria-hidden="true" className="w-px h-4 bg-white/15 mx-0.5 shrink-0" />
 
-              <button type="button" onClick={() => { triggerHaptic('light'); toggleSearchDrawer(); }}
-                className={`relative hidden sm:flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-full text-neutral-200 bg-black/75 backdrop-blur-md ring-1 ring-white/15 shadow-[0_0_16px_rgba(255,255,255,0.06)] winter-frost-subtle hover:text-white hover:ring-white/30 hover:shadow-[0_0_20px_rgba(255,255,255,0.12)] transition-all duration-500 ease-out cursor-pointer ${
-                  isHudVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-95 pointer-events-none'
-                }`}
-                title="Frequencies (/)" aria-label="Search Online Catalog" aria-haspopup="dialog" tabIndex={isHudVisible ? 0 : -1}>
-                <Music size={14} strokeWidth={1.7} className="shrink-0" />
-                <span aria-hidden="true" className="text-neutral-400">·</span>
-                <span className="text-[11px] font-mono font-semibold tracking-wider uppercase">Music</span>
-                <AmbientUnderglow insetClass="inset-x-2" lineInsetClass="inset-x-3" />
-              </button>
+            <InteractiveThemeCapsule embedded className="h-full" />
+
+            <span aria-hidden="true" className="w-px h-4 bg-white/15 mx-0.5 shrink-0" />
+
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('light');
+                toggleSearchDrawer();
+              }}
+              tabIndex={isHudVisible ? 0 : -1}
+              aria-label="GATEKEEP Music Library"
+              title="Music Library (/)"
+              aria-haspopup="dialog"
+              className="h-full px-3.5 rounded-r-full rounded-l-lg flex items-center gap-1.5 text-[11px] font-mono font-semibold uppercase tracking-[0.14em] text-neutral-100 hover:bg-white/[0.08] hover:text-white transition-colors duration-150 cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-white/40"
+            >
+              <Music size={13} strokeWidth={1.7} className="shrink-0" />
+              <span>Music</span>
+            </button>
+          </nav>
+
+          {/* Mobile standalone centered theme capsule */}
+          <div className="sm:hidden relative p-0.5 rounded-full ring-1 ring-white/15 bg-black/75 backdrop-blur-md shadow-[0_2px_8px_rgba(0,0,0,0.3)] winter-frost-subtle">
+            <InteractiveThemeCapsule />
           </div>
         </div>
 
-        {/* TOP RIGHT: Spotify Connection OR Live Clock when HUD is hidden */}
-        <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
-          <AnimatePresence mode="wait">
+        {/* TOP RIGHT: Single Profile Avatar OR Live Clock when HUD is hidden */}
+        <div
+          className={`pointer-events-auto flex items-center gap-1.5 sm:gap-2 transition-opacity duration-500 ease-out ${
+            isHudVisible && isHudDimmed ? 'opacity-25 hover:opacity-100 focus-within:opacity-100' : 'opacity-100'
+          }`}
+        >
+          <AnimatePresence mode="wait" initial={false}>
             {isHudVisible ? (
               <motion.div
-                key="hud-spotify-login"
+                key="hud-profile"
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.95 }}
-                transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
-                className="flex items-center gap-1.5 sm:gap-2"
+                transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+                className="flex items-center"
               >
-                {/* Spotify Connection Button */}
                 <ProfileButton />
-                <SpotifyLoginButton variant="compact" />
-
-                {/* Toggle Sound Lab (Sound Lab & EQ removed per user request) */}
               </motion.div>
             ) : (
               <motion.div
@@ -365,43 +364,13 @@ export function ControlBar() {
         )}
       </AnimatePresence>
 
-      {/* Top-Right Seasonal Snow Toggle Pill */}
-      {isHudVisible && visualizerMode !== 'overworld' && !isOledProtocol && (
-        <div className="fixed top-[3.15rem] right-3 sm:top-[3.9rem] sm:right-8 z-30 pointer-events-auto">
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic('light');
-              playMechanicalClick();
-              toggleSnow();
-            }}
-            aria-label={isSnowVisible ? 'Hide seasonal snow' : 'Show seasonal snow'}
-            aria-pressed={isSnowVisible}
-            title={isSnowVisible ? 'Hide snow' : 'Show snow'}
-            className={`relative flex items-center gap-1.5 px-3 py-1 rounded-full border backdrop-blur-xl text-[11px] font-medium tracking-tight transition-all duration-300 cursor-pointer winter-frost-subtle ${
-              isSnowVisible
-                ? 'bg-[#10131A]/75 border-white/15 text-neutral-200 hover:text-white hover:border-sky-200/35 shadow-[0_6px_22px_rgba(0,0,0,0.45)]'
-                : 'bg-black/55 border-white/10 text-neutral-400 opacity-65 hover:opacity-100 hover:text-white hover:border-white/25'
-            }`}
-          >
-            {isSnowVisible ? (
-              <>
-                <span>Hide snow</span>
-                <X size={11} strokeWidth={2} className="text-neutral-400" />
-              </>
-            ) : (
-              <>
-                <Snowflake size={11} strokeWidth={1.8} className="text-sky-200/80" />
-                <span>Snow</span>
-              </>
-            )}
-          </button>
-        </div>
-      )}
-
-      {/* Floating Bottom-Left Keyboard Shortcut Trigger (Desktop only) */}
-      <div className={`hidden sm:block fixed bottom-3 left-8 z-30 pointer-events-auto transition-all duration-300 ${
-        isHudVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-95 pointer-events-none'
+      {/* Floating Bottom-Left Keyboard Shortcut Trigger (Large Desktop only so landscape phones stay clean) */}
+      <div className={`hidden lg:block fixed bottom-3 left-6 z-30 pointer-events-auto transition-all duration-500 ease-out ${
+        isHudVisible
+          ? isHudDimmed
+            ? 'opacity-25 hover:opacity-100 focus-within:opacity-100 scale-100'
+            : 'opacity-100 scale-100'
+          : 'opacity-0 scale-95 pointer-events-none'
       }`}>
         <button
           onClick={() => {
@@ -421,44 +390,59 @@ export function ControlBar() {
       {/* Floating Bottom-Right Minimal Bento Up Next (Desktop) */}
       <UpNextBento />
 
-      {/* Mobile-only Bottom-Right Vault & Music Controls above the Audio Controller */}
+      {/* Mobile-only Compact Centered Two-Section Capsule immediately above the Audio Controller */}
       <div
-        className={`fixed bottom-[6.5rem] right-3 z-30 flex sm:hidden items-center gap-1.5 pointer-events-auto transition-all duration-300 ${
-          isHudVisible ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-2 scale-95 pointer-events-none'
+        className={`fixed inset-x-0 z-30 flex sm:hidden justify-center pointer-events-none transition-all duration-500 ease-out ${
+          hasSelectedTrack
+            ? 'bottom-[calc(7.65rem+env(safe-area-inset-bottom,0px))]'
+            : 'bottom-[calc(5.15rem+env(safe-area-inset-bottom,0px))]'
+        } ${
+          isHudVisible
+            ? isHudDimmed
+              ? 'opacity-25 hover:opacity-100 focus-within:opacity-100 translate-y-0 scale-100'
+              : 'opacity-100 translate-y-0 scale-100'
+            : 'opacity-0 translate-y-2 scale-95'
         }`}
       >
-        <button
-          type="button"
-          onClick={() => {
-            triggerHaptic('light');
-            playMechanicalClick();
-            setIsVaultOpen(true);
-          }}
-          className="relative flex items-center justify-center h-7 w-7 rounded-full text-red-200/90 bg-black/75 backdrop-blur-md ring-1 ring-red-500/25 shadow-[0_0_16px_rgba(239,68,68,0.14)] winter-frost-subtle hover:text-white hover:ring-red-400/45 transition-all duration-200"
-          aria-label="Unreleased Vault"
-          title="Unreleased Vault"
-          aria-haspopup="dialog"
+        <nav
+          aria-label="Mobile navigation"
+          className={`pointer-events-auto inline-flex items-center min-h-[44px] h-[44px] rounded-full bg-[#090B10]/85 backdrop-blur-xl border border-white/15 shadow-[0_8px_28px_rgba(0,0,0,0.6)] winter-frost-subtle p-1 gap-0.5 ${
+            isHudVisible ? '' : 'pointer-events-none'
+          }`}
         >
-          <Archive size={13} strokeWidth={1.6} />
-          <AmbientUnderglow insetClass="inset-x-1" lineInsetClass="inset-x-2" subtle crimson />
-        </button>
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic('light');
+              toggleSearchDrawer();
+            }}
+            className="h-full min-w-[44px] px-4 rounded-l-full rounded-r-lg flex items-center gap-1.5 text-[11px] font-mono font-semibold uppercase tracking-[0.14em] text-neutral-100 active:bg-white/10 transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-white/40"
+            title="GATEKEEP Music Library"
+            aria-label="GATEKEEP Music Library"
+            aria-haspopup="dialog"
+          >
+            <Music size={13} strokeWidth={1.7} className="shrink-0" />
+            <span>Music</span>
+          </button>
 
-        <button
-          type="button"
-          onClick={() => {
-            triggerHaptic('light');
-            toggleSearchDrawer();
-          }}
-          className="relative flex items-center justify-center gap-1.5 h-7 px-2.5 rounded-full text-neutral-200 bg-black/75 backdrop-blur-md ring-1 ring-white/15 shadow-[0_0_16px_rgba(255,255,255,0.06)] winter-frost-subtle hover:text-white hover:ring-white/30 transition-all duration-200"
-          title="Frequencies (/)"
-          aria-label="Search Online Catalog"
-          aria-haspopup="dialog"
-        >
-          <Music size={12} strokeWidth={1.7} className="shrink-0" />
-          <span aria-hidden="true" className="text-neutral-400">·</span>
-          <span className="text-[10px] font-mono font-semibold tracking-wider uppercase">Music</span>
-          <AmbientUnderglow insetClass="inset-x-2" lineInsetClass="inset-x-3" />
-        </button>
+          <span aria-hidden="true" className="w-px h-4 bg-white/15 shrink-0" />
+
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic('light');
+              playMechanicalClick();
+              setIsVaultOpen(true);
+            }}
+            className="h-full min-w-[44px] px-4 rounded-r-full rounded-l-lg flex items-center gap-1.5 text-[11px] font-mono font-semibold uppercase tracking-[0.14em] text-[#F28B99] bg-[#8F1D2C]/15 active:bg-[#8F1D2C]/35 transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-white/40"
+            aria-label="Unreleased Archive"
+            title="Unreleased Collection"
+            aria-haspopup="dialog"
+          >
+            <Archive size={13} strokeWidth={1.7} className="shrink-0" />
+            <span>Unreleased</span>
+          </button>
+        </nav>
       </div>
 
       {/* Keyboard Shortcuts Overlay Modal */}

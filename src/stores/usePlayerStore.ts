@@ -29,6 +29,7 @@ import type {
 } from '@/engine/flow';
 
 export type PlaybackMode = 'demo' | 'spotify';
+export type PreferredPlaybackSource = 'auto' | 'gatekeep' | 'spotify';
 export type VisualizerMode =
   | 'overworld'
   | 'constellation'
@@ -293,6 +294,8 @@ export interface PlayerState {
   visualizerMode: VisualizerMode;
   auditionOriginMode: VisualizerMode | null;
   isHudVisible: boolean;
+  isHudDimmed: boolean;
+  preferredPlaybackSource: PreferredPlaybackSource;
   visualIntensity: 'low' | 'medium' | 'high';
   isThermalAlbumArtMode: boolean;
   isOledProtocol: boolean;
@@ -352,6 +355,8 @@ export interface PlayerState {
   cycleTheme: () => void;
   setIsHudVisible: (visible: boolean) => void;
   toggleHud: () => void;
+  setIsHudDimmed: (dimmed: boolean) => void;
+  setPreferredPlaybackSource: (source: PreferredPlaybackSource) => void;
   setVisualIntensity: (intensity: 'low' | 'medium' | 'high') => void;
   toggleThermalAlbumArt: () => void;
   toggleOledProtocol: () => void;
@@ -390,6 +395,19 @@ export const EMPTY_TRACK: CurrentTrack = {
 };
 
 export const DEFAULT_SYNC_OFFSET_MS = 0;
+
+function getInitialPreferredPlaybackSource(): PreferredPlaybackSource {
+  if (typeof window === 'undefined') return 'auto';
+  try {
+    const stored = localStorage.getItem('gatekeep_preferred_playback_source_v1');
+    if (stored === 'gatekeep' || stored === 'spotify' || stored === 'auto') {
+      return stored;
+    }
+  } catch {
+    // Ignore localStorage access failures
+  }
+  return 'auto';
+}
 
 function getInitialSyncOffset(): number {
   if (typeof window === 'undefined') return DEFAULT_SYNC_OFFSET_MS;
@@ -508,6 +526,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   visualizerMode: 'constellation',
   auditionOriginMode: null,
   isHudVisible: true,
+  isHudDimmed: false,
+  preferredPlaybackSource: getInitialPreferredPlaybackSource(),
   visualIntensity: 'medium',
   isThermalAlbumArtMode: true,
   isOledProtocol: false,
@@ -1080,8 +1100,18 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     set({ visualizerMode: THEME_MODES[nextIndex], auditionOriginMode: null });
   },
 
-  setIsHudVisible: (isHudVisible) => set({ isHudVisible }),
-  toggleHud: () => set((state) => ({ isHudVisible: !state.isHudVisible })),
+  setIsHudVisible: (isHudVisible) => set({ isHudVisible, isHudDimmed: false }),
+  toggleHud: () => set((state) => ({ isHudVisible: !state.isHudVisible, isHudDimmed: false })),
+  setIsHudDimmed: (isHudDimmed) =>
+    set((state) => (state.isHudDimmed === isHudDimmed ? state : { isHudDimmed })),
+  setPreferredPlaybackSource: (preferredPlaybackSource) => {
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('gatekeep_preferred_playback_source_v1', preferredPlaybackSource);
+      } catch {}
+    }
+    set({ preferredPlaybackSource });
+  },
   setVisualIntensity: (visualIntensity) => set({ visualIntensity }),
   toggleThermalAlbumArt: () => set((state) => ({ isThermalAlbumArtMode: !state.isThermalAlbumArtMode })),
   toggleOledProtocol: () =>

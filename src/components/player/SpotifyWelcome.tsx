@@ -42,7 +42,7 @@ export function SpotifyWelcome({ owner }: { owner: string }) {
       if (choice === 'import' || choice === 'lyrics') openSpotifyExperience(choice);
       return;
     }
-    if (!connected && !localStorage.getItem(key)) setOpen(true);
+    // Spotify is an optional integration (managed in Profile -> Connections), never interrupt startup or native music.
   }, [key, connected]);
   useEffect(() => {
     if (!open) return;

@@ -216,10 +216,11 @@ suite('Feature 60: Hybrid Auth Resilience & Zero-Config Demo Mode', () => {
     expect(useSpotifyStore.getState().isAuthenticated).toBe(false);
     expect(useSpotifyStore.getState().accessToken).toBe(null);
 
-    usePlayerStore.getState().setMode('demo');
+    usePlayerStore.getState().selectDemoTrack(0);
     expect(usePlayerStore.getState().mode).toBe('demo');
     expect(usePlayerStore.getState().currentTrack.title).toBeTruthy();
     expect(usePlayerStore.getState().lyrics.length).toBeGreaterThan(0);
+    usePlayerStore.getState().setIsPlaying(false);
   });
 
   test('T1.F60.3: Player store mode transitions cleanly between demo and spotify', () => {

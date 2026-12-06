@@ -15,9 +15,10 @@ import { ThemeGalleryModal } from './ThemeGalleryModal';
 
 interface InteractiveThemeCapsuleProps {
   className?: string;
+  embedded?: boolean;
 }
 
-export function InteractiveThemeCapsule({ className = '' }: InteractiveThemeCapsuleProps) {
+export function InteractiveThemeCapsule({ className = '', embedded = false }: InteractiveThemeCapsuleProps) {
   const visualizerMode = usePlayerStore((s) => s.visualizerMode);
   const setVisualizerMode = usePlayerStore((s) => s.setVisualizerMode);
   const auditionOriginMode = usePlayerStore((s) => s.auditionOriginMode);
@@ -168,18 +169,24 @@ export function InteractiveThemeCapsule({ className = '' }: InteractiveThemeCaps
         ref={triggerRef}
         type="button"
         onClick={toggleGallery}
-        className={`${styles.capsule} flex items-center gap-2 h-7 sm:h-8 px-3 rounded-full cursor-pointer group transition-colors duration-150 ${
-          isOpen ? 'ring-1 ring-white/35' : ''
-        }`}
+        className={`${
+          embedded
+            ? 'relative flex items-center gap-2 h-full px-3 rounded-lg hover:bg-white/[0.07] transition-colors duration-150'
+            : `${styles.capsule} flex items-center gap-1.5 sm:gap-2 h-8 px-2.5 sm:px-3 rounded-full transition-colors duration-150`
+        } cursor-pointer group ${isOpen ? (embedded ? 'bg-white/[0.09]' : 'ring-1 ring-white/35') : ''}`}
         title="Open Theme Gallery (or press T to cycle)"
         aria-haspopup="dialog"
         aria-expanded={isOpen}
       >
-        <span aria-hidden="true" className={`${styles.halo} ${amber.light}`} />
-        <span aria-hidden="true" className={`${styles.rim} ${amber.light}`} />
+        {!embedded && (
+          <>
+            <span aria-hidden="true" className={`${styles.halo} ${amber.light}`} />
+            <span aria-hidden="true" className={`${styles.rim} ${amber.light}`} />
+          </>
+        )}
         <span aria-hidden="true" className={`${styles.beacon} w-2 h-2 rounded-full shrink-0`} />
 
-        <span className="text-[10px] sm:text-[11px] font-mono font-bold tracking-widest uppercase text-white truncate max-w-[80px] sm:max-w-[130px]">
+        <span className="text-[10px] sm:text-[11px] font-mono font-bold tracking-widest uppercase text-white truncate max-w-[84px] sm:max-w-[130px]">
           {activeName}
         </span>
 

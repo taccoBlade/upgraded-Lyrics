@@ -22,6 +22,7 @@ import { ThemeBackgroundCover } from '@/components/visualizer/ThemeBackgroundCov
 import { SeasonalSnow } from '@/components/seasonal/Snowfall';
 import { useLibraryStore } from '@/stores/useLibraryStore';
 import { OledProtocolController } from '@/components/oled/OledProtocolController';
+import { HudActivityController } from '@/components/navigation/HudActivityController';
 import { MomentsDrawer } from '@/components/moments/MomentsDrawer';
 import { MomentHudController } from '@/components/moments/MomentHudController';
 import { useAccountFeatureAccess } from '@/lib/account/entitlements';
@@ -42,6 +43,7 @@ function PlayerHome({ owner }: { owner: string }) {
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const visualizerMode = usePlayerStore((s) => s.visualizerMode);
   const isHudVisible = usePlayerStore((s) => s.isHudVisible);
+  const isHudDimmed = usePlayerStore((s) => s.isHudDimmed);
   const isMomentsDrawerOpen = usePlayerStore((s) => s.isMomentsDrawerOpen);
   const setIsMomentsDrawerOpen = usePlayerStore((s) => s.setIsMomentsDrawerOpen);
   const canUseTheMoment = useAccountFeatureAccess('theMoment');
@@ -107,10 +109,16 @@ function PlayerHome({ owner }: { owner: string }) {
         {/* Redesigned Compact Persistent Playback Dock */}
         <PersistentPlaybackDock />
 
-        {/* Minimal Footer Info with 10% Ambient Luminescence */}
-        <footer className={`fixed bottom-3 left-14 sm:left-[6.75rem] z-20 pointer-events-auto h-5 flex items-center gap-2.5 text-[10px] leading-none font-mono tracking-widest uppercase transition-all duration-500 ease-out ${
-          isHudVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-95 pointer-events-none'
-        }`}>
+        {/* Minimal Desktop Footer Info (mobile/landscape accesses legal links cleanly inside Profile -> Support) */}
+        <footer
+          className={`hidden lg:flex fixed bottom-3 left-[5.25rem] z-20 pointer-events-auto h-5 items-center gap-2.5 text-[10px] leading-none font-mono tracking-widest uppercase transition-all duration-500 ease-out ${
+            isHudVisible
+              ? isHudDimmed
+                ? 'opacity-25 hover:opacity-100 focus-within:opacity-100 scale-100'
+                : 'opacity-100 scale-100'
+              : 'opacity-0 scale-95 pointer-events-none'
+          }`}
+        >
           <Link
             href="/terms"
             className="text-neutral-300/80 hover:text-white transition-all drop-shadow-[0_0_8px_rgba(255,255,255,0.22)] hover:drop-shadow-[0_0_14px_rgba(255,255,255,0.6)]"
@@ -128,6 +136,7 @@ function PlayerHome({ owner }: { owner: string }) {
 
         {/* Background Audio Engine & Modals */}
         <OledProtocolController />
+        <HudActivityController />
         <MomentHudController />
         {canUseTheMoment && (
           <MomentsDrawer

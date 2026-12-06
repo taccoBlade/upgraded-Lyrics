@@ -526,19 +526,16 @@ suite('Tier 1 (F75): Sound Lab DSP Graph, Headroom, 4-Band Energy & UI', () => {
       'utf8'
     );
 
-    expect(controlBarSrc).toContain('toggleSoundLab');
     expect(controlBarSrc).toContain("(e.key === 'e' || e.key === 'E') && !e.ctrlKey && !e.metaKey && !e.altKey");
     expect(controlBarSrc).toContain("e.key === '/' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey");
     expect(controlBarSrc).toContain('HTMLSelectElement');
     expect(controlBarSrc).toContain('isContentEditable');
-    expect(controlBarSrc).toContain('Toggle Sound Lab');
-    // Guard E and / shortcuts when HUD is hidden
+    // Guard / shortcut when HUD is hidden
     expect(controlBarSrc).toContain('if (!usePlayerStore.getState().isHudVisible) return;');
 
-    // Drawers MUST be mounted outside the fixed z-30 pointer-events-none / -translate-y-1/2 dock wrapper
+    // Drawers MUST be mounted outside the fixed z-30 pointer-events-none dock wrapper
     expect(dockSrc).toContain('SoundLabDrawer');
     expect(dockSrc).toContain('setIsSoundLabOpen');
-    expect(dockSrc).toContain('SlidersHorizontal');
     const asideCloseIdx = dockSrc.indexOf('</motion.aside>');
     const dockWrapperCloseIdx = dockSrc.indexOf('</div>', asideCloseIdx);
     const searchMountIdx = dockSrc.indexOf('<SearchDiscoveryDrawer');

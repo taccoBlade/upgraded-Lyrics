@@ -210,15 +210,15 @@
     gap: 8px;
   }
 
-  .syncGroup {
-    justify-content: flex-start;
-  }
-
   .transportGroup {
+    grid-column: 2;
+    justify-self: center;
     gap: 8px;
   }
 
   .utilityGroup {
+    grid-column: 3;
+    justify-self: end;
     justify-content: flex-end;
   }
 }

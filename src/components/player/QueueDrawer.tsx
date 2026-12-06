@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import {
@@ -11,6 +11,7 @@ import {
   Repeat1,
   Trash2,
   Play,
+  Plus,
   ArrowUp,
   ArrowDown,
   Music,
@@ -36,9 +37,14 @@ export function QueueDrawer({ isOpen, onClose }: QueueDrawerProps) {
   const jumpToQueueIndex = usePlayerStore((s) => s.jumpToQueueIndex);
   const clearQueue = usePlayerStore((s) => s.clearQueue);
   const reorderQueue = usePlayerStore((s) => s.reorderQueue);
+  const setIsSearchDrawerOpen = usePlayerStore((s) => s.setIsSearchDrawerOpen);
+  const [confirmClear, setConfirmClear] = useState(false);
 
-  // Close on Escape
+  // Close on Escape and reset inline clear confirmation when closed
   useEffect(() => {
+    if (!isOpen) {
+      setConfirmClear(false);
+    }
     if (!isOpen || !isHudVisible) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -80,19 +86,24 @@ export function QueueDrawer({ isOpen, onClose }: QueueDrawerProps) {
             data-testid="queue-overlay"
           />
 
-          {/* Drawer Container */}
+          {/* Drawer Container (Bottom sheet on mobile, anchored card on desktop) */}
           <motion.div
-            initial={{ opacity: 0, y: 100, scale: 0.96 }}
+            initial={{ opacity: 0, y: 40, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 100, scale: 0.96 }}
-            transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-            className="fixed bottom-20 inset-x-4 md:inset-x-auto md:right-8 md:w-[420px] max-h-[75vh] flex flex-col bg-[#0A0A0E]/90 backdrop-blur-2xl border border-white/15 rounded-2xl shadow-2xl winter-frost-subtle z-50 pointer-events-auto overflow-hidden"
+            exit={{ opacity: 0, y: 40, scale: 0.98 }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            className="fixed inset-x-0 bottom-0 md:bottom-20 md:inset-x-auto md:right-8 md:w-[420px] max-h-[78vh] flex flex-col bg-[#0A0A0E]/92 backdrop-blur-2xl border-t md:border border-white/15 rounded-t-3xl md:rounded-2xl pb-[env(safe-area-inset-bottom,0px)] shadow-2xl winter-frost-subtle z-50 pointer-events-auto overflow-hidden"
             data-testid="queue-drawer"
           >
+            {/* Mobile bottom-sheet pull indicator */}
+            <div className="md:hidden flex justify-center pt-2.5 pb-1 shrink-0" aria-hidden="true">
+              <div className="w-10 h-1 rounded-full bg-white/20" />
+            </div>
+
             {/* Header */}
-            <div className="flex items-center justify-between px-5 py-4 border-b border-white/10 bg-white/[0.02]">
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-white/10 bg-white/[0.02]">
               <div className="flex items-center gap-2.5">
-                <ListMusic className="w-5 h-5 text-[#1DB954]" />
+                <ListMusic className="w-4 h-4 text-neutral-300" />
                 <h2 className="text-sm font-semibold tracking-wide text-white uppercase">
                   Play Queue
                 </h2>
@@ -103,6 +114,21 @@ export function QueueDrawer({ isOpen, onClose }: QueueDrawerProps) {
 
               {/* Controls */}
               <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('light');
+                    onClose();
+                    setIsSearchDrawerOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-mono text-neutral-200 hover:text-white bg-white/[0.06] hover:bg-white/[0.12] transition-colors cursor-pointer mr-1"
+                  title="Add songs from library"
+                  aria-label="Add songs"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add</span>
+                </button>
+
                 <button
                   type="button"
                   onClick={() => {
@@ -131,14 +157,14 @@ export function QueueDrawer({ isOpen, onClose }: QueueDrawerProps) {
                   {getRepeatIcon()}
                 </button>
 
-                {queue.length > 0 && (
+                {queue.length > 0 && !confirmClear && (
                   <button
                     type="button"
                     onClick={() => {
-                      triggerHaptic('medium');
-                      clearQueue();
+                      triggerHaptic('light');
+                      setConfirmClear(true);
                     }}
-                    className="p-1.5 rounded-lg text-white/50 hover:text-rose-400 transition-colors"
+                    className="p-1.5 rounded-lg text-white/50 hover:text-rose-400 transition-colors cursor-pointer"
                     title="Clear queue"
                     aria-label="Clear queue"
                   >
@@ -156,6 +182,33 @@ export function QueueDrawer({ isOpen, onClose }: QueueDrawerProps) {
                 </button>
               </div>
             </div>
+
+            {/* Inline Clear Queue Confirmation Banner */}
+            {confirmClear && queue.length > 0 && (
+              <div className="flex items-center justify-between gap-3 px-5 py-2.5 bg-rose-500/10 border-b border-rose-500/20 text-xs">
+                <span className="text-rose-200 font-medium">Clear all {queue.length} queued tracks?</span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClear(false)}
+                    className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-neutral-200 transition-colors cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('medium');
+                      clearQueue();
+                      setConfirmClear(false);
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-rose-500/80 hover:bg-rose-500 text-white font-semibold transition-colors cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Now Playing Summary */}
             {currentTrack && currentTrack.title && (

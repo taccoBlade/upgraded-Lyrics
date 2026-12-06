@@ -43,15 +43,15 @@ suite('Tier 1 (F89): Consolidated Seasonal Snow & Frosted UI Panels', () => {
   test('Frosted winter panels and snow toggle pill are wired without breaking OLED mode', () => {
     const root = process.cwd();
     const globalsCss = fs.readFileSync(path.join(root, 'src/app/globals.css'), 'utf8');
-    const controlBarSrc = fs.readFileSync(path.join(root, 'src/components/navigation/ControlBar.tsx'), 'utf8');
+    const profileModalSrc = fs.readFileSync(path.join(root, 'src/components/modals/LoginGateModal.tsx'), 'utf8');
     const dockSrc = fs.readFileSync(path.join(root, 'src/components/player/PersistentPlaybackDock.tsx'), 'utf8');
     const pageSrc = fs.readFileSync(path.join(root, 'src/app/page.tsx'), 'utf8');
 
     expect(globalsCss).toContain('.winter-frost::before');
     expect(globalsCss).toContain('.winter-frost-subtle::after');
     expect(globalsCss).toContain("html[data-oled='true'] .winter-frost::before");
-    expect(controlBarSrc).toContain('Hide snow');
-    expect(controlBarSrc).toContain('toggleSnow');
+    expect(profileModalSrc).toContain('Seasonal snow');
+    expect(profileModalSrc).toContain('toggleSnow');
     expect(dockSrc).toContain('winter-frost');
     expect(pageSrc).toContain('<SeasonalSnow />');
     expect(pageSrc).toContain('gatekeep_seasonal_snow_v1');
