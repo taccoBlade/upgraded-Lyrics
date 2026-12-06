@@ -35,11 +35,11 @@ suite('Feature 73: Theme-Specific Typography System', () => {
     expect(THEME_TYPOGRAPHY_CONFIG['thermal-flir'].metadataFont).toBe('Roboto Mono');
 
     // 6. Void
-    expect(THEME_TYPOGRAPHY_CONFIG.void.lyricsFont).toBe('Dealerplate California');
+    expect(THEME_TYPOGRAPHY_CONFIG.void.lyricsFont).toBe('Grenze');
     expect(THEME_TYPOGRAPHY_CONFIG.void.metadataFont).toBe('Geist Mono');
 
     // 7. Xerox 89
-    expect(THEME_TYPOGRAPHY_CONFIG['xerox-89'].lyricsFont).toBe('F25 Blackletter Typewriter');
+    expect(THEME_TYPOGRAPHY_CONFIG['xerox-89'].lyricsFont).toBe('Miskan');
     expect(THEME_TYPOGRAPHY_CONFIG['xerox-89'].metadataFont).toBe('Courier Prime');
   });
 

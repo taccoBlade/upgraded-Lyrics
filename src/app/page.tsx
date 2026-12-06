@@ -108,7 +108,7 @@ function PlayerHome({ owner }: { owner: string }) {
         <PersistentPlaybackDock />
 
         {/* Minimal Footer Info with 10% Ambient Luminescence */}
-        <footer className={`fixed bottom-3 left-14 sm:left-[6.75rem] z-20 pointer-events-auto flex items-center gap-2.5 text-[9px] font-mono tracking-widest uppercase transition-all duration-500 ease-out ${
+        <footer className={`fixed bottom-3 left-14 sm:left-[6.75rem] z-20 pointer-events-auto h-5 flex items-center gap-2.5 text-[10px] leading-none font-mono tracking-widest uppercase transition-all duration-500 ease-out ${
           isHudVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-95 pointer-events-none'
         }`}>
           <Link

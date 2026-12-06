@@ -35,7 +35,7 @@
 .line {
   color: #30241f;
   max-width: 45rem;
-  font-family: 'Xerox Courier', 'Courier New', monospace;
+  font-family: 'Miskan', 'Courier New', monospace;
   font-size: clamp(1.4rem, 3vw, 3.2rem);
   font-weight: 400;
   line-height: 1.55;
@@ -49,7 +49,7 @@
   opacity: .8;
   max-width: 38rem;
   margin-bottom: 1.15rem;
-  font: clamp(.85rem, 1.3vw, 1.1rem)/1.5 'Xerox Courier', monospace;
+  font: clamp(.85rem, 1.3vw, 1.1rem)/1.5 'Miskan', monospace;
 }
 .world[data-playing='false'] .light { animation-play-state: paused; }
 @keyframes lamplight {
@@ -91,7 +91,7 @@
   box-shadow: 1px 3px 8px #3a291b40, 0 1px 1px #34231855;
   transform: rotate(3deg);
   color: #47352c;
-  font: .65rem/1.25 'Xerox Courier', 'Courier New', monospace;
+  font: .65rem/1.25 'Miskan', 'Courier New', monospace;
 }
 .print {
   position: relative;
@@ -145,7 +145,7 @@
   src: url('/fonts/F25_BlackletterTypewriter.ttf') format('truetype');
   font-display: swap;
 }
-.world { --ribbon: 'F25 Blackletter Typewriter','Courier New',monospace; }
+.world { --ribbon: 'Miskan', 'Miskan Oblique', 'Courier New', monospace; }
 .line,.previous,.cover,.scrap { font-family: var(--ribbon); color: #111; }
 .typed { color: #111; -webkit-text-fill-color: currentColor; background: none; filter: none; }
 .scrap {

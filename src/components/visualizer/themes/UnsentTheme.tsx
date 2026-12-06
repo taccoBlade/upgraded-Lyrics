@@ -18,7 +18,7 @@ import {
 } from './unsentConversation';
 
 const BUBBLE_FONT =
-  'var(--font-sans), "Inter", "Noto Sans Devanagari", "Noto Sans Gujarati", "Noto Sans Bengali", "Noto Sans Tamil", "Noto Sans Telugu", "Noto Sans Kannada", "Noto Sans Malayalam", "Noto Sans Gurmukhi", "Noto Sans Arabic", "Noto Sans JP", "Noto Sans KR", "Noto Sans SC", "Noto Sans TC", "Noto Sans Thai", -apple-system, BlinkMacSystemFont, sans-serif';
+  '"SF Pro", -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", var(--font-sans), "Inter", "Noto Sans Devanagari", "Noto Sans Gujarati", "Noto Sans Bengali", "Noto Sans Tamil", "Noto Sans Telugu", "Noto Sans Kannada", "Noto Sans Malayalam", "Noto Sans Gurmukhi", "Noto Sans Arabic", "Noto Sans JP", "Noto Sans KR", "Noto Sans SC", "Noto Sans TC", "Noto Sans Thai", sans-serif';
 
 const ANALOG_GRAIN_DATA_URI =
   'url("data:image/svg+xml,%3Csvg viewBox=\'0 0 160 160\' xmlns=\'http://www.w3.org/2000/svg\'%3E%3Cfilter id=\'g\'%3E%3CfeTurbulence type=\'fractalNoise\' baseFrequency=\'0.82\' numOctaves=\'3\' stitchTiles=\'stitch\'/%3E%3C/filter%3E%3Crect width=\'100%25\' height=\'100%25\' filter=\'url(%23g)\' opacity=\'0.9\'/%3E%3C/svg%3E")';
@@ -226,7 +226,10 @@ export function UnsentTheme({
   const startClockLabel = songStartEpochMs !== null ? formatClock(songStartEpochMs) : '';
 
   return (
-    <div className={`${styles.root} ${isPaused ? styles.paused : ''} ${className}`}>
+    <div
+      className={`${styles.root} ${isPaused ? styles.paused : ''} ${className}`}
+      style={{ fontFamily: BUBBLE_FONT }}
+    >
       {/* Restrained midnight atmosphere + fine analog grain + gentle edge vignette */}
       <div
         ref={ambientGlowRef}

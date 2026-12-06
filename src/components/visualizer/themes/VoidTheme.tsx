@@ -69,7 +69,7 @@ export function VoidTheme({
       prevTrackingEm: 0.26 + widenProgress * 0.36,
       markOpacity,
       driftPx,
-      planetoidOpacity: hwScene.chapter === 3 && hwScene.mode !== 'GAP' ? 0.14 : 0.24,
+      planetoidOpacity: hwScene.chapter === 3 && hwScene.mode !== 'GAP' ? 0.17 : 0.29,
     };
   }, [isHiddenWorldActive, hwScene]);
 
@@ -97,8 +97,8 @@ export function VoidTheme({
               initial={{ scale: 0.08, opacity: 0, filter: 'brightness(300%) contrast(200%)' }}
               animate={{
                 scale: 1,
-                opacity: isHiddenWorldActive ? (voidRemnant?.planetoidOpacity ?? 0.22) : 0.40,
-                filter: 'brightness(70%) contrast(120%)',
+                opacity: isHiddenWorldActive ? (voidRemnant?.planetoidOpacity ?? 0.26) : 0.48,
+                filter: 'brightness(88%) contrast(116%)',
               }}
               exit={{
                 scale: 0.02,
@@ -121,7 +121,7 @@ export function VoidTheme({
                 className="absolute inset-0"
                 style={{
                   background:
-                    'radial-gradient(circle at center, rgba(0,0,0,0.08) 25%, rgba(0,0,0,0.55) 65%, #000000 95%)',
+                    'radial-gradient(circle at center, rgba(0,0,0,0.04) 28%, rgba(0,0,0,0.48) 66%, #000000 95%)',
                 }}
               />
             </motion.div>
@@ -138,14 +138,17 @@ export function VoidTheme({
       </div>
 
       {/* 3. Static Celestial Typography Stage OR Minimal Vanishing Point */}
-      <div className="relative z-20 max-w-5xl px-4 flex flex-col items-center justify-center text-center font-dealerplate">
+      <div
+        className="relative z-20 max-w-5xl px-4 flex flex-col items-center justify-center text-center"
+        style={{ fontFamily: "'Grenze', serif" }}
+      >
         {isHiddenWorldActive && voidRemnant ? (
           <div className="relative flex flex-col items-center justify-center min-h-[4rem]">
             {voidRemnant.prevVisible && hwScene.previousLyric && voidRemnant.prevOpacity > 0.01 && (
               <p
                 className="uppercase text-2xl sm:text-4xl text-neutral-200/90 transition-opacity duration-200"
                 style={{
-                  fontFamily: "'Dealerplate California', sans-serif",
+                  fontFamily: "'Grenze', serif",
                   opacity: voidRemnant.prevOpacity,
                   letterSpacing: `${voidRemnant.prevTrackingEm.toFixed(3)}em`,
                 }}
@@ -220,7 +223,7 @@ export function VoidTheme({
                       : 'text-neutral-200/90'
                   }`}
                   style={{
-                    fontFamily: "'Dealerplate California', sans-serif",
+                    fontFamily: "'Grenze', serif",
                     // Clean, sharp high-contrast typography
                     textShadow: isPunch
                       ? '0 0 10px rgba(255, 255, 255, 0.45), 0 0 25px rgba(255, 255, 255, 0.2)'

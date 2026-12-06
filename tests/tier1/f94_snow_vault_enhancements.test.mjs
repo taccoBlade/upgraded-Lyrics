@@ -23,6 +23,7 @@ import { usePlayerStore } from '../../src/stores/usePlayerStore.ts';
 import { isVaultTrackSource } from '../../src/components/player/AudioController.tsx';
 import { MINI_WINDOW_CSS } from '../../src/components/mini/MiniLyricsPortal.tsx';
 import { classifyVaultDriveError } from '../../src/lib/vault/googleDriveAuth.ts';
+import { THEME_TYPOGRAPHY_CONFIG } from '../../src/lib/typographyEngine.tsx';
 
 suite('Tier 1 (F94): Cozy UI-Stacking Snow & Vault Integrity', () => {
   test('UI snow shelf accumulates landings, relaxes into rounded drifts, clamps max depth, and melts gently', () => {
@@ -288,5 +289,11 @@ suite('Tier 1 (F94): Cozy UI-Stacking Snow & Vault Integrity', () => {
     const timeout = classifyVaultDriveError(new DOMException('timed out', 'TimeoutError'));
     expect(timeout.status).toBe(504);
     expect(timeout.code).toBe('DRIVE_TIMEOUT');
+  });
+
+  test('Unsent, Echo (xerox-89), and Void themes resolve SF Pro, Miskan, and Grenze typography', () => {
+    expect(THEME_TYPOGRAPHY_CONFIG.unsent?.lyricsFont).toBe('SF Pro');
+    expect(THEME_TYPOGRAPHY_CONFIG['xerox-89']?.lyricsFont).toBe('Miskan');
+    expect(THEME_TYPOGRAPHY_CONFIG.void?.lyricsFont).toBe('Grenze');
   });
 });

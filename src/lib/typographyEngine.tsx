@@ -141,7 +141,7 @@ export const THEME_TYPOGRAPHY_CONFIG: Partial<Record<VisualizerMode, ThemeTypogr
   void: {
     id: 'void',
     name: 'EREBOS',
-    lyricsFont: 'Dealerplate California',
+    lyricsFont: 'Grenze',
     metadataFont: 'Geist Mono',
     fontWeight: 300,
     fontStyle: 'normal',
@@ -149,12 +149,12 @@ export const THEME_TYPOGRAPHY_CONFIG: Partial<Record<VisualizerMode, ThemeTypogr
     wordSpacing: '0.06em',
     lineHeight: '1.20',
     textTransform: 'uppercase',
-    description: 'Embossed plate grotesque with subatomic minimal telemetry',
+    description: 'High-contrast sculptural display serif with subatomic minimal telemetry',
   },
   'xerox-89': {
     id: 'xerox-89',
     name: 'MNEMOSYNE',
-    lyricsFont: 'F25 Blackletter Typewriter',
+    lyricsFont: 'Miskan',
     metadataFont: 'Courier Prime',
     fontWeight: 400,
     fontStyle: 'normal',
@@ -206,7 +206,7 @@ export const THEME_TYPOGRAPHY_CONFIG: Partial<Record<VisualizerMode, ThemeTypogr
   unsent: {
     id: 'unsent',
     name: 'UNSENT.',
-    lyricsFont: 'Inter',
+    lyricsFont: 'SF Pro',
     metadataFont: 'DM Mono',
     fontWeight: 500,
     fontStyle: 'normal',

@@ -254,18 +254,18 @@ export function ControlBar() {
   return (
     <>
       {/* Refined Fixed Top Navigation Grid */}
-      <header className="fixed inset-x-0 top-0 z-40 select-none px-3 py-2.5 sm:px-8 sm:py-4 pointer-events-none flex items-center justify-between">
+      <header className="fixed inset-x-0 top-0 z-40 select-none px-3 py-2.5 sm:px-8 sm:py-3 pointer-events-none flex items-center justify-between">
         {/* TOP LEFT: Brand — always visible */}
         <div className="pointer-events-auto flex items-center gap-2 sm:gap-3">
-          <div data-flora-hud="logo" className="flex items-center gap-1.5 sm:gap-2">
-            <span className="winter-frost-logo text-[11px] sm:text-xs font-mono font-bold tracking-[0.25em] text-white">GATEKEEP.</span>
+          <div data-flora-hud="logo" className="h-9 flex items-center gap-1.5 sm:gap-2">
+            <span className="winter-frost-logo text-[11px] sm:text-xs font-mono font-bold tracking-[0.25em] text-white leading-none">GATEKEEP.</span>
           </div>
         </div>
 
         {/* CENTER TOP: Theme Capsule (always centered) + Vault & Search (Desktop) */}
         <div
           data-flora-hud="top-pill"
-          className="pointer-events-auto absolute left-1/2 -translate-x-1/2 top-2 sm:top-2.5 z-50"
+          className="pointer-events-auto absolute left-1/2 -translate-x-1/2 top-2.5 sm:top-3 z-50"
         >
           <div className="flex items-center gap-2.5">
             <button type="button" onClick={() => {
@@ -408,7 +408,7 @@ export function ControlBar() {
             triggerHaptic('light');
             setIsShortcutsOpen(true);
           }}
-          className="group flex items-center gap-1.5 text-neutral-400 hover:text-white transition-colors cursor-pointer text-[10px] font-mono tracking-wider drop-shadow-[0_1px_6px_rgba(0,0,0,0.65)]"
+          className="group h-5 flex items-center gap-1.5 text-neutral-400 hover:text-white transition-colors cursor-pointer text-[10px] leading-none font-mono tracking-wider drop-shadow-[0_1px_6px_rgba(0,0,0,0.65)]"
           title="Keyboard Shortcuts (?)"
           aria-label="Keyboard Shortcuts"
         >
