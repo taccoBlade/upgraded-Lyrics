@@ -44,6 +44,10 @@ export class SoundCore implements ISoundCore {
   private sourceNodeB: MediaElementAudioSourceNode | null = null;
   private deckGainA: GainNode | null = null;
   private deckGainB: GainNode | null = null;
+  private deckBassA: BiquadFilterNode | null = null;
+  private deckBassB: BiquadFilterNode | null = null;
+  private deckFilterA: BiquadFilterNode | null = null;
+  private deckFilterB: BiquadFilterNode | null = null;
   private preampGainNode: GainNode | null = null;
   private eqFilters: BiquadFilterNode[] = [];
   private analyserNode: AnalyserNode | null = null;
@@ -119,6 +123,76 @@ export class SoundCore implements ISoundCore {
     const safeB = Number.isFinite(gainB) ? Math.max(0, Math.min(1, gainB)) : 0;
     if (this.deckGainA) this.deckGainA.gain.value = safeA;
     if (this.deckGainB) this.deckGainB.gain.value = safeB;
+  }
+
+  public setDeckDjState(
+    slot: 'A' | 'B',
+    state: { gain: number; bassGainDb?: number; highpassHz?: number }
+  ): void {
+    const safeGain = Number.isFinite(state.gain) ? Math.max(0, Math.min(1, state.gain)) : 1;
+    const safeBass =
+      typeof state.bassGainDb === 'number' && Number.isFinite(state.bassGainDb)
+        ? Math.max(-24, Math.min(6, state.bassGainDb))
+        : 0;
+    const safeHpf =
+      typeof state.highpassHz === 'number' && Number.isFinite(state.highpassHz)
+        ? Math.max(20, Math.min(4800, state.highpassHz))
+        : 20;
+
+    this.ensureDeckDjFilters(slot);
+    const gainNode = slot === 'A' ? this.deckGainA : this.deckGainB;
+    const bassNode = slot === 'A' ? this.deckBassA : this.deckBassB;
+    const filterNode = slot === 'A' ? this.deckFilterA : this.deckFilterB;
+
+    this.setAudioParamSmooth(gainNode?.gain, safeGain);
+    this.setAudioParamSmooth(bassNode?.gain, safeBass);
+    this.setAudioParamSmooth(filterNode?.frequency, safeHpf);
+  }
+
+  private ensureDeckDjFilters(slot: 'A' | 'B'): void {
+    const ctx = this.audioCtx;
+    const gainNode = slot === 'A' ? this.deckGainA : this.deckGainB;
+    const preamp = this.preampGainNode;
+    if (!ctx || !gainNode || !preamp || typeof ctx.createBiquadFilter !== 'function') return;
+
+    const existingBass = slot === 'A' ? this.deckBassA : this.deckBassB;
+    if (existingBass) return;
+
+    const bass = ctx.createBiquadFilter();
+    bass.type = 'lowshelf';
+    bass.frequency.value = 135;
+    bass.gain.value = 0;
+
+    const hpf = ctx.createBiquadFilter();
+    hpf.type = 'highpass';
+    hpf.frequency.value = 20;
+    hpf.Q.value = 1.25;
+
+    gainNode.disconnect(preamp);
+    gainNode.connect(bass);
+    bass.connect(hpf);
+    hpf.connect(preamp);
+
+    if (slot === 'A') {
+      this.deckBassA = bass;
+      this.deckFilterA = hpf;
+    } else {
+      this.deckBassB = bass;
+      this.deckFilterB = hpf;
+    }
+  }
+
+  public resetDeckDjFilters(): void {
+    this.setAudioParamSmooth(this.deckBassA?.gain, 0);
+    this.setAudioParamSmooth(this.deckBassB?.gain, 0);
+    this.setAudioParamSmooth(this.deckFilterA?.frequency, 20);
+    this.setAudioParamSmooth(this.deckFilterB?.frequency, 20);
+    if (this.deckBassA) this.deckBassA.gain.value = 0;
+    if (this.deckBassB) this.deckBassB.gain.value = 0;
+    if (this.deckFilterA) this.deckFilterA.frequency.value = 20;
+    if (this.deckFilterB) this.deckFilterB.frequency.value = 20;
+    if (this.dspAudio) this.dspAudio.playbackRate = 1;
+    if (this.deck2Audio) this.deck2Audio.playbackRate = 1;
   }
 
   public getAnalyserNode(): AnalyserNode | null {
@@ -255,11 +329,12 @@ export class SoundCore implements ISoundCore {
       this.eqFilters.push(filter);
     }
 
-    // Wire serial cascade: sourceA -> deckGainA -> preamp, sourceB -> deckGainB -> preamp
+    // Wire baseline serial cascade: source -> deckGain -> preamp (DJ EQ filters splice lazily when setDeckDjState runs)
     if (this.sourceNode) {
       this.sourceNode.connect(this.deckGainA);
     }
     this.deckGainA.connect(this.preampGainNode);
+
     if (this.sourceNodeB) {
       this.sourceNodeB.connect(this.deckGainB);
     }
@@ -767,6 +842,25 @@ export class SoundCore implements ISoundCore {
       try { this.deckGainB.disconnect(); } catch {}
       this.deckGainB = null;
     }
+    for (const node of [
+      this.deckBassA,
+      this.deckBassB,
+      this.deckFilterA,
+      this.deckFilterB,
+      this.deckGainA,
+      this.deckGainB,
+    ]) {
+      if (node) {
+        try { node.disconnect(); } catch {}
+      }
+    }
+    this.deckBassA = null;
+    this.deckBassB = null;
+    this.deckFilterA = null;
+    this.deckFilterB = null;
+    this.deckGainA = null;
+    this.deckGainB = null;
+
     if (this.preampGainNode) {
       try { this.preampGainNode.disconnect(); } catch {}
       this.preampGainNode = null;

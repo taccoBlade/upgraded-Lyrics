@@ -1,6 +1,11 @@
 import type { GatekeepTrack } from '../../types/track';
 import type { NexusCapabilityProfile } from '../core/types';
 import { computeTokenSimilarity, normalizeTrackText } from '../identity/normalize';
+import {
+  computeBeatmatchRate,
+  computeCamelotCompatibility,
+  musicalKeyToCamelot,
+} from '../../flow/djMixEngine';
 
 export type FlowTransitionMode =
   | 'harmonic_crossfade'
@@ -78,7 +83,20 @@ export class FlowPlanner {
     const sameArtistPenalty =
       normalizeTrackText(current.artist) === normalizeTrackText(candidate.artist) ? -0.08 : 0.05;
 
-    const score = langScore + vibeSim * 0.2 + energyScore + sameArtistPenalty;
+    let djBonus = 0;
+    if (current.flowAnalysis?.bpm && candidate.flowAnalysis?.bpm) {
+      const { bpmDeltaPct } = computeBeatmatchRate(current.flowAnalysis.bpm, candidate.flowAnalysis.bpm);
+      djBonus += bpmDeltaPct <= 8 ? 0.14 : bpmDeltaPct <= 16 ? 0.06 : -0.04;
+    }
+    if (current.flowAnalysis?.musicalKey && candidate.flowAnalysis?.musicalKey) {
+      const harm = computeCamelotCompatibility(
+        musicalKeyToCamelot(current.flowAnalysis.musicalKey),
+        musicalKeyToCamelot(candidate.flowAnalysis.musicalKey)
+      );
+      djBonus += (harm - 0.65) * 0.2;
+    }
+
+    const score = langScore + vibeSim * 0.2 + energyScore + sameArtistPenalty + djBonus;
     return Number(Math.max(0, Math.min(1, score)).toFixed(3));
   }
 
@@ -114,12 +132,12 @@ export class FlowPlanner {
       Boolean(toCaps?.permitsWebAudioPCM);
 
     if (crossfadeAllowed) {
-      const overlapMs = compatibilityScore >= 0.7 ? 4500 : 2500;
+      const overlapMs = compatibilityScore >= 0.72 ? 8000 : compatibilityScore >= 0.55 ? 5500 : 3200;
       return {
         mode: 'harmonic_crossfade',
         crossfadeMs: overlapMs,
         compatibilityScore,
-        reason: 'Both sources verified CORS/PCM for dual-deck gain crossfade',
+        reason: 'Both sources verified CORS/PCM for DJ beat- & EQ-matched mix',
       };
     }
 

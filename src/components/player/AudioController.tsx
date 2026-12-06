@@ -9,10 +9,15 @@ import { getSharedFrameBus, ThrottledReactBridge, RUNTIME_CONSTANTS, clampDeltaT
 import { SyncCore } from '@/engine/sync';
 import { SeekTransactionController } from '@/engine/playback/SeekTransactionController';
 import {
-  computeEqualPowerGainPair,
   DEFAULT_FLOW_PRESET,
   TransitionStateMachine,
+  computeSmartDjTransition,
+  evaluateDjAutomation,
+  probeTrackAudioCues,
+  getCachedTrackAudioCues,
   type TransitionPlan,
+  type EffectiveDjPresetId,
+  type DjTransitionSummary,
 } from '@/engine/flow';
 import type { FrameSnapshot } from '@/engine/types/runtime';
 import {
@@ -215,6 +220,11 @@ export function AudioController() {
     durationMs: number;
     targetSlot: 'A' | 'B';
     plan: TransitionPlan;
+    effectivePreset: EffectiveDjPresetId;
+    cueOutMs: number;
+    cueInMs: number;
+    rateIncoming: number;
+    summary: DjTransitionSummary;
   } | null>(null);
   const rafIdRef = useRef<number | null>(null);
   const currentTrackIdRef = useRef<string>('');
@@ -337,6 +347,8 @@ export function AudioController() {
     const soundCore = getSharedSoundCore();
     const activeSlot = soundCore.getActiveDspSlot();
     soundCore.setDeckGains(activeSlot === 'A' ? 1 : 0, activeSlot === 'B' ? 1 : 0);
+    soundCore.resetDeckDjFilters();
+    usePlayerStore.getState().setFlowLiveTelemetry({ status: 'IDLE', progress: 0, plan: null });
     const standbyEl = soundCore.getDeckElement(cf.targetSlot);
     if (standbyEl && standbyEl !== soundCore.getActiveElement()) {
       standbyEl.pause();
@@ -1141,9 +1153,13 @@ export function AudioController() {
         cancelActiveCrossfade();
         return false;
       }
-      const outgoingEl = soundCore.getDeckElement(activeCf.targetSlot === 'A' ? 'B' : 'A');
+      const outgoingSlot: 'A' | 'B' = activeCf.targetSlot === 'A' ? 'B' : 'A';
+      const outgoingEl = soundCore.getDeckElement(outgoingSlot);
+      standbyEl.playbackRate = 1;
       soundCore.setActiveDspSlot(activeCf.targetSlot);
       soundCore.setDeckGains(activeCf.targetSlot === 'A' ? 1 : 0, activeCf.targetSlot === 'B' ? 1 : 0);
+      soundCore.resetDeckDjFilters();
+      playerState.setFlowLiveTelemetry({ status: 'IDLE', progress: 0, plan: null });
       if (outgoingEl) {
         outgoingEl.pause();
         if (typeof outgoingEl.removeAttribute === 'function') {
@@ -1184,43 +1200,92 @@ export function AudioController() {
           activeCf.status = 'FAILED';
           flowFsmRef.current.triggerFallback('network_error');
           flowFsmRef.current.resetToIdle();
+          playerState.setFlowLiveTelemetry({ status: 'IDLE', progress: 0, plan: null });
         } else if (isActivelyAudible && activeAudio) {
           const trackDurMs =
             Number.isFinite(activeAudio.duration) && activeAudio.duration > 0
               ? activeAudio.duration * 1000
               : playerState.durationMs;
           const remainingMs = trackDurMs - timeMs;
-          if (remainingMs <= activeCf.durationMs) {
+          if (timeMs >= activeCf.cueOutMs || remainingMs <= activeCf.durationMs) {
             if (standbyEl && standbyEl.readyState >= 2) {
               const execRes = flowFsmRef.current.beginExecution(playerState.queue.length);
               if (execRes.valid) {
                 activeCf.status = 'EXECUTING';
                 activeCf.startTimeMs = timeMs;
                 activeCf.durationMs = Math.min(activeCf.durationMs, Math.max(800, remainingMs - 120));
-                soundCore.setDeckGains(activeCf.targetSlot === 'B' ? 1 : 0, activeCf.targetSlot === 'B' ? 0 : 1);
+                if (activeCf.cueInMs > 0 && Math.abs((standbyEl.currentTime || 0) * 1000 - activeCf.cueInMs) > 600) {
+                  try {
+                    standbyEl.currentTime = activeCf.cueInMs / 1000;
+                  } catch {}
+                }
+                const mediaFlags = standbyEl as HTMLAudioElement & {
+                  mozPreservesPitch?: boolean;
+                  webkitPreservesPitch?: boolean;
+                };
+                if ('preservesPitch' in mediaFlags) mediaFlags.preservesPitch = true;
+                if (typeof mediaFlags.webkitPreservesPitch === 'boolean') {
+                  mediaFlags.webkitPreservesPitch = true;
+                }
+                if (typeof mediaFlags.mozPreservesPitch === 'boolean') {
+                  mediaFlags.mozPreservesPitch = true;
+                }
+                standbyEl.playbackRate = activeCf.rateIncoming;
+
+                const outgoingSlot: 'A' | 'B' = activeCf.targetSlot === 'B' ? 'A' : 'B';
+                const initDj = evaluateDjAutomation(activeCf.effectivePreset, 0);
+                soundCore.setDeckDjState(outgoingSlot, initDj.outgoing);
+                soundCore.setDeckDjState(activeCf.targetSlot, initDj.incoming);
+                playerState.setFlowLiveTelemetry({
+                  status: 'EXECUTING',
+                  progress: 0,
+                  plan: activeCf.summary,
+                });
                 void standbyEl.play().catch(() => {
                   cancelActiveCrossfade();
                 });
               } else {
                 activeCf.status = 'FAILED';
                 flowFsmRef.current.resetToIdle();
+                playerState.setFlowLiveTelemetry({ status: 'IDLE', progress: 0, plan: null });
               }
             } else if (remainingMs <= 400) {
               activeCf.status = 'FAILED';
               flowFsmRef.current.triggerFallback('network_error');
               flowFsmRef.current.resetToIdle();
+              playerState.setFlowLiveTelemetry({ status: 'IDLE', progress: 0, plan: null });
             }
+          } else if (frameIndexRef.current % 12 === 0) {
+            playerState.setFlowLiveTelemetry({
+              status: 'ARMED',
+              progress: 0,
+              plan: activeCf.summary,
+            });
           }
         }
       } else if (activeCf.status === 'EXECUTING') {
         if (isActivelyAudible) {
           const elapsed = Math.max(0, timeMs - activeCf.startTimeMs);
           const progress = elapsed / Math.max(1, activeCf.durationMs);
-          const { outgoingGain, incomingGain } = computeEqualPowerGainPair(progress);
-          soundCore.setDeckGains(
-            activeCf.targetSlot === 'B' ? outgoingGain : incomingGain,
-            activeCf.targetSlot === 'B' ? incomingGain : outgoingGain
-          );
+          const djFrame = evaluateDjAutomation(activeCf.effectivePreset, progress);
+          const outgoingSlot: 'A' | 'B' = activeCf.targetSlot === 'B' ? 'A' : 'B';
+          soundCore.setDeckDjState(outgoingSlot, djFrame.outgoing);
+          soundCore.setDeckDjState(activeCf.targetSlot, djFrame.incoming);
+
+          // Slew beatmatched standby playbackRate smoothly back to 1.0x over second half of mix
+          const standbyEl = soundCore.getDeckElement(activeCf.targetSlot);
+          if (standbyEl && Math.abs(activeCf.rateIncoming - 1) > 0.002) {
+            const blend = progress <= 0.5 ? 0 : Math.min(1, (progress - 0.5) * 2);
+            standbyEl.playbackRate = activeCf.rateIncoming + (1 - activeCf.rateIncoming) * blend;
+          }
+
+          if (frameIndexRef.current % 6 === 0) {
+            playerState.setFlowLiveTelemetry({
+              status: 'EXECUTING',
+              progress: Math.max(0, Math.min(1, progress)),
+              plan: activeCf.summary,
+            });
+          }
 
           if (progress >= 1) {
             commitCrossfadeHandover(activeCf);
@@ -1244,7 +1309,6 @@ export function AudioController() {
       const nextSrc = next?.audioSrc || next?.stream?.streamUrl;
       if (
         trackDurMs >= 12_000 &&
-        trackDurMs - timeMs <= DEFAULT_FLOW_PRESET.armLeadMs &&
         next &&
         next.id !== playerState.currentTrack.id &&
         nextSrc &&
@@ -1263,6 +1327,25 @@ export function AudioController() {
             provider: 'demo',
             audioSrc: playerState.currentTrack.audioSrc,
           } as const);
+
+        const initialSummary = computeSmartDjTransition(
+          { ...fromQTrack, durationMs: trackDurMs },
+          next,
+          {
+            preset: playerState.flowPreset,
+            bars: playerState.flowBars,
+            smartSkip: playerState.flowSmartSkip,
+            outgoingAlbumArt: playerState.currentTrack.albumArt,
+            incomingAlbumArt: next.albumArt,
+          }
+        );
+
+        const armTriggerMs = Math.max(8_000, initialSummary.cueOutMs - DEFAULT_FLOW_PRESET.armLeadMs);
+        if (timeMs < armTriggerMs && trackDurMs - timeMs > DEFAULT_FLOW_PRESET.armLeadMs) {
+          rafIdRef.current = requestAnimationFrame(syncLoop);
+          return;
+        }
+
         const registry = getNexusRuntime().registry;
         const defaultFlowCaps = {
           supportsSearch: true,
@@ -1287,7 +1370,7 @@ export function AudioController() {
         const fromCaps = registry.getAdapter(fromQTrack.provider)?.descriptor.capabilities ?? defaultFlowCaps;
         const toCaps = registry.getAdapter(next.provider)?.descriptor.capabilities ?? defaultFlowCaps;
         const planned = FlowPlanner.planTransition(fromQTrack, next, fromCaps, toCaps);
-        const fadeMs = resolveLiveCrossfadeDurationMs(trackDurMs, planned.crossfadeMs);
+        const fadeMs = resolveLiveCrossfadeDurationMs(trackDurMs, initialSummary.durationMs);
 
         if (planned.mode === 'harmonic_crossfade' && fadeMs > 0) {
           const activeSlot = soundCore.getActiveDspSlot();
@@ -1304,19 +1387,19 @@ export function AudioController() {
             incomingDeckId,
             outgoingTrackId,
             incomingTrackId: next.id,
-            strategy: 'dissolve',
-            cueOutMs: Math.max(0, trackDurMs - fadeMs),
-            cueInMs: 0,
+            strategy: initialSummary.effectivePreset === 'filter_sweep' ? 'dissolve' : 'continuity',
+            cueOutMs: initialSummary.cueOutMs,
+            cueInMs: initialSummary.cueInMs,
             durationMs: fadeMs,
             rateOutgoing: 1,
-            rateIncoming: 1,
+            rateIncoming: initialSummary.rateIncoming,
             lyricOwnership: 'outgoing',
             artworkOwnership: 'outgoing',
             headroomDb: -1,
             confidence: planned.compatibilityScore,
             fallbackStrategy: 'energy_reset',
             createdAtMs: nowMs,
-            expiresAtMs: nowMs + DEFAULT_FLOW_PRESET.planExpiryMs,
+            expiresAtMs: nowMs + Math.max(DEFAULT_FLOW_PRESET.planExpiryMs, 90_000),
             configVersion: DEFAULT_FLOW_PRESET.configVersion,
           };
 
@@ -1333,8 +1416,20 @@ export function AudioController() {
               durationMs: fadeMs,
               targetSlot,
               plan,
+              effectivePreset: initialSummary.effectivePreset,
+              cueOutMs: initialSummary.cueOutMs,
+              cueInMs: initialSummary.cueInMs,
+              rateIncoming: initialSummary.rateIncoming,
+              summary: initialSummary,
             };
-            void verifyStreamCorsForCrossfade(nextSrc).then((corsOk) => {
+
+            // Run live CORS probe + incoming audio waveform/drop-cue decode in parallel (never blocks UI)
+            void Promise.all([
+              verifyStreamCorsForCrossfade(nextSrc),
+              getCachedTrackAudioCues(next.id)?.source === 'decoded'
+                ? Promise.resolve(getCachedTrackAudioCues(next.id)!)
+                : probeTrackAudioCues(next, nextSrc).catch(() => null),
+            ]).then(([corsOk, decodedIncomingCues]) => {
               const cf = crossfadeRef.current;
               const latest = usePlayerStore.getState();
               if (!cf || cf.outgoingTrackId !== outgoingTrackId || cf.incomingTrackId !== next.id || latest.currentTrack.id !== outgoingTrackId) {
@@ -1344,8 +1439,31 @@ export function AudioController() {
                 cf.status = 'FAILED';
                 flowFsmRef.current.triggerFallback('network_error');
                 flowFsmRef.current.resetToIdle();
+                latest.setFlowLiveTelemetry({ status: 'IDLE', progress: 0, plan: null });
                 return;
               }
+
+              if (decodedIncomingCues) {
+                const refined = computeSmartDjTransition(
+                  { ...fromQTrack, durationMs: trackDurMs },
+                  next,
+                  {
+                    preset: latest.flowPreset,
+                    bars: latest.flowBars,
+                    smartSkip: latest.flowSmartSkip,
+                    incomingCues: decodedIncomingCues,
+                    outgoingAlbumArt: latest.currentTrack.albumArt,
+                    incomingAlbumArt: next.albumArt,
+                  }
+                );
+                cf.cueOutMs = refined.cueOutMs;
+                cf.cueInMs = refined.cueInMs;
+                cf.rateIncoming = refined.rateIncoming;
+                cf.durationMs = resolveLiveCrossfadeDurationMs(trackDurMs, refined.durationMs);
+                cf.effectivePreset = refined.effectivePreset;
+                cf.summary = refined;
+              }
+
               const armRes = flowFsmRef.current.arm(latest.queue.length);
               const standbyEl = soundCore.getDeckElement(targetSlot);
               if (!armRes.valid || !standbyEl) {
@@ -1359,10 +1477,22 @@ export function AudioController() {
               standbyEl.muted = false;
               standbyEl.preload = 'auto';
               standbyEl.src = nextSrc;
-              standbyEl.currentTime = 0;
+              const cueInSec = Math.max(0, cf.cueInMs / 1000);
+              const applyCueSeek = () => {
+                if (cueInSec > 0.25) {
+                  try {
+                    standbyEl.currentTime = cueInSec;
+                  } catch {}
+                }
+              };
+              applyCueSeek();
+              if (cueInSec > 0.25) {
+                standbyEl.addEventListener('loadedmetadata', applyCueSeek, { once: true });
+              }
               if (typeof standbyEl.load === 'function') standbyEl.load();
               cf.status = 'ARMED';
               preloadScheduledForTrackRef.current = true;
+              latest.setFlowLiveTelemetry({ status: 'ARMED', progress: 0, plan: cf.summary });
             });
           }
         }

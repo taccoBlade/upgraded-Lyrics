@@ -22,6 +22,11 @@ import {
   saveSoundLabSettings,
   getSharedSoundCore,
 } from '@/engine/sound';
+import type {
+  DjMixPresetId,
+  DjTransitionBars,
+  DjTransitionSummary,
+} from '@/engine/flow';
 
 export type PlaybackMode = 'demo' | 'spotify';
 export type VisualizerMode =
@@ -293,6 +298,15 @@ export interface PlayerState {
   isOledProtocol: boolean;
   isSnowVisible: boolean;
   isFlowEnabled: boolean;
+  flowPreset: DjMixPresetId;
+  flowBars: DjTransitionBars;
+  flowSmartSkip: boolean;
+  isFlowDrawerOpen: boolean;
+  flowLiveTelemetry: {
+    status: 'IDLE' | 'ARMED' | 'EXECUTING';
+    progress: number;
+    plan: DjTransitionSummary | null;
+  };
   isVaultLibraryEnabled: boolean;
   isMomentsDrawerOpen: boolean;
   activeMomentLoop: { id: string; startMs: number; endMs: number } | null;
@@ -344,6 +358,16 @@ export interface PlayerState {
   toggleSnow: () => void;
   setIsFlowEnabled: (enabled: boolean) => void;
   toggleFlow: () => void;
+  setFlowPreset: (preset: DjMixPresetId) => void;
+  setFlowBars: (bars: DjTransitionBars) => void;
+  setFlowSmartSkip: (enabled: boolean) => void;
+  setIsFlowDrawerOpen: (open: boolean) => void;
+  toggleFlowDrawer: () => void;
+  setFlowLiveTelemetry: (telemetry: {
+    status: 'IDLE' | 'ARMED' | 'EXECUTING';
+    progress: number;
+    plan: DjTransitionSummary | null;
+  }) => void;
   setIsVaultLibraryEnabled: (enabled: boolean) => void;
   toggleVaultLibrary: () => void;
   setIsMomentsDrawerOpen: (open: boolean) => void;
@@ -487,6 +511,11 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   isOledProtocol: false,
   isSnowVisible: true,
   isFlowEnabled: true,
+  flowPreset: 'auto',
+  flowBars: 'auto',
+  flowSmartSkip: true,
+  isFlowDrawerOpen: false,
+  flowLiveTelemetry: { status: 'IDLE', progress: 0, plan: null },
   isVaultLibraryEnabled: false,
   isMomentsDrawerOpen: false,
   activeMomentLoop: null,
@@ -1082,6 +1111,12 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     }),
   setIsFlowEnabled: (isFlowEnabled) => set({ isFlowEnabled }),
   toggleFlow: () => set((state) => ({ isFlowEnabled: !state.isFlowEnabled })),
+  setFlowPreset: (flowPreset) => set({ flowPreset }),
+  setFlowBars: (flowBars) => set({ flowBars }),
+  setFlowSmartSkip: (flowSmartSkip) => set({ flowSmartSkip }),
+  setIsFlowDrawerOpen: (isFlowDrawerOpen) => set({ isFlowDrawerOpen }),
+  toggleFlowDrawer: () => set((state) => ({ isFlowDrawerOpen: !state.isFlowDrawerOpen })),
+  setFlowLiveTelemetry: (flowLiveTelemetry) => set({ flowLiveTelemetry }),
   setIsVaultLibraryEnabled: (isVaultLibraryEnabled) => {
     if (typeof window !== 'undefined') {
       try {

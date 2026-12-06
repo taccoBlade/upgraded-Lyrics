@@ -1,0 +1,622 @@
+import { DEFAULT_FLOW_PRESET } from './config/defaults';
+import { clampUnit, computeEqualPowerGainPair } from './dsp/CrossfadeCurves';
+
+export type DjMixPresetId =
+  | 'auto'
+  | 'cut_in_fade_out'
+  | 'bass_swap'
+  | 'filter_sweep'
+  | 'fade';
+
+export type EffectiveDjPresetId = Exclude<DjMixPresetId, 'auto'>;
+export type DjTransitionBars = 'auto' | 2 | 4 | 8;
+
+export interface DjTrackInput {
+  id: string;
+  title: string;
+  artist?: string;
+  durationMs: number;
+  vibeTag?: string;
+  flowAnalysis?: {
+    bpm?: number;
+    musicalKey?: string;
+    energy?: number;
+    mood?: string;
+    genre?: string;
+  };
+}
+
+export interface DjAudioCueData {
+  trackId: string;
+  introCueMs: number;
+  outroTrimMs: number;
+  detectedBpm?: number;
+  /** 48 normalized mid/high RMS samples (0..1) */
+  midWave: number[];
+  /** 48 normalized low-end bass samples (0..1) */
+  bassWave: number[];
+  source: 'decoded' | 'heuristic';
+}
+
+export interface DjDeckDSPTarget {
+  gain: number;
+  bassGainDb: number;
+  highpassHz: number;
+}
+
+export interface DjAutomationFrame {
+  outgoing: DjDeckDSPTarget;
+  incoming: DjDeckDSPTarget;
+}
+
+export interface DjTransitionSummary {
+  outgoingTrackId: string;
+  outgoingTitle: string;
+  outgoingArtist: string;
+  outgoingAlbumArt?: string;
+  outgoingBpm: number;
+  outgoingCamelot: string;
+  incomingTrackId: string;
+  incomingTitle: string;
+  incomingArtist: string;
+  incomingAlbumArt?: string;
+  incomingBpm: number;
+  incomingCamelot: string;
+  harmonicScore: number;
+  requestedPreset: DjMixPresetId;
+  effectivePreset: EffectiveDjPresetId;
+  requestedBars: DjTransitionBars;
+  effectiveBars: 2 | 4 | 8;
+  durationMs: number;
+  cueOutMs: number;
+  cueInMs: number;
+  skipOutSec: number;
+  skipInSec: number;
+  rateIncoming: number;
+  tempoLocked: boolean;
+  cueSource: 'decoded' | 'heuristic';
+  outgoingWave: { mid: number[]; bass: number[] };
+  incomingWave: { mid: number[]; bass: number[] };
+}
+
+const KEY_TO_CAMELOT: Record<string, string> = {
+  'ab minor': '1A', 'g# minor': '1A', 'b major': '1B', 'cb major': '1B',
+  'eb minor': '2A', 'd# minor': '2A', 'f# major': '2B', 'gb major': '2B',
+  'bb minor': '3A', 'a# minor': '3A', 'db major': '3B', 'c# major': '3B',
+  'f minor': '4A', 'ab major': '4B', 'g# major': '4B',
+  'c minor': '5A', 'eb major': '5B', 'd# major': '5B',
+  'g minor': '6A', 'bb major': '6B', 'a# major': '6B',
+  'd minor': '7A', 'f major': '7B',
+  'a minor': '8A', 'c major': '8B',
+  'e minor': '9A', 'g major': '9B',
+  'b minor': '10A', 'd major': '10B',
+  'f# minor': '11A', 'gb minor': '11A', 'a major': '11B',
+  'c# minor': '12A', 'db minor': '12A', 'e major': '12B',
+};
+
+const MAX_CUE_CACHE = 40;
+const audioCueCache = new Map<string, DjAudioCueData>();
+const inFlightCueProbes = new Map<string, Promise<DjAudioCueData | null>>();
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = clampUnit((x - edge0) / Math.max(1e-6, edge1 - edge0));
+  return t * t * (3 - 2 * t);
+}
+
+function stableHash(input: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+export function musicalKeyToCamelot(rawKey?: string | null): string {
+  if (!rawKey) return '8A';
+  const trimmed = rawKey.trim();
+  const camelotMatch = trimmed.match(/^(1[0-2]|[1-9])([ABab])$/);
+  if (camelotMatch) {
+    return `${camelotMatch[1]}${camelotMatch[2].toUpperCase()}`;
+  }
+  const normalized = trimmed.toLowerCase().replace(/\s+/g, ' ');
+  return KEY_TO_CAMELOT[normalized] ?? '8A';
+}
+
+export function computeCamelotCompatibility(camelotA: string, camelotB: string): number {
+  const parse = (code: string) => {
+    const m = code.match(/^(\d+)([AB])$/);
+    return m ? { num: Number(m[1]), mode: m[2] } : { num: 8, mode: 'A' };
+  };
+  const a = parse(camelotA);
+  const b = parse(camelotB);
+  const wheelDist = Math.min(Math.abs(a.num - b.num), 12 - Math.abs(a.num - b.num));
+
+  if (wheelDist === 0 && a.mode === b.mode) return 1.0;
+  if ((wheelDist === 0 && a.mode !== b.mode) || (wheelDist === 1 && a.mode === b.mode)) return 0.92;
+  if (wheelDist === 2 && a.mode === b.mode) return 0.78;
+  if (wheelDist === 1 && a.mode !== b.mode) return 0.65;
+  return 0.4;
+}
+
+export function resolveTrackBpm(track: DjTrackInput): number {
+  const explicit = track.flowAnalysis?.bpm;
+  if (typeof explicit === 'number' && Number.isFinite(explicit) && explicit >= 55 && explicit <= 200) {
+    return Math.round(explicit);
+  }
+  const hay = `${track.title} ${track.vibeTag || ''}`.toLowerCase();
+  const hash = stableHash(`${track.id}:${track.title}`);
+  if (/(slowed|reverb|ballad|ambient|lofi|acoustic)/.test(hay)) return 78 + (hash % 18);
+  if (/(drill|rage|trap|808|phonk)/.test(hay)) return 132 + (hash % 20);
+  if (/(house|techno|edm|dance|bhangra|club)/.test(hay)) return 118 + (hash % 14);
+  return 92 + (hash % 24);
+}
+
+export function computeBeatmatchRate(
+  outgoingBpm: number,
+  incomingBpm: number
+): { rateIncoming: number; bpmDeltaPct: number; tempoLocked: boolean } {
+  if (!outgoingBpm || !incomingBpm) {
+    return { rateIncoming: 1, bpmDeltaPct: 0, tempoLocked: false };
+  }
+  // Handle half-time / double-time (e.g. 72 BPM paired cleanly with 144 BPM)
+  const candidates = [incomingBpm, incomingBpm * 2, incomingBpm * 0.5].filter((v) => v > 40 && v < 240);
+  let bestTarget = incomingBpm;
+  let minRatioDiff = Infinity;
+  for (const cand of candidates) {
+    const diff = Math.abs(outgoingBpm / cand - 1);
+    if (diff < minRatioDiff) {
+      minRatioDiff = diff;
+      bestTarget = cand;
+    }
+  }
+  const rawRatio = outgoingBpm / bestTarget;
+  const bpmDeltaPct = Math.round(minRatioDiff * 100);
+  if (rawRatio < 0.88 || rawRatio > 1.14) {
+    return { rateIncoming: 1, bpmDeltaPct, tempoLocked: false };
+  }
+  const clamped = Math.max(0.92, Math.min(1.08, rawRatio));
+  return {
+    rateIncoming: Number(clamped.toFixed(4)),
+    bpmDeltaPct,
+    tempoLocked: Math.abs(clamped - 1) <= 0.08,
+  };
+}
+
+export function generateHeuristicWaveforms(
+  seedKey: string,
+  energy: number,
+  mode: 'outro' | 'intro',
+  bins = 48
+): { mid: number[]; bass: number[] } {
+  const hash = stableHash(seedKey);
+  const mid: number[] = [];
+  const bass: number[] = [];
+  const baseLevel = Math.max(0.28, Math.min(0.92, 0.36 + energy * 0.5));
+
+  for (let i = 0; i < bins; i++) {
+    const t = i / Math.max(1, bins - 1);
+    const beatPulse = 0.68 + 0.32 * Math.abs(Math.sin(t * Math.PI * 8 + (hash % 7)));
+    const jitter = ((stableHash(`${seedKey}:${i}`) % 28) - 14) / 100;
+    const envelope =
+      mode === 'outro'
+        ? t < 0.48
+          ? 1.0
+          : 1.0 - smoothstep(0.48, 1.0, t) * 0.72
+        : t < 0.25
+          ? 0.28 + smoothstep(0, 0.25, t) * 0.72
+          : 1.0;
+
+    const midVal = Math.max(0.1, Math.min(1, baseLevel * beatPulse * envelope + jitter));
+    const bassVal = Math.max(
+      0.08,
+      Math.min(1, midVal * (0.65 + energy * 0.35) * (t % 0.125 < 0.06 ? 1.12 : 0.78))
+    );
+    mid.push(Number(midVal.toFixed(3)));
+    bass.push(Number(bassVal.toFixed(3)));
+  }
+
+  return { mid, bass };
+}
+
+export function buildHeuristicCueData(track: DjTrackInput): DjAudioCueData {
+  const durMs = Math.max(0, track.durationMs || 180_000);
+  const energy = track.flowAnalysis?.energy ?? 0.55;
+  const hay = `${track.title} ${track.vibeTag || ''}`.toLowerCase();
+  const isLongBalladOrAmbient = durMs >= 195_000 || /(ambient|slow|ballad|acoustic|lofi|interlude|full video)/.test(hay);
+
+  // Skip dead-air / ambient tails (10-26s) and slow intros (8-22s) dynamically on long tracks
+  let introCueMs = 0;
+  let outroTrimMs = 0;
+  if (durMs >= 110_000) {
+    introCueMs = isLongBalladOrAmbient ? 14_000 : energy < 0.5 ? 10_000 : 6_000;
+    outroTrimMs = isLongBalladOrAmbient ? 18_000 : energy < 0.5 ? 14_000 : 10_000;
+  } else if (durMs >= 70_000) {
+    introCueMs = 4_000;
+    outroTrimMs = 6_000;
+  }
+
+  // Clamp safely against track bounds (never skip past 18% of incoming or 25% off outgoing)
+  introCueMs = Math.min(28_000, Math.round(durMs * 0.16), introCueMs);
+  outroTrimMs = Math.min(28_000, Math.round(durMs * 0.2), outroTrimMs);
+
+  const outroWave = generateHeuristicWaveforms(`${track.id}:out`, energy, 'outro');
+  return {
+    trackId: track.id,
+    introCueMs,
+    outroTrimMs,
+    midWave: outroWave.mid,
+    bassWave: outroWave.bass,
+    source: 'heuristic',
+  };
+}
+
+/**
+ * Analyzes an actual decoded AudioBuffer PCM slice to locate exact kick/RMS beat drop cues
+ * and true 48-bin dual-band waveform arrays — works automatically for any newly added artist.
+ */
+export function analyzeDecodedPcmCues(
+  trackId: string,
+  channelData: Float32Array,
+  sampleRate: number,
+  windowDurationSec: number,
+  mode: 'intro' | 'outro'
+): { cueOffsetMs: number; midWave: number[]; bassWave: number[]; detectedBpm?: number } {
+  const totalSamples = channelData.length;
+  const bins = 48;
+  const step = Math.max(1, Math.floor(totalSamples / bins));
+  const midWave: number[] = [];
+  const bassWave: number[] = [];
+  let maxRms = 1e-4;
+
+  // Compute low-pass moving average energy (sub-160Hz proxy) and full-band RMS per slice
+  const rawMid: number[] = [];
+  const rawBass: number[] = [];
+  const lpAlpha = Math.min(0.35, (2 * Math.PI * 160) / Math.max(8000, sampleRate));
+
+  for (let b = 0; b < bins; b++) {
+    const start = b * step;
+    const end = Math.min(totalSamples, start + step);
+    let sumSq = 0;
+    let lpSumSq = 0;
+    let lp = 0;
+    let count = 0;
+    const stride = Math.max(1, Math.floor((end - start) / 600));
+    for (let i = start; i < end; i += stride) {
+      const x = channelData[i];
+      lp += lpAlpha * (x - lp);
+      sumSq += x * x;
+      lpSumSq += lp * lp;
+      count += 1;
+    }
+    const rms = count > 0 ? Math.sqrt(sumSq / count) : 0;
+    const bassRms = count > 0 ? Math.sqrt(lpSumSq / count) : 0;
+    rawMid.push(rms);
+    rawBass.push(bassRms);
+    if (rms > maxRms) maxRms = rms;
+  }
+
+  for (let b = 0; b < bins; b++) {
+    midWave.push(Number(Math.max(0.06, Math.min(1, rawMid[b] / maxRms)).toFixed(3)));
+    bassWave.push(Number(Math.max(0.05, Math.min(1, (rawBass[b] / maxRms) * 1.45)).toFixed(3)));
+  }
+
+  let cueOffsetMs = 0;
+  if (mode === 'intro') {
+    // Scan first 75% of intro slice for where sustained beat/bass crosses 42% of slice peak
+    let firstBeatBin = 0;
+    for (let b = 0; b < bins - 2; b++) {
+      if (midWave[b] >= 0.44 && (bassWave[b] >= 0.36 || midWave[b + 1] >= 0.44)) {
+        firstBeatBin = b;
+        break;
+      }
+    }
+    const foundMs = Math.round((firstBeatBin / bins) * windowDurationSec * 1000);
+    // Only skip if intro silence/ambient build is noticeable (>= 3.5s) and under 28s
+    cueOffsetMs = foundMs >= 3500 ? Math.min(28_000, foundMs) : 0;
+  } else {
+    // Scan backwards from tail to trim trailing silence/low fade (< 34% peak)
+    let activeTailBin = bins - 1;
+    for (let b = bins - 1; b >= Math.floor(bins * 0.15); b--) {
+      if (midWave[b] >= 0.36) {
+        activeTailBin = b;
+        break;
+      }
+    }
+    const trailingBins = Math.max(0, bins - 1 - activeTailBin);
+    const trimmedMs = Math.round((trailingBins / bins) * windowDurationSec * 1000);
+    cueOffsetMs = Math.min(28_000, Math.max(4000, trimmedMs));
+  }
+
+  // Lightweight onset-autocorrelation BPM estimate (70..165 BPM range)
+  let detectedBpm: number | undefined;
+  if (midWave.length >= 24 && windowDurationSec >= 8) {
+    const binMs = (windowDurationSec * 1000) / bins;
+    const onsets = midWave.map((v, i) => (i > 0 ? Math.max(0, v - midWave[i - 1]) : 0));
+    let bestScore = 0;
+    let bestLag = 0;
+    for (let lag = 1; lag <= Math.floor(bins / 3); lag++) {
+      let sum = 0;
+      for (let i = lag; i < bins; i++) sum += onsets[i] * onsets[i - lag];
+      if (sum > bestScore) {
+        bestScore = sum;
+        bestLag = lag;
+      }
+    }
+    if (bestLag > 0 && binMs > 0) {
+      let bpm = 60_000 / (bestLag * binMs);
+      while (bpm < 72) bpm *= 2;
+      while (bpm > 165) bpm /= 2;
+      if (Number.isFinite(bpm)) detectedBpm = Math.round(bpm);
+    }
+  }
+
+  return { cueOffsetMs, midWave, bassWave, detectedBpm };
+}
+
+export function getCachedTrackAudioCues(trackId: string): DjAudioCueData | undefined {
+  return audioCueCache.get(trackId);
+}
+
+/**
+ * Fetches & decodes a small CORS Range slice (first ~580 KB) of any CORS-capable stream
+ * so intro skip cues and waveforms are genuine audio analysis for all tracks & future artists.
+ */
+export async function probeTrackAudioCues(
+  track: DjTrackInput,
+  streamUrl: string
+): Promise<DjAudioCueData | null> {
+  if (!track.id || !streamUrl || typeof window === 'undefined' || typeof fetch === 'undefined') {
+    return null;
+  }
+  const existing = audioCueCache.get(track.id);
+  if (existing?.source === 'decoded') return existing;
+
+  const activePromise = inFlightCueProbes.get(track.id);
+  if (activePromise) return activePromise;
+
+  const probePromise = (async (): Promise<DjAudioCueData | null> => {
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return null;
+
+    let ctx: AudioContext | null = null;
+    try {
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const tid = ctrl ? setTimeout(() => ctrl.abort(), 3800) : null;
+      let buf: ArrayBuffer;
+      try {
+        const res = await fetch(streamUrl, {
+          headers: { Range: 'bytes=0-655359' },
+          mode: 'cors',
+          signal: ctrl?.signal,
+        });
+        if (!res.ok && res.status !== 206) return null;
+        buf = await res.arrayBuffer();
+      } finally {
+        if (tid) clearTimeout(tid);
+      }
+
+      if (buf.byteLength < 8192) return null;
+      ctx = new AudioCtx();
+      const decoded = await ctx.decodeAudioData(buf.slice(0));
+      const ch0 = decoded.getChannelData(0);
+      const analyzed = analyzeDecodedPcmCues(
+        track.id,
+        ch0,
+        decoded.sampleRate,
+        decoded.duration,
+        'intro'
+      );
+
+      const fallback = buildHeuristicCueData(track);
+      const result: DjAudioCueData = {
+        trackId: track.id,
+        introCueMs: Math.min(28_000, analyzed.cueOffsetMs || fallback.introCueMs),
+        outroTrimMs: fallback.outroTrimMs,
+        detectedBpm: analyzed.detectedBpm,
+        midWave: analyzed.midWave,
+        bassWave: analyzed.bassWave,
+        source: 'decoded',
+      };
+
+      if (audioCueCache.size >= MAX_CUE_CACHE) {
+        const oldest = audioCueCache.keys().next().value;
+        if (oldest) audioCueCache.delete(oldest);
+      }
+      audioCueCache.set(track.id, result);
+      return result;
+    } catch {
+      return null;
+    } finally {
+      if (ctx && ctx.state !== 'closed') {
+        void ctx.close().catch(() => {});
+      }
+      inFlightCueProbes.delete(track.id);
+    }
+  })();
+
+  inFlightCueProbes.set(track.id, probePromise);
+  return probePromise;
+}
+
+export function resolveEffectiveDjPreset(
+  requested: DjMixPresetId,
+  bpmDeltaPct: number,
+  harmonicScore: number,
+  energyDelta: number
+): EffectiveDjPresetId {
+  if (requested !== 'auto') return requested;
+  if (bpmDeltaPct > 22) return 'filter_sweep';
+  if (harmonicScore >= 0.78 && bpmDeltaPct <= 8) return 'cut_in_fade_out';
+  if (energyDelta >= 0.18 || harmonicScore >= 0.65) return 'bass_swap';
+  return 'cut_in_fade_out';
+}
+
+export function resolveEffectiveBars(
+  requested: DjTransitionBars,
+  bpmDeltaPct: number,
+  harmonicScore: number
+): 2 | 4 | 8 {
+  if (requested !== 'auto') return requested;
+  if (bpmDeltaPct <= 6 && harmonicScore >= 0.85) return 8;
+  if (bpmDeltaPct <= 14) return 4;
+  return 2;
+}
+
+/**
+ * Evaluates exact Volume (Cyan), Bass EQ Shelf (Yellow), and High-Pass Filter (Pink)
+ * curves at normalized mix progress t in [0, 1].
+ */
+export function evaluateDjAutomation(
+  preset: EffectiveDjPresetId,
+  progress: number
+): DjAutomationFrame {
+  const t = clampUnit(progress);
+
+  if (preset === 'cut_in_fade_out') {
+    // Matches the Spotify Mix "Cut in fade out" + "Long bass cut":
+    // Outgoing holds steady first half then sweeps out; incoming enters immediately with bass cut, then swaps bass at beat drop.
+    const outGain = t <= 0.45 ? 1.0 : Math.cos((Math.PI * ((t - 0.45) / 0.55)) / 2);
+    const inGain =
+      t < 0.06
+        ? smoothstep(0, 0.06, t) * 0.88
+        : 0.88 + 0.12 * smoothstep(0.06, 0.55, t);
+    const outBassDb = t < 0.48 ? 0 : -22 * smoothstep(0.48, 0.88, t);
+    const inBassDb = t < 0.5 ? -24 : -24 * (1 - smoothstep(0.5, 0.64, t));
+    const outHpf = t < 0.42 ? 20 : 20 + 1850 * Math.pow((t - 0.42) / 0.58, 1.75);
+    const inHpf = t < 0.42 ? 20 + 380 * (1 - smoothstep(0, 0.42, t)) : 20;
+
+    return {
+      outgoing: { gain: outGain, bassGainDb: outBassDb, highpassHz: outHpf },
+      incoming: { gain: inGain, bassGainDb: inBassDb, highpassHz: inHpf },
+    };
+  }
+
+  if (preset === 'bass_swap') {
+    const pair = computeEqualPowerGainPair(t);
+    const outBassDb = t < 0.44 ? 0 : -24 * smoothstep(0.44, 0.54, t);
+    const inBassDb = t < 0.46 ? -24 : -24 * (1 - smoothstep(0.46, 0.56, t));
+    const outHpf = t < 0.55 ? 20 : 20 + 520 * smoothstep(0.55, 1.0, t);
+    const inHpf = t < 0.35 ? 20 + 260 * (1 - smoothstep(0, 0.35, t)) : 20;
+    return {
+      outgoing: { gain: pair.outgoingGain, bassGainDb: outBassDb, highpassHz: outHpf },
+      incoming: { gain: pair.incomingGain, bassGainDb: inBassDb, highpassHz: inHpf },
+    };
+  }
+
+  if (preset === 'filter_sweep') {
+    const outGain = Math.cos((Math.PI * t) / 2);
+    const inGain = Math.sin((Math.PI * clampUnit((t - 0.08) / 0.92)) / 2);
+    const outBassDb = -20 * smoothstep(0.05, 0.6, t);
+    const inBassDb = -22 * (1 - smoothstep(0.38, 0.72, t));
+    const outHpf = 20 + 2400 * Math.pow(t, 1.9);
+    const inHpf = 20 + 1150 * Math.pow(1 - smoothstep(0, 0.72, t), 1.6);
+    return {
+      outgoing: { gain: outGain, bassGainDb: outBassDb, highpassHz: outHpf },
+      incoming: { gain: inGain, bassGainDb: inBassDb, highpassHz: inHpf },
+    };
+  }
+
+  // 'fade' (clean constant-power crossfade)
+  const pair = computeEqualPowerGainPair(t);
+  return {
+    outgoing: { gain: pair.outgoingGain, bassGainDb: 0, highpassHz: 20 },
+    incoming: { gain: pair.incomingGain, bassGainDb: 0, highpassHz: 20 },
+  };
+}
+
+/** Computes full DJ transition parameters cleanly for any track pair (existing or newly added artists). */
+export function computeSmartDjTransition(
+  outgoing: DjTrackInput,
+  incoming: DjTrackInput,
+  options: {
+    preset?: DjMixPresetId;
+    bars?: DjTransitionBars;
+    smartSkip?: boolean;
+    outgoingCues?: DjAudioCueData | null;
+    incomingCues?: DjAudioCueData | null;
+    outgoingAlbumArt?: string;
+    incomingAlbumArt?: string;
+  } = {}
+): DjTransitionSummary {
+  const requestedPreset = options.preset ?? 'auto';
+  const requestedBars = options.bars ?? 'auto';
+  const smartSkip = options.smartSkip ?? true;
+
+  const outCues = options.outgoingCues ?? getCachedTrackAudioCues(outgoing.id) ?? buildHeuristicCueData(outgoing);
+  const inCues = options.incomingCues ?? getCachedTrackAudioCues(incoming.id) ?? buildHeuristicCueData(incoming);
+
+  const outgoingBpm = outCues.detectedBpm ?? resolveTrackBpm(outgoing);
+  const incomingBpm = inCues.detectedBpm ?? resolveTrackBpm(incoming);
+  const outgoingCamelot = musicalKeyToCamelot(outgoing.flowAnalysis?.musicalKey);
+  const incomingCamelot = musicalKeyToCamelot(incoming.flowAnalysis?.musicalKey);
+  const harmonicScore = computeCamelotCompatibility(outgoingCamelot, incomingCamelot);
+
+  const { rateIncoming, bpmDeltaPct, tempoLocked } = computeBeatmatchRate(outgoingBpm, incomingBpm);
+  const energyOut = outgoing.flowAnalysis?.energy ?? 0.55;
+  const energyIn = incoming.flowAnalysis?.energy ?? 0.55;
+
+  const effectivePreset = resolveEffectiveDjPreset(
+    requestedPreset,
+    bpmDeltaPct,
+    harmonicScore,
+    Math.abs(energyOut - energyIn)
+  );
+  const effectiveBars = resolveEffectiveBars(requestedBars, bpmDeltaPct, harmonicScore);
+
+  const avgBpm = Math.max(60, (outgoingBpm + incomingBpm * (tempoLocked ? 1 / rateIncoming : 1)) / 2 || outgoingBpm);
+  const barMs = (60_000 / avgBpm) * 4;
+  const targetFadeMs = Math.round(barMs * effectiveBars);
+  // Keep within TransitionStateMachine [0, DEFAULT_FLOW_PRESET.maxCrossfadeMs (12000ms)] contract
+  const durOutMs = Math.max(0, outgoing.durationMs || 180_000);
+  const maxSafeFade = durOutMs > 30_000 ? DEFAULT_FLOW_PRESET.maxCrossfadeMs : Math.min(4000, Math.round(durOutMs * 0.25));
+  const durationMs = Math.max(2400, Math.min(maxSafeFade, targetFadeMs));
+
+  const skipOutMs = smartSkip && durOutMs >= 65_000
+    ? Math.min(Math.round(durOutMs * 0.22), Math.max(0, outCues.outroTrimMs))
+    : 0;
+  const cueOutMs = Math.max(
+    Math.round(durOutMs * 0.5),
+    durOutMs - skipOutMs - durationMs
+  );
+
+  const durInMs = Math.max(0, incoming.durationMs || 180_000);
+  const cueInMs = smartSkip && durInMs >= 65_000
+    ? Math.min(28_000, Math.round(durInMs * 0.18), Math.max(0, inCues.introCueMs))
+    : 0;
+
+  const inWave =
+    inCues.source === 'decoded'
+      ? { mid: inCues.midWave, bass: inCues.bassWave }
+      : generateHeuristicWaveforms(`${incoming.id}:in`, energyIn, 'intro');
+
+  return {
+    outgoingTrackId: outgoing.id,
+    outgoingTitle: outgoing.title,
+    outgoingArtist: outgoing.artist ?? '',
+    outgoingAlbumArt: options.outgoingAlbumArt,
+    outgoingBpm,
+    outgoingCamelot,
+    incomingTrackId: incoming.id,
+    incomingTitle: incoming.title,
+    incomingArtist: incoming.artist ?? '',
+    incomingAlbumArt: options.incomingAlbumArt,
+    incomingBpm,
+    incomingCamelot,
+    harmonicScore,
+    requestedPreset,
+    effectivePreset,
+    requestedBars,
+    effectiveBars,
+    durationMs,
+    cueOutMs,
+    cueInMs,
+    skipOutSec: Math.round(skipOutMs / 1000),
+    skipInSec: Math.round(cueInMs / 1000),
+    rateIncoming,
+    tempoLocked,
+    cueSource: inCues.source === 'decoded' || outCues.source === 'decoded' ? 'decoded' : 'heuristic',
+    outgoingWave: { mid: outCues.midWave, bass: outCues.bassWave },
+    incomingWave: inWave,
+  };
+}
