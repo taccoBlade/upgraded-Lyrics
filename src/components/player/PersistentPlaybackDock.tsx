@@ -572,7 +572,7 @@ export function PersistentPlaybackDock() {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.92, y: 6 }}
               transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-              className="pointer-events-auto relative bg-black/75 backdrop-blur-md border rounded-full border-white/15 px-3.5 py-1.5 shadow-[0_16px_50px_rgba(0,0,0,0.85)] winter-frost-subtle"
+              className="pointer-events-auto relative bg-black/75 backdrop-blur-md border rounded-full border-white/15 px-3.5 py-1.5 shadow-[0_16px_50px_rgba(0,0,0,0.85)]"
             >
               <AmbientUnderglow
                 subtle
@@ -624,7 +624,7 @@ export function PersistentPlaybackDock() {
               transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
               onClick={handleIdleClick}
               aria-label="Nothing playing. Choose a track to begin."
-              className="pointer-events-auto relative bg-black/75 backdrop-blur-md border rounded-2xl border-white/15 px-4 py-2 shadow-[0_16px_50px_rgba(0,0,0,0.85)] winter-frost flex items-center gap-3 cursor-pointer group focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+              className="pointer-events-auto relative bg-black/75 backdrop-blur-md border rounded-2xl border-white/15 px-4 py-2 shadow-[0_16px_50px_rgba(0,0,0,0.85)] flex items-center gap-3 cursor-pointer group focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
             >
               <AmbientUnderglow
                 subtle={false}
@@ -656,7 +656,7 @@ export function PersistentPlaybackDock() {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.97, y: 6 }}
               transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-              className="pointer-events-auto w-full relative bg-black/75 backdrop-blur-md border rounded-2xl border-white/15 px-3 py-1.5 sm:px-3 sm:py-2 shadow-[0_16px_50px_rgba(0,0,0,0.85)] winter-frost"
+              className="pointer-events-auto w-full relative bg-black/75 backdrop-blur-md border rounded-2xl border-white/15 px-3 py-1.5 sm:px-3 sm:py-2 shadow-[0_16px_50px_rgba(0,0,0,0.85)]"
             >
               <AmbientUnderglow
                 subtle={false}

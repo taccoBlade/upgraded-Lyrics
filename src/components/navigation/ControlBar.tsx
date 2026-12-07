@@ -18,6 +18,7 @@ import {
 import { ProfileButton } from '@/components/modals/LoginGateModal';
 import { KeyboardShortcutOverlay } from '@/components/overlays/KeyboardShortcutOverlay';
 import { InteractiveThemeCapsule } from '@/components/navigation/InteractiveThemeCapsule';
+import { AmbientUnderglow } from '@/components/AmbientUnderglow';
 import { UnreleasedVaultDrawer } from '@/components/catalog/UnreleasedVaultDrawer';
 import { UpNextBento } from '@/components/player/UpNextBento';
 
@@ -250,8 +251,9 @@ export function ControlBar() {
           {/* Desktop unified navigation capsule (~42px) */}
           <nav
             aria-label="Primary navigation"
-            className="hidden sm:inline-flex items-center h-[42px] rounded-full bg-[#090B10]/85 backdrop-blur-xl border border-white/15 shadow-[0_10px_32px_rgba(0,0,0,0.55)] winter-frost-subtle p-1 gap-0.5"
+            className="hidden sm:inline-flex relative items-center h-[42px] rounded-full bg-[#090B10]/85 backdrop-blur-xl border border-white/15 shadow-[0_10px_32px_rgba(0,0,0,0.55)] p-1 gap-0.5"
           >
+            <AmbientUnderglow subtle bottomStrip={false} />
             <button
               type="button"
               onClick={() => {
@@ -293,7 +295,8 @@ export function ControlBar() {
           </nav>
 
           {/* Mobile standalone centered theme capsule */}
-          <div className="sm:hidden relative p-0.5 rounded-full ring-1 ring-white/15 bg-black/75 backdrop-blur-md shadow-[0_2px_8px_rgba(0,0,0,0.3)] winter-frost-subtle">
+          <div className="sm:hidden relative p-0.5 rounded-full ring-1 ring-white/15 bg-black/75 backdrop-blur-md shadow-[0_2px_8px_rgba(0,0,0,0.3)]">
+            <AmbientUnderglow subtle bottomStrip={false} />
             <InteractiveThemeCapsule />
           </div>
         </div>
