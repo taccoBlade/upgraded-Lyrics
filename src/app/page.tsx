@@ -99,7 +99,9 @@ function PlayerHome({ owner }: { owner: string }) {
         {/* Main Adaptive Workspace Viewport (suspended while Moments Studio holds the single active WebGL renderer) */}
         <section
           id="lyrics-viewport"
-          className="fixed inset-0 z-10 flex items-center justify-center p-3 sm:p-6 md:p-10 pt-16 sm:pt-20 pb-[9.5rem] sm:pb-24 pointer-events-none transition-all duration-700 ease-out"
+          className={`fixed inset-0 z-10 flex items-center justify-center p-3 sm:p-6 md:p-10 pt-16 sm:pt-20 ${
+            visualizerMode === 'unsent' ? 'pb-[6.5rem]' : 'pb-[8.5rem]'
+          } sm:pb-24 pointer-events-none transition-all duration-700 ease-out`}
         >
           <div className="w-full h-full flex items-center justify-center pointer-events-auto">
             {!isMomentsDrawerOpen && <KineticLyrics showModeSwitcher={false} />}

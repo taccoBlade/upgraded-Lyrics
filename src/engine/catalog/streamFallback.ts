@@ -167,6 +167,7 @@ export function resolveNextPreloadTrack(
 }
 
 const audiusFallback = new AudiusProvider();
+const compressedStreamCache = new Map<string, string>();
 
 /**
  * Resolves a direct AAC stream (320 or 160 kbps) via `/api/catalog/fallback-stream` (JioSaavn CDN metadata lookup).
@@ -177,6 +178,9 @@ export async function findExactJioSaavnFallback(
   bitrate: 320 | 160 = 320
 ): Promise<string | null> {
   if (typeof window === 'undefined' || !track.title || !track.artist) return null;
+  const cacheKey = `${normalize(track.title)}::${normalize(track.artist)}::${bitrate}`;
+  const cached = compressedStreamCache.get(cacheKey);
+  if (cached) return cached;
   try {
     const params = new URLSearchParams({ title: track.title, artist: track.artist });
     if (track.durationMs && track.durationMs > 0) params.set('durationMs', String(Math.round(track.durationMs)));
@@ -188,7 +192,13 @@ export async function findExactJioSaavnFallback(
     });
     if (!res.ok) return null;
     const data = await res.json();
-    return typeof data?.streamUrl === 'string' && data.streamUrl.startsWith('https://') ? data.streamUrl : null;
+    const streamUrl =
+      typeof data?.streamUrl === 'string' && data.streamUrl.startsWith('https://') ? data.streamUrl : null;
+    if (streamUrl) {
+      if (compressedStreamCache.size >= 120) compressedStreamCache.clear();
+      compressedStreamCache.set(cacheKey, streamUrl);
+    }
+    return streamUrl;
   } catch {
     return null;
   }
@@ -237,11 +247,12 @@ export async function findExactAudiusFallback(
 export async function findAlternateStreamFallback(
   track: { title: string; artist: string; durationMs?: number },
   signal?: AbortSignal,
-  opts: { bitrate?: 320 | 160 } = {}
+  opts: { bitrate?: 320 | 160; fastOnly?: boolean } = {}
 ): Promise<{ url: string; expectedCORS: boolean } | null> {
   const bitrate = opts.bitrate ?? 320;
   const jiosaavnUrl = await findExactJioSaavnFallback(track, signal, bitrate);
   if (jiosaavnUrl) return { url: jiosaavnUrl, expectedCORS: true };
+  if (opts.fastOnly) return null;
 
   const mirrorUrl = await findMonochromeMirrorFallback(track, signal);
   if (mirrorUrl) return { url: mirrorUrl, expectedCORS: false };

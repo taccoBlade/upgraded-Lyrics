@@ -10,7 +10,6 @@ import {
   Download,
   ExternalLink,
   HelpCircle,
-  Info,
   ListMusic,
   LogIn,
   LogOut,
@@ -21,7 +20,6 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
-  Settings,
   Shield,
   SlidersHorizontal,
   Snowflake,
@@ -356,12 +354,12 @@ export function LoginGateModal() {
     !normalizedFilter || terms.toLowerCase().includes(normalizedFilter);
 
   const viewTitles: Record<ProfileView, string> = {
-    profile: 'Settings',
+    profile: 'PROFILE',
     account: 'Account',
-    preferences: 'General & Visuals',
+    preferences: 'Visuals & Playback',
     connections: 'Connections',
-    library: 'Storage & Library',
-    support: 'Support & Legal',
+    library: 'Sync & Backup',
+    support: 'Legal & Shortcuts',
     studio: 'Studio · Owner Only',
     merge: 'Merge guest library',
     delete: 'Delete account',
@@ -392,7 +390,7 @@ export function LoginGateModal() {
           }
         }}
       >
-        {/* Top native header: circular Back/Close - Title - circular Info/Close */}
+        {/* Top GATEKEEP header: Close/Back - Identity Title - Shortcuts/Close */}
         <div className={styles.topBar}>
           <button
             type="button"
@@ -400,17 +398,18 @@ export function LoginGateModal() {
             aria-label={view === 'profile' ? 'Close profile' : 'Back'}
             onClick={() => (view === 'profile' ? setOpen(false) : goBack())}
           >
-            {view === 'profile' ? <X size={17} /> : <ArrowLeft size={17} />}
+            {view === 'profile' ? <X size={16} /> : <ArrowLeft size={16} />}
           </button>
 
           <div className={styles.topTitleWrap}>
+            <span className={styles.topKicker}>GATEKEEP.</span>
             <h1 id="profile-title" className={styles.topTitle}>
               {viewTitles[view]}
             </h1>
-            {user && (
+            {user && status === 'Synced' && (
               <span className={styles.syncBadge} role="status">
-                <span className={`${styles.syncDot} ${status !== 'Synced' ? styles.syncDotMuted : ''}`} aria-hidden="true" />
-                <span>{status}</span>
+                <span className={styles.syncDot} aria-hidden="true" />
+                <span>Cloud Synced</span>
               </span>
             )}
           </div>
@@ -419,100 +418,97 @@ export function LoginGateModal() {
             type="button"
             className={styles.circleBtn}
             aria-label={view === 'profile' ? 'Support & info' : 'Close profile'}
-            title={view === 'profile' ? 'Support & legal' : 'Close'}
+            title={view === 'profile' ? 'Shortcuts & legal' : 'Close'}
             onClick={() => (view === 'profile' ? setView('support') : setOpen(false))}
           >
-            {view === 'profile' ? <Info size={16} /> : <X size={17} />}
+            {view === 'profile' ? <HelpCircle size={15} /> : <X size={16} />}
           </button>
         </div>
+
+        {/* Inline top filter strip (keeps bottom clear and distinct from generic sheets) */}
+        {view === 'profile' && (
+          <div className={styles.searchBarWrap}>
+            <div className={styles.searchPill}>
+              <Search size={14} className="shrink-0 text-neutral-500" />
+              <input
+                type="search"
+                aria-label="Filter preferences"
+                placeholder="Filter GATEKEEP controls..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className={styles.searchInput}
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  aria-label="Clear filter"
+                  onClick={() => setSearchQuery('')}
+                  className="text-neutral-500 hover:text-white"
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
         <div className={styles.dialogBody}>
           {view === 'profile' && (
             <>
-              {/* CARD 1: ACCOUNT */}
-              {(matchesFilter('account google sign in session switch out') || !normalizedFilter) && (
-                <>
-                  <span className={styles.groupLabel} aria-hidden="true">ACCOUNT</span>
-                  <div className={styles.cardGroup}>
+              {/* GATEKEEP IDENTITY HERO CARD */}
+              {(matchesFilter('account google sign in session profile email out') || !normalizedFilter) && (
+                <div className={styles.cardGroup}>
+                  <button
+                    type="button"
+                    className={styles.identityCard}
+                    onClick={() => setView('account')}
+                  >
+                    <span className={styles.rowLeft}>
+                      <span className="w-10 h-10 rounded-full bg-zinc-800 border border-white/15 text-xs font-mono font-bold text-white grid place-items-center shrink-0 overflow-hidden">
+                        {avatarUrl ? (
+                          <img src={avatarUrl} alt="" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                        ) : (
+                          initials
+                        )}
+                      </span>
+                      <span className={styles.rowTextWrap}>
+                        <span className="block text-[13px] font-mono font-semibold tracking-[0.06em] uppercase text-white truncate">
+                          {displayName}
+                        </span>
+                        <span className={styles.actionMeta}>
+                          {user?.email || (accountsEnabled ? 'Guest listening · Local session' : 'Local session')}
+                        </span>
+                      </span>
+                    </span>
+                    <span className={styles.rowRightWrap}>
+                      <span className="text-[10px] font-mono uppercase tracking-[0.14em] text-neutral-400">
+                        Account
+                      </span>
+                      <ChevronRight size={15} className="text-neutral-500" />
+                    </span>
+                  </button>
+
+                  {!user && accountsEnabled && (
                     <button
                       type="button"
                       className={styles.listRow}
-                      onClick={() => setView('account')}
+                      disabled={busy}
+                      onClick={() => run(googleLogin)}
                     >
                       <span className={styles.rowLeft}>
-                        <span className={styles.avatarBadge}>
-                          {avatarUrl ? (
-                            <img src={avatarUrl} alt="" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
-                          ) : (
-                            initials
-                          )}
-                        </span>
+                        <span className={styles.rowIcon}><LogIn size={16} /></span>
                         <span className={styles.rowTextWrap}>
-                          <span className={styles.rowTitle}>Account</span>
+                          <span className={styles.rowTitle}>Sign in with Google</span>
+                          <span className={styles.actionMeta}>Sync playlists, likes &amp; theme defaults across devices</span>
                         </span>
                       </span>
-                      <span className={styles.rowRightWrap}>
-                        <span className={styles.actionRight}>{displayName}</span>
-                        <ChevronRight size={16} className="text-[#6e6e73]" />
-                      </span>
+                      <ChevronRight size={15} className="text-neutral-500" />
                     </button>
-
-                    {!user ? (
-                      accountsEnabled && (
-                        <button
-                          type="button"
-                          className={styles.listRow}
-                          disabled={busy}
-                          onClick={() => run(googleLogin)}
-                        >
-                          <span className={styles.rowLeft}>
-                            <span className={styles.rowIcon}><LogIn size={18} /></span>
-                            <span className={styles.rowTextWrap}>
-                              <span className={styles.rowTitle}>Sign in with Google</span>
-                            </span>
-                          </span>
-                          <ChevronRight size={16} className="text-[#6e6e73]" />
-                        </button>
-                      )
-                    ) : (
-                      <button
-                        type="button"
-                        className={styles.listRow}
-                        onClick={() => setView('account')}
-                      >
-                        <span className={styles.rowLeft}>
-                          <span className={styles.rowIcon}><RefreshCw size={17} /></span>
-                          <span className={styles.rowTextWrap}>
-                            <span className={styles.rowTitle}>Switch or manage account</span>
-                          </span>
-                        </span>
-                        <ChevronRight size={16} className="text-[#6e6e73]" />
-                      </button>
-                    )}
-
-                    {canUseTheMoment && (
-                      <button
-                        type="button"
-                        className={styles.listRow}
-                        onClick={() => {
-                          setOpen(false);
-                          setIsMomentsDrawerOpen(true);
-                        }}
-                      >
-                        <span className={styles.rowLeft}>
-                          <span className={styles.rowIcon}><Sparkles size={18} className="text-sky-400" /></span>
-                          <span className={styles.rowTextWrap}>
-                            <span className="text-[14px] font-medium text-sky-400">Open THE MOMENT</span>
-                          </span>
-                        </span>
-                        <ChevronRight size={16} className="text-[#6e6e73]" />
-                      </button>
-                    )}
-                  </div>
-                </>
+                  )}
+                </div>
               )}
 
-              {/* CARD 2: OWNER STUDIO FEATURED CARD (Owner only) */}
+              {/* OWNER STUDIO EXCLUSIVE CARD */}
               {hasOwnerStudio && matchesFilter('studio flow dj mix sync offset calibration vault nexus') && (
                 <>
                   <span className={styles.groupLabel} aria-hidden="true">STUDIO · OWNER ONLY</span>
@@ -523,191 +519,246 @@ export function LoginGateModal() {
                       onClick={() => setView('studio')}
                     >
                       <span className={styles.rowLeft}>
-                        <span className={styles.rowIcon}><SlidersHorizontal size={18} /></span>
+                        <span className={styles.rowIcon}><SlidersHorizontal size={17} className="text-[#F28B99]" /></span>
                         <span className={styles.rowTextWrap}>
                           <span className={styles.rowTitle}>Studio · Owner Only</span>
                           <span className={styles.actionMeta}>
-                            Autonomous DJ FLOW curves, lyric sync offset &amp; owner vault
+                            DJ FLOW curves, lyric sync calibration &amp; vault
                           </span>
                         </span>
                       </span>
-                      <ChevronRight size={16} className="text-[#6e6e73]" />
+                      <ChevronRight size={15} className="text-neutral-500" />
                     </button>
                   </div>
                 </>
               )}
 
-              {/* CARD 3: GROUPED SETTINGS LIST (Preferences, Connections, Library, Support) */}
-              <div className={styles.cardGroup}>
-                {matchesFilter('general preferences playback source visualizer default theme') && (
-                  <button
-                    type="button"
-                    className={styles.listRow}
-                    onClick={() => setView('preferences')}
-                  >
-                    <span className={styles.rowLeft}>
-                      <span className={styles.rowIcon}><Settings size={18} /></span>
-                      <span className={styles.rowTextWrap}>
-                        <span className={styles.rowTitle}>General &amp; Visuals</span>
-                      </span>
-                    </span>
-                    <span className={styles.rowRightWrap}>
-                      <span className={styles.actionRight}>{activeThemeName}</span>
-                      <ChevronRight size={16} className="text-[#6e6e73]" />
-                    </span>
-                  </button>
-                )}
+              {/* VISUALIZER & EXPERIENCE */}
+              {matchesFilter('visuals playback source visualizer default theme moment snow oled frost') && (
+                <>
+                  <span className={styles.groupLabel} aria-hidden="true">EXPERIENCE &amp; VISUALS</span>
+                  <div className={styles.cardGroup}>
+                    {matchesFilter('visuals playback source visualizer default theme') && (
+                      <button
+                        type="button"
+                        className={styles.listRow}
+                        onClick={() => setView('preferences')}
+                      >
+                        <span className={styles.rowLeft}>
+                          <span className={styles.rowIcon}><Palette size={17} /></span>
+                          <span className={styles.rowTextWrap}>
+                            <span className={styles.rowTitle}>Theme &amp; Playback Source</span>
+                          </span>
+                        </span>
+                        <span className={styles.rowRightWrap}>
+                          <span className="text-[10px] font-mono uppercase tracking-[0.12em] text-neutral-300 bg-white/5 border border-white/10 px-2 py-0.5 rounded-full">
+                            {activeThemeName}
+                          </span>
+                          <ChevronRight size={15} className="text-neutral-500" />
+                        </span>
+                      </button>
+                    )}
 
-                {matchesFilter('spotify connections external playback device') && (
-                  <button
-                    type="button"
-                    className={styles.listRow}
-                    onClick={() => setView('connections')}
-                  >
-                    <span className={styles.rowLeft}>
-                      <span className={styles.rowIcon}>
-                        <SpotifyBrandIcon
-                          className="w-[18px] h-[18px]"
-                          fill={isSpotifyConnected ? '#1DB954' : '#a1a1aa'}
-                        />
-                      </span>
-                      <span className={styles.rowTextWrap}>
-                        <span className={styles.rowTitle}>Connections · Spotify</span>
-                      </span>
-                    </span>
-                    <span className={styles.rowRightWrap}>
-                      <span className={styles.actionRight}>
-                        {isSpotifyConnected ? 'Connected' : 'Optional'}
-                      </span>
-                      <ChevronRight size={16} className="text-[#6e6e73]" />
-                    </span>
-                  </button>
-                )}
+                    {canUseTheMoment && matchesFilter('the moment share card') && (
+                      <button
+                        type="button"
+                        className={styles.listRow}
+                        onClick={() => {
+                          setOpen(false);
+                          setIsMomentsDrawerOpen(true);
+                        }}
+                      >
+                        <span className={styles.rowLeft}>
+                          <span className={styles.rowIcon}><Sparkles size={17} className="text-sky-400" /></span>
+                          <span className={styles.rowTextWrap}>
+                            <span className={styles.rowTitle}>THE MOMENT · Lyric Card</span>
+                          </span>
+                        </span>
+                        <ChevronRight size={15} className="text-neutral-500" />
+                      </button>
+                    )}
 
-                {matchesFilter('seasonal snow frost winter') && (
-                  <button
-                    type="button"
-                    className={styles.actionRow}
-                    aria-pressed={isSnowVisible}
-                    onClick={toggleSnow}
-                  >
-                    <span className={styles.rowLeft}>
-                      <span className={styles.rowIcon}><Snowflake size={18} /></span>
-                      <span className={styles.rowTextWrap}>
-                        <span className={styles.rowTitle}>Seasonal snow</span>
-                      </span>
-                    </span>
-                    <span className={`${styles.pillToggle} ${isSnowVisible ? styles.pillToggleOn : ''}`} aria-hidden="true">
-                      <span className={styles.pillKnob} />
-                    </span>
-                  </button>
-                )}
+                    {matchesFilter('seasonal snow frost winter') && (
+                      <button
+                        type="button"
+                        className={styles.actionRow}
+                        aria-pressed={isSnowVisible}
+                        onClick={toggleSnow}
+                      >
+                        <span className={styles.rowLeft}>
+                          <span className={styles.rowIcon}><Snowflake size={17} /></span>
+                          <span className={styles.rowTextWrap}>
+                            <span className={styles.rowTitle}>Seasonal snow</span>
+                          </span>
+                        </span>
+                        <span className={`${styles.pillToggle} ${isSnowVisible ? styles.pillToggleOn : ''}`} aria-hidden="true">
+                          <span className={styles.pillKnob} />
+                        </span>
+                      </button>
+                    )}
 
-                {matchesFilter('oled protocol dark screen burn in') && (
-                  <button
-                    type="button"
-                    className={styles.actionRow}
-                    aria-pressed={isOledProtocol}
-                    onClick={toggleOledProtocol}
-                  >
-                    <span className={styles.rowLeft}>
-                      <span className={styles.rowIcon}><Moon size={18} /></span>
-                      <span className={styles.rowTextWrap}>
-                        <span className={styles.rowTitle}>OLED Protocol</span>
-                      </span>
-                    </span>
-                    <span className={`${styles.pillToggle} ${isOledProtocol ? styles.pillToggleOn : ''}`} aria-hidden="true">
-                      <span className={styles.pillKnob} />
-                    </span>
-                  </button>
-                )}
+                    {matchesFilter('oled protocol dark screen burn in') && (
+                      <button
+                        type="button"
+                        className={styles.actionRow}
+                        aria-pressed={isOledProtocol}
+                        onClick={toggleOledProtocol}
+                      >
+                        <span className={styles.rowLeft}>
+                          <span className={styles.rowIcon}><Moon size={17} /></span>
+                          <span className={styles.rowTextWrap}>
+                            <span className={styles.rowTitle}>OLED Protocol</span>
+                          </span>
+                        </span>
+                        <span className={`${styles.pillToggle} ${isOledProtocol ? styles.pillToggleOn : ''}`} aria-hidden="true">
+                          <span className={styles.pillKnob} />
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
 
-                {matchesFilter('your library playlists monochrome search') && (
-                  <button
-                    type="button"
-                    className={styles.listRow}
-                    onClick={() => openMusicSection('gatekeep:open-library')}
-                  >
-                    <span className={styles.rowLeft}>
-                      <span className={styles.rowIcon}><ListMusic size={18} /></span>
-                      <span className={styles.rowTextWrap}>
-                        <span className={styles.rowTitle}>Your Library &amp; Playlists</span>
+              {/* CONNECTIONS (SPOTIFY OPTIONAL) */}
+              {matchesFilter('spotify connections external playback device') && (
+                <>
+                  <span className={styles.groupLabel} aria-hidden="true">CONNECTIONS</span>
+                  <div className={styles.cardGroup}>
+                    <button
+                      type="button"
+                      className={styles.listRow}
+                      onClick={() => setView('connections')}
+                    >
+                      <span className={styles.rowLeft}>
+                        <span className={styles.rowIcon}>
+                          <SpotifyBrandIcon
+                            className="w-[17px] h-[17px]"
+                            fill={isSpotifyConnected ? '#1DB954' : '#a1a1aa'}
+                          />
+                        </span>
+                        <span className={styles.rowTextWrap}>
+                          <span className={styles.rowTitle}>Spotify Connect</span>
+                          <span className={styles.actionMeta}>
+                            {isSpotifyConnected ? spotifyAccountSummary : 'Optional · External Premium playback'}
+                          </span>
+                        </span>
                       </span>
-                    </span>
-                    <ChevronRight size={16} className="text-[#6e6e73]" />
-                  </button>
-                )}
+                      <span className={styles.rowRightWrap}>
+                        <span className={`text-[10px] font-mono uppercase tracking-[0.12em] ${
+                          isSpotifyConnected ? 'text-emerald-400' : 'text-neutral-400'
+                        }`}>
+                          {isSpotifyConnected ? 'Active' : 'Optional'}
+                        </span>
+                        <ChevronRight size={15} className="text-neutral-500" />
+                      </span>
+                    </button>
+                  </div>
+                </>
+              )}
 
-                {matchesFilter('import migrate spotify youtube playlist') && (
-                  <button
-                    type="button"
-                    className={styles.listRow}
-                    onClick={() => openMusicSection('gatekeep:open-migrate')}
-                  >
-                    <span className={styles.rowLeft}>
-                      <span className={styles.rowIcon}><Download size={18} /></span>
-                      <span className={styles.rowTextWrap}>
-                        <span className={styles.rowTitle}>Import &amp; Migrate Playlists</span>
-                      </span>
-                    </span>
-                    <ChevronRight size={16} className="text-[#6e6e73]" />
-                  </button>
-                )}
+              {/* LIBRARY & STORAGE */}
+              {matchesFilter('your library playlists monochrome import migrate storage data sync backup') && (
+                <>
+                  <span className={styles.groupLabel} aria-hidden="true">LIBRARY &amp; ARCHIVE</span>
+                  <div className={styles.cardGroup}>
+                    {matchesFilter('your library playlists monochrome search') && (
+                      <button
+                        type="button"
+                        className={styles.listRow}
+                        onClick={() => openMusicSection('gatekeep:open-library')}
+                      >
+                        <span className={styles.rowLeft}>
+                          <span className={styles.rowIcon}><ListMusic size={17} /></span>
+                          <span className={styles.rowTextWrap}>
+                            <span className={styles.rowTitle}>Library &amp; Playlists</span>
+                          </span>
+                        </span>
+                        <ChevronRight size={15} className="text-neutral-500" />
+                      </button>
+                    )}
 
-                {matchesFilter('storage data sync backup export merge json') && (
-                  <button
-                    type="button"
-                    className={styles.listRow}
-                    onClick={() => setView('library')}
-                  >
-                    <span className={styles.rowLeft}>
-                      <span className={styles.rowIcon}><Database size={18} /></span>
-                      <span className={styles.rowTextWrap}>
-                        <span className={styles.rowTitle}>Storage &amp; Library Data</span>
-                      </span>
-                    </span>
-                    <span className={styles.rowRightWrap}>
-                      <span className={styles.actionRight}>{user ? status : 'Local'}</span>
-                      <ChevronRight size={16} className="text-[#6e6e73]" />
-                    </span>
-                  </button>
-                )}
+                    {matchesFilter('import migrate spotify youtube playlist') && (
+                      <button
+                        type="button"
+                        className={styles.listRow}
+                        onClick={() => openMusicSection('gatekeep:open-migrate')}
+                      >
+                        <span className={styles.rowLeft}>
+                          <span className={styles.rowIcon}><Download size={17} /></span>
+                          <span className={styles.rowTextWrap}>
+                            <span className={styles.rowTitle}>Import &amp; Migrate Playlists</span>
+                          </span>
+                        </span>
+                        <ChevronRight size={15} className="text-neutral-500" />
+                      </button>
+                    )}
 
-                {matchesFilter('keyboard shortcuts hotkeys help') && (
-                  <button
-                    type="button"
-                    className={styles.listRow}
-                    onClick={() => {
-                      setOpen(false);
-                      window.dispatchEvent(new Event('gatekeep:open-shortcuts'));
-                    }}
-                  >
-                    <span className={styles.rowLeft}>
-                      <span className={styles.rowIcon}><Command size={18} /></span>
-                      <span className={styles.rowTextWrap}>
-                        <span className={styles.rowTitle}>Keyboard shortcuts</span>
-                      </span>
-                    </span>
-                    <ChevronRight size={16} className="text-[#6e6e73]" />
-                  </button>
-                )}
+                    {matchesFilter('storage data sync backup export merge json') && (
+                      <button
+                        type="button"
+                        className={styles.listRow}
+                        onClick={() => setView('library')}
+                      >
+                        <span className={styles.rowLeft}>
+                          <span className={styles.rowIcon}><Database size={17} /></span>
+                          <span className={styles.rowTextWrap}>
+                            <span className={styles.rowTitle}>Sync Status &amp; JSON Backup</span>
+                          </span>
+                        </span>
+                        <span className={styles.rowRightWrap}>
+                          <span className="text-[10px] font-mono uppercase tracking-[0.1em] text-neutral-400">
+                            {user ? (status === 'Synced' ? 'Synced' : 'Active') : 'Local'}
+                          </span>
+                          <ChevronRight size={15} className="text-neutral-500" />
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
 
-                {matchesFilter('privacy terms support legal about') && (
-                  <button
-                    type="button"
-                    className={styles.listRow}
-                    onClick={() => setView('support')}
-                  >
-                    <span className={styles.rowLeft}>
-                      <span className={styles.rowIcon}><Shield size={18} /></span>
-                      <span className={styles.rowTextWrap}>
-                        <span className={styles.rowTitle}>Privacy, Terms &amp; Support</span>
-                      </span>
-                    </span>
-                    <ChevronRight size={16} className="text-[#6e6e73]" />
-                  </button>
-                )}
-              </div>
+              {/* SUPPORT & SHORTCUTS */}
+              {matchesFilter('keyboard shortcuts hotkeys help privacy terms support legal about') && (
+                <>
+                  <span className={styles.groupLabel} aria-hidden="true">SUPPORT</span>
+                  <div className={styles.cardGroup}>
+                    {matchesFilter('keyboard shortcuts hotkeys help') && (
+                      <button
+                        type="button"
+                        className={styles.listRow}
+                        onClick={() => {
+                          setOpen(false);
+                          window.dispatchEvent(new Event('gatekeep:open-shortcuts'));
+                        }}
+                      >
+                        <span className={styles.rowLeft}>
+                          <span className={styles.rowIcon}><Command size={17} /></span>
+                          <span className={styles.rowTextWrap}>
+                            <span className={styles.rowTitle}>Keyboard Shortcuts</span>
+                          </span>
+                        </span>
+                        <ChevronRight size={15} className="text-neutral-500" />
+                      </button>
+                    )}
+
+                    {matchesFilter('privacy terms support legal about') && (
+                      <button
+                        type="button"
+                        className={styles.listRow}
+                        onClick={() => setView('support')}
+                      >
+                        <span className={styles.rowLeft}>
+                          <span className={styles.rowIcon}><Shield size={17} /></span>
+                          <span className={styles.rowTextWrap}>
+                            <span className={styles.rowTitle}>Terms &amp; Privacy</span>
+                          </span>
+                        </span>
+                        <ChevronRight size={15} className="text-neutral-500" />
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
             </>
           )}
 
@@ -1286,33 +1337,6 @@ export function LoginGateModal() {
             </p>
           )}
         </div>
-
-        {/* Bottom search bar matching the reference Settings UI */}
-        {view === 'profile' && (
-          <div className={styles.searchBarWrap}>
-            <div className={styles.searchPill}>
-              <Search size={16} className="shrink-0 text-[#8e8e93]" />
-              <input
-                type="search"
-                aria-label="Search settings"
-                placeholder="Search settings"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className={styles.searchInput}
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  aria-label="Clear settings search"
-                  onClick={() => setSearchQuery('')}
-                  className="text-[#8e8e93] hover:text-white"
-                >
-                  <X size={14} />
-                </button>
-              )}
-            </div>
-          </div>
-        )}
       </dialog>
     )
   );

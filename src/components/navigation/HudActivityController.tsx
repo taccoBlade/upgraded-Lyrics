@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
 
-export const HUD_IDLE_DIM_MS = 4500;
+export const HUD_IDLE_DIM_MS = 3200;
 
 export interface HudDimSuppressContext {
   isPlaying: boolean;

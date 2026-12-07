@@ -493,52 +493,69 @@ export function PersistentPlaybackDock() {
 
   const totalTime = formatTime(durationSec);
 
+  const isUnsentMobileLayout = visualizerMode === 'unsent';
+  const mobileNavButtons = (
+    <nav
+      aria-label="Mobile navigation"
+      className={`sm:hidden inline-flex items-center h-8 rounded-full bg-[#090B10]/85 backdrop-blur-xl border border-white/12 shadow-[0_6px_20px_rgba(0,0,0,0.55)] winter-frost-subtle p-0.5 gap-0.5 transition-all duration-400 ease-out ${
+        isHudDimmed
+          ? `opacity-0 scale-95 pointer-events-none ${isUnsentMobileLayout ? '-translate-y-1.5' : 'translate-y-1.5'}`
+          : 'opacity-100 scale-100 translate-y-0 pointer-events-auto'
+      }`}
+    >
+      <button
+        type="button"
+        onClick={() => {
+          triggerHaptic('light');
+          usePlayerStore.getState().setIsSearchDrawerOpen(true);
+        }}
+        className="h-full px-3 rounded-l-full rounded-r-md flex items-center gap-1.5 text-[10px] font-mono font-semibold uppercase tracking-[0.12em] text-neutral-100 active:bg-white/10 transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-white/40"
+        title="GATEKEEP Music Library"
+        aria-label="GATEKEEP Music Library"
+        aria-haspopup="dialog"
+        tabIndex={isHudDimmed ? -1 : 0}
+      >
+        <Music size={11} strokeWidth={1.8} className="shrink-0" />
+        <span>Music</span>
+      </button>
+
+      <span aria-hidden="true" className="w-px h-3 bg-white/15 shrink-0" />
+
+      <button
+        type="button"
+        onClick={() => {
+          triggerHaptic('light');
+          playMechanicalClick();
+          window.dispatchEvent(new Event('gatekeep:open-vault'));
+        }}
+        className="h-full px-3 rounded-r-full rounded-l-md flex items-center gap-1.5 text-[10px] font-mono font-semibold uppercase tracking-[0.12em] text-[#F28B99] bg-[#8F1D2C]/15 active:bg-[#8F1D2C]/35 transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-white/40"
+        aria-label="Unreleased Archive"
+        title="Unreleased Collection"
+        aria-haspopup="dialog"
+        tabIndex={isHudDimmed ? -1 : 0}
+      >
+        <Archive size={11} strokeWidth={1.8} className="shrink-0" />
+        <span>Unreleased</span>
+      </button>
+    </nav>
+  );
+
   return (
     <>
+      {isHudVisible && isUnsentMobileLayout && (
+        <div className="sm:hidden fixed top-[3.35rem] right-3 z-30 pointer-events-none">
+          {mobileNavButtons}
+        </div>
+      )}
+
       <div
         className="fixed inset-x-0 z-30 pointer-events-none flex flex-col items-center gap-1.5 transition-all duration-500 ease-out bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:bottom-6"
       >
-        {/* Mobile-only sleek compact two-section pill anchored directly above the dock */}
-        {isHudVisible && (
-          <nav
-            aria-label="Mobile navigation"
-            className={`sm:hidden pointer-events-auto inline-flex items-center h-9 rounded-full bg-[#090B10]/85 backdrop-blur-xl border border-white/12 shadow-[0_6px_20px_rgba(0,0,0,0.55)] winter-frost-subtle p-0.5 gap-0.5 transition-all duration-500 ease-out ${
-              isHudDimmed ? 'opacity-20 hover:opacity-100 focus-within:opacity-100 translate-y-1' : 'opacity-100 translate-y-0'
-            }`}
-          >
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic('light');
-                usePlayerStore.getState().setIsSearchDrawerOpen(true);
-              }}
-              className="h-full px-3.5 rounded-l-full rounded-r-md flex items-center gap-1.5 text-[10px] font-mono font-semibold uppercase tracking-[0.14em] text-neutral-100 active:bg-white/10 transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-white/40"
-              title="GATEKEEP Music Library"
-              aria-label="GATEKEEP Music Library"
-              aria-haspopup="dialog"
-            >
-              <Music size={12} strokeWidth={1.8} className="shrink-0" />
-              <span>Music</span>
-            </button>
-
-            <span aria-hidden="true" className="w-px h-3.5 bg-white/15 shrink-0" />
-
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic('light');
-                playMechanicalClick();
-                window.dispatchEvent(new Event('gatekeep:open-vault'));
-              }}
-              className="h-full px-3.5 rounded-r-full rounded-l-md flex items-center gap-1.5 text-[10px] font-mono font-semibold uppercase tracking-[0.14em] text-[#F28B99] bg-[#8F1D2C]/15 active:bg-[#8F1D2C]/35 transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-white/40"
-              aria-label="Unreleased Archive"
-              title="Unreleased Collection"
-              aria-haspopup="dialog"
-            >
-              <Archive size={12} strokeWidth={1.8} className="shrink-0" />
-              <span>Unreleased</span>
-            </button>
-          </nav>
+        {/* Mobile-only compact two-section pill anchored to the right above the dock (auto-hides during playback) */}
+        {isHudVisible && !isUnsentMobileLayout && (
+          <div className="sm:hidden w-[calc(100%-1.5rem)] max-w-[640px] flex justify-end pointer-events-none">
+            {mobileNavButtons}
+          </div>
         )}
 
       <motion.aside

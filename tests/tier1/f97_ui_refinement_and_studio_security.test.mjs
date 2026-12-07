@@ -253,10 +253,16 @@ suite('Tier 1 (F97): UI Refinement, Zero-Control DJ Engine, Adaptive HUD & Owner
     usePlayerStore.getState().setIsHudVisible(true);
     expect(usePlayerStore.getState().isHudDimmed).toBe(false);
     expect(audioCtrlSrc).toContain('isMonochromeConnecting');
+    expect(audioCtrlSrc).toContain('fastOnly: !constrained');
     expect(streamFallbackSrc).toContain('findExactAudiusFallback');
+    expect(streamFallbackSrc).toContain('fastOnly');
     expect(noDeviceSrc).toContain('Open Spotify to start playing');
     expect(noDeviceSrc).toContain('Spotify Premium Account Required');
     expect(setupModalSrc).toContain('Spotify Client ID Required · Spotify Premium Only');
     expect(setupModalSrc).toContain('Add your Spotify Client ID');
+    expect(dockSrc).toContain('isUnsentMobileLayout');
+    expect(dockSrc).toContain('top-[3.35rem] right-3');
+    expect(profileSrc).toContain('Filter GATEKEEP controls...');
+    expect(profileSrc).not.toContain('Search settings');
   });
 });
