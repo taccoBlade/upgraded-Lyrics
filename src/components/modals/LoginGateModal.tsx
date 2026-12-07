@@ -2,10 +2,31 @@
 
 import { useEffect, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   ChevronDown,
+  ChevronRight,
+  Command,
+  Database,
+  Download,
+  ExternalLink,
+  HelpCircle,
+  Info,
+  ListMusic,
+  LogIn,
+  LogOut,
   Minus,
+  Moon,
+  Palette,
   Plus,
+  RefreshCw,
   RotateCcw,
+  Search,
+  Settings,
+  Shield,
+  SlidersHorizontal,
+  Snowflake,
+  Sparkles,
+  Trash2,
   UserRound,
   X,
 } from 'lucide-react';
@@ -33,6 +54,18 @@ import type { DjMixPresetId, DjTransitionBars } from '@/engine/flow';
 import type { OwnerStudioConfig } from '@/lib/account/studioSettings';
 import { OwnerNexusDiagnosticsPanel } from './OwnerNexusDiagnosticsPanel';
 import styles from './Profile.module.css';
+
+type ProfileView =
+  | 'profile'
+  | 'account'
+  | 'preferences'
+  | 'connections'
+  | 'library'
+  | 'support'
+  | 'studio'
+  | 'merge'
+  | 'delete'
+  | 'nexus';
 
 const STUDIO_PRESET_OPTIONS: Array<{ id: DjMixPresetId; label: string }> = [
   { id: 'auto', label: 'Auto' },
@@ -95,7 +128,8 @@ export function ProfileButton() {
 export function LoginGateModal() {
   const { user, status } = useIdentity();
   const [open, setOpen] = useState(false);
-  const [view, setView] = useState<'profile' | 'studio' | 'settings' | 'merge' | 'delete' | 'nexus'>('profile');
+  const [view, setView] = useState<ProfileView>('profile');
+  const [searchQuery, setSearchQuery] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState('');
@@ -103,7 +137,6 @@ export function LoginGateModal() {
   const [lastSyncedAt, setLastSyncedAt] = useState('');
   const [scope, setScope] = useState<'global' | 'song' | 'playlist'>('global');
 
-  // Preferences & Display State
   const visualizerMode = usePlayerStore((s) => s.visualizerMode);
   const setVisualizerMode = usePlayerStore((s) => s.setVisualizerMode);
   const preferredPlaybackSource = usePlayerStore((s) => s.preferredPlaybackSource);
@@ -113,7 +146,6 @@ export function LoginGateModal() {
   const isOledProtocol = usePlayerStore((s) => s.isOledProtocol);
   const toggleOledProtocol = usePlayerStore((s) => s.toggleOledProtocol);
 
-  // Studio (Owner Only) State
   const syncOffsetMs = usePlayerStore((s) => s.syncOffsetMs);
   const setSyncOffsetMs = usePlayerStore((s) => s.setSyncOffsetMs);
   const isFlowEnabled = usePlayerStore((s) => s.isFlowEnabled);
@@ -128,7 +160,6 @@ export function LoginGateModal() {
   const toggleVaultLibrary = usePlayerStore((s) => s.toggleVaultLibrary);
   const setIsMomentsDrawerOpen = usePlayerStore((s) => s.setIsMomentsDrawerOpen);
 
-  // Spotify Integration State
   const isSpotifyConnected = useSpotifyStore((s) => s.isAuthenticated);
   const spotifyProfileName = useSpotifyStore((s) => s.profileName);
   const spotifyProfileProduct = useSpotifyStore((s) => s.profileProduct);
@@ -136,7 +167,6 @@ export function LoginGateModal() {
   const openSpotifySetup = useSpotifyStore((s) => s.openSetupModal);
   const disconnectSpotify = useSpotifyStore((s) => s.logout);
 
-  // Entitlements (owner-only features strictly behind email allowlist + server checks)
   const canUseDjMix = useAccountFeatureAccess('djFlowConsole');
   const canUseTheMoment = useAccountFeatureAccess('theMoment');
   const canUseNexusDiagnostics = useAccountFeatureAccess('nexusDiagnostics');
@@ -148,6 +178,7 @@ export function LoginGateModal() {
   useEffect(() => {
     const show = () => {
       setView('profile');
+      setSearchQuery('');
       setOpen(true);
       setMessage('');
     };
@@ -169,11 +200,11 @@ export function LoginGateModal() {
 
   useEffect(() => {
     setView('profile');
+    setSearchQuery('');
     setMessage('');
     setConfirm('');
   }, [user?.id]);
 
-  // Hydrate server-verified Studio configuration when owner signs in
   useEffect(() => {
     if (!hasOwnerStudio) return;
     let cancelled = false;
@@ -196,7 +227,7 @@ export function LoginGateModal() {
         setFlowBars(cfg.flowBars);
         setFlowSmartSkip(cfg.flowSmartSkip);
       } catch {
-        // Non-fatal in offline/dev environments without Supabase configured
+        // Ignore in offline environments
       }
     })();
     return () => {
@@ -234,7 +265,7 @@ export function LoginGateModal() {
         body: JSON.stringify(nextConfig),
       });
     } catch {
-      // Retain local Studio adjustment if network sync fails
+      // Keep local override active
     }
   }
 
@@ -251,11 +282,13 @@ export function LoginGateModal() {
     }
   }
 
-  function library() {
+  function openMusicSection(eventName?: 'gatekeep:open-library' | 'gatekeep:open-migrate') {
     setOpen(false);
     useLibraryStore.setState({ activePlaylist: null });
     usePlayerStore.getState().setIsSearchDrawerOpen(true);
-    window.dispatchEvent(new Event('gatekeep:open-library'));
+    if (eventName) {
+      window.dispatchEvent(new Event(eventName));
+    }
   }
 
   async function signOut(everywhere: boolean) {
@@ -296,28 +329,52 @@ export function LoginGateModal() {
     setOpen(false);
   }
 
-  const leaveWarning = status !== 'Synced' && user;
-
-  const headerTitle =
-    view === 'studio' && hasOwnerStudio
-      ? 'Studio'
-      : view === 'nexus' && canUseNexusDiagnostics
-        ? 'NEXUS Diagnostics'
-        : view === 'settings'
-          ? 'Account settings'
-          : view === 'merge'
-            ? 'Merge guest library?'
-            : view === 'delete'
-              ? 'Delete account?'
-              : user
-                ? String(user.user_metadata.full_name || 'Your account')
-                : 'Profile';
+  const displayName = user
+    ? String(user.user_metadata.full_name || user.email || 'Account')
+    : 'Guest';
+  const initials = displayName
+    .split(/\s+/)
+    .map((p) => p[0] || '')
+    .join('')
+    .slice(0, 2)
+    .toUpperCase() || 'GK';
+  const avatarUrl =
+    typeof user?.user_metadata.avatar_url === 'string' &&
+    /^https:\/\/lh[0-9]+\.googleusercontent\.com\/[a-zA-Z0-9_=/.-]+$/.test(user.user_metadata.avatar_url)
+      ? user.user_metadata.avatar_url
+      : '';
 
   const spotifyAccountSummary = spotifyProfileName
     ? `Connected as ${spotifyProfileName}${spotifyProfileProduct ? ` (${spotifyProfileProduct})` : ''}`
     : spotifyDevice?.name
       ? `Connected · ${spotifyDevice.name}`
       : 'Connected for optional external playback';
+
+  const activeThemeName = getThemeMeta(visualizerMode)?.name || visualizerMode;
+  const normalizedFilter = searchQuery.trim().toLowerCase();
+  const matchesFilter = (terms: string) =>
+    !normalizedFilter || terms.toLowerCase().includes(normalizedFilter);
+
+  const viewTitles: Record<ProfileView, string> = {
+    profile: 'Settings',
+    account: 'Account',
+    preferences: 'General & Visuals',
+    connections: 'Connections',
+    library: 'Storage & Library',
+    support: 'Support & Legal',
+    studio: 'Studio · Owner Only',
+    merge: 'Merge guest library',
+    delete: 'Delete account',
+    nexus: 'NEXUS Diagnostics',
+  };
+
+  const goBack = () => {
+    setConfirmSignOutAll(false);
+    if (view === 'merge' || view === 'library') setView(view === 'merge' ? 'library' : 'profile');
+    else if (view === 'delete') setView('account');
+    else if (view === 'nexus') setView('studio');
+    else setView('profile');
+  };
 
   return (
     open && (
@@ -335,59 +392,423 @@ export function LoginGateModal() {
           }
         }}
       >
-        <div className={styles.mast}>
-          <span>GATEKEEP.</span>
-          <button type="button" aria-label="Close profile" onClick={() => setOpen(false)}>
-            <X size={16} />
+        {/* Top native header: circular Back/Close - Title - circular Info/Close */}
+        <div className={styles.topBar}>
+          <button
+            type="button"
+            className={styles.circleBtn}
+            aria-label={view === 'profile' ? 'Close profile' : 'Back'}
+            onClick={() => (view === 'profile' ? setOpen(false) : goBack())}
+          >
+            {view === 'profile' ? <X size={17} /> : <ArrowLeft size={17} />}
           </button>
-        </div>
 
-        <div className={styles.dialogHeader}>
-          <h1 id="profile-title">{headerTitle}</h1>
-          {user && (
-            <span className={styles.syncBadge} role="status">
-              <span className={`${styles.syncDot} ${status !== 'Synced' ? styles.syncDotMuted : ''}`} aria-hidden="true" />
-              <span>{status}</span>
-            </span>
-          )}
+          <div className={styles.topTitleWrap}>
+            <h1 id="profile-title" className={styles.topTitle}>
+              {viewTitles[view]}
+            </h1>
+            {user && (
+              <span className={styles.syncBadge} role="status">
+                <span className={`${styles.syncDot} ${status !== 'Synced' ? styles.syncDotMuted : ''}`} aria-hidden="true" />
+                <span>{status}</span>
+              </span>
+            )}
+          </div>
+
+          <button
+            type="button"
+            className={styles.circleBtn}
+            aria-label={view === 'profile' ? 'Support & info' : 'Close profile'}
+            title={view === 'profile' ? 'Support & legal' : 'Close'}
+            onClick={() => (view === 'profile' ? setView('support') : setOpen(false))}
+          >
+            {view === 'profile' ? <Info size={16} /> : <X size={17} />}
+          </button>
         </div>
 
         <div className={styles.dialogBody}>
           {view === 'profile' && (
             <>
-              {/* 1. ACCOUNT */}
-              <section className={styles.section} aria-labelledby="account-sec-heading">
-                <h2 id="account-sec-heading" className={styles.sectionTitle}>ACCOUNT</h2>
-                {!user ? (
-                  <>
-                    {accountsEnabled && (
-                      <button type="button" className={styles.primary} disabled={busy} onClick={() => run(googleLogin)}>
-                        Sign in with Google
+              {/* CARD 1: ACCOUNT */}
+              {(matchesFilter('account google sign in session switch out') || !normalizedFilter) && (
+                <>
+                  <span className={styles.groupLabel} aria-hidden="true">ACCOUNT</span>
+                  <div className={styles.cardGroup}>
+                    <button
+                      type="button"
+                      className={styles.listRow}
+                      onClick={() => setView('account')}
+                    >
+                      <span className={styles.rowLeft}>
+                        <span className={styles.avatarBadge}>
+                          {avatarUrl ? (
+                            <img src={avatarUrl} alt="" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                          ) : (
+                            initials
+                          )}
+                        </span>
+                        <span className={styles.rowTextWrap}>
+                          <span className={styles.rowTitle}>Account</span>
+                        </span>
+                      </span>
+                      <span className={styles.rowRightWrap}>
+                        <span className={styles.actionRight}>{displayName}</span>
+                        <ChevronRight size={16} className="text-[#6e6e73]" />
+                      </span>
+                    </button>
+
+                    {!user ? (
+                      accountsEnabled && (
+                        <button
+                          type="button"
+                          className={styles.listRow}
+                          disabled={busy}
+                          onClick={() => run(googleLogin)}
+                        >
+                          <span className={styles.rowLeft}>
+                            <span className={styles.rowIcon}><LogIn size={18} /></span>
+                            <span className={styles.rowTextWrap}>
+                              <span className={styles.rowTitle}>Sign in with Google</span>
+                            </span>
+                          </span>
+                          <ChevronRight size={16} className="text-[#6e6e73]" />
+                        </button>
+                      )
+                    ) : (
+                      <button
+                        type="button"
+                        className={styles.listRow}
+                        onClick={() => setView('account')}
+                      >
+                        <span className={styles.rowLeft}>
+                          <span className={styles.rowIcon}><RefreshCw size={17} /></span>
+                          <span className={styles.rowTextWrap}>
+                            <span className={styles.rowTitle}>Switch or manage account</span>
+                          </span>
+                        </span>
+                        <ChevronRight size={16} className="text-[#6e6e73]" />
                       </button>
                     )}
-                    <p className="text-xs text-neutral-400">
-                      {accountsEnabled
-                        ? 'Sync playlists, visual preferences, and saved playback across devices.'
-                        : 'Guest mode active on this device.'}
-                    </p>
-                  </>
-                ) : (
-                  <button type="button" className={styles.actionRow} onClick={() => setView('settings')}>
-                    <span>
-                      <span>{String(user.email || user.user_metadata.full_name || 'Signed in')}</span>
-                      <span className={styles.actionMeta}>Session security, data export &amp; account deletion</span>
+
+                    {canUseTheMoment && (
+                      <button
+                        type="button"
+                        className={styles.listRow}
+                        onClick={() => {
+                          setOpen(false);
+                          setIsMomentsDrawerOpen(true);
+                        }}
+                      >
+                        <span className={styles.rowLeft}>
+                          <span className={styles.rowIcon}><Sparkles size={18} className="text-sky-400" /></span>
+                          <span className={styles.rowTextWrap}>
+                            <span className="text-[14px] font-medium text-sky-400">Open THE MOMENT</span>
+                          </span>
+                        </span>
+                        <ChevronRight size={16} className="text-[#6e6e73]" />
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
+
+              {/* CARD 2: OWNER STUDIO FEATURED CARD (Owner only) */}
+              {hasOwnerStudio && matchesFilter('studio flow dj mix sync offset calibration vault nexus') && (
+                <>
+                  <span className={styles.groupLabel} aria-hidden="true">STUDIO · OWNER ONLY</span>
+                  <div className={styles.cardGroup}>
+                    <button
+                      type="button"
+                      className={styles.listRow}
+                      onClick={() => setView('studio')}
+                    >
+                      <span className={styles.rowLeft}>
+                        <span className={styles.rowIcon}><SlidersHorizontal size={18} /></span>
+                        <span className={styles.rowTextWrap}>
+                          <span className={styles.rowTitle}>Studio · Owner Only</span>
+                          <span className={styles.actionMeta}>
+                            Autonomous DJ FLOW curves, lyric sync offset &amp; owner vault
+                          </span>
+                        </span>
+                      </span>
+                      <ChevronRight size={16} className="text-[#6e6e73]" />
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {/* CARD 3: GROUPED SETTINGS LIST (Preferences, Connections, Library, Support) */}
+              <div className={styles.cardGroup}>
+                {matchesFilter('general preferences playback source visualizer default theme') && (
+                  <button
+                    type="button"
+                    className={styles.listRow}
+                    onClick={() => setView('preferences')}
+                  >
+                    <span className={styles.rowLeft}>
+                      <span className={styles.rowIcon}><Settings size={18} /></span>
+                      <span className={styles.rowTextWrap}>
+                        <span className={styles.rowTitle}>General &amp; Visuals</span>
+                      </span>
                     </span>
-                    <span className={styles.actionRight}>Manage</span>
+                    <span className={styles.rowRightWrap}>
+                      <span className={styles.actionRight}>{activeThemeName}</span>
+                      <ChevronRight size={16} className="text-[#6e6e73]" />
+                    </span>
                   </button>
                 )}
-              </section>
 
-              {/* 2. PREFERENCES */}
-              <section className={styles.section} aria-labelledby="pref-sec-heading">
-                <h2 id="pref-sec-heading" className={styles.sectionTitle}>PREFERENCES</h2>
+                {matchesFilter('spotify connections external playback device') && (
+                  <button
+                    type="button"
+                    className={styles.listRow}
+                    onClick={() => setView('connections')}
+                  >
+                    <span className={styles.rowLeft}>
+                      <span className={styles.rowIcon}>
+                        <SpotifyBrandIcon
+                          className="w-[18px] h-[18px]"
+                          fill={isSpotifyConnected ? '#1DB954' : '#a1a1aa'}
+                        />
+                      </span>
+                      <span className={styles.rowTextWrap}>
+                        <span className={styles.rowTitle}>Connections · Spotify</span>
+                      </span>
+                    </span>
+                    <span className={styles.rowRightWrap}>
+                      <span className={styles.actionRight}>
+                        {isSpotifyConnected ? 'Connected' : 'Optional'}
+                      </span>
+                      <ChevronRight size={16} className="text-[#6e6e73]" />
+                    </span>
+                  </button>
+                )}
 
-                <div className="mb-3">
-                  <span className={styles.fieldLabel}>Playback source</span>
+                {matchesFilter('seasonal snow frost winter') && (
+                  <button
+                    type="button"
+                    className={styles.actionRow}
+                    aria-pressed={isSnowVisible}
+                    onClick={toggleSnow}
+                  >
+                    <span className={styles.rowLeft}>
+                      <span className={styles.rowIcon}><Snowflake size={18} /></span>
+                      <span className={styles.rowTextWrap}>
+                        <span className={styles.rowTitle}>Seasonal snow</span>
+                      </span>
+                    </span>
+                    <span className={`${styles.pillToggle} ${isSnowVisible ? styles.pillToggleOn : ''}`} aria-hidden="true">
+                      <span className={styles.pillKnob} />
+                    </span>
+                  </button>
+                )}
+
+                {matchesFilter('oled protocol dark screen burn in') && (
+                  <button
+                    type="button"
+                    className={styles.actionRow}
+                    aria-pressed={isOledProtocol}
+                    onClick={toggleOledProtocol}
+                  >
+                    <span className={styles.rowLeft}>
+                      <span className={styles.rowIcon}><Moon size={18} /></span>
+                      <span className={styles.rowTextWrap}>
+                        <span className={styles.rowTitle}>OLED Protocol</span>
+                      </span>
+                    </span>
+                    <span className={`${styles.pillToggle} ${isOledProtocol ? styles.pillToggleOn : ''}`} aria-hidden="true">
+                      <span className={styles.pillKnob} />
+                    </span>
+                  </button>
+                )}
+
+                {matchesFilter('your library playlists monochrome search') && (
+                  <button
+                    type="button"
+                    className={styles.listRow}
+                    onClick={() => openMusicSection('gatekeep:open-library')}
+                  >
+                    <span className={styles.rowLeft}>
+                      <span className={styles.rowIcon}><ListMusic size={18} /></span>
+                      <span className={styles.rowTextWrap}>
+                        <span className={styles.rowTitle}>Your Library &amp; Playlists</span>
+                      </span>
+                    </span>
+                    <ChevronRight size={16} className="text-[#6e6e73]" />
+                  </button>
+                )}
+
+                {matchesFilter('import migrate spotify youtube playlist') && (
+                  <button
+                    type="button"
+                    className={styles.listRow}
+                    onClick={() => openMusicSection('gatekeep:open-migrate')}
+                  >
+                    <span className={styles.rowLeft}>
+                      <span className={styles.rowIcon}><Download size={18} /></span>
+                      <span className={styles.rowTextWrap}>
+                        <span className={styles.rowTitle}>Import &amp; Migrate Playlists</span>
+                      </span>
+                    </span>
+                    <ChevronRight size={16} className="text-[#6e6e73]" />
+                  </button>
+                )}
+
+                {matchesFilter('storage data sync backup export merge json') && (
+                  <button
+                    type="button"
+                    className={styles.listRow}
+                    onClick={() => setView('library')}
+                  >
+                    <span className={styles.rowLeft}>
+                      <span className={styles.rowIcon}><Database size={18} /></span>
+                      <span className={styles.rowTextWrap}>
+                        <span className={styles.rowTitle}>Storage &amp; Library Data</span>
+                      </span>
+                    </span>
+                    <span className={styles.rowRightWrap}>
+                      <span className={styles.actionRight}>{user ? status : 'Local'}</span>
+                      <ChevronRight size={16} className="text-[#6e6e73]" />
+                    </span>
+                  </button>
+                )}
+
+                {matchesFilter('keyboard shortcuts hotkeys help') && (
+                  <button
+                    type="button"
+                    className={styles.listRow}
+                    onClick={() => {
+                      setOpen(false);
+                      window.dispatchEvent(new Event('gatekeep:open-shortcuts'));
+                    }}
+                  >
+                    <span className={styles.rowLeft}>
+                      <span className={styles.rowIcon}><Command size={18} /></span>
+                      <span className={styles.rowTextWrap}>
+                        <span className={styles.rowTitle}>Keyboard shortcuts</span>
+                      </span>
+                    </span>
+                    <ChevronRight size={16} className="text-[#6e6e73]" />
+                  </button>
+                )}
+
+                {matchesFilter('privacy terms support legal about') && (
+                  <button
+                    type="button"
+                    className={styles.listRow}
+                    onClick={() => setView('support')}
+                  >
+                    <span className={styles.rowLeft}>
+                      <span className={styles.rowIcon}><Shield size={18} /></span>
+                      <span className={styles.rowTextWrap}>
+                        <span className={styles.rowTitle}>Privacy, Terms &amp; Support</span>
+                      </span>
+                    </span>
+                    <ChevronRight size={16} className="text-[#6e6e73]" />
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+
+          {/* ACCOUNT SUB-VIEW */}
+          {view === 'account' && (
+            <>
+              <div className={styles.cardGroup}>
+                <div className={styles.fieldCard}>
+                  <span className={styles.rowTitle}>{displayName}</span>
+                  <span className={styles.actionMeta}>
+                    {user?.email || (accountsEnabled ? 'Not signed in · Guest session' : 'Guest mode active on this device')}
+                  </span>
+                </div>
+                {!user && accountsEnabled && (
+                  <button
+                    type="button"
+                    className={styles.listRow}
+                    disabled={busy}
+                    onClick={() => run(googleLogin)}
+                  >
+                    <span className={styles.rowLeft}>
+                      <span className={styles.rowIcon}><LogIn size={18} /></span>
+                      <span className={styles.rowTitle}>Sign in with Google</span>
+                    </span>
+                    <ChevronRight size={16} className="text-[#6e6e73]" />
+                  </button>
+                )}
+              </div>
+
+              {user && (
+                <div className={styles.cardGroup}>
+                  <button
+                    type="button"
+                    className={styles.actionRow}
+                    disabled={busy}
+                    onClick={() => run(() => signOut(false))}
+                  >
+                    <span className={styles.rowLeft}>
+                      <span className={styles.rowIcon}><LogOut size={18} /></span>
+                      <span className={styles.rowTitle}>Sign out</span>
+                    </span>
+                  </button>
+                  {!confirmSignOutAll ? (
+                    <button
+                      type="button"
+                      className={styles.actionRow}
+                      disabled={busy}
+                      onClick={() => setConfirmSignOutAll(true)}
+                    >
+                      <span className={styles.rowLeft}>
+                        <span className={styles.rowIcon}><RefreshCw size={18} /></span>
+                        <span className={styles.rowTitle}>Sign out everywhere</span>
+                      </span>
+                    </button>
+                  ) : (
+                    <div className={styles.fieldCard}>
+                      <p className="mb-2">Revoke all active sessions?</p>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          className="px-3 py-1.5 rounded-xl bg-white text-black text-xs font-semibold"
+                          disabled={busy}
+                          onClick={() => {
+                            setConfirmSignOutAll(false);
+                            void run(() => signOut(true));
+                          }}
+                        >
+                          Confirm
+                        </button>
+                        <button
+                          type="button"
+                          className="px-3 py-1.5 rounded-xl bg-[#2c2c2e] text-neutral-200 text-xs"
+                          onClick={() => setConfirmSignOutAll(false)}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    className={styles.dangerRow}
+                    onClick={() => setView('delete')}
+                  >
+                    <span className={styles.rowLeft}>
+                      <span className={styles.rowIcon}><Trash2 size={18} className="text-[#ff6961]" /></span>
+                      <span>Delete account</span>
+                    </span>
+                    <ChevronRight size={16} />
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+
+          {/* PREFERENCES SUB-VIEW */}
+          {view === 'preferences' && (
+            <>
+              <span className={styles.groupLabel}>PLAYBACK SOURCE</span>
+              <div className={styles.cardGroup}>
+                <div className={styles.fieldCard}>
                   <div className={styles.segmented} role="group" aria-label="Preferred playback source">
                     {(
                       [
@@ -420,121 +841,99 @@ export function LoginGateModal() {
                     })}
                   </div>
                 </div>
+              </div>
 
-                {user && (
+              <span className={styles.groupLabel}>DEFAULT VISUALIZER</span>
+              <div className={styles.cardGroup}>
+                <div className={styles.fieldCard}>
+                  <span className="flex items-center gap-2 text-xs text-neutral-400">
+                    <Palette size={14} />
+                    <span>Default theme preference</span>
+                  </span>
+                  {user && (
+                    <div className={styles.selectWrap}>
+                      <select
+                        aria-label="Preference scope"
+                        className={styles.select}
+                        value={scope}
+                        onChange={(e) => setScope(e.target.value as typeof scope)}
+                      >
+                        <option value="global">Library default visualizer</option>
+                        <option value="song">Current song visualizer</option>
+                        <option value="playlist">Playing playlist visualizer</option>
+                      </select>
+                      <ChevronDown size={14} className={styles.selectChevron} aria-hidden="true" />
+                    </div>
+                  )}
                   <div className={styles.selectWrap}>
                     <select
-                      aria-label="Preference scope"
+                      aria-label="Default visualizer"
                       className={styles.select}
-                      value={scope}
-                      onChange={(e) => setScope(e.target.value as typeof scope)}
+                      value={scope === 'global' && !user ? visualizerMode : ''}
+                      onChange={(e) => {
+                        const choice = e.target.value;
+                        if (!choice) return;
+                        if (user) {
+                          void run(async () => {
+                            await saveTheme(scope, choice === 'inherit' ? '' : choice);
+                            if (scope === 'global' && choice !== 'inherit') {
+                              setVisualizerMode(choice as typeof visualizerMode);
+                            }
+                            setMessage('Visualizer preference saved.');
+                          });
+                        } else {
+                          setVisualizerMode(choice as typeof visualizerMode);
+                          setMessage(`Visualizer set to ${getThemeMeta(choice as typeof visualizerMode)?.name || choice}.`);
+                        }
+                      }}
                     >
-                      <option value="global">Library default visualizer</option>
-                      <option value="song">Current song visualizer</option>
-                      <option value="playlist">Playing playlist visualizer</option>
+                      {(!user || scope !== 'global') ? null : (
+                        <option value="" disabled>
+                          Choose default visualizer
+                        </option>
+                      )}
+                      {user && scope !== 'global' && (
+                        <option value="" disabled>
+                          Choose visualizer
+                        </option>
+                      )}
+                      {user && scope !== 'global' && <option value="inherit">Inherit default</option>}
+                      {THEME_MODES.map((m) => (
+                        <option key={m} value={m}>
+                          {getThemeMeta(m)?.name || m}
+                        </option>
+                      ))}
                     </select>
                     <ChevronDown size={14} className={styles.selectChevron} aria-hidden="true" />
                   </div>
-                )}
-
-                <div className={styles.selectWrap}>
-                  <select
-                    aria-label="Default visualizer"
-                    className={styles.select}
-                    value={scope === 'global' && !user ? visualizerMode : ''}
-                    onChange={(e) => {
-                      const choice = e.target.value;
-                      if (!choice) return;
-                      if (user) {
-                        void run(async () => {
-                          await saveTheme(scope, choice === 'inherit' ? '' : choice);
-                          if (scope === 'global' && choice !== 'inherit') {
-                            setVisualizerMode(choice as typeof visualizerMode);
-                          }
-                          setMessage('Visualizer preference saved.');
-                        });
-                      } else {
-                        setVisualizerMode(choice as typeof visualizerMode);
-                        setMessage(`Visualizer set to ${getThemeMeta(choice as typeof visualizerMode)?.name || choice}.`);
-                      }
-                    }}
-                  >
-                    {(!user || scope !== 'global') ? null : (
-                      <option value="" disabled>
-                        Choose default visualizer
-                      </option>
-                    )}
-                    {user && scope !== 'global' && (
-                      <option value="" disabled>
-                        Choose visualizer
-                      </option>
-                    )}
-                    {user && scope !== 'global' && <option value="inherit">Inherit default</option>}
-                    {THEME_MODES.map((m) => (
-                      <option key={m} value={m}>
-                        {getThemeMeta(m)?.name || m}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown size={14} className={styles.selectChevron} aria-hidden="true" />
                 </div>
+              </div>
+            </>
+          )}
 
-                <button
-                  type="button"
-                  className={styles.actionRow}
-                  aria-pressed={isSnowVisible}
-                  onClick={toggleSnow}
-                >
-                  <span>
-                    <span>Seasonal snow</span>
-                    <span className={styles.actionMeta}>Subtle drifting frost across ambient themes</span>
-                  </span>
-                  <span className={styles.actionRight}>{isSnowVisible ? 'ON' : 'OFF'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={styles.actionRow}
-                  aria-pressed={isOledProtocol}
-                  onClick={toggleOledProtocol}
-                >
-                  <span>
-                    <span>OLED Protocol</span>
-                    <span className={styles.actionMeta}>
-                      Pure black contrast, low brightness &amp; pixel-shift protection
-                    </span>
-                  </span>
-                  <span className={styles.actionRight}>{isOledProtocol ? 'ON' : 'OFF'}</span>
-                </button>
-              </section>
-
-              {/* 3. CONNECTIONS */}
-              <section className={styles.section} aria-labelledby="connections-sec-heading">
-                <h2 id="connections-sec-heading" className={styles.sectionTitle}>CONNECTIONS</h2>
-                <div className="py-1.5 px-2 rounded bg-[#141414] border border-white/[0.08] mb-2 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5 min-w-0">
+          {/* CONNECTIONS SUB-VIEW */}
+          {view === 'connections' && (
+            <>
+              <span className={styles.groupLabel}>CONNECTIONS</span>
+              <div className={styles.cardGroup}>
+                <div className={styles.fieldCard}>
+                  <div className="flex items-center gap-3">
                     <SpotifyBrandIcon
-                      className="w-4 h-4 shrink-0"
+                      className="w-6 h-6 shrink-0"
                       fill={isSpotifyConnected ? '#1DB954' : '#737373'}
                     />
-                    <div className="min-w-0">
-                      <div className="text-[13px] font-medium text-neutral-100 flex items-center gap-1.5">
-                        <span>Spotify</span>
-                        <span
-                          className={`inline-block w-1.5 h-1.5 rounded-full ${
-                            isSpotifyConnected ? 'bg-[#1DB954]' : 'bg-neutral-500'
-                          }`}
-                          aria-hidden="true"
-                        />
-                        <span className="text-[11px] font-normal text-neutral-400">
-                          {isSpotifyConnected ? 'Connected' : 'Not connected'}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className={styles.rowTitle}>Spotify</span>
+                        <span className="text-[11px] text-neutral-400">
+                          {isSpotifyConnected ? '· Connected' : '· Not connected'}
                         </span>
                       </div>
-                      <p className="text-[11px] text-neutral-400 m-0 truncate">
+                      <span className={styles.actionMeta}>
                         {isSpotifyConnected
                           ? spotifyAccountSummary
-                          : 'Optional external playback; native GATEKEEP music always stays ready.'}
-                      </p>
+                          : 'Optional external playback; GATEKEEP music works independently.'}
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -542,33 +941,27 @@ export function LoginGateModal() {
                 {!isSpotifyConnected ? (
                   <button
                     type="button"
-                    className={styles.actionRow}
+                    className={styles.listRow}
                     onClick={() => {
                       setOpen(false);
                       openSpotifySetup();
                     }}
                   >
-                    <span>
-                      <span>Connect Spotify</span>
-                      <span className={styles.actionMeta}>Link Spotify playback &amp; playlist import</span>
-                    </span>
-                    <span className={styles.actionRight}>Connect</span>
+                    <span className={styles.rowTitle}>Connect Spotify</span>
+                    <ChevronRight size={16} className="text-[#6e6e73]" />
                   </button>
                 ) : (
                   <>
                     <button
                       type="button"
-                      className={styles.actionRow}
+                      className={styles.listRow}
                       onClick={() => {
                         setOpen(false);
                         openSpotifySetup();
                       }}
                     >
-                      <span>
-                        <span>Spotify playback &amp; device settings</span>
-                        <span className={styles.actionMeta}>Active device status &amp; reconnect guide</span>
-                      </span>
-                      <span className={styles.actionRight}>Open</span>
+                      <span className={styles.rowTitle}>Playback device &amp; setup</span>
+                      <ChevronRight size={16} className="text-[#6e6e73]" />
                     </button>
                     <button
                       type="button"
@@ -578,38 +971,36 @@ export function LoginGateModal() {
                         setMessage('Spotify disconnected. GATEKEEP library remains active.');
                       }}
                     >
-                      <span>
-                        <span>Disconnect Spotify</span>
-                        <span className={styles.actionMeta}>Remove Spotify session without interrupting native music</span>
-                      </span>
-                      <span className={styles.actionRight}>Disconnect</span>
+                      <span>Disconnect Spotify</span>
+                      <ChevronRight size={16} />
                     </button>
                   </>
                 )}
-              </section>
+              </div>
+            </>
+          )}
 
-              {/* 4. LIBRARY */}
-              <section className={styles.section} aria-labelledby="library-sec-heading">
-                <h2 id="library-sec-heading" className={styles.sectionTitle}>LIBRARY</h2>
-                <button type="button" className={styles.row} onClick={library}>
-                  <span>Your Library</span>
-                  <span className={styles.actionRight}>Open</span>
-                </button>
-                <button type="button" className={styles.row} onClick={library}>
-                  <span>Playlists &amp; Import</span>
-                  <span className={styles.actionRight}>Browse</span>
+          {/* LIBRARY & STORAGE SUB-VIEW */}
+          {view === 'library' && (
+            <>
+              <span className={styles.groupLabel}>LIBRARY &amp; BACKUP</span>
+              <div className={styles.cardGroup}>
+                <button type="button" className={styles.listRow} onClick={() => openMusicSection('gatekeep:open-library')}>
+                  <span className={styles.rowTitle}>Your Library</span>
+                  <ChevronRight size={16} className="text-[#6e6e73]" />
                 </button>
                 {user && (
                   <>
                     <button type="button" className={styles.actionRow} onClick={() => run(resumeLibrarySession)}>
-                      <span>Resume saved playback</span>
+                      <span className={styles.rowTitle}>Resume saved playback</span>
                       <span className={styles.actionRight}>Resume</span>
                     </button>
-                    <button type="button" className={styles.actionRow} onClick={() => setView('merge')}>
-                      <span>
-                        <span>Merge guest library</span>
-                        <span className={styles.actionMeta}>Combine browser playlists and likes into your account</span>
+                    <button type="button" className={styles.listRow} onClick={() => setView('merge')}>
+                      <span className={styles.rowTextWrap}>
+                        <span className={styles.rowTitle}>Merge guest library</span>
+                        <span className={styles.actionMeta}>Combine local playlists &amp; likes into your account</span>
                       </span>
+                      <ChevronRight size={16} className="text-[#6e6e73]" />
                     </button>
                     <button
                       type="button"
@@ -621,72 +1012,61 @@ export function LoginGateModal() {
                         setMessage('Library synchronized.');
                       }}
                     >
-                      <span>Sync now</span>
+                      <span className={styles.rowTitle}>Sync now</span>
                       <span className={styles.actionRight}>{lastSyncedAt ? `Last: ${lastSyncedAt}` : status}</span>
                     </button>
                   </>
                 )}
                 <button type="button" className={styles.actionRow} disabled={busy} onClick={() => run(download)}>
-                  <span>
-                    <span>Export library JSON</span>
-                    <span className={styles.actionMeta}>Download a local backup of your playlists</span>
+                  <span className={styles.rowTextWrap}>
+                    <span className={styles.rowTitle}>Export JSON backup</span>
+                    <span className={styles.actionMeta}>Download playlists and library state</span>
                   </span>
+                  <Download size={16} className="text-[#8e8e93]" />
                 </button>
-              </section>
+              </div>
+            </>
+          )}
 
-              {/* 5. SUPPORT */}
-              <section className={styles.section} aria-labelledby="support-sec-heading">
-                <h2 id="support-sec-heading" className={styles.sectionTitle}>SUPPORT</h2>
+          {/* SUPPORT & LEGAL SUB-VIEW */}
+          {view === 'support' && (
+            <>
+              <span className={styles.groupLabel}>SUPPORT</span>
+              <div className={styles.cardGroup}>
                 <button
                   type="button"
-                  className={styles.actionRow}
+                  className={styles.listRow}
                   onClick={() => {
                     setOpen(false);
                     window.dispatchEvent(new Event('gatekeep:open-shortcuts'));
                   }}
                 >
-                  <span>
-                    <span>Keyboard shortcuts</span>
-                    <span className={styles.actionMeta}>Quick keys for themes, playback, search &amp; HUD</span>
+                  <span className={styles.rowLeft}>
+                    <span className={styles.rowIcon}><HelpCircle size={18} /></span>
+                    <span className={styles.rowTitle}>Keyboard shortcuts</span>
                   </span>
-                  <span className={styles.actionRight}>?</span>
+                  <ChevronRight size={16} className="text-[#6e6e73]" />
                 </button>
-                <a className={styles.actionRow} href="/terms" target="_blank" rel="noreferrer">
-                  <span>Terms of Service</span>
-                  <span className={styles.actionRight}>↗</span>
+                <a className={styles.listRow} href="/terms" target="_blank" rel="noreferrer">
+                  <span className={styles.rowTitle}>Terms of Service</span>
+                  <ExternalLink size={15} className="text-[#6e6e73]" />
                 </a>
-                <a className={styles.actionRow} href="/privacy" target="_blank" rel="noreferrer">
-                  <span>Privacy Policy</span>
-                  <span className={styles.actionRight}>↗</span>
+                <a className={styles.listRow} href="/privacy" target="_blank" rel="noreferrer">
+                  <span className={styles.rowTitle}>Privacy Policy</span>
+                  <ExternalLink size={15} className="text-[#6e6e73]" />
                 </a>
-              </section>
-
-              {/* 6. STUDIO (Owner-only: gated cleanly to saumyaparekh937@gmail.com + /api/account/studio) */}
-              {hasOwnerStudio && (
-                <section className={styles.section} aria-labelledby="owner-studio-heading">
-                  <h2 id="owner-studio-heading" className={styles.sectionTitle}>STUDIO · OWNER ONLY</h2>
-                  <button type="button" className={styles.actionRow} onClick={() => setView('studio')}>
-                    <span>
-                      <span>Studio Mixing &amp; Sync Calibration</span>
-                      <span className={styles.actionMeta}>
-                        Private FLOW engine tuning, lyric sync offset &amp; owner tools
-                      </span>
-                    </span>
-                    <span className={styles.actionRight}>Open</span>
-                  </button>
-                </section>
-              )}
+              </div>
             </>
           )}
 
           {/* OWNER-ONLY STUDIO VIEW */}
           {view === 'studio' && hasOwnerStudio && (
             <>
-              <section className={styles.section} aria-labelledby="studio-sync-heading">
-                <h2 id="studio-sync-heading" className={styles.sectionTitle}>LYRIC SYNC CALIBRATION</h2>
-                <div className={styles.studioBox}>
+              <span className={styles.groupLabel}>LYRIC SYNC CALIBRATION</span>
+              <div className={styles.cardGroup}>
+                <div className={styles.fieldCard}>
                   <div className="flex items-center justify-between">
-                    <span className="text-xs text-neutral-300">Offset</span>
+                    <span className="text-xs text-neutral-400">Sync offset</span>
                     <span className="font-mono text-sm font-bold text-white">
                       {syncOffsetMs > 0 ? `+${syncOffsetMs}ms` : `${syncOffsetMs}ms`}
                     </span>
@@ -730,24 +1110,26 @@ export function LoginGateModal() {
                     ))}
                   </div>
                 </div>
-              </section>
+              </div>
 
-              <section className={styles.section} aria-labelledby="studio-flow-heading">
-                <h2 id="studio-flow-heading" className={styles.sectionTitle}>AUTONOMOUS DJ ENGINE</h2>
+              <span className={styles.groupLabel}>AUTONOMOUS DJ FLOW ENGINE</span>
+              <div className={styles.cardGroup}>
                 <button
                   type="button"
                   className={styles.actionRow}
                   aria-pressed={isFlowEnabled}
                   onClick={() => void persistStudioPatch({ flowEnabled: !isFlowEnabled })}
                 >
-                  <span>
-                    <span>Autonomous FLOW mixing</span>
-                    <span className={styles.actionMeta}>Runs automatically for all native listeners</span>
+                  <span className={styles.rowTextWrap}>
+                    <span className={styles.rowTitle}>Autonomous FLOW mixing</span>
+                    <span className={styles.actionMeta}>Automated DJ transitions across GATEKEEP playback</span>
                   </span>
-                  <span className={styles.actionRight}>{isFlowEnabled ? 'ON' : 'OFF'}</span>
+                  <span className={`${styles.pillToggle} ${isFlowEnabled ? styles.pillToggleOn : ''}`} aria-hidden="true">
+                    <span className={styles.pillKnob} />
+                  </span>
                 </button>
 
-                <div className="mt-2 mb-3">
+                <div className={styles.fieldCard}>
                   <span className={styles.fieldLabel}>Owner transition curve override</span>
                   <div className={styles.studioPresetRow}>
                     {STUDIO_PRESET_OPTIONS.map((p) => (
@@ -763,7 +1145,7 @@ export function LoginGateModal() {
                   </div>
                 </div>
 
-                <div className="mb-3">
+                <div className={styles.fieldCard}>
                   <span className={styles.fieldLabel}>Phrase length</span>
                   <div className={styles.studioPresetRow}>
                     {STUDIO_BARS_OPTIONS.map((b) => (
@@ -785,16 +1167,18 @@ export function LoginGateModal() {
                   aria-pressed={flowSmartSkip}
                   onClick={() => void persistStudioPatch({ flowSmartSkip: !flowSmartSkip })}
                 >
-                  <span>
-                    <span>Smart intro / outro skip</span>
-                    <span className={styles.actionMeta}>Trim dead intros &amp; outros around beat drops (10–30s)</span>
+                  <span className={styles.rowTextWrap}>
+                    <span className={styles.rowTitle}>Smart intro / outro skip</span>
+                    <span className={styles.actionMeta}>Trim dead intros &amp; outros around beat drops</span>
                   </span>
-                  <span className={styles.actionRight}>{flowSmartSkip ? 'ON' : 'OFF'}</span>
+                  <span className={`${styles.pillToggle} ${flowSmartSkip ? styles.pillToggleOn : ''}`} aria-hidden="true">
+                    <span className={styles.pillKnob} />
+                  </span>
                 </button>
-              </section>
+              </div>
 
-              <section className={styles.section} aria-labelledby="studio-vault-heading">
-                <h2 id="studio-vault-heading" className={styles.sectionTitle}>VAULT &amp; DIAGNOSTICS</h2>
+              <span className={styles.groupLabel}>OWNER TOOLS</span>
+              <div className={styles.cardGroup}>
                 {canUseVaultLibrary && (
                   <button
                     type="button"
@@ -802,202 +1186,133 @@ export function LoginGateModal() {
                     aria-pressed={isVaultLibraryEnabled}
                     onClick={toggleVaultLibrary}
                   >
-                    <span>
-                      <span>VAULT LIBRARY · Personal Catalog</span>
-                      <span className={styles.actionMeta}>
-                        Switch catalog to analyzed Drive Vault
-                      </span>
+                    <span className={styles.rowTitle}>VAULT LIBRARY · Personal Catalog</span>
+                    <span className={`${styles.pillToggle} ${isVaultLibraryEnabled ? styles.pillToggleOn : ''}`} aria-hidden="true">
+                      <span className={styles.pillKnob} />
                     </span>
-                    <span className={styles.actionRight}>{isVaultLibraryEnabled ? 'ON' : 'OFF'}</span>
-                  </button>
-                )}
-                {canUseTheMoment && (
-                  <button
-                    type="button"
-                    className={styles.actionRow}
-                    onClick={() => {
-                      setOpen(false);
-                      setIsMomentsDrawerOpen(true);
-                    }}
-                  >
-                    <span>
-                      <span>THE MOMENT · Predicted Highlights</span>
-                      <span className={styles.actionMeta}>
-                        10–30s chorus, drop &amp; vocal highlights
-                      </span>
-                    </span>
-                    <span className={styles.actionRight}>Open</span>
                   </button>
                 )}
                 {canUseNexusDiagnostics && (
-                  <button type="button" className={styles.actionRow} onClick={() => setView('nexus')}>
-                    <span>
-                      <span>NEXUS Infrastructure Diagnostics</span>
-                      <span className={styles.actionMeta}>Provider health, latency &amp; library migration audit</span>
-                    </span>
-                    <span className={styles.actionRight}>Open</span>
+                  <button type="button" className={styles.listRow} onClick={() => setView('nexus')}>
+                    <span className={styles.rowTitle}>NEXUS Infrastructure Diagnostics</span>
+                    <ChevronRight size={16} className="text-[#6e6e73]" />
                   </button>
                 )}
-              </section>
+              </div>
             </>
-          )}
-
-          {user && view === 'settings' && (
-            <section className={styles.section} aria-labelledby="acct-heading">
-              <h2 id="acct-heading" className={styles.sectionTitle}>ACCOUNT SESSION &amp; DATA</h2>
-              {leaveWarning && (
-                <p>
-                  Signing out clears this account’s device copy. Sync or export pending changes first.
-                </p>
-              )}
-              <button
-                type="button"
-                className={styles.actionRow}
-                disabled={busy}
-                onClick={() => run(() => signOut(false))}
-              >
-                <span>Sign out</span>
-              </button>
-              {!confirmSignOutAll ? (
-                <button
-                  type="button"
-                  className={styles.actionRow}
-                  disabled={busy}
-                  onClick={() => setConfirmSignOutAll(true)}
-                >
-                  <span>Sign out everywhere</span>
-                </button>
-              ) : (
-                <div className="flex items-center justify-between gap-2 py-2 text-xs text-neutral-300">
-                  <span>Revoke all active sessions?</span>
-                  <span className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      className="px-2.5 py-1 rounded bg-white text-black font-semibold"
-                      disabled={busy}
-                      onClick={() => {
-                        setConfirmSignOutAll(false);
-                        void run(() => signOut(true));
-                      }}
-                    >
-                      Confirm
-                    </button>
-                    <button
-                      type="button"
-                      className="px-2 py-1 text-neutral-400 hover:text-white"
-                      onClick={() => setConfirmSignOutAll(false)}
-                    >
-                      Cancel
-                    </button>
-                  </span>
-                </div>
-              )}
-              <button type="button" className={styles.dangerRow} onClick={() => setView('delete')}>
-                <span>Delete account</span>
-              </button>
-            </section>
           )}
 
           {user && view === 'merge' && (
-            <>
-              <p>
-                Copy this device’s guest playlists, likes and history into your private account.
-                Existing account entries take precedence.
-              </p>
-              <button
-                type="button"
-                className={styles.primary}
-                disabled={busy || status !== 'Synced'}
-                onClick={() =>
-                  run(async () => {
-                    const count = await mergeGuestLibrary();
-                    setView('profile');
-                    setMessage(count + ' library records added.');
-                    retrySync();
-                  })
-                }
-              >
-                Confirm merge
-              </button>
-            </>
+            <div className={styles.cardGroup}>
+              <div className={styles.fieldCard}>
+                <p className="mb-3">
+                  Copy this device’s guest playlists, likes and history into your private account. Existing account entries take precedence.
+                </p>
+                <button
+                  type="button"
+                  className={styles.primary}
+                  disabled={busy || status !== 'Synced'}
+                  onClick={() =>
+                    run(async () => {
+                      const count = await mergeGuestLibrary();
+                      setView('library');
+                      setMessage(count + ' library records added.');
+                      retrySync();
+                    })
+                  }
+                >
+                  Confirm merge
+                </button>
+              </div>
+            </div>
           )}
 
           {user && view === 'delete' && (
-            <>
-              <p>
-                This permanently removes your account and its private library. Sign in again,
-                then type DELETE to confirm.
-              </p>
-              {user.app_metadata.provider === 'email' ? (
-                <p>Sign out and sign in with your password before confirming deletion.</p>
-              ) : (
-                <button type="button" className={styles.row} disabled={busy} onClick={() => run(googleLogin)}>
-                  Verify with Google
+            <div className={styles.cardGroup}>
+              <div className={styles.fieldCard}>
+                <p className="mb-3">
+                  This permanently removes your account and its private library. Sign in again, then type DELETE to confirm.
+                </p>
+                {user.app_metadata.provider === 'email' ? (
+                  <p className="mb-3">Sign out and sign in with your password before confirming deletion.</p>
+                ) : (
+                  <button type="button" className={styles.listRow} disabled={busy} onClick={() => run(googleLogin)}>
+                    <span>Verify with Google</span>
+                    <ChevronRight size={16} className="text-[#6e6e73]" />
+                  </button>
+                )}
+                <input
+                  aria-label="Type DELETE to confirm"
+                  value={confirm}
+                  onChange={(e) => setConfirm(e.target.value)}
+                  autoComplete="off"
+                />
+                <button
+                  type="button"
+                  className={styles.primary}
+                  disabled={busy || confirm !== 'DELETE'}
+                  onClick={() => run(remove)}
+                >
+                  Permanently delete account
                 </button>
-              )}
-              <input
-                aria-label="Type DELETE to confirm"
-                value={confirm}
-                onChange={(e) => setConfirm(e.target.value)}
-                autoComplete="off"
-              />
-              <button
-                type="button"
-                className={styles.primary}
-                disabled={busy || confirm !== 'DELETE'}
-                onClick={() => run(remove)}
-              >
-                Permanently delete account
-              </button>
-            </>
+              </div>
+            </div>
           )}
 
           {user && view === 'nexus' && canUseNexusDiagnostics && <OwnerNexusDiagnosticsPanel />}
 
           {user && status === 'Conflicting edits' && (
-            <>
-              <p>
-                This device and another device changed the library. Export a copy before choosing the
-                version to keep.
-              </p>
-              <button type="button" className={styles.row} onClick={() => run(download)}>
-                Export device copy
+            <div className={styles.cardGroup}>
+              <div className={styles.fieldCard}>
+                <p className="mb-2">
+                  This device and another device changed the library. Export a copy before choosing the version to keep.
+                </p>
+              </div>
+              <button type="button" className={styles.listRow} onClick={() => run(download)}>
+                <span>Export device copy</span>
               </button>
-              <button type="button" className={styles.row} onClick={() => resolveSync('cloud')}>
-                Use cloud version
+              <button type="button" className={styles.listRow} onClick={() => resolveSync('cloud')}>
+                <span>Use cloud version</span>
               </button>
-              <button type="button" className={styles.row} onClick={() => resolveSync('device')}>
-                Keep device version
+              <button type="button" className={styles.listRow} onClick={() => resolveSync('device')}>
+                <span>Keep device version</span>
               </button>
-            </>
+            </div>
           )}
 
           {message && (
-            <p role="status" className="mt-2 text-xs text-lime-300">
+            <p role="status" className="px-2 text-xs text-lime-300">
               {message}
             </p>
           )}
         </div>
 
-        <div className={styles.dialogFooter}>
-          {view !== 'profile' ? (
-            <button
-              type="button"
-              className={styles.backBtn}
-              onClick={() => {
-                setConfirmSignOutAll(false);
-                setView(view === 'nexus' && hasOwnerStudio ? 'studio' : 'profile');
-              }}
-            >
-              ← Back
-            </button>
-          ) : (
-            <span />
-          )}
-          <a className={styles.privacy} href="/privacy" target="_blank" rel="noreferrer">
-            Privacy
-          </a>
-        </div>
+        {/* Bottom search bar matching the reference Settings UI */}
+        {view === 'profile' && (
+          <div className={styles.searchBarWrap}>
+            <div className={styles.searchPill}>
+              <Search size={16} className="shrink-0 text-[#8e8e93]" />
+              <input
+                type="search"
+                aria-label="Search settings"
+                placeholder="Search settings"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className={styles.searchInput}
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  aria-label="Clear settings search"
+                  onClick={() => setSearchQuery('')}
+                  className="text-[#8e8e93] hover:text-white"
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </dialog>
     )
   );

@@ -2,7 +2,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 const CIRCUIT_KEY = '__monochrome_circuit__';
 const FAILURE_THRESHOLD = 10;
-const COOLDOWN_MS = 2 * 24 * 60 * 60 * 1000; // 2 days
+const COOLDOWN_MS = 90_000; // 90s soft cooldown so transient rate-limits never lock out Monochrome for days
 
 interface CircuitState {
   consecutiveFailures: number;

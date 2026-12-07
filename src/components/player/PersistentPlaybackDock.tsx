@@ -11,12 +11,14 @@ import { playMechanicalClick } from '@/lib/soundFx';
 import { DockThumbnailCover } from './DockThumbnailCover';
 import { SpotifyBrandIcon } from '@/components/auth/SpotifyLoginButton';
 import {
+  Archive,
   Play,
   Pause,
   SkipForward,
   SkipBack,
   Maximize2,
   Minimize2,
+  Music,
   X,
   ListMusic,
   Disc3,
@@ -291,6 +293,7 @@ export function PersistentPlaybackDock() {
   const durationSec = Math.floor(durationMs / 1000);
   const visualizerMode = usePlayerStore((s) => s.visualizerMode);
   const isHudVisible = usePlayerStore((s) => s.isHudVisible);
+  const isHudDimmed = usePlayerStore((s) => s.isHudDimmed);
   const mode = usePlayerStore((s) => s.mode);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const isBuffering = usePlayerStore((s) => s.isBuffering);
@@ -489,8 +492,51 @@ export function PersistentPlaybackDock() {
   return (
     <>
       <div
-        className="fixed inset-x-0 z-30 pointer-events-none flex justify-center transition-all duration-500 ease-out bottom-4 sm:bottom-6"
+        className="fixed inset-x-0 z-30 pointer-events-none flex flex-col items-center gap-1.5 transition-all duration-500 ease-out bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:bottom-6"
       >
+        {/* Mobile-only sleek compact two-section pill anchored directly above the dock */}
+        {isHudVisible && (
+          <nav
+            aria-label="Mobile navigation"
+            className={`sm:hidden pointer-events-auto inline-flex items-center h-9 rounded-full bg-[#090B10]/85 backdrop-blur-xl border border-white/12 shadow-[0_6px_20px_rgba(0,0,0,0.55)] winter-frost-subtle p-0.5 gap-0.5 transition-all duration-500 ease-out ${
+              isHudDimmed ? 'opacity-20 hover:opacity-100 focus-within:opacity-100 translate-y-1' : 'opacity-100 translate-y-0'
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('light');
+                usePlayerStore.getState().setIsSearchDrawerOpen(true);
+              }}
+              className="h-full px-3.5 rounded-l-full rounded-r-md flex items-center gap-1.5 text-[10px] font-mono font-semibold uppercase tracking-[0.14em] text-neutral-100 active:bg-white/10 transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-white/40"
+              title="GATEKEEP Music Library"
+              aria-label="GATEKEEP Music Library"
+              aria-haspopup="dialog"
+            >
+              <Music size={12} strokeWidth={1.8} className="shrink-0" />
+              <span>Music</span>
+            </button>
+
+            <span aria-hidden="true" className="w-px h-3.5 bg-white/15 shrink-0" />
+
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('light');
+                playMechanicalClick();
+                window.dispatchEvent(new Event('gatekeep:open-vault'));
+              }}
+              className="h-full px-3.5 rounded-r-full rounded-l-md flex items-center gap-1.5 text-[10px] font-mono font-semibold uppercase tracking-[0.14em] text-[#F28B99] bg-[#8F1D2C]/15 active:bg-[#8F1D2C]/35 transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-white/40"
+              aria-label="Unreleased Archive"
+              title="Unreleased Collection"
+              aria-haspopup="dialog"
+            >
+              <Archive size={12} strokeWidth={1.8} className="shrink-0" />
+              <span>Unreleased</span>
+            </button>
+          </nav>
+        )}
+
       <motion.aside
         className="relative w-[calc(100%-1.5rem)] max-w-[640px] flex justify-center pointer-events-none select-none"
         aria-label="Playback dock"

@@ -28,6 +28,8 @@ const welcomeSrc = fs.readFileSync(path.join(root, 'src/components/player/Spotif
 const upNextSrc = fs.readFileSync(path.join(root, 'src/components/player/UpNextBento.tsx'), 'utf8');
 const queueDrawerSrc = fs.readFileSync(path.join(root, 'src/components/player/QueueDrawer.tsx'), 'utf8');
 const profileSrc = fs.readFileSync(path.join(root, 'src/components/modals/LoginGateModal.tsx'), 'utf8');
+const searchRouteSrc = fs.readFileSync(path.join(root, 'src/app/api/catalog/search/route.ts'), 'utf8');
+const libStoreSrc = fs.readFileSync(path.join(root, 'src/stores/useLibraryStore.ts'), 'utf8');
 const pageSrc = fs.readFileSync(path.join(root, 'src/app/page.tsx'), 'utf8');
 
 suite('Tier 1 (F97): UI Refinement, Zero-Control DJ Engine, Adaptive HUD & Owner Studio Security', () => {
@@ -172,7 +174,10 @@ suite('Tier 1 (F97): UI Refinement, Zero-Control DJ Engine, Adaptive HUD & Owner
     expect(controlBarSrc).not.toContain('Hide snow');
     expect(controlBarSrc).toContain('>Unreleased<');
     expect(controlBarSrc).toContain('>Music<');
-    expect(controlBarSrc).toContain('Mobile navigation');
+    expect(dockSrc).toContain('Mobile navigation');
+    expect(searchRouteSrc).toContain("requestedSource === 'monochrome'");
+    expect(searchRouteSrc).toContain('searchMonochromeHifiMirrors');
+    expect(libStoreSrc).toContain("source: 'monochrome'");
 
     expect(upNextSrc).toContain('Open Play Queue');
     expect(queueDrawerSrc).toContain('confirmClear');

@@ -105,7 +105,7 @@ export const SearchDiscoveryDrawer = memo(function SearchDiscoveryDrawer({ isOpe
     window.setTimeout(() => {
       const current = usePlayerStore.getState();
       if (current.mode !== 'demo' || current.currentTrack.id !== track.id) return;
-      const source = current.isVaultLibraryEnabled || track.provider === 'vault' ? 'vault' : undefined;
+      const source = current.isVaultLibraryEnabled || track.provider === 'vault' ? 'vault' : 'monochrome';
       void Promise.all(terms.map((term, i) => catalog.search({ query: term, limit: i ? 8 : 12, source }, true)))
         .then((results) => {
           const state = usePlayerStore.getState();

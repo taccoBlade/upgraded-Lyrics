@@ -299,7 +299,12 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
           search: async (opts) => {
             const useVault = usePlayerStore.getState().isVaultLibraryEnabled;
             const [primaryRes, vaultRes] = await Promise.all([
-              monochrome.search({ query: opts.query, limit: opts.limit, signal: opts.signal }),
+              monochrome.search({
+                query: opts.query,
+                limit: opts.limit,
+                source: 'monochrome',
+                signal: opts.signal,
+              }),
               useVault
                 ? monochrome
                     .search({
@@ -313,7 +318,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
             ]);
             if (!vaultRes || vaultRes.tracks.length === 0) return primaryRes;
             const seen = new Set<string>();
-            const merged = [...vaultRes.tracks, ...primaryRes.tracks].filter((t) => {
+            const merged = [...primaryRes.tracks, ...vaultRes.tracks].filter((t) => {
               if (seen.has(t.id)) return false;
               seen.add(t.id);
               return true;
@@ -459,7 +464,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
       // Match tracks using the live GATEKEEP catalog (Monochrome + optional Vault)
       const matcher = new CatalogMatcher(createLiveCatalogProvider());
       const matchedTracks = matchRecordings ? await matcher.matchAll(rawPlaylist.tracks, {
-        concurrency: 3,
+        concurrency: 2,
         signal: controller.signal,
         onProgress: (prog) => {
           if (!controller.signal.aborted) set({ importProgress: prog });

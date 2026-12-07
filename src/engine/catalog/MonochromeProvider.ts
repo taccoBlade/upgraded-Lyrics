@@ -57,7 +57,7 @@ export class MonochromeProvider implements ICatalogProvider {
 
     const limit = query.limit ?? 20;
     const offset = query.offset ?? 0;
-    const sourceMode = query.source === 'vault' ? 'vault' : 'auto';
+    const sourceMode = query.source === 'vault' ? 'vault' : query.source === 'monochrome' ? 'monochrome' : 'auto';
     const rawQuery = (query.query || '').trim();
     // Default to 'top' (or 'all' in explicit Vault library browse) if query is blank
     const searchTerm = rawQuery || (sourceMode === 'vault' ? 'all' : 'top');
@@ -74,7 +74,7 @@ export class MonochromeProvider implements ICatalogProvider {
     const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const url =
       this.searchPath === '/api/catalog/search'
-        ? `${this.searchPath}?q=${encodeURIComponent(searchTerm)}&limit=${limit}&offset=${offset}${sourceMode === 'vault' ? '&source=vault' : ''}`
+        ? `${this.searchPath}?q=${encodeURIComponent(searchTerm)}&limit=${limit}&offset=${offset}${sourceMode !== 'auto' ? `&source=${sourceMode}` : ''}`
         : `${this.searchPath}?q=${encodeURIComponent(searchTerm)}`;
 
     try {

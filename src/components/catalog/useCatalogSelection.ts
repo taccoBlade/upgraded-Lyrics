@@ -78,7 +78,7 @@ export function useCatalogSelection(open: boolean, query: string, presetIndex: n
             {
               query: term,
               limit: vaultActive ? 36 : query ? 24 : 8,
-              source: vaultActive ? 'vault' : undefined,
+              source: vaultActive ? 'vault' : 'monochrome',
               signal,
             },
             true
@@ -141,7 +141,7 @@ export function useCatalogSelection(open: boolean, query: string, presetIndex: n
         query: query || 'all',
         offset: selection.tracks.length,
         limit: vaultActive ? 36 : 24,
-        source: vaultActive ? 'vault' : undefined,
+        source: vaultActive ? 'vault' : 'monochrome',
         signal,
       }, true);
       if (!signal.aborted) {

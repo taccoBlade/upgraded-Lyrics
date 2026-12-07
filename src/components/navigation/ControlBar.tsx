@@ -51,12 +51,10 @@ export function ControlBar() {
   const nextTrack = usePlayerStore((s) => s.nextTrack);
   const prevTrack = usePlayerStore((s) => s.prevTrack);
   const mode = usePlayerStore((s) => s.mode);
-  const currentTrack = usePlayerStore((s) => s.currentTrack);
   const isHudVisible = usePlayerStore((s) => s.isHudVisible);
   const isHudDimmed = usePlayerStore((s) => s.isHudDimmed);
   const toggleSearchDrawer = usePlayerStore((s) => s.toggleSearchDrawer);
   const toggleOledProtocol = usePlayerStore((s) => s.toggleOledProtocol);
-  const hasSelectedTrack = Boolean(currentTrack?.title && (mode === 'demo' ? currentTrack.audioSrc : currentTrack.spotifyUri));
 
   // Theme unlocking
   const isThemeUnlocked = useThemeUnlockStore((s) => s.isThemeUnlocked);
@@ -203,12 +201,15 @@ export function ControlBar() {
     window.addEventListener('mousedown', handleClickOutside);
     window.addEventListener('keydown', handleKeyDown);
     const handleOpenShortcutsEvent = () => setIsShortcutsOpen(true);
+    const handleOpenVaultEvent = () => setIsVaultOpen(true);
     window.addEventListener('gatekeep:open-shortcuts', handleOpenShortcutsEvent);
+    window.addEventListener('gatekeep:open-vault', handleOpenVaultEvent);
 
     return () => {
       window.removeEventListener('mousedown', handleClickOutside);
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('gatekeep:open-shortcuts', handleOpenShortcutsEvent);
+      window.removeEventListener('gatekeep:open-vault', handleOpenVaultEvent);
     };
   }, [
     toggleHud,
@@ -389,61 +390,6 @@ export function ControlBar() {
 
       {/* Floating Bottom-Right Minimal Bento Up Next (Desktop) */}
       <UpNextBento />
-
-      {/* Mobile-only Compact Centered Two-Section Capsule immediately above the Audio Controller */}
-      <div
-        className={`fixed inset-x-0 z-30 flex sm:hidden justify-center pointer-events-none transition-all duration-500 ease-out ${
-          hasSelectedTrack
-            ? 'bottom-[calc(7.65rem+env(safe-area-inset-bottom,0px))]'
-            : 'bottom-[calc(5.15rem+env(safe-area-inset-bottom,0px))]'
-        } ${
-          isHudVisible
-            ? isHudDimmed
-              ? 'opacity-25 hover:opacity-100 focus-within:opacity-100 translate-y-0 scale-100'
-              : 'opacity-100 translate-y-0 scale-100'
-            : 'opacity-0 translate-y-2 scale-95'
-        }`}
-      >
-        <nav
-          aria-label="Mobile navigation"
-          className={`pointer-events-auto inline-flex items-center min-h-[44px] h-[44px] rounded-full bg-[#090B10]/85 backdrop-blur-xl border border-white/15 shadow-[0_8px_28px_rgba(0,0,0,0.6)] winter-frost-subtle p-1 gap-0.5 ${
-            isHudVisible ? '' : 'pointer-events-none'
-          }`}
-        >
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic('light');
-              toggleSearchDrawer();
-            }}
-            className="h-full min-w-[44px] px-4 rounded-l-full rounded-r-lg flex items-center gap-1.5 text-[11px] font-mono font-semibold uppercase tracking-[0.14em] text-neutral-100 active:bg-white/10 transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-white/40"
-            title="GATEKEEP Music Library"
-            aria-label="GATEKEEP Music Library"
-            aria-haspopup="dialog"
-          >
-            <Music size={13} strokeWidth={1.7} className="shrink-0" />
-            <span>Music</span>
-          </button>
-
-          <span aria-hidden="true" className="w-px h-4 bg-white/15 shrink-0" />
-
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic('light');
-              playMechanicalClick();
-              setIsVaultOpen(true);
-            }}
-            className="h-full min-w-[44px] px-4 rounded-r-full rounded-l-lg flex items-center gap-1.5 text-[11px] font-mono font-semibold uppercase tracking-[0.14em] text-[#F28B99] bg-[#8F1D2C]/15 active:bg-[#8F1D2C]/35 transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-white/40"
-            aria-label="Unreleased Archive"
-            title="Unreleased Collection"
-            aria-haspopup="dialog"
-          >
-            <Archive size={13} strokeWidth={1.7} className="shrink-0" />
-            <span>Unreleased</span>
-          </button>
-        </nav>
-      </div>
 
       {/* Keyboard Shortcuts Overlay Modal */}
       <KeyboardShortcutOverlay
