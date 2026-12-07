@@ -232,7 +232,7 @@ export async function findExactAudiusFallback(
 
 /**
  * Resolves fast compressed CORS-enabled streams (JioSaavn 320/160 kbps AAC)
- * immediately without waiting on slow/offline mirrors, falling back to mirrors only if needed.
+ * immediately without blocking on offline mirrors, falling back to HiFi mirrors & Audius if needed.
  */
 export async function findAlternateStreamFallback(
   track: { title: string; artist: string; durationMs?: number },
@@ -245,5 +245,8 @@ export async function findAlternateStreamFallback(
 
   const mirrorUrl = await findMonochromeMirrorFallback(track, signal);
   if (mirrorUrl) return { url: mirrorUrl, expectedCORS: false };
+
+  const audiusUrl = await findExactAudiusFallback(track, signal).catch(() => null);
+  if (audiusUrl) return { url: audiusUrl, expectedCORS: true };
   return null;
 }

@@ -441,6 +441,10 @@ export function PersistentPlaybackDock() {
       openSetupModal();
       return;
     }
+    if (!spotify.isPremium) {
+      spotify.openNoDeviceModal();
+      return;
+    }
     try {
       const q = encodeURIComponent(`${currentTrack.title} ${currentTrack.artist}`.trim());
       const res = await fetch(`https://api.spotify.com/v1/search?q=${q}&type=track&limit=1`, {
@@ -451,8 +455,8 @@ export function PersistentPlaybackDock() {
         const hit = data?.tracks?.items?.[0];
         if (hit?.id) {
           setPlaybackError(null);
-          await spotify.fetchAndPlayItem('track', hit.id);
-          return;
+          const started = await spotify.fetchAndPlayItem('track', hit.id);
+          if (started) return;
         }
       }
     } catch {
@@ -720,15 +724,18 @@ export function PersistentPlaybackDock() {
                             {playbackError && mode === 'demo' ? (
                               <span className="text-neutral-300 flex items-center gap-2" role="status">
                                 <span title={playbackError} className="truncate">{playbackError}</span>
-                                {isAuthenticated && (
-                                  <button
-                                    type="button"
-                                    onClick={handlePlayOnSpotifyFallback}
-                                    className="shrink-0 underline underline-offset-2 text-white hover:text-neutral-200 cursor-pointer"
-                                  >
-                                    Play on Spotify
-                                  </button>
-                                )}
+                                <button
+                                  type="button"
+                                  onClick={handlePlayOnSpotifyFallback}
+                                  className="shrink-0 underline underline-offset-2 text-white hover:text-emerald-300 cursor-pointer"
+                                  title={
+                                    isAuthenticated
+                                      ? 'Open Spotify to play this track'
+                                      : 'Add Spotify Client ID (Spotify Premium required)'
+                                  }
+                                >
+                                  {isAuthenticated ? 'Play on Spotify' : 'Spotify (Premium)'}
+                                </button>
                               </span>
                             ) : isBuffering && mode === 'demo' ? (
                               <span className="text-neutral-300" role="status">Loading audio…</span>

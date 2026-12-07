@@ -112,6 +112,17 @@ export function SpotifySetupModal({ isOpen, onClose }: { isOpen: boolean; onClos
           className={'border-t-2 py-2 text-left text-xs ' + (step === i ? 'border-emerald-400 text-emerald-300' : 'border-white/15 text-neutral-400')}>{i + 1}. {name}</button>)}
       </nav>}
       <div ref={body} className="min-h-0 space-y-4 overflow-y-auto px-5 py-5 text-sm leading-relaxed text-neutral-300">
+        {!authenticated && (
+          <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-100">
+            <p className="font-semibold text-amber-300 m-0">
+              Spotify Client ID Required · Spotify Premium Only
+            </p>
+            <p className="mt-1 text-neutral-200 leading-relaxed m-0">
+              Add your own Spotify Client ID to enable external Spotify playback. Direct Spotify control requires a{' '}
+              <strong className="text-white">Spotify Premium</strong> account — free listeners can stream any song natively in GATEKEEP without adding a Client ID.
+            </p>
+          </div>
+        )}
         {authenticated ? <>
           <p>Your Spotify account is connected to GATEKEEP.</p>
           <div className="flex flex-col items-start gap-3 pt-1">
@@ -122,8 +133,8 @@ export function SpotifySetupModal({ isOpen, onClose }: { isOpen: boolean; onClos
             </div>
           </div>
         </> : step === 0 ? <>
-          <h3 className="text-xl font-semibold text-white">Create your Spotify app</h3>
-          <p>This one-time setup gives you a Client ID so Gatekeep can follow your music. Use the Spotify Premium account you listen with.</p>
+          <h3 className="text-xl font-semibold text-white">Add a Spotify Client ID (Premium only)</h3>
+          <p>To stream directly from Spotify, create a free Spotify app to get your personal Client ID. This feature requires a <strong className="text-white">Spotify Premium</strong> account.</p>
           <a className={primary} href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener noreferrer">Open Spotify dashboard <ExternalLink size={15}/></a>
           <p>In the new tab, sign in and choose <strong>Create app</strong>. Keep both tabs open. When you see the App name field, come back here.</p>
           <Example image="step-1" label="Where is Create app?" />
@@ -138,8 +149,8 @@ export function SpotifySetupModal({ isOpen, onClose }: { isOpen: boolean; onClos
           <Example image="step-3-after" label="What does an added redirect address look like?" />
           <Example image="step-4" label="Where are the terms and Save button?" />
         </> : <>
-          <h3 className="text-xl font-semibold text-white">Bring your Client ID back here</h3>
-          <p>In the Spotify dashboard, open <strong>Gatekeep → Settings → Basic Information</strong>. Copy the value labeled <strong>Client ID</strong>. Leave Client secret hidden.</p>
+          <h3 className="text-xl font-semibold text-white">Add your Spotify Client ID</h3>
+          <p>In the Spotify dashboard, open <strong>Gatekeep → Settings → Basic Information</strong> and paste your <strong>Client ID</strong> below (Spotify Premium accounts only).</p>
           <form id="spotify-connect" onSubmit={e => { e.preventDefault(); void connect(); }}>
             <label htmlFor="spotify-id" className="block font-semibold text-white">Client ID</label>
             <input id="spotify-id" value={id} onChange={e => { setId(e.target.value); setError(''); }} autoComplete="off" spellCheck={false} autoCapitalize="none" aria-invalid={Boolean(error)} aria-describedby="spotify-id-help"
@@ -153,7 +164,7 @@ export function SpotifySetupModal({ isOpen, onClose }: { isOpen: boolean; onClos
       <footer className={`flex shrink-0 items-center gap-2 border-t border-white/10 px-5 py-3 ${authenticated ? 'justify-end' : 'justify-between'}`}>
         {authenticated ? <button className={primary} onClick={onClose}>Done</button> : <>
           {step > 0 ? <button className={secondary} onClick={() => go(step - 1)}>Back</button> :
-            <button className={secondary} onClick={() => { const player = usePlayerStore.getState(); player.selectDemoTrack(0); player.setVisualizerMode('constellation'); onClose(); }}>Try demo</button>}
+            <button className={secondary} onClick={() => { onClose(); usePlayerStore.getState().setIsSearchDrawerOpen(true); }}>Browse GATEKEEP Library</button>}
           {step < 2 ? <button className={primary} onClick={() => go(step + 1)}>{step === 0 ? 'I see the form' : 'I saved the app'} <ArrowRight size={15}/></button> :
             <button form="spotify-connect" type="submit" className={primary} disabled={busy}>{busy ? 'Opening Spotify…' : 'Continue to Spotify'} <ArrowRight size={15}/></button>}
         </>}

@@ -592,7 +592,17 @@ export function AudioController() {
           return;
         }
 
-        // If playback stayed stuck at 0:00 past 5s, resolve through NEXUS first before legacy fallbacks
+        // Wait once when Monochrome FLAC has actively started handshaking/buffering instead of aborting cold connections early
+        const isMonochromeConnecting =
+          (latest.currentTrack.audioSrc || routedSrcRef.current).startsWith('https://tracks.monochrome.st') &&
+          ((active?.readyState ?? 0) >= 1 || active?.networkState === 2);
+        if (isMonochromeConnecting && retryAttemptRef.current === 0) {
+          retryAttemptRef.current = 1;
+          armZeroStallWatchdog(trackId, requestId);
+          return;
+        }
+
+        // If playback stayed stuck at 0:00, resolve through NEXUS or alternate mirrors first before surfacing an error
         if (!audiusFallbackTriedRef.current && latest.currentTrack.title && qTrack?.provider !== 'audius' && qTrack?.provider !== 'demo') {
           audiusFallbackTriedRef.current = true;
           fallbackInFlightRef.current = true;
@@ -631,16 +641,19 @@ export function AudioController() {
                 return;
               }
               if (alt) {
+                compressedFallbackActiveRef.current = true;
                 await recoverStreamUrl(alt.url, alt.expectedCORS, trackId, requestId, 0);
+                return;
+              }
+              const primaryFallbackSrc = after.currentTrack.audioSrc || routedSrcRef.current;
+              if (primaryFallbackSrc && retryAttemptRef.current < 2) {
+                retryAttemptRef.current += 1;
+                await recoverStreamUrl(primaryFallbackSrc, retryAttemptRef.current === 1, trackId, requestId, 0);
                 return;
               }
               after.setIsBuffering(false);
               after.setIsPlaying(false);
-              after.setPlaybackError(
-                !nexusRes.ok
-                  ? nexusRes.message
-                  : 'Upstream catalog temporarily unavailable — track preserved safely.'
-              );
+              after.setPlaybackError('Audio stream temporarily unavailable — tap Play to retry or switch to Spotify.');
             } finally {
               if (routeRequestIdRef.current === requestId) {
                 fallbackInFlightRef.current = false;
@@ -651,10 +664,10 @@ export function AudioController() {
         }
 
         const primarySrc = latest.currentTrack.audioSrc || routedSrcRef.current;
-        if (!retryTimerRef.current && primarySrc && retryAttemptRef.current === 0) {
-          retryAttemptRef.current = 1;
+        if (!retryTimerRef.current && primarySrc && retryAttemptRef.current < 2) {
+          retryAttemptRef.current += 1;
           latest.setIsBuffering(true);
-          void recoverStreamUrl(primarySrc, false, trackId, requestId, 0);
+          void recoverStreamUrl(primarySrc, true, trackId, requestId, 0);
         }
       }, timeoutMs);
     },
@@ -742,16 +755,26 @@ export function AudioController() {
             }
           );
           if (routeRequestIdRef.current !== requestId) return;
-          if (!resolved.ok) {
-            const latest = usePlayerStore.getState();
-            latest.setIsBuffering(false);
-            latest.setIsPlaying(false);
-            latest.setPlaybackError(resolved.message);
-            return;
+          if (resolved.ok) {
+            resolvedSrc = resolved.stream.streamUrl;
+            resolvedCORS = resolved.stream.requiresCORS;
+            routedSrcRef.current = resolvedSrc;
+          } else {
+            const alt = curTrack.title
+              ? await findAlternateStreamFallback(
+                  { title: curTrack.title, artist: curTrack.artist, durationMs: storeSnapshot.durationMs || 0 },
+                  undefined,
+                  { bitrate: getPreferredCompressedBitrate() }
+                ).catch(() => null)
+              : null;
+            if (routeRequestIdRef.current !== requestId) return;
+            if (alt) {
+              compressedFallbackActiveRef.current = true;
+              resolvedSrc = alt.url;
+              resolvedCORS = alt.expectedCORS;
+              routedSrcRef.current = resolvedSrc;
+            }
           }
-          resolvedSrc = resolved.stream.streamUrl;
-          resolvedCORS = resolved.stream.requiresCORS;
-          routedSrcRef.current = resolvedSrc;
         } else if (
           rawSrc.startsWith('https://tracks.monochrome.st') &&
           currentTrack.title &&
@@ -1834,7 +1857,7 @@ export function AudioController() {
       const isMonochromePrimary = primarySrc.startsWith('https://tracks.monochrome.st');
       // Guard dead Monochrome origins with NEXUS circuit breaker while retaining transient backoff contract
       const retryDelays = isMonochromePrimary
-        ? (getNexusRuntime().healthMonitor.canAttempt('monochrome') ? [1200, 2500, 4500, 8000] : [])
+        ? (getNexusRuntime().healthMonitor.canAttempt('monochrome') ? [800, 1800, 3500] : [])
         : resumePos > 2
           ? [800]
           : [];
@@ -1856,13 +1879,13 @@ export function AudioController() {
           ) {
             return;
           }
-          void playRecovered(primarySrc, false);
+          void playRecovered(primarySrc, retryAttemptRef.current <= 2);
         }, delayMs);
         return true;
       };
 
-      // Single fast attempt recovers momentary glitches without downgrading source
-      if (retryAttemptRef.current < Math.min(1, retryDelays.length)) {
+      // Quick retry recovers cold TLS / transient 429 glitches automatically on first click
+      if (retryAttemptRef.current < Math.min(2, retryDelays.length)) {
         if (schedulePrimaryRetry(retryAttemptRef.current)) return;
       }
 

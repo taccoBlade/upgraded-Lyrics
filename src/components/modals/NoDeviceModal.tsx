@@ -10,6 +10,7 @@ import { playMechanicalClick, playModeWhoosh } from '@/lib/soundFx';
 
 export function NoDeviceModal() {
   const isNoDeviceModalOpen = useSpotifyStore((s) => s.isNoDeviceModalOpen);
+  const isPremium = useSpotifyStore((s) => s.isPremium);
   const closeNoDeviceModal = useSpotifyStore((s) => s.closeNoDeviceModal);
   const pollCurrentlyPlaying = useSpotifyStore((s) => s.pollCurrentlyPlaying);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
@@ -102,13 +103,15 @@ export function NoDeviceModal() {
             </div>
 
             <span className="text-[10px] font-mono uppercase tracking-widest text-emerald-400 font-bold mb-1">
-              SPOTIFY CONNECT
+              {isPremium === false ? 'SPOTIFY PREMIUM REQUIRED' : 'OPEN SPOTIFY'}
             </span>
             <h3 className="text-xl font-bold tracking-tight text-white mb-1.5">
-              Ready When You Are
+              {isPremium === false ? 'Spotify Premium Account Required' : 'Open Spotify to start playing'}
             </h3>
             <p className="text-xs text-neutral-300 leading-relaxed max-w-sm mb-4">
-              Whenever you&apos;re ready, play any track on Spotify to experience your music with synchronized lyrics and reactive visuals.
+              {isPremium === false
+                ? 'Direct playback control via Spotify works only with a Spotify Premium subscription. Free Spotify users can keep playing natively through GATEKEEP anytime.'
+                : 'Spotify is not open or active on any device right now. Open the Spotify app or Web Player, then switch back here and playback will sync automatically.'}
             </p>
           </div>
 
@@ -142,20 +145,22 @@ export function NoDeviceModal() {
           )}
 
           {/* Step Guide Banner */}
-          <div className="mb-5 p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 space-y-1.5 font-mono text-[11px]">
-            <div className="flex items-center gap-2 text-emerald-300 font-bold">
-              <span className="w-4 h-4 rounded-full bg-emerald-500 text-black flex items-center justify-center text-[9px] font-black">
-                1
-              </span>
-              <span>Start playing music in Spotify</span>
+          {isPremium !== false && (
+            <div className="mb-5 p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 space-y-1.5 font-mono text-[11px]">
+              <div className="flex items-center gap-2 text-emerald-300 font-bold">
+                <span className="w-4 h-4 rounded-full bg-emerald-500 text-black flex items-center justify-center text-[9px] font-black">
+                  1
+                </span>
+                <span>Open Spotify on this device or another active speaker</span>
+              </div>
+              <div className="flex items-center gap-2 text-neutral-300">
+                <span className="w-4 h-4 rounded-full bg-white/20 text-white flex items-center justify-center text-[9px] font-black">
+                  2
+                </span>
+                <span>Switch back here — or tap Check Again once Spotify is open</span>
+              </div>
             </div>
-            <div className="flex items-center gap-2 text-neutral-300">
-              <span className="w-4 h-4 rounded-full bg-white/20 text-white flex items-center justify-center text-[9px] font-black">
-                2
-              </span>
-              <span>Switch back here — your visualizer will begin automatically</span>
-            </div>
-          </div>
+          )}
 
           {/* Platform-Aware Actions */}
           <div className="space-y-2.5">
@@ -200,10 +205,22 @@ export function NoDeviceModal() {
             )}
           </div>
 
-          {/* Listening radar indicator */}
-          <div className="flex items-center justify-center gap-2 mt-4 text-[11px] font-mono text-neutral-400">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping inline-block" />
-            <span>Waiting for your music to begin…</span>
+          {/* Listening radar indicator & quick re-check */}
+          <div className="flex items-center justify-between gap-2 mt-4 text-[11px] font-mono text-neutral-400">
+            <span className="flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping inline-block" />
+              <span>{isPremium === false ? 'Spotify Premium required' : 'Waiting for Spotify to open…'}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('light');
+                void pollCurrentlyPlaying();
+              }}
+              className="text-emerald-300 hover:text-white underline underline-offset-4 cursor-pointer"
+            >
+              Check Again
+            </button>
           </div>
         </motion.div>
       </div>

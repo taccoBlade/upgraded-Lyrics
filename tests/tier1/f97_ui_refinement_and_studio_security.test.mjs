@@ -30,6 +30,9 @@ const queueDrawerSrc = fs.readFileSync(path.join(root, 'src/components/player/Qu
 const profileSrc = fs.readFileSync(path.join(root, 'src/components/modals/LoginGateModal.tsx'), 'utf8');
 const searchRouteSrc = fs.readFileSync(path.join(root, 'src/app/api/catalog/search/route.ts'), 'utf8');
 const libStoreSrc = fs.readFileSync(path.join(root, 'src/stores/useLibraryStore.ts'), 'utf8');
+const streamFallbackSrc = fs.readFileSync(path.join(root, 'src/engine/catalog/streamFallback.ts'), 'utf8');
+const noDeviceSrc = fs.readFileSync(path.join(root, 'src/components/modals/NoDeviceModal.tsx'), 'utf8');
+const setupModalSrc = fs.readFileSync(path.join(root, 'src/components/player/SpotifySetupModal.tsx'), 'utf8');
 const pageSrc = fs.readFileSync(path.join(root, 'src/app/page.tsx'), 'utf8');
 
 suite('Tier 1 (F97): UI Refinement, Zero-Control DJ Engine, Adaptive HUD & Owner Studio Security', () => {
@@ -249,5 +252,11 @@ suite('Tier 1 (F97): UI Refinement, Zero-Control DJ Engine, Adaptive HUD & Owner
     expect(usePlayerStore.getState().isHudDimmed).toBe(true);
     usePlayerStore.getState().setIsHudVisible(true);
     expect(usePlayerStore.getState().isHudDimmed).toBe(false);
+    expect(audioCtrlSrc).toContain('isMonochromeConnecting');
+    expect(streamFallbackSrc).toContain('findExactAudiusFallback');
+    expect(noDeviceSrc).toContain('Open Spotify to start playing');
+    expect(noDeviceSrc).toContain('Spotify Premium Account Required');
+    expect(setupModalSrc).toContain('Spotify Client ID Required · Spotify Premium Only');
+    expect(setupModalSrc).toContain('Add your Spotify Client ID');
   });
 });
