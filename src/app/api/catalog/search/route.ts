@@ -223,80 +223,41 @@ export async function GET(request: Request) {
       return await searchVaultCatalog(rawQuery, offset, limit);
     }
 
-    const url = new URL('https://tracks.monochrome.st/search');
-    url.searchParams.set('q', rawQuery);
-    try {
-      let upstream = await fetch(url, {
-        headers: { Accept: 'application/json' },
-        redirect: 'error',
-        cache: 'no-store',
-        signal: AbortSignal.any([request.signal, AbortSignal.timeout(6500)]),
-      });
-      if (upstream.status === 429) {
-        await new Promise((r) => setTimeout(r, 350));
-        upstream = await fetch(url, {
+    // The Monochrome web client tries unified catalog search, then its default API.
+    for (const base of ['https://search-api.monochrome.st/catalog', 'https://search-api.monochrome.st/default']) {
+      const url = new URL(base + '/search');
+      url.searchParams.set('q', rawQuery);
+      try {
+        const upstream = await fetch(url, {
           headers: { Accept: 'application/json' },
-          redirect: 'error',
           cache: 'no-store',
-          signal: AbortSignal.any([request.signal, AbortSignal.timeout(6500)]),
+          signal: AbortSignal.any([request.signal, AbortSignal.timeout(8000)]),
         });
-      }
-      if (upstream.status === 429) {
-        runtime.healthMonitor.recordFailure('monochrome', { category: 'rate_limited', retryAfterMs: 60_000 });
-        const mirrorTracks = await searchMonochromeHifiMirrors(rawQuery, request.signal);
-        if (mirrorTracks.length > 0) {
-          return Response.json({
-            tracks: filterAndRankTracks(mirrorTracks, rawQuery),
-            releases: [],
-            source: 'monochrome',
-          });
-        }
-        return forceMonochrome
-          ? Response.json({ tracks: [], releases: [], source: 'monochrome' })
-          : await searchVaultCatalog(rawQuery, offset, limit);
-      }
-      if (!upstream.ok) {
-        runtime.healthMonitor.recordFailure('monochrome', { category: 'upstream_down', message: `HTTP ${upstream.status}` });
-        const mirrorTracks = await searchMonochromeHifiMirrors(rawQuery, request.signal);
-        if (mirrorTracks.length > 0) {
-          return Response.json({
-            tracks: filterAndRankTracks(mirrorTracks, rawQuery),
-            releases: [],
-            source: 'monochrome',
-          });
-        }
-        await recordMonochromeFailure();
-        return forceMonochrome
-          ? Response.json({ tracks: [], releases: [], source: 'monochrome' })
-          : await searchVaultCatalog(rawQuery, offset, limit);
-      }
-      const { tracks, releases } = await upstream.json();
-      if (!Array.isArray(tracks)) {
-        runtime.healthMonitor.recordFailure('monochrome', { category: 'upstream_down', message: 'Invalid search response' });
-        await recordMonochromeFailure();
-        return forceMonochrome
-          ? Response.json({ tracks: [], releases: [], source: 'monochrome' })
-          : await searchVaultCatalog(rawQuery, offset, limit);
-      }
-      const cleanTracks = filterAndRankTracks(tracks, rawQuery);
-      runtime.healthMonitor.recordSuccess('monochrome');
-      await recordMonochromeSuccess();
-      return Response.json({ tracks: cleanTracks, releases: Array.isArray(releases) ? releases : [], source: 'monochrome' });
-    } catch {
-      runtime.healthMonitor.recordFailure('monochrome', { category: 'transient_timeout', message: 'Upstream search failed' });
-      const mirrorTracks = await searchMonochromeHifiMirrors(rawQuery, request.signal);
-      if (mirrorTracks.length > 0) {
+        if (!upstream.ok) continue;
+        const { tracks, releases } = await upstream.json();
+        if (!Array.isArray(tracks)) continue;
+        runtime.healthMonitor.recordSuccess('monochrome');
+        await recordMonochromeSuccess();
         return Response.json({
-          tracks: filterAndRankTracks(mirrorTracks, rawQuery),
-          releases: [],
+          tracks: filterAndRankTracks(tracks, rawQuery),
+          releases: Array.isArray(releases) ? releases : [],
           source: 'monochrome',
         });
+      } catch {
+        request.signal.throwIfAborted();
       }
-      await recordMonochromeFailure();
-      return forceMonochrome
-        ? Response.json({ tracks: [], releases: [], source: 'monochrome' })
-        : await searchVaultCatalog(rawQuery, offset, limit);
     }
+    const mirrorTracks = await searchMonochromeHifiMirrors(rawQuery, request.signal);
+    request.signal.throwIfAborted();
+    if (mirrorTracks.length) {
+      runtime.healthMonitor.recordSuccess('monochrome');
+      await recordMonochromeSuccess();
+      return Response.json({ tracks: filterAndRankTracks(mirrorTracks, rawQuery), releases: [], source: 'monochrome' });
+    }
+    runtime.healthMonitor.recordFailure('monochrome', { category: 'upstream_down', message: 'Catalog search failed' });
+    await recordMonochromeFailure();
+    if (!forceMonochrome) return await searchVaultCatalog(rawQuery, offset, limit);
+    return Response.json({ error: 'Monochrome catalog unavailable.' }, { status: 502 });
   } catch {
     return Response.json({ error: 'Catalog unavailable.', providerStatus: 'UNAVAILABLE' }, { status: 502 });
   }

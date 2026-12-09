@@ -79,6 +79,7 @@ export class MonochromeProvider implements ICatalogProvider {
 
     try {
       const res = await fetch(url, { signal: query.signal, headers: this.searchPath === '/api/catalog/search' ? await (await import('../../lib/account/client')).musicRequestHeaders() : undefined });
+      if (res.status === 401) throw new Error('Sign in to access the music library.');
       if (res.status === 429) {
         throw new ProviderQuotaExceededError(this.id, 60);
       }

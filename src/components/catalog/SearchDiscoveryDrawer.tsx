@@ -52,7 +52,7 @@ export const SearchDiscoveryDrawer = memo(function SearchDiscoveryDrawer({ isOpe
   const vaultActive = canUseVaultLibrary && isVaultLibraryEnabled;
   const catalogTab = tab === 'Discover' || tab === 'Tracks' || tab === 'Albums' || tab === 'Search';
   const selection = useCatalogSelection(visible && catalogTab, query.trim(), preset);
-  const { tracks, albums, local, loading } = selection;
+  const { tracks, albums, error, loading } = selection;
   const featured = tracks[0];
   useEffect(() => {
     if (visible && !useLibraryStore.getState().isInitialized) void useLibraryStore.getState().initLibrary();
@@ -191,8 +191,8 @@ export const SearchDiscoveryDrawer = memo(function SearchDiscoveryDrawer({ isOpe
       <div ref={body} className={styles.body}>
         <div key={tab} className={styles.page}>
           {catalogTab && loading && <p className={tab === 'Discover' ? styles.loadingFeature : styles.status} role="status">Loading recordings…</p>}
-          {catalogTab && !loading && local && <div className={styles.notice} role="status">
-            <span>{tracks.length ? 'Online catalog unavailable. Showing bundled previews.' : 'The online catalog could not be reached. Retry to search again.'}</span>
+          {catalogTab && !loading && error && <div className={styles.notice} role="status">
+            <span>{error}</span>
             <button type="button" onClick={selection.retry}>Retry</button>
           </div>}
           {tab === 'Discover' && <>
@@ -201,7 +201,7 @@ export const SearchDiscoveryDrawer = memo(function SearchDiscoveryDrawer({ isOpe
               <div className={styles.featureText}>
                 {featured.albumArt && <img className={styles.atmosphere} src={featured.albumArt} alt="" aria-hidden="true" />}
                 <div className={styles.featureContent}>
-                  <p className={styles.caption}>{local ? 'Featured preview' : presets[preset].name}</p>
+                  <p className={styles.caption}>{presets[preset].name}</p>
                   <h2>{featured.title}</h2><p className={styles.byline}>{featured.artist}</p>
                   {featured.album && <p className={styles.release}>{featured.album}</p>}
                   <div className={styles.featureActions}>
@@ -212,16 +212,16 @@ export const SearchDiscoveryDrawer = memo(function SearchDiscoveryDrawer({ isOpe
                 </div>
               </div>
             </section>}
-            <section><div className={styles.sectionHead}><h2>{local ? 'Local collection' : vaultActive ? 'Vault catalog' : presets[preset].name}</h2>
+            <section><div className={styles.sectionHead}><h2>{vaultActive ? 'Vault catalog' : presets[preset].name}</h2>
               <div className="flex items-center gap-4">
                 {tracks.length > 0 && <button type="button" onClick={playAllPreset}>Play playlist <Play size={12} fill="currentColor" /></button>}
                 {tracks.length > 7 && <button type="button" onClick={() => navigate('Tracks')}>All tracks <ArrowRight size={14} /></button>}
               </div>
             </div>
-            {!local && !vaultActive && <nav className={styles.presets} aria-label="Discovery categories" onKeyDown={focusAdjacent}>{presets.map((p, i) =>
+            {!vaultActive && <nav className={styles.presets} aria-label="Discovery categories" onKeyDown={focusAdjacent}>{presets.map((p, i) =>
               <button type="button" key={p.name} aria-pressed={i === preset} onClick={() => setPreset(i)}>{p.name}</button>)}</nav>}
             {rows(tracks.slice(0, 7))}
-            {!loading && !tracks.length && <p className={styles.status}>No recordings in this selection.</p>}
+            {!loading && !error && !tracks.length && <p className={styles.status}>No recordings in this selection.</p>}
             </section>
             {albums.length > 0 && <section><div className={styles.sectionHead}><h2>Album selections</h2>
               <button type="button" onClick={() => navigate('Albums')}>All albums <ArrowRight size={14} /></button>
@@ -232,14 +232,14 @@ export const SearchDiscoveryDrawer = memo(function SearchDiscoveryDrawer({ isOpe
           </>}
           {(tab === 'Search' || tab === 'Tracks') && <>
             <div className={styles.sectionHead}><h2>{tab === 'Search' ? query.trim() ? 'Search results' : 'Browse tracks' : 'Tracks'}</h2>
-              {!loading && (!local || tracks.length > 0) && <small>{selection.total} recordings</small>}</div>
+              {!loading && !error && <small>{selection.total} recordings</small>}</div>
             {rows(tracks)}
-            {!loading && !local && !tracks.length && <p className={styles.status}>No matching tracks. Try another title or artist.</p>}
+            {!loading && !error && !tracks.length && <p className={styles.status}>No matching tracks. Try another title or artist.</p>}
             {tracks.length < selection.total && <button className={styles.load} type="button"
               onClick={selection.loadMore} disabled={selection.paging}>{selection.paging ? 'Loading…' : selection.pageError ? 'Retry loading tracks' : 'More tracks'}</button>}
           </>}
           {tab === 'Albums' && <><div className={styles.sectionHead}><h2>Albums</h2></div>
-            {albumGrid(albums.length)}{!loading && !albums.length && <p className={styles.status}>No albums in this selection.</p>}</>}
+            {albumGrid(albums.length)}{!loading && !error && !albums.length && <p className={styles.status}>No albums in this selection.</p>}</>}
           {tab === 'Artists' && <><div className={styles.sectionHead}><h2>Artist spotlight</h2></div>{artistList(artists.length)}</>}
           {tab === 'Queue' && <><div className={styles.sectionHead}><h2>Play queue</h2><small>{queue.length} tracks</small></div>
             {rows(queue.slice(0, queueLimit))}

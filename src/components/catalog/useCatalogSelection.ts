@@ -43,10 +43,10 @@ interface Selection {
   tracks: readonly GatekeepTrack[];
   albums: MonochromeRelease[];
   total: number;
-  local: boolean;
+  error: string | null;
 }
 
-const empty: Selection = { tracks: [], albums: [], total: 0, local: false };
+const empty: Selection = { tracks: [], albums: [], total: 0, error: null };
 
 export function useCatalogSelection(open: boolean, query: string, presetIndex: number) {
   const [selection, setSelection] = useState(empty);
@@ -86,12 +86,10 @@ export function useCatalogSelection(open: boolean, query: string, presetIndex: n
         )
       );
       if (signal.aborted) return;
-      const found: Array<{ tracks: readonly GatekeepTrack[]; total: number; availabilityStatus?: string }> =
-        monoResults.flatMap((r) => (r.status === 'fulfilled' && r.value.tracks.length > 0 ? [r.value] : []));
-      const usedNexusFallback = false;
-      const hasOfflineBanner = false;
+      const found = monoResults.flatMap(r => r.status === 'fulfilled' ? [r.value] : []);
       if (!found.length) {
-        setSelection({ tracks: [], albums: [], total: 0, local: false });
+        const denied = monoResults.some(r => r.status === 'rejected' && r.reason?.message === 'Sign in to access the music library.');
+        setSelection({ ...empty, error: denied ? 'Sign in to access the music library.' : 'The online catalog could not be reached.' });
       } else {
         const mixed = new Map<string, GatekeepTrack>();
         const longest = Math.max(...found.map((r) => r.tracks.length));
@@ -101,27 +99,24 @@ export function useCatalogSelection(open: boolean, query: string, presetIndex: n
             if (track && !mixed.has(track.id)) mixed.set(track.id, track);
           }
         }
-        const sortedReleases = usedNexusFallback
-          ? []
-          : terms
-              .flatMap((term) => catalog.getCachedReleases(term))
-              .sort((a, b) => {
-                const da = a.releaseDate ? Date.parse(a.releaseDate) || 0 : 0;
-                const db = b.releaseDate ? Date.parse(b.releaseDate) || 0 : 0;
-                return db - da;
-              });
+        const sortedReleases = terms
+          .flatMap((term, index) => monoResults[index].status === 'fulfilled' ? catalog.getCachedReleases(term) : [])
+          .sort((a, b) => {
+            const da = a.releaseDate ? Date.parse(a.releaseDate) || 0 : 0;
+            const db = b.releaseDate ? Date.parse(b.releaseDate) || 0 : 0;
+            return db - da;
+          });
         const albums = new Map<string, MonochromeRelease>();
         for (const rel of sortedReleases) {
           if (!albums.has(rel.id)) albums.set(rel.id, rel);
           if (!query && !vaultActive && albums.size >= 16) break;
         }
-        const onlyDemoHits = [...mixed.values()].every((t) => t.provider === 'demo');
         const singleSource = Boolean(query || vaultActive);
         setSelection({
           tracks: singleSource ? found[0].tracks : [...mixed.values()],
           albums: [...albums.values()],
           total: singleSource ? found[0].total : mixed.size,
-          local: onlyDemoHits && hasOfflineBanner,
+          error: null,
         });
       }
       setLoading(false);
