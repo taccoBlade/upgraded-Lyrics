@@ -555,6 +555,13 @@ export function AudioController() {
           return;
         }
 
+        // Metadata lookup and routing have their own timeouts. Let the selected
+        // audio element start loading before measuring a zero-progress stall.
+        if (isRoutingRef.current) {
+          armZeroStallWatchdog(trackId, requestId);
+          return;
+        }
+
         const qTrack = latest.queue.find((t) => t.id === trackId);
         const vaultTrack = isVaultTrackSource(qTrack?.provider, trackId, latest.currentTrack.audioSrc || routedSrcRef.current);
 
@@ -652,7 +659,7 @@ export function AudioController() {
                 await recoverStreamUrl(alt.url, alt.expectedCORS, trackId, requestId, 0);
                 return;
               }
-              const primaryFallbackSrc = after.currentTrack.audioSrc || routedSrcRef.current;
+              const primaryFallbackSrc = routedSrcRef.current || after.currentTrack.audioSrc;
               if (primaryFallbackSrc && retryAttemptRef.current < 2) {
                 retryAttemptRef.current += 1;
                 armZeroStallWatchdog(trackId, requestId);
@@ -671,7 +678,7 @@ export function AudioController() {
           return;
         }
 
-        const primarySrc = latest.currentTrack.audioSrc || routedSrcRef.current;
+        const primarySrc = routedSrcRef.current || latest.currentTrack.audioSrc;
         if (!retryTimerRef.current && primarySrc && retryAttemptRef.current < 2) {
           retryAttemptRef.current += 1;
           latest.setIsBuffering(true);
@@ -1010,14 +1017,10 @@ export function AudioController() {
             setAudioAnalysisStatus(core.state.analysisAvailable, core.state.degradationReason);
           }
 
-          let targetAudio = core?.getActiveElement() ?? activeAudio;
+          const targetAudio = core?.getActiveElement() ?? activeAudio;
           if (!targetAudio.src) return;
           const latestBeforeLoad = usePlayerStore.getState();
-          if (
-            targetAudio.error ||
-            latestBeforeLoad.playbackError ||
-            (latestBeforeLoad.currentTrack.audioSrc && routedSrcRef.current !== latestBeforeLoad.currentTrack.audioSrc)
-          ) {
+          if (targetAudio.error || latestBeforeLoad.playbackError) {
             retryAttemptRef.current = 0;
             audiusFallbackTriedRef.current = false;
             fallbackIdxRef.current = 0;
@@ -1026,19 +1029,9 @@ export function AudioController() {
               pendingResumeSecRef.current = resumeSec;
             }
             setIsBuffering(true);
-            const primarySrc = latestBeforeLoad.currentTrack.audioSrc;
-            let reloadedSameSrc = targetAudio.src === primarySrc;
-            if (core && primarySrc && routedSrcRef.current !== primarySrc) {
-              const prevEl = core.getActiveElement();
-              const prevSrc = prevEl?.src;
-              routedSrcRef.current = primarySrc;
-              const qTrack = latestBeforeLoad.queue.find((t) => t.id === latestBeforeLoad.currentTrack.id);
-              await core.routeStream(primarySrc, qTrack?.stream?.requiresCORS ?? true);
-              if (routeRequestIdRef.current !== requestId) return;
-              targetAudio = core.getActiveElement() ?? targetAudio;
-              reloadedSameSrc = prevEl === targetAudio && prevSrc === primarySrc;
-            }
-            if (reloadedSameSrc && typeof targetAudio.load === 'function') targetAudio.load();
+            // A routed alternate is the active source for this recording.
+            // Reloading it keeps retry and resume on the selected media element.
+            targetAudio.load();
           }
           try {
             await targetAudio.play();
@@ -1811,7 +1804,7 @@ export function AudioController() {
         return;
       }
 
-      const primarySrc = state.currentTrack.audioSrc || routedSrcRef.current;
+      const primarySrc = routedSrcRef.current || state.currentTrack.audioSrc || '';
       const isVault = isVaultTrackSource(qTrack?.provider, trackIdAtError, primarySrc);
       if (isVault) {
         const mediaErrCode = audio.error?.code;

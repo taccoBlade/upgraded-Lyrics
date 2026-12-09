@@ -236,7 +236,7 @@ export async function searchJioSaavnDirectStream(
     const res = await fetch(url, {
       headers: { Accept: 'application/json' },
       cache: 'no-store',
-      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(4000)]) : AbortSignal.timeout(4000),
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000),
     });
     if (!res.ok) return null;
     const json = await res.json();

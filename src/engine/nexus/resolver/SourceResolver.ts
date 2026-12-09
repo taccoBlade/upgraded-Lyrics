@@ -217,7 +217,7 @@ export class SourceResolver {
       reasonCode: 'PROVIDER_UNAVAILABLE',
       message:
         track.provider === 'monochrome'
-          ? 'Upstream Monochrome catalog is unavailable — your track and playlists remain safely preserved.'
+          ? 'No playable stream found for this recording.'
           : 'No authorized streaming provider could resolve this track right now.',
       attempts,
       providerStates,

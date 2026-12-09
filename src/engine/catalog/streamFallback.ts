@@ -188,7 +188,7 @@ export async function findExactJioSaavnFallback(
     const headers = await (await import('../../lib/account/client')).musicRequestHeaders();
     const res = await fetch(`/api/catalog/fallback-stream?${params.toString()}`, {
       headers,
-      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(4000)]) : AbortSignal.timeout(4000),
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(12000)]) : AbortSignal.timeout(12000),
     });
     if (!res.ok) return null;
     const data = await res.json();
