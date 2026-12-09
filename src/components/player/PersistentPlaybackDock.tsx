@@ -298,6 +298,7 @@ export function PersistentPlaybackDock() {
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const isBuffering = usePlayerStore((s) => s.isBuffering);
   const playbackError = usePlayerStore((s) => s.playbackError);
+  const monochromeTrackId = playbackError && /^monochrome:([0-9]+)$/.exec(currentTrack.id)?.[1];
   const setPlaybackError = usePlayerStore((s) => s.setPlaybackError);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
   const nextTrack = usePlayerStore((s) => s.nextTrack);
@@ -741,18 +742,29 @@ export function PersistentPlaybackDock() {
                             {playbackError && mode === 'demo' ? (
                               <span className="text-neutral-300 flex items-center gap-2" role="status">
                                 <span title={playbackError} className="truncate">{playbackError}</span>
-                                <button
-                                  type="button"
-                                  onClick={handlePlayOnSpotifyFallback}
-                                  className="shrink-0 underline underline-offset-2 text-white hover:text-emerald-300 cursor-pointer"
-                                  title={
-                                    isAuthenticated
-                                      ? 'Open Spotify to play this track'
-                                      : 'Add Spotify Client ID (Spotify Premium required)'
-                                  }
-                                >
-                                  {isAuthenticated ? 'Play on Spotify' : 'Spotify (Premium)'}
-                                </button>
+                                {monochromeTrackId ? (
+                                  <a
+                                    href={`https://monochrome.st/track/tracks/${monochromeTrackId}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="shrink-0 underline underline-offset-2 text-white hover:text-emerald-300"
+                                  >
+                                    Open in Monochrome
+                                  </a>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={handlePlayOnSpotifyFallback}
+                                    className="shrink-0 underline underline-offset-2 text-white hover:text-emerald-300 cursor-pointer"
+                                    title={
+                                      isAuthenticated
+                                        ? 'Open Spotify to play this track'
+                                        : 'Add Spotify Client ID (Spotify Premium required)'
+                                    }
+                                  >
+                                    {isAuthenticated ? 'Play on Spotify' : 'Spotify (Premium)'}
+                                  </button>
+                                )}
                               </span>
                             ) : isBuffering && mode === 'demo' ? (
                               <span className="text-neutral-300" role="status">Loading audio…</span>
