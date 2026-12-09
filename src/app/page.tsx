@@ -60,7 +60,7 @@ function PlayerHome({ owner }: { owner: string }) {
         usePlayerStore.getState().setIsSnowVisible(false);
       }
       usePlayerStore.setState({
-        isVaultLibraryEnabled: canUseVaultLibrary && localStorage.getItem('gatekeep_vault_library_v1') !== '0',
+        isVaultLibraryEnabled: canUseVaultLibrary,
       });
     } catch {
       // Ignore storage access failures

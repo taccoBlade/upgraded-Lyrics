@@ -1,5 +1,4 @@
 import { requireAccount } from '@/lib/account/requireAccount';
-import { requireOwner } from '@/lib/account/requireOwner';
 import { getSupabaseAdmin } from '@/lib/vault/supabaseAdmin';
 import { appendSignedVaultMediaParams } from '@/lib/vault/mediaToken';
 import { getNexusRuntime } from '@/engine/nexus';
@@ -197,13 +196,8 @@ export async function GET(request: Request) {
   const forceVault = requestedSource === 'vault';
   const forceMonochrome = requestedSource === 'monochrome';
 
-  if (forceVault) {
-    const ownerDenied = await requireOwner(request);
-    if (ownerDenied) return ownerDenied;
-  } else {
-    const denied = await requireAccount(request);
-    if (denied) return denied;
-  }
+  const denied = await requireAccount(request);
+  if (denied) return denied;
 
   const rawQuery = urlObj.searchParams.get('q')?.trim() ?? (forceVault ? 'all' : '');
   if ((!forceVault && !rawQuery) || rawQuery.length > 256) {

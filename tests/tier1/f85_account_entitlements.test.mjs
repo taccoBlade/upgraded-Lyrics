@@ -71,16 +71,16 @@ suite('Tier 1 (F85): Account Feature Entitlements, AXIOM/EUPHONIA Hidden Worlds 
     expect(profileCss).not.toContain('width: calc(100% + 16px)');
   });
 
-  test('Only saumyaparekh937@gmail.com holds access to vaultLibrary toggle just like theMoment', () => {
+  test('Signed-in accounts can use the Vault library while owner tools remain restricted', () => {
     expect(hasAccountFeatureAccess('saumyaparekh937@gmail.com', 'vaultLibrary')).toBe(true);
     expect(hasAccountFeatureAccess('  SaumyaParekh937@GMAIL.com ', 'vaultLibrary')).toBe(true);
-    expect(hasAccountFeatureAccess('another.user@gmail.com', 'vaultLibrary')).toBe(false);
+    expect(hasAccountFeatureAccess('another.user@gmail.com', 'vaultLibrary')).toBe(true);
     expect(hasAccountFeatureAccess(null, 'vaultLibrary')).toBe(false);
 
     const prev = useIdentity.getState().user;
     try {
       useIdentity.setState({ user: { id: 'guest', email: 'guest@example.com' } });
-      expect(isFeatureEntitledForCurrentIdentity('vaultLibrary')).toBe(false);
+      expect(isFeatureEntitledForCurrentIdentity('vaultLibrary')).toBe(true);
 
       useIdentity.setState({ user: { id: 'owner', email: 'saumyaparekh937@gmail.com' } });
       expect(isFeatureEntitledForCurrentIdentity('vaultLibrary')).toBe(true);

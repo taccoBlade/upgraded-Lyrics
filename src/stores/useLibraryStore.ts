@@ -298,32 +298,13 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
           capabilities: monochrome.capabilities,
           search: async (opts) => {
             const useVault = usePlayerStore.getState().isVaultLibraryEnabled;
-            const [primaryRes, vaultRes] = await Promise.all([
-              monochrome.search({
-                query: opts.query,
-                limit: opts.limit,
-                source: 'monochrome',
-                signal: opts.signal,
-              }),
-              useVault
-                ? monochrome
-                    .search({
-                      query: opts.query,
-                      limit: opts.limit,
-                      source: 'vault',
-                      signal: opts.signal,
-                    })
-                    .catch(() => null)
-                : Promise.resolve(null),
-            ]);
-            if (!vaultRes || vaultRes.tracks.length === 0) return primaryRes;
-            const seen = new Set<string>();
-            const merged = [...primaryRes.tracks, ...vaultRes.tracks].filter((t) => {
-              if (seen.has(t.id)) return false;
-              seen.add(t.id);
-              return true;
+            return monochrome.search({
+              query: opts.query,
+              limit: opts.limit,
+              source: useVault ? 'vault' : 'monochrome',
+              signal: opts.signal,
             });
-            return { ...primaryRes, tracks: merged, total: merged.length };
+
           },
           getTrack: (id) => monochrome.getTrack(id),
           resolveStream: (track) => monochrome.resolveStream(track),

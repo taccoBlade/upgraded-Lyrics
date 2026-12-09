@@ -15,7 +15,6 @@ const OWNER_ALLOWLIST = new Set(['saumyaparekh937@gmail.com']);
 const FEATURE_EMAIL_ALLOWLIST: Partial<Record<AccountFeature, ReadonlySet<string>>> = {
   theMoment: OWNER_ALLOWLIST,
   nexusDiagnostics: OWNER_ALLOWLIST,
-  vaultLibrary: OWNER_ALLOWLIST,
   djFlowConsole: OWNER_ALLOWLIST,
 };
 
@@ -28,6 +27,7 @@ export function hasAccountFeatureAccess(
   feature: AccountFeature
 ): boolean {
   const allowlist = FEATURE_EMAIL_ALLOWLIST[feature];
+  if (feature === 'vaultLibrary') return typeof email === 'string' && email.trim().length > 0;
   if (!allowlist) return true;
   if (typeof email !== 'string') return false;
   const normalized = email.trim().toLowerCase();
