@@ -54,7 +54,10 @@ export async function googleLogin() {
   if (error || !data.url) throw new Error('Google sign-in is unavailable. Try again.');
   const { captureRedirectPlayback } = await import('./redirectPlayback');
   captureRedirectPlayback();
-  window.location.assign(data.url);
+  const android = (window as Window & { GatekeepAndroidSignIn?: { postMessage(message: string): void } })
+    .GatekeepAndroidSignIn;
+  if (android) android.postMessage(data.url);
+  else window.location.assign(data.url);
 }
 
 export async function musicRequestHeaders(): Promise<HeadersInit> {

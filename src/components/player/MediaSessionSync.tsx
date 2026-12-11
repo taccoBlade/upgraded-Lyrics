@@ -9,9 +9,20 @@ export function MediaSessionSync() {
   const managerRef = useRef<MediaSessionManager | null>(null);
 
   const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const mode = usePlayerStore((s) => s.mode);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const currentSec = usePlayerStore((s) => Math.floor(s.currentTimeMs / 1000));
   const durationMs = usePlayerStore((s) => s.durationMs);
+
+  useEffect(() => {
+    const bridge = (window as Window & { GatekeepAndroidPlayback?: { postMessage(message: string): void } })
+      .GatekeepAndroidPlayback;
+    bridge?.postMessage(JSON.stringify({
+      playing: mode === 'demo' && isPlaying && Boolean(currentTrack.title),
+      title: currentTrack.title,
+      artist: currentTrack.artist,
+    }));
+  }, [currentTrack.title, currentTrack.artist, isPlaying, mode]);
 
   useEffect(() => {
     if (!isPlaying) return;
@@ -27,7 +38,15 @@ export function MediaSessionSync() {
     const manager = new MediaSessionManager();
     managerRef.current = manager;
 
-    if (!manager.isSupported()) return;
+    const pause = () => {
+      const state = usePlayerStore.getState();
+      if (state.mode === 'spotify') {
+        useSpotifyStore.getState().executePlaybackCommand('pause');
+      } else {
+        state.setIsPlaying(false);
+      }
+    };
+    window.addEventListener('gatekeep-android-pause', pause);
 
     manager.setActionHandlers({
       play: () => {
@@ -38,14 +57,7 @@ export function MediaSessionSync() {
           state.setIsPlaying(true);
         }
       },
-      pause: () => {
-        const state = usePlayerStore.getState();
-        if (state.mode === 'spotify') {
-          useSpotifyStore.getState().executePlaybackCommand('pause');
-        } else {
-          state.setIsPlaying(false);
-        }
-      },
+      pause,
       seekto: (details) => {
         if (details.seekTime !== undefined) {
           usePlayerStore.getState().seekTo(details.seekTime * 1000);
@@ -71,6 +83,7 @@ export function MediaSessionSync() {
     });
 
     return () => {
+      window.removeEventListener('gatekeep-android-pause', pause);
       manager.dispose();
     };
   }, []);
