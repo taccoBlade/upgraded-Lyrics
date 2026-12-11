@@ -10,7 +10,6 @@ import { useSpotifyStore } from '@/stores/useSpotifyStore';
 import { ControlBar } from '@/components/navigation/ControlBar';
 import { KineticLyrics } from '@/components/visualizer/KineticLyrics';
 import { YouTubeMusicPlayer } from '@/components/player/YouTubeMusicPlayer';
-import { TrialLyrics } from '@/components/player/TrialLyrics';
 import { youtubeVideoId } from '@/lib/youtubeMusic';
 import { hasMusicTrial } from '@/lib/account/musicTrial';
 import { AudioController } from '@/components/player/AudioController';
@@ -110,7 +109,7 @@ function PlayerHome({ owner }: { owner: string }) {
           } sm:pb-24 pointer-events-none transition-all duration-700 ease-out`}
         >
           <div className="w-full h-full flex items-center justify-center pointer-events-auto">
-            {!isMomentsDrawerOpen && (trial ? <TrialLyrics><KineticLyrics showModeSwitcher={false} /></TrialLyrics> : <KineticLyrics showModeSwitcher={false} />)}
+            {!isMomentsDrawerOpen && <KineticLyrics showModeSwitcher={false} />}
           </div>
         </section>
 

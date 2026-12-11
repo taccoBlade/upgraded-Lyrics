@@ -9,9 +9,14 @@ export async function GET(request: Request) {
   if (denied) return denied;
   const params = new URL(request.url).searchParams;
   const play = params.get('play');
-  if (play !== null) return videoIdPattern.test(play)
-    ? Response.json({ videoId: play }, { headers: { 'Cache-Control': 'private, no-store' } })
-    : Response.json({ error: 'Invalid recording.' }, { status: 400 });
+  if (play !== null) {
+    if (!videoIdPattern.test(play)) return Response.json({ error: 'Invalid recording.' }, { status: 400 });
+    const token = request.headers.get('authorization')?.match(/^Bearer (.+)$/i)?.[1];
+    if (!token) return Response.json({ error: 'Music session required.' }, { status: 401 });
+    const response = Response.json({ videoId: play }, { headers: { 'Cache-Control': 'private, no-store' } });
+    response.headers.set('Set-Cookie', `music_trial_token=${token}; Max-Age=3600; Path=/api/music/stream; HttpOnly; SameSite=Strict${new URL(request.url).protocol === 'https:' ? '; Secure' : ''}`);
+    return response;
+  }
   const q = params.get('q'), browse = params.get('browse'), radio = params.get('radio');
   if ((q !== null && (!q.trim() || q.length > 256)) || (radio !== null && !videoIdPattern.test(radio))
     || (browse !== null && !/^(MPRE|VL)[\w-]{1,150}$/.test(browse))

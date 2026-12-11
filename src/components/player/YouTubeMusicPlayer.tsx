@@ -6,56 +6,26 @@ import { musicRequestHeaders } from '@/lib/account/client';
 import { SyncCore } from '@/engine/sync';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 
-type YouTubeWindow = Window & { YT?: typeof YT; onYouTubeIframeAPIReady?: () => void };
-let apiReady: Promise<typeof YT> | undefined;
-
-function playerApi() {
-  const win = window as YouTubeWindow;
-  if (win.YT?.Player) return Promise.resolve(win.YT);
-  if (apiReady) return apiReady;
-  apiReady = new Promise<typeof YT>((resolve, reject) => {
-    const script = document.createElement('script');
-    const previous = win.onYouTubeIframeAPIReady;
-    const fail = () => {
-      clearTimeout(timer);
-      win.onYouTubeIframeAPIReady = previous;
-      script.remove();
-      apiReady = undefined;
-      reject(new Error('Could not load the YouTube player.'));
-    };
-    const timer = window.setTimeout(fail, 15000);
-    win.onYouTubeIframeAPIReady = () => {
-      clearTimeout(timer);
-      win.onYouTubeIframeAPIReady = previous;
-      resolve(win.YT!);
-      previous?.();
-    };
-    script.onerror = fail;
-    script.src = 'https://www.youtube.com/iframe_api';
-    document.head.appendChild(script);
-  });
-  return apiReady;
-}
-
 const silence = { bass: 0, mid: 0, treble: 0, overall: 0, analysisAvailable: false } as const;
 
+// The existing dock is the only playback UI; this element supplies audio and timing.
 export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
-  const host = useRef<HTMLDivElement>(null);
+  const host = useRef<HTMLAudioElement>(null);
   const [attempt, setAttempt] = useState(0);
+
   useEffect(() => {
-    const mount = host.current!;
-    const node = document.createElement('div');
-    mount.replaceChildren(node);
+    const audio = host.current!;
     const store = usePlayerStore;
-    const active = () => !disposed && store.getState().currentTrack.id === 'ytmusic:' + videoId && store.getState().mode === 'demo';
-    let disposed = false, ready = false, failed = false;
-    let player: YT.Player | undefined;
+    let disposed = false, started = false, failed = false;
     let frame = 0, frameIndex = 0, previousTime = performance.now(), clock = 0, lastBridge = 0;
+    const controller = new AbortController();
     const sync = new SyncCore();
     const initial = store.getState();
     sync.loadLyrics(initial.lyrics, initial.durationMs);
     sync.setSyncOffsetMs(initial.syncOffsetMs);
     initial.setAudioAnalysisStatus(false, 'UNSUPPORTED');
+    const active = () => !disposed && store.getState().currentTrack.id === 'ytmusic:' + videoId && store.getState().mode === 'demo';
+
     function fail(message: string) {
       if (!active()) return;
       failed = true;
@@ -63,100 +33,107 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
     }
     function updateVolume() {
       const s = store.getState();
-      player?.setVolume(Math.round(s.volume * 100));
-      if (s.isMuted) player?.mute(); else player?.unMute();
+      audio.volume = s.volume;
+      audio.muted = s.isMuted;
     }
     function applySeek() {
       const s = store.getState();
-      if (s.seekTarget === null) return;
-      player?.seekTo(s.seekTarget / 1000, true);
-      s.clearSeekTarget();
+      if (s.seekTarget === null || audio.readyState < 1) return;
+      try { audio.currentTime = Math.max(0, s.seekTarget / 1000); s.clearSeekTarget(); } catch { /* Retry when metadata arrives. */ }
+    }
+    function play() {
+      if (!started || failed || !active()) return;
+      void audio.play().catch(error => {
+        if (!active()) return;
+        if (error?.name === 'NotAllowedError') {
+          store.setState({ isPlaying: false, isBuffering: false, isAutoplayBlocked: true });
+        } else if (error?.name !== 'AbortError') fail('This recording could not start. Press Play to retry.');
+      });
     }
     function tick(now: number) {
-      if (!active() || !player || !ready) return;
+      if (!active()) return;
       const s = store.getState();
-      const time = Math.round(player.getCurrentTime() * 1000) || 0;
+      const time = Math.round(audio.currentTime * 1000) || 0;
       const delta = clampDeltaTime(now - previousTime);
       previousTime = now;
       if (s.isPlaying && !s.isBuffering) clock += delta;
-      getSharedFrameBus().broadcast({ timeMs: time, pulse: silence, sync: sync.resolveWordSyncState(time, sync.findActiveLineIndex(time)),
-        deltaTimeMs: delta, clockTimeMs: clock, frameIndex: ++frameIndex, isPlaying: s.isPlaying });
+      getSharedFrameBus().broadcast({
+        timeMs: time, pulse: silence, sync: sync.resolveWordSyncState(time, sync.findActiveLineIndex(time)),
+        deltaTimeMs: delta, clockTimeMs: clock, frameIndex: ++frameIndex, isPlaying: s.isPlaying,
+      });
       if (now - lastBridge >= 90) {
         lastBridge = now;
         if (time !== s.currentTimeMs && s.seekTarget === null) s.setCurrentTimeMs(time);
-        const duration = Math.round(player.getDuration() * 1000);
-        if (duration > 0 && duration !== s.durationMs) s.setDurationMs(duration);
+        const duration = Math.round(audio.duration * 1000);
+        if (Number.isFinite(duration) && duration > 0 && duration !== s.durationMs) s.setDurationMs(duration);
       }
       frame = requestAnimationFrame(tick);
     }
+    const onPlaying = () => { if (active()) store.setState({ isPlaying: true, isBuffering: false, isAutoplayBlocked: false, playbackError: null }); };
+    const onPause = () => { if (active() && !audio.ended) store.setState({ isPlaying: false, isBuffering: false }); };
+    const onWaiting = () => { if (active()) store.setState({ isBuffering: true }); };
+    const onLoaded = () => { if (active()) applySeek(); };
+    const onError = () => fail('This recording could not be streamed. Press Play to retry.');
+    const onEnded = () => {
+      if (!active()) return;
+      const s = store.getState();
+      if (s.repeatMode === 'track' || (s.repeatMode === 'queue' && s.queue.length === 1)) {
+        audio.currentTime = 0;
+        play();
+      } else if (s.queueIndex + 1 < s.queue.length || s.repeatMode === 'queue') s.nextTrack();
+      else store.setState({ isPlaying: false, isBuffering: false });
+    };
+    audio.addEventListener('playing', onPlaying);
+    audio.addEventListener('pause', onPause);
+    audio.addEventListener('waiting', onWaiting);
+    audio.addEventListener('loadedmetadata', onLoaded);
+    audio.addEventListener('error', onError);
+    audio.addEventListener('ended', onEnded);
     const unsubscribe = store.subscribe((s, prev) => {
       if (!active()) return;
       if (s.lyrics !== prev.lyrics || s.durationMs !== prev.durationMs) sync.loadLyrics(s.lyrics, s.durationMs);
       if (s.syncOffsetMs !== prev.syncOffsetMs) sync.setSyncOffsetMs(s.syncOffsetMs);
       if (failed && s.isPlaying && !prev.isPlaying) { setAttempt(n => n + 1); return; }
-      if (!ready || !player) return;
+      if (!started) return;
       if (s.volume !== prev.volume || s.isMuted !== prev.isMuted) updateVolume();
       if (s.seekTarget !== null && s.seekTarget !== prev.seekTarget) applySeek();
-      if (s.isPlaying !== prev.isPlaying) {
-        if (s.isPlaying) player.playVideo(); else player.pauseVideo();
-      }
+      if (s.isPlaying !== prev.isPlaying) { if (s.isPlaying) play(); else audio.pause(); }
     });
-    const timeout = window.setTimeout(() => { if (!ready) fail('YouTube could not load this player. Press Play to retry.'); }, 22000);
-    const controller = new AbortController();
-    async function authorizePlayer() {
-      const res = await fetch('/api/music?play=' + videoId, { headers: await musicRequestHeaders(), signal: controller.signal, cache: 'no-store' });
-      if (!res.ok) throw new Error('This player requires the trial Google account.');
-      return playerApi();
-    }
-    void authorizePlayer().then(api => {
-      if (!active()) return;
-      player = new api.Player(node, {
-        width: '100%', height: '100%', videoId,
-        playerVars: { origin: location.origin, playsinline: 1, controls: 1 },
-        events: {
-          onReady: () => {
-            if (!active() || failed) return;
-            clearTimeout(timeout);
-            ready = true;
-            updateVolume();
-            // Seeking from the unstarted state can itself start playback.
-            const s = store.getState();
-            if (s.seekTarget) applySeek(); else s.clearSeekTarget();
-            if (s.isPlaying) player?.playVideo();
-            frame = requestAnimationFrame(tick);
-          },
-          onAutoplayBlocked: () => {
-            if (active()) store.setState({ isPlaying: false, isBuffering: false, isAutoplayBlocked: true });
-          },
-          onStateChange: ({ data }) => {
-            if (!active() || failed) return;
-            if (data === api.PlayerState.ENDED) {
-              const s = store.getState();
-              if (s.repeatMode === 'track' || (s.repeatMode === 'queue' && s.queue.length === 1)) {
-                player?.seekTo(0, true); player?.playVideo();
-              } else if (s.queueIndex + 1 < s.queue.length || s.repeatMode === 'queue') s.nextTrack();
-              else store.setState({ isPlaying: false, isBuffering: false });
-            } else if (data === api.PlayerState.PLAYING || data === api.PlayerState.PAUSED) {
-              store.setState({ isPlaying: data === api.PlayerState.PLAYING, isBuffering: false, isAutoplayBlocked: false, playbackError: null });
-            } else if (data === api.PlayerState.BUFFERING) store.setState({ isBuffering: true });
-          },
-          onError: ({ data }) => fail([100, 101, 150].includes(data)
-            ? 'YouTube has made this recording unavailable in the embedded player.'
-            : 'YouTube playback failed (' + data + '). Press Play to retry.'),
-        },
-      });
-    }).catch(error => fail(error.message || 'Could not load the YouTube player. Press Play to retry.'));
+
+    void (async () => {
+      try {
+        const response = await fetch('/api/music?play=' + videoId, {
+          headers: await musicRequestHeaders(), signal: controller.signal, cache: 'no-store',
+        });
+        if (!response.ok) throw new Error('This recording requires the trial Google account.');
+        if (!active()) return;
+        started = true;
+        updateVolume();
+        audio.src = '/api/music/stream?videoId=' + videoId;
+        audio.load();
+        if (store.getState().isPlaying) play();
+        frame = requestAnimationFrame(tick);
+      } catch (error) {
+        if (!controller.signal.aborted) fail(error instanceof Error ? error.message : 'Could not start this recording.');
+      }
+    })();
+
     return () => {
       disposed = true;
       controller.abort();
-      clearTimeout(timeout);
       unsubscribe();
       cancelAnimationFrame(frame);
-      player?.destroy();
-      mount.replaceChildren();
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.load();
+      audio.removeEventListener('playing', onPlaying);
+      audio.removeEventListener('pause', onPause);
+      audio.removeEventListener('waiting', onWaiting);
+      audio.removeEventListener('loadedmetadata', onLoaded);
+      audio.removeEventListener('error', onError);
+      audio.removeEventListener('ended', onEnded);
     };
   }, [videoId, attempt]);
-  return <aside aria-label="YouTube Music player" className="fixed z-20 right-3 top-20 sm:right-6 sm:top-24 w-[min(88vw,356px)] h-[200px] overflow-hidden rounded-xl bg-black shadow-xl">
-    <div ref={host} className="h-full w-full" />
-  </aside>;
+
+  return <audio ref={host} aria-hidden="true" preload="none" />;
 }
