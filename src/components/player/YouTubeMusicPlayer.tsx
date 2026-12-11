@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import type Hls from 'hls.js';
 import { getSharedFrameBus, clampDeltaTime } from '@/engine/runtime';
 import { musicRequestHeaders } from '@/lib/account/client';
 import { SyncCore } from '@/engine/sync';
@@ -17,6 +18,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
     const audio = host.current!;
     const store = usePlayerStore;
     let disposed = false, started = false, failed = false;
+    let hls: Hls | undefined;
     let frame = 0, frameIndex = 0, previousTime = performance.now(), clock = 0, lastBridge = 0;
     const controller = new AbortController();
     const sync = new SyncCore();
@@ -107,19 +109,45 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
         const response = await fetch('/api/music?play=' + videoId, {
           headers: await musicRequestHeaders(), signal: controller.signal, cache: 'no-store', credentials: 'same-origin',
         });
-        if (!response.ok) throw new Error('Sign in with Google to play this recording.');
+        if (!response.ok) {
+          if (response.status === 401 || response.status === 403) throw new Error('Sign in with Google to play this recording.');
+          throw new Error('Could not start the music session. Press Retry.');
+        }
         const source = '/api/music/stream?videoId=' + videoId;
-        const probe = await fetch(source, {
-          headers: { Range: 'bytes=0-1023' }, signal: controller.signal, cache: 'no-store', credentials: 'same-origin',
-        });
-        if (probe.status !== 206) throw new Error(`Music stream unavailable (${probe.status}). Press Retry.`);
-        if (!(await probe.arrayBuffer()).byteLength) throw new Error('Music stream returned no audio. Press Retry.');
+        const playlist = source + '&format=hls';
+        const nativeHls = Boolean(audio.canPlayType('application/vnd.apple.mpegurl'));
+        const mediaSource = nativeHls ? undefined : (await import('hls.js')).default;
+        const canUseHls = nativeHls || mediaSource?.isSupported();
+        const playlistResponse = canUseHls ? await fetch(playlist, {
+          signal: controller.signal, cache: 'no-store',
+        }) : undefined;
+        const useHls = Boolean(playlistResponse?.ok);
+        await playlistResponse?.body?.cancel();
+        if (!useHls) {
+          const probe = await fetch(source, {
+            headers: { Range: 'bytes=0-1023' }, signal: controller.signal, cache: 'no-store',
+          });
+          if (probe.status !== 206) throw new Error('The music provider could not serve this recording. Press Retry.');
+          await probe.body?.cancel();
+        }
         if (!active()) return;
         started = true;
         updateVolume();
-        audio.src = source;
-        audio.load();
-        if (store.getState().isPlaying) play();
+        if (useHls && !nativeHls && mediaSource) {
+          hls = new mediaSource({ maxBufferLength: 30 });
+          hls.on(mediaSource.Events.MANIFEST_PARSED, () => {
+            if (active() && store.getState().isPlaying) play();
+          });
+          hls.on(mediaSource.Events.ERROR, (_, detail) => {
+            if (detail.fatal) fail('The music provider stopped serving this recording. Press Retry.');
+          });
+          hls.loadSource(playlist);
+          hls.attachMedia(audio);
+        } else {
+          audio.src = useHls ? playlist : source;
+          audio.load();
+          if (store.getState().isPlaying) play();
+        }
         frame = requestAnimationFrame(tick);
       } catch (error) {
         if (!controller.signal.aborted) fail(error instanceof Error ? error.message : 'Could not start this recording.');
@@ -131,6 +159,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
       controller.abort();
       unsubscribe();
       cancelAnimationFrame(frame);
+      hls?.destroy();
       audio.pause();
       audio.removeAttribute('src');
       audio.load();
