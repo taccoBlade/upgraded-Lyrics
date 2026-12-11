@@ -240,6 +240,7 @@ export interface PlayerState {
   syncOffsetMs: number; // -2000 to +2000 ms
   isAutoplayBlocked: boolean;
   playbackError: string | null;
+  youtubeFallbackTrackId: string | null;
   seekTarget: number | null; // Trigger for audio controller
 
   // Track & Lyrics
@@ -497,6 +498,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   syncOffsetMs: getInitialSyncOffset(),
   isAutoplayBlocked: false,
   playbackError: null,
+  youtubeFallbackTrackId: null,
   seekTarget: null,
 
   currentTrack: EMPTY_TRACK,

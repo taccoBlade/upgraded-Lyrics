@@ -299,6 +299,7 @@ export function PersistentPlaybackDock() {
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const isBuffering = usePlayerStore((s) => s.isBuffering);
   const playbackError = usePlayerStore((s) => s.playbackError);
+  const usingYouTubeFallback = usePlayerStore((s) => s.mode === 'demo' && s.youtubeFallbackTrackId === s.currentTrack.id);
   const setPlaybackError = usePlayerStore((s) => s.setPlaybackError);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
   const nextTrack = usePlayerStore((s) => s.nextTrack);
@@ -727,6 +728,8 @@ export function PersistentPlaybackDock() {
                                 <SpotifyBrandIcon className="w-3 h-3 shrink-0 opacity-90" fill="#1DB954" />
                                 <span className="truncate">{currentTrack.artist || 'Spotify'}</span>
                               </span>
+                            ) : usingYouTubeFallback ? (
+                              <span role="status" title="YouTube fallback can pause when the screen locks.">YouTube fallback</span>
                             ) : (
                               currentTrack.artist || 'GATEKEEP Library'
                             )}

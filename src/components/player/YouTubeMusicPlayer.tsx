@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type Hls from 'hls.js';
 import { getSharedFrameBus, clampDeltaTime } from '@/engine/runtime';
 import { musicRequestHeaders } from '@/lib/account/client';
@@ -26,13 +26,25 @@ async function supportsDirectAudio(source: string, signal: AbortSignal) {
 
 // The existing dock is the only playback UI; this element supplies audio and timing.
 export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
-  const [useEmbed, setUseEmbed] = useState(false);
-  return useEmbed ? <YouTubeEmbedPlayer videoId={videoId} />
-    : <DirectMusicPlayer videoId={videoId} onUnavailable={setUseEmbed} />;
+  const [transport, setTransport] = useState<'auto' | 'segmented' | 'embed'>('auto');
+  const onUnavailable = useCallback((trySegmented: boolean) => {
+    setTransport(trySegmented ? 'segmented' : 'embed');
+  }, []);
+  useEffect(() => {
+    if (transport !== 'embed') return;
+    const trackId = 'ytmusic:' + videoId;
+    usePlayerStore.setState({ youtubeFallbackTrackId: trackId });
+    return () => {
+      if (usePlayerStore.getState().youtubeFallbackTrackId === trackId)
+        usePlayerStore.setState({ youtubeFallbackTrackId: null });
+    };
+  }, [transport, videoId]);
+  return transport === 'embed' ? <YouTubeEmbedPlayer videoId={videoId} />
+    : <DirectMusicPlayer key={transport} videoId={videoId} preferSegmented={transport === 'segmented'} onUnavailable={onUnavailable} />;
 }
 
-function DirectMusicPlayer({ videoId, onUnavailable }: {
-  videoId: string; onUnavailable: (useEmbed: boolean) => void;
+function DirectMusicPlayer({ videoId, preferSegmented, onUnavailable }: {
+  videoId: string; preferSegmented: boolean; onUnavailable: (trySegmented: boolean) => void;
 }) {
   const host = useRef<HTMLAudioElement>(null);
   const [attempt, setAttempt] = useState(0);
@@ -42,6 +54,7 @@ function DirectMusicPlayer({ videoId, onUnavailable }: {
     const store = usePlayerStore;
     let disposed = false, started = false, failed = false;
     let switching = false;
+    let usingDirectFile = false;
     let hls: Hls | undefined;
     let frame = 0, frameIndex = 0, previousTime = performance.now(), clock = 0, lastBridge = 0;
     const controller = new AbortController();
@@ -64,9 +77,9 @@ function DirectMusicPlayer({ videoId, onUnavailable }: {
       store.setState({
         isBuffering: state.isPlaying,
         playbackError: null,
-        seekTarget: state.seekTarget ?? Math.round(audio.currentTime * 1000),
+        seekTarget: state.seekTarget ?? (started ? Math.round(audio.currentTime * 1000) : state.currentTimeMs),
       });
-      onUnavailable(true);
+      onUnavailable(usingDirectFile);
     }
     function updateVolume() {
       const s = store.getState();
@@ -122,7 +135,7 @@ function DirectMusicPlayer({ videoId, onUnavailable }: {
       if (store.getState().isPlaying && audio.paused && !audio.ended) play();
     };
     const onPlaying = () => { if (active()) store.setState({ isPlaying: true, isBuffering: false, isAutoplayBlocked: false, playbackError: null }); };
-    const onPause = () => { if (active() && !audio.ended) store.setState({ isPlaying: false, isBuffering: false }); };
+    const onPause = () => { if (active() && !switching && !audio.ended && !audio.error) store.setState({ isPlaying: false, isBuffering: false }); };
     const onWaiting = () => { if (active()) store.setState({ isBuffering: true }); };
     const onLoaded = () => { if (active()) applySeek(); };
     const onError = startFallback;
@@ -171,7 +184,7 @@ function DirectMusicPlayer({ videoId, onUnavailable }: {
         const playlist = source + '&format=hls';
         const nativeHls = Boolean(audio.canPlayType('application/vnd.apple.mpegurl'));
         const probeSignal = AbortSignal.any([mediaSignal, AbortSignal.timeout(4500)]);
-        const direct = await supportsDirectAudio(source, probeSignal).catch(() => false);
+        const direct = !preferSegmented && await supportsDirectAudio(source, probeSignal).catch(() => false);
         let useHls = false;
         const mediaSource = !nativeHls && !direct ? (await import('hls.js')).default : undefined;
         if (!direct && (nativeHls || mediaSource?.isSupported())) {
@@ -181,6 +194,7 @@ function DirectMusicPlayer({ videoId, onUnavailable }: {
         }
         if (!direct && !useHls) throw new Error('The music provider could not serve this recording.');
         if (!active()) return;
+        usingDirectFile = direct;
         started = true;
         updateVolume();
         if (useHls && !nativeHls && mediaSource) {
@@ -225,7 +239,7 @@ function DirectMusicPlayer({ videoId, onUnavailable }: {
       audio.removeEventListener('ended', onEnded);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [videoId, attempt, onUnavailable]);
+  }, [videoId, attempt, preferSegmented, onUnavailable]);
 
   return <audio ref={host} aria-hidden="true" preload="none" />;
 }
