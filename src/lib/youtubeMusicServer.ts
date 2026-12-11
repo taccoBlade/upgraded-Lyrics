@@ -49,7 +49,8 @@ function durationMs(value?: string) {
 }
 
 function track(id: string, title: string, artist: string, album: string, albumArt: string, duration: number): GatekeepTrack | undefined {
-  if (!videoIdPattern.test(id) || !title) return;
+  if (!videoIdPattern.test(id) || !title || !artist || duration > 8 * 60_000
+    || /\b(mashup|megamix|nonstop|mix tape|mixtape|remix|sped up|slowed|nightcore|karaoke|cover|reaction|fanmade|fan-made|8d audio|hour loop|1 hour|full album)\b/i.test(title)) return;
   return { id: 'ytmusic:' + id, title, artist, album, albumArt, durationMs: duration, provider: 'youtube-music',
     externalUrl: 'https://music.youtube.com/watch?v=' + id, palette: ['#0A0A0F', '#1E1B4B', '#38BDF8', '#F8FAFC'] };
 }
@@ -61,7 +62,8 @@ export function parseMusicPage(data: any): MusicPage {
     if (item && !seenTracks.has(item.id)) { seenTracks.add(item.id); page.tracks.push(item); }
   };
   function addAlbum(id: string, title: string, artist: string, cover: string) {
-    if (!/^(MPRE|VL)/.test(id) || !title || seenAlbums.has(id)) return;
+    if (!/^(MPRE|VL)/.test(id) || !title || seenAlbums.has(id)
+      || (id.startsWith('VL') && /\b(mashup|megamix|nonstop|mixtape|karaoke|fanmade|fan-made|1 hour)\b/i.test(title))) return;
     seenAlbums.add(id);
     page.albums.push({ id, title, artist, artwork: cover, releaseType: id.startsWith('VL') ? 'PLAYLIST' : 'ALBUM' });
   }
@@ -92,9 +94,16 @@ export function parseMusicPage(data: any): MusicPage {
         const art = artwork(row.thumbnail) || cover;
         const duration = meta.map(run => durationMs(run.text)).find(Boolean)
           || durationMs(runsText(row.fixedColumns?.[0]?.musicResponsiveListItemFixedColumnRenderer?.text?.runs));
-        addTrack(track(row.playlistItemData?.videoId ?? columns[0]?.[0]?.navigationEndpoint?.watchEndpoint?.videoId ?? '',
-          title, artistName, album?.text || release, art, duration));
+        const endpoint = columns[0]?.[0]?.navigationEndpoint?.watchEndpoint as
+          | { videoId?: string; watchEndpointMusicSupportedConfigs?: { watchEndpointMusicConfig?: { musicVideoType?: string } } }
+          | undefined;
+        const videoType = endpoint?.watchEndpointMusicSupportedConfigs?.watchEndpointMusicConfig?.musicVideoType;
+        if (!videoType || videoType === 'MUSIC_VIDEO_TYPE_ATV' || videoType === 'MUSIC_VIDEO_TYPE_OMV') {
+          addTrack(track(row.playlistItemData?.videoId ?? endpoint?.videoId ?? '',
+            title, artistName, album?.text || release, art, duration));
+        }
         if (album) addAlbum(browseId(album), album.text || '', artistName, art);
+        addAlbum(browseId(columns[0]?.[0]), title, artistName, art);
       } else if (tile) {
         const title = runsText(tile.title?.runs), meta = tile.subtitle?.runs ?? [];
         const art = artwork(tile.thumbnailRenderer), ep = tile.navigationEndpoint;

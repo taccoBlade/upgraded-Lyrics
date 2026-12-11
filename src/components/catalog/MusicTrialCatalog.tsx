@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Play } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Play } from 'lucide-react';
 import { getMusicPage, type MusicPage } from '@/lib/youtubeMusic';
 import type { GatekeepTrack } from '@/engine/types';
 import type { MonochromeRelease } from '@/engine/catalog/MonochromeProvider';
@@ -9,22 +9,54 @@ import { Cover } from './CatalogDialog';
 import styles from './MusicTrialCatalog.module.css';
 
 type Region = 'English' | 'Hindi';
+const year = new Date().getFullYear();
 const shelves = {
   English: [
-    { title: 'Trending English', query: 'trending english songs 2026', type: 'songs' },
-    { title: 'Top 50 English', query: 'top 50 global hits', type: 'playlists' },
-    { title: 'On repeat', query: 'most popular english hits playlist', type: 'playlists' },
+    { title: 'Trending English', query: `top english songs ${year} official`, type: 'songs' },
+    { title: `Top 50 English · ${year}`, query: `top 50 global hits ${year}`, type: 'playlists' },
+    { title: `Best of ${year}`, query: `best pop songs ${year} playlist`, type: 'playlists' },
   ],
   Hindi: [
-    { title: 'Trending Hindi', query: 'trending hindi songs 2026', type: 'songs' },
-    { title: 'Top 50 Hindi', query: 'top 50 hindi songs', type: 'playlists' },
-    { title: 'Everyone loves', query: 'bollywood favorites playlist', type: 'playlists' },
+    { title: 'Trending Hindi', query: `top hindi songs ${year} official`, type: 'songs' },
+    { title: `Top 50 Hindi · ${year}`, query: `top 50 hindi songs ${year}`, type: 'playlists' },
+    { title: `Bollywood ${year}`, query: `best bollywood songs ${year} playlist`, type: 'playlists' },
   ],
 } as const;
+const categories = [
+  { title: 'New releases', query: 'new music releases playlist', tone: 'blue' },
+  { title: 'Pop', query: 'pop hits playlist', tone: 'rose' },
+  { title: 'DHS · Desi hip-hop', query: 'desi hip hop playlist', tone: 'orange' },
+  { title: 'Hip-hop', query: 'hip hop hits playlist', tone: 'violet' },
+  { title: 'Bollywood', query: 'bollywood hits playlist', tone: 'pink' },
+  { title: 'Punjabi', query: 'punjabi hits playlist', tone: 'amber' },
+  { title: 'Ghazal', query: 'best ghazals playlist', tone: 'teal' },
+  { title: 'Party', query: 'party hits playlist', tone: 'pink' },
+  { title: 'Workout', query: 'workout fitness music playlist', tone: 'lime' },
+  { title: 'Mood', query: 'feel good mood playlist', tone: 'yellow' },
+  { title: 'Sleep', query: 'sleep calming music playlist', tone: 'indigo' },
+  { title: 'Devotional', query: 'devotional bhajans playlist', tone: 'amber' },
+  { title: 'Indie', query: 'indie music favorites playlist', tone: 'green' },
+  { title: 'R&B', query: 'rnb hits playlist', tone: 'purple' },
+  { title: 'Focus', query: 'focus concentration music playlist', tone: 'slate' },
+  { title: 'Romance', query: 'romantic songs playlist', tone: 'red' },
+  { title: 'Dance', query: 'dance hits playlist', tone: 'rose' },
+  { title: 'Electronic', query: 'electronic music playlist', tone: 'blue' },
+  { title: 'Rock', query: 'rock hits playlist', tone: 'orange' },
+  { title: 'Jazz', query: 'jazz essentials playlist', tone: 'teal' },
+  { title: 'Classical', query: 'classical music favorites playlist', tone: 'indigo' },
+  { title: 'Lo-fi', query: 'lofi beats playlist', tone: 'purple' },
+  { title: 'Chill', query: 'chill music playlist', tone: 'green' },
+  { title: 'Throwbacks', query: 'throwback hits playlist', tone: 'yellow' },
+  { title: 'Travel', query: 'road trip songs playlist', tone: 'lime' },
+  { title: 'Sad songs', query: 'sad songs playlist', tone: 'slate' },
+  { title: 'Acoustic', query: 'acoustic songs playlist', tone: 'red' },
+  { title: 'Afrobeats', query: 'afrobeats hits playlist', tone: 'violet' },
+] as const;
 const empty: MusicPage = { tracks: [], albums: [] };
 
 export function MusicTrialCatalog({ query, onPlay }: { query: string; onPlay: (track: GatekeepTrack, index: number) => void }) {
   const [region, setRegion] = useState<Region>('English');
+  const [category, setCategory] = useState<{ title: string; query: string; tone: string } | null>(null);
   const [collection, setCollection] = useState<MonochromeRelease | null>(null);
   const [page, setPage] = useState<MusicPage | null>(null);
   const [home, setHome] = useState<MusicPage[]>([]);
@@ -33,7 +65,7 @@ export function MusicTrialCatalog({ query, onPlay }: { query: string; onPlay: (t
   const [retry, setRetry] = useState(0);
   const searching = Boolean(query.trim());
 
-  useEffect(() => { setCollection(null); }, [query, region]);
+  useEffect(() => { setCollection(null); setCategory(null); }, [query, region]);
   useEffect(() => {
     const controller = new AbortController();
     setPage(null);
@@ -44,10 +76,11 @@ export function MusicTrialCatalog({ query, onPlay }: { query: string; onPlay: (t
         if (collection) {
           const result = await getMusicPage({ browse: collection.id }, controller.signal);
           if (!controller.signal.aborted) setPage(result);
-        } else if (searching) {
+        } else if (searching || category) {
+          const term = category?.query || query;
           const [songs, playlists] = await Promise.all([
-            getMusicPage({ q: query }, controller.signal),
-            getMusicPage({ q: query, type: 'playlists' }, controller.signal),
+            getMusicPage({ q: term }, controller.signal),
+            getMusicPage({ q: term, type: 'playlists' }, controller.signal),
           ]);
           if (!controller.signal.aborted) setPage({
             ...songs,
@@ -65,13 +98,13 @@ export function MusicTrialCatalog({ query, onPlay }: { query: string; onPlay: (t
       }
     }, searching ? 200 : 0);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [query, region, collection, retry, searching]);
+  }, [query, region, collection, category, retry, searching]);
 
   async function more() {
     if (loadingMore || !page?.continuation) return;
     setLoadingMore(true);
     try {
-      const next = await getMusicPage({ ...(collection ? { browse: collection.id } : { q: query }), continuation: page.continuation });
+      const next = await getMusicPage({ ...(collection ? { browse: collection.id } : { q: category?.query || query }), continuation: page.continuation });
       setPage(current => current && ({
         tracks: [...new Map([...current.tracks, ...next.tracks].map(track => [track.id, track])).values()],
         albums: [...new Map([...current.albums, ...next.albums].map(album => [album.id, album])).values()],
@@ -83,7 +116,7 @@ export function MusicTrialCatalog({ query, onPlay }: { query: string; onPlay: (t
 
   const featured = home[0]?.tracks[0];
   return <div className={styles.discovery}>
-    {!searching && !collection && <>
+    {!searching && !collection && !category && <>
       <header className={styles.heading}>
         <div><h2>Find your next favorite</h2><p>Fresh picks and songs worth coming back to.</p></div>
         <div className={styles.regions} role="group" aria-label="Music language">
@@ -91,6 +124,10 @@ export function MusicTrialCatalog({ query, onPlay }: { query: string; onPlay: (t
             aria-pressed={region === name} onClick={() => setRegion(name)}>{name}</button>)}
         </div>
       </header>
+      {new Date().getMonth() === 11 && <button type="button" className={styles.seasonal}
+        onClick={() => setCategory({ title: 'Christmas', query: 'christmas favorites playlist', tone: 'red' })}>
+        <strong>Christmas favorites</strong><span>Open holiday playlists <ArrowRight size={15} aria-hidden="true" /></span>
+      </button>}
       {featured && <div className={styles.hero}>
         <div className={styles.heroArt}><Cover src={featured.albumArt} priority /></div>
         <div className={styles.heroText}><span>{shelves[region][0].title}</span>
@@ -109,21 +146,28 @@ export function MusicTrialCatalog({ query, onPlay }: { query: string; onPlay: (t
           <h3>{shelf.title}</h3>
           <div className={styles.cards}>{albums.slice(0, 8).map(album =>
             <button type="button" key={album.id} className={styles.card} onClick={() => setCollection(album)}>
-              <Cover src={album.artwork} /><strong>{album.title}</strong><small>{album.artist || 'Playlist'}</small>
+              <Cover src={album.artwork} /><strong>{album.title}</strong><small>{album.artist === 'YouTube Music' ? 'Playlist' : album.artist || 'Playlist'}</small>
             </button>)}</div>
         </section>;
       })}
+      <section className={styles.shelf}>
+        <h3>Browse everything</h3>
+        <div className={styles.categoryGrid}>{categories.map(item =>
+          <button type="button" key={item.title} className={styles.category} data-tone={item.tone} onClick={() => setCategory(item)}>
+            {item.title}
+          </button>)}</div>
+      </section>
     </>}
-    {(searching || collection) && <>
+    {(searching || collection || category) && <>
       <header className={styles.heading}><div>
-        {collection && <button type="button" className={styles.back} onClick={() => setCollection(null)}><ArrowLeft size={16} /> Back</button>}
-        <h2>{collection?.title || 'Search results'}</h2>
+        {(collection || category) && <button type="button" className={styles.back} onClick={() => collection ? setCollection(null) : setCategory(null)}><ArrowLeft size={16} /> Back</button>}
+        <h2>{collection?.title || category?.title || 'Search results'}</h2>
         {collection?.artist && <p>{collection.artist}</p>}
       </div></header>
       {!!page?.albums.length && <section className={styles.shelf}><h3>Playlists and albums</h3>
         <div className={styles.cards}>{page.albums.slice(0, 12).map(album =>
           <button type="button" key={album.id} className={styles.card} onClick={() => setCollection(album)}>
-            <Cover src={album.artwork} /><strong>{album.title}</strong><small>{album.artist || 'Playlist'}</small>
+            <Cover src={album.artwork} /><strong>{album.title}</strong><small>{album.artist === 'YouTube Music' ? 'Playlist' : album.artist || 'Playlist'}</small>
           </button>)}</div></section>}
       {!!page?.tracks.length && <section className={styles.shelf}><h3>Songs</h3>
         <div className={styles.tracks}>{page.tracks.map((track, index) =>

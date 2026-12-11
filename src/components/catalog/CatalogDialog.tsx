@@ -70,13 +70,14 @@ interface HeaderProps {
   onQuery: (value: string) => void;
   onClose: () => void;
   inputRef: RefObject<HTMLInputElement | null>;
+  prominent?: boolean;
 }
 
-export function CatalogHeader({ title, query, placeholder, onQuery, onClose, inputRef }: HeaderProps) {
+export function CatalogHeader({ title, query, placeholder, onQuery, onClose, inputRef, prominent = false }: HeaderProps) {
   return (
-    <header className={styles.header}>
+    <header className={prominent ? styles.headerProminent : styles.header}>
       <div className={styles.identity}><FloraGatekeepLogo /><h1 tabIndex={-1}>{title}</h1></div>
-      <div className={styles.search}>
+      <div className={prominent ? styles.searchProminent : styles.search}>
         <Search size={16} strokeWidth={1.6} aria-hidden="true" />
         <input ref={inputRef} type="search" aria-label={placeholder} placeholder={placeholder}
           onKeyDown={event => {

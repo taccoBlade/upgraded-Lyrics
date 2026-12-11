@@ -182,7 +182,7 @@ export const SearchDiscoveryDrawer = memo(function SearchDiscoveryDrawer({ isOpe
   }
   return (
     <CatalogDialog open={visible} title="Frequencies" onClose={onClose} testId="search-discovery-drawer">
-      <CatalogHeader title="Frequencies" inputRef={input} placeholder={trialOpen ? "What do you want to hear?" : "Search tracks, artists, albums"}
+      <CatalogHeader title="Frequencies" inputRef={input} prominent={trialOpen} placeholder={trialOpen ? "Search songs, artists, playlists" : "Search tracks, artists, albums"}
         query={trialOpen ? trialQuery : query} onQuery={trialOpen ? setTrialQuery : search} onClose={onClose} />
       <nav className={styles.nav} aria-label="Frequencies" onKeyDown={focusAdjacent}>
         {trial && <button type="button" onClick={() => navigate('Listen')} aria-current={trialOpen ? 'page' : undefined}>Listen</button>}
