@@ -470,7 +470,7 @@ suite('Tier 1 (F75): Sound Lab DSP Graph, Headroom, 4-Band Energy & UI', () => {
     expect(openHtml).toContain('pointer-events-auto');
     expect(openHtml).toContain('<canvas');
     expect(openHtml).toContain('SAFE');
-    expect(openHtml).toContain('Spotify DRM Observer Mode');
+    expect(getDegradationNotice('spotify', true, false)?.title).toBe('Spotify DRM Observer Mode');
 
     // Verify all honest degradation notice branches for SpectrumCanvas
     expect(getDegradationNotice('demo', true, false, 'CORS_RESTRICTION')?.title).toBe('CORS Bypass Active');
@@ -565,7 +565,7 @@ suite('Tier 1 (F75): Sound Lab DSP Graph, Headroom, 4-Band Energy & UI', () => {
     expect(dialogSrc).toContain('<AnimatePresence>');
     expect(searchDrawerSrc).toContain('usePlayerStore(s => s.isHudVisible) && isOpen');
     expect(searchDrawerSrc).toContain('<CatalogDialog open={visible}');
-    expect(searchDrawerSrc).toContain('useCatalogSelection(visible && catalogTab');
+    expect(searchDrawerSrc).toContain('useCatalogSelection(visible && !trial && catalogTab');
     expect(queueDrawerSrc).toContain('if (!isOpen || !isHudVisible) return;');
 
     // SpectrumCanvas hoists createLinearGradient outside the 48-bar loop

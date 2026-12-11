@@ -47,7 +47,9 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
         if (!active()) return;
         if (error?.name === 'NotAllowedError') {
           store.setState({ isPlaying: false, isBuffering: false, isAutoplayBlocked: true });
-        } else if (error?.name !== 'AbortError') fail('This recording could not start. Press Play to retry.');
+        } else if (error?.name !== 'AbortError') fail(error?.name === 'NotSupportedError'
+          ? 'The music stream could not be decoded. Press Retry.'
+          : 'This recording could not start. Press Retry.');
       });
     }
     function tick(now: number) {
@@ -103,13 +105,19 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
     void (async () => {
       try {
         const response = await fetch('/api/music?play=' + videoId, {
-          headers: await musicRequestHeaders(), signal: controller.signal, cache: 'no-store',
+          headers: await musicRequestHeaders(), signal: controller.signal, cache: 'no-store', credentials: 'same-origin',
         });
-        if (!response.ok) throw new Error('This recording requires the trial Google account.');
+        if (!response.ok) throw new Error('Sign in with Google to play this recording.');
+        const source = '/api/music/stream?videoId=' + videoId;
+        const probe = await fetch(source, {
+          headers: { Range: 'bytes=0-1023' }, signal: controller.signal, cache: 'no-store', credentials: 'same-origin',
+        });
+        if (probe.status !== 206) throw new Error(`Music stream unavailable (${probe.status}). Press Retry.`);
+        if (!(await probe.arrayBuffer()).byteLength) throw new Error('Music stream returned no audio. Press Retry.');
         if (!active()) return;
         started = true;
         updateVolume();
-        audio.src = '/api/music/stream?videoId=' + videoId;
+        audio.src = source;
         audio.load();
         if (store.getState().isPlaying) play();
         frame = requestAnimationFrame(tick);

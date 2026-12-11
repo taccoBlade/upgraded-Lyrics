@@ -10,8 +10,9 @@ import { useSpotifyStore } from '@/stores/useSpotifyStore';
 import { ControlBar } from '@/components/navigation/ControlBar';
 import { KineticLyrics } from '@/components/visualizer/KineticLyrics';
 import { YouTubeMusicPlayer } from '@/components/player/YouTubeMusicPlayer';
+import { LegacyMusicResolver } from '@/components/player/LegacyMusicResolver';
 import { youtubeVideoId } from '@/lib/youtubeMusic';
-import { hasMusicTrial } from '@/lib/account/musicTrial';
+import { hasMusicAccess } from '@/lib/account/musicTrial';
 import { AudioController } from '@/components/player/AudioController';
 import { MediaSessionSync } from '@/components/player/MediaSessionSync';
 import { SpotifyWebPlayer } from '@/components/player/SpotifyWebPlayer';
@@ -43,7 +44,7 @@ function PlayerHome({ owner }: { owner: string }) {
   const closeSetupModal = useSpotifyStore((s) => s.closeSetupModal);
   const initAuth = useSpotifyStore((s) => s.initAuth);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
-  const trial = useIdentity(s => hasMusicTrial(s.user));
+  const trial = useIdentity(s => hasMusicAccess(s.user));
   const videoId = usePlayerStore(s => s.mode === 'demo' ? youtubeVideoId(s.currentTrack.id) : undefined);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const visualizerMode = usePlayerStore((s) => s.visualizerMode);
@@ -55,6 +56,11 @@ function PlayerHome({ owner }: { owner: string }) {
   const canUseVaultLibrary = useAccountFeatureAccess('vaultLibrary');
 
   useEffect(() => {
+    if (trial) {
+      const player = usePlayerStore.getState();
+      player.setPreferredPlaybackSource('gatekeep');
+      if (player.mode === 'spotify' && !player.currentTrack.spotifyUri) player.setMode('demo');
+    }
     initAuth();
     useLibraryStore.getState().initLibrary();
     try {
@@ -64,13 +70,11 @@ function PlayerHome({ owner }: { owner: string }) {
       if (localStorage.getItem('gatekeep_seasonal_snow_v1') === '0') {
         usePlayerStore.getState().setIsSnowVisible(false);
       }
-      usePlayerStore.setState({
-        isVaultLibraryEnabled: canUseVaultLibrary,
-      });
+      if (!canUseVaultLibrary) usePlayerStore.getState().setIsVaultLibraryEnabled(false);
     } catch {
       // Ignore storage access failures
     }
-  }, [initAuth, canUseVaultLibrary]);
+  }, [initAuth, canUseVaultLibrary, trial]);
 
   const isBespokeTheme = [
     'overworld',
@@ -151,7 +155,10 @@ function PlayerHome({ owner }: { owner: string }) {
             onClose={() => setIsMomentsDrawerOpen(false)}
           />
         )}
-        {trial && videoId ? <YouTubeMusicPlayer key={videoId} videoId={videoId} /> : <AudioController />}
+        {trial && videoId ? <YouTubeMusicPlayer key={videoId} videoId={videoId} />
+          : trial && currentTrack.id.startsWith('monochrome:')
+            ? <LegacyMusicResolver trackId={currentTrack.id} title={currentTrack.title} artist={currentTrack.artist} retry={isPlaying} />
+            : <AudioController />}
         <MediaSessionSync />
         <SpotifyWebPlayer />
         <SpotifySetupModal isOpen={isSetupModalOpen} onClose={closeSetupModal} />

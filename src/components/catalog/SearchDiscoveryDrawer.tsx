@@ -11,7 +11,7 @@ import { usePlayerStore } from '@/stores/usePlayerStore';
 import { LibraryView } from '@/components/library/LibraryView';
 import { MigrateView } from '@/components/library/MigrateView';
 import { getMusicPage, youtubeVideoId } from '@/lib/youtubeMusic';
-import { hasMusicTrial } from '@/lib/account/musicTrial';
+import { hasMusicAccess } from '@/lib/account/musicTrial';
 import { useIdentity } from '@/lib/account/session';
 import { MusicTrialCatalog } from './MusicTrialCatalog';
 import { triggerHaptic } from '@/lib/haptics';
@@ -42,7 +42,7 @@ function focusAdjacent(event: KeyboardEvent<HTMLElement>) {
 }
 
 export const SearchDiscoveryDrawer = memo(function SearchDiscoveryDrawer({ isOpen, onClose }: Props) {
-  const trial = useIdentity(s => hasMusicTrial(s.user));
+  const trial = useIdentity(s => hasMusicAccess(s.user));
   const [tab, setTab] = useState<Tab>(trial ? 'Listen' : 'Discover');
   const [trialQuery, setTrialQuery] = useState('');
   const trialOpen = trial && tab === 'Listen';
@@ -58,13 +58,17 @@ export const SearchDiscoveryDrawer = memo(function SearchDiscoveryDrawer({ isOpe
   const toggleVaultLibrary = usePlayerStore(s => s.toggleVaultLibrary);
   const vaultActive = canUseVaultLibrary && isVaultLibraryEnabled;
   const catalogTab = tab === 'Discover' || tab === 'Tracks' || tab === 'Albums' || tab === 'Search';
-  const selection = useCatalogSelection(visible && catalogTab, query.trim(), preset);
+  const selection = useCatalogSelection(visible && !trial && catalogTab, query.trim(), preset);
   const { tracks, albums, error, loading } = selection;
   const featured = tracks[0];
   useEffect(() => {
     if (visible && !useLibraryStore.getState().isInitialized) void useLibraryStore.getState().initLibrary();
   }, [visible]);
   useEffect(() => { body.current?.scrollTo(0, 0); }, [tab, query]);
+  useEffect(() => {
+    if (trial && catalogTab) setTab('Listen');
+    if (!trial && tab === 'Listen') setTab('Discover');
+  }, [trial, catalogTab, tab]);
 
   useEffect(() => {
     function showLibrary() {setQuery('');setTab('Library');}
@@ -182,8 +186,8 @@ export const SearchDiscoveryDrawer = memo(function SearchDiscoveryDrawer({ isOpe
   }
   return (
     <CatalogDialog open={visible} title="Frequencies" onClose={onClose} testId="search-discovery-drawer">
-      <CatalogHeader title="Frequencies" inputRef={input} prominent={trialOpen} placeholder={trialOpen ? "Search songs, artists, playlists" : "Search tracks, artists, albums"}
-        query={trialOpen ? trialQuery : query} onQuery={trialOpen ? setTrialQuery : search} onClose={onClose} />
+      <CatalogHeader title="Frequencies" inputRef={input} prominent={trial} placeholder={trial ? "Search songs, artists, playlists" : "Search tracks, artists, albums"}
+        query={trial ? trialQuery : query} onQuery={trial ? value => { setTrialQuery(value); setTab('Listen'); } : search} onClose={onClose} />
       <nav className={styles.nav} aria-label="Frequencies" onKeyDown={focusAdjacent}>
         {trial && <button type="button" onClick={() => navigate('Listen')} aria-current={trialOpen ? 'page' : undefined}>Listen</button>}
         {tabs.filter(name => !trial || !['Discover', 'Search', 'Tracks', 'Albums', 'Artists'].includes(name)).map(name => {
@@ -200,6 +204,7 @@ export const SearchDiscoveryDrawer = memo(function SearchDiscoveryDrawer({ isOpe
             onClick={() => {
               triggerHaptic('light');
               toggleVaultLibrary();
+              setTab('Library');
             }}
             className={vaultActive ? '!text-emerald-300 font-semibold' : undefined}
             title="Switch between standard catalog and your private Vault Library"

@@ -1,9 +1,9 @@
-import { requireOwner } from '@/lib/account/requireOwner';
+import { requireMusicUser } from '@/lib/account/requireMusicUser';
 import { loadLyricChoices } from '@/lib/lyricSourcesServer';
 import { videoIdPattern } from '@/lib/youtubeMusic';
 
 export async function GET(request: Request) {
-  const denied = await requireOwner(request, 'music');
+  const denied = await requireMusicUser(request);
   if (denied) return denied;
   const params = new URL(request.url).searchParams;
   const title = params.get('title')?.trim() || '', artist = params.get('artist')?.trim() || '';

@@ -1,6 +1,7 @@
 import 'server-only';
 import { timingSafeEqual } from 'node:crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { OWNER_EMAIL } from '@/lib/account/ownerAuth';
 
 let verifier: SupabaseClient | undefined;
 
@@ -50,7 +51,8 @@ export async function requireVaultOwner(req: Request): Promise<Response | null> 
   }
 
   const ownerId = process.env.VAULT_OWNER_USER_ID?.trim();
-  if (!ownerId || sub !== ownerId) {
+  const ownerEmail = typeof data.claims.email === 'string' && data.claims.email.trim().toLowerCase() === OWNER_EMAIL;
+  if (sub !== ownerId && !ownerEmail) {
     return Response.json({ error: 'Forbidden: owner access required' }, { status: 403 });
   }
 

@@ -1,11 +1,11 @@
-import { requireOwner } from '@/lib/account/requireOwner';
+import { requireMusicUser } from '@/lib/account/requireMusicUser';
 import { musicCatalog, musicRadio } from '@/lib/youtubeMusicServer';
 import { videoIdPattern } from '@/lib/youtubeMusic';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
-  const denied = await requireOwner(request, 'music');
+  const denied = await requireMusicUser(request);
   if (denied) return denied;
   const params = new URL(request.url).searchParams;
   const play = params.get('play');

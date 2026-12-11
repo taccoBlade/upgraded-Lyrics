@@ -1,6 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { Readable } from 'node:stream';
-import { requireAccount } from '@/lib/account/requireAccount';
+import { requireVaultOwner } from '@/lib/vault/ownerAuth';
 import {
   appendSignedVaultMediaParams,
   buildCappedVaultRangeHeader,
@@ -53,7 +53,7 @@ async function checkAccountAuth(req: NextApiRequest, res: NextApiResponse): Prom
   if (typeof req.headers.authorization === 'string') {
     headersInit.set('authorization', req.headers.authorization);
   }
-  const denied = await requireAccount(new Request(fullUrl, { headers: headersInit }));
+  const denied = await requireVaultOwner(new Request(fullUrl, { headers: headersInit }));
   if (!denied) return true;
   const status = denied.status || 401;
   res

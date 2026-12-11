@@ -487,7 +487,7 @@ function persistSoundLabFromState(state: PlayerState) {
 }
 
 export const usePlayerStore = create<PlayerState>((set, get) => ({
-  mode: 'spotify',
+  mode: 'demo',
   isPlaying: false,
   isBuffering: false,
   currentTimeMs: 0,

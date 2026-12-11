@@ -18,6 +18,8 @@ import { CatalogMatcher } from '@/engine/library/matching';
 import { MonochromeProvider } from '@/engine/catalog/MonochromeProvider';
 import type { ICatalogProvider } from '@/engine/types/catalog';
 import { musicRequestHeaders } from '@/lib/account/client';
+import { getMusicPage, youtubeVideoId } from '@/lib/youtubeMusic';
+import { isFeatureEntitledForCurrentIdentity } from '@/lib/account/entitlements';
 import {
   SpotifyParser,
   ExportifyCsvParser,
@@ -291,23 +293,30 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
       };
 
       const createLiveCatalogProvider = (): ICatalogProvider => {
-        const monochrome = new MonochromeProvider();
+        const vault = new MonochromeProvider();
+        const found = new Map<string, GatekeepTrack>();
         return {
           id: 'migrate-catalog',
           name: 'GATEKEEP Catalog',
-          capabilities: monochrome.capabilities,
+          capabilities: { supportsSearch: true, permitsFullStreaming: true, supportsDirectCORS: false,
+            requiresAuthentication: true, supportsByteRangeSeeking: true },
           search: async (opts) => {
-            const useVault = usePlayerStore.getState().isVaultLibraryEnabled;
-            return monochrome.search({
-              query: opts.query,
-              limit: opts.limit,
-              source: useVault ? 'vault' : 'monochrome',
-              signal: opts.signal,
-            });
-
+            if (usePlayerStore.getState().isVaultLibraryEnabled && isFeatureEntitledForCurrentIdentity('vaultLibrary'))
+              return vault.search({ query: opts.query, limit: opts.limit, source: 'vault', signal: opts.signal });
+            const started = performance.now();
+            const page = await getMusicPage({ q: opts.query }, opts.signal);
+            const tracks = page.tracks.slice(0, opts.limit ?? 20);
+            tracks.forEach(track => found.set(track.id, track));
+            return { tracks, total: tracks.length, offset: 0, limit: opts.limit ?? 20,
+              providerId: 'youtube-music', latencyMs: performance.now() - started };
           },
-          getTrack: (id) => monochrome.getTrack(id),
-          resolveStream: (track) => monochrome.resolveStream(track),
+          getTrack: async (id) => found.get(id) ?? (id.startsWith('vault:') ? vault.getTrack(id) : null),
+          resolveStream: async (track) => {
+            const videoId = youtubeVideoId(track.id);
+            if (!videoId) return vault.resolveStream(track);
+            return { streamUrl: `/api/music/stream?videoId=${videoId}`, format: 'audio/mp4',
+              requiresCORS: true, isPermitted: true, providerId: 'youtube-music' };
+          },
         };
       };
 
@@ -442,7 +451,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
       if(rawPlaylist.tracks.length>10000)throw new Error('Choose a playlist with at most 10,000 recordings.');
       const identity=JSON.stringify([rawPlaylist.sourceUrl||rawPlaylist.name,rawPlaylist.tracks.map(t=>[t.spotifyId,t.title,t.artist,t.album])]);
       const importId='import-'+Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(identity))),b=>b.toString(16).padStart(2,'0')).join('');
-      // Match tracks using the live GATEKEEP catalog (Monochrome + optional Vault)
+      // Match imports to the same music catalog used by discovery.
       const matcher = new CatalogMatcher(createLiveCatalogProvider());
       const matchedTracks = matchRecordings ? await matcher.matchAll(rawPlaylist.tracks, {
         concurrency: 2,

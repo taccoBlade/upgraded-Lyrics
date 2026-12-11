@@ -178,9 +178,8 @@ suite('Tier 1 (F97): UI Refinement, Zero-Control DJ Engine, Adaptive HUD & Owner
     expect(controlBarSrc).toContain('>Unreleased<');
     expect(controlBarSrc).toContain('>Music<');
     expect(dockSrc).toContain('Mobile navigation');
-    expect(searchRouteSrc).toContain("requestedSource === 'monochrome'");
-    expect(searchRouteSrc).toContain('searchMonochromeHifiMirrors');
-    expect(libStoreSrc).toContain("source: 'monochrome'");
+    expect(searchRouteSrc).toContain("if (!forceVault) return Response.json({ error: 'This catalog has been retired.' }");
+    expect(libStoreSrc).toContain('getMusicPage({ q: opts.query }');
 
     expect(upNextSrc).toContain('Open Play Queue');
     expect(queueDrawerSrc).toContain('confirmClear');

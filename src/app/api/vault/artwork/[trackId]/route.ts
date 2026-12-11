@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { requireAccount } from '@/lib/account/requireAccount';
+import { requireVaultOwner } from '@/lib/vault/ownerAuth';
 import { verifyVaultMediaToken } from '@/lib/vault/mediaToken';
 import { extractEmbeddedArtworkFromBytes } from '@/lib/vault/audioMetadata';
 import { GoogleDriveAdapter } from '@/lib/vault/googleDriveAdapter';
@@ -27,7 +27,7 @@ export async function GET(
   }
 
   if (!verifyVaultMediaToken(request.url, cleanId, 'artwork')) {
-    const denied = await requireAccount(request);
+    const denied = await requireVaultOwner(request);
     if (denied) return denied;
   }
   if (!UUID_RE.test(cleanId)) {

@@ -2,7 +2,7 @@
 
 import { create } from 'zustand';
 import { useIdentity } from '@/lib/account/session';
-import { hasMusicTrial } from '@/lib/account/musicTrial';
+import { hasMusicAccess } from '@/lib/account/musicTrial';
 import { musicRequestHeaders } from '@/lib/account/client';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { youtubeVideoId } from './youtubeMusic';
@@ -15,7 +15,7 @@ export const useTrialLyrics = create<{ key: string; choice: LyricChoice | null }
 export async function fetchTrialLyrics(title: string, artist: string, duration?: number, signal?: AbortSignal): Promise<LyricChoice | null> {
   const owner = useIdentity.getState().user;
   const track = usePlayerStore.getState().currentTrack;
-  if (!hasMusicTrial(owner) || !track.id || track.title !== title || track.artist !== artist) return null;
+  if (!hasMusicAccess(owner) || !track.id || track.title !== title || track.artist !== artist) return null;
   const current = useTrialLyrics.getState();
   if (current.key === track.id && current.choice) return current.choice;
   useTrialLyrics.setState({ key: track.id, choice: null });

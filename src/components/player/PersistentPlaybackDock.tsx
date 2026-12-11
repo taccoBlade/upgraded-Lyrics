@@ -320,7 +320,6 @@ export function PersistentPlaybackDock() {
   const isDspActive =
     eqBandsDb.some((g) => g !== 0) || preampGainDb !== 0 || stereoBalance !== 0 || isMono;
   const isAuthenticated = useSpotifyStore((s) => s.isAuthenticated);
-  const openSetupModal = useSpotifyStore((s) => s.openSetupModal);
   const executePlaybackCommand = useSpotifyStore((s) => s.executePlaybackCommand);
   const pollCurrentlyPlaying = useSpotifyStore((s) => s.pollCurrentlyPlaying);
   const { isFullscreen, toggleFullscreen } = useFullscreen();
@@ -434,36 +433,6 @@ export function PersistentPlaybackDock() {
       setPlaybackError(null);
       togglePlay();
     }
-  };
-
-  const handlePlayOnSpotifyFallback = async () => {
-    const spotify = useSpotifyStore.getState();
-    if (!spotify.accessToken) {
-      openSetupModal();
-      return;
-    }
-    if (!spotify.isPremium) {
-      spotify.openNoDeviceModal();
-      return;
-    }
-    try {
-      const q = encodeURIComponent(`${currentTrack.title} ${currentTrack.artist}`.trim());
-      const res = await fetch(`https://api.spotify.com/v1/search?q=${q}&type=track&limit=1`, {
-        headers: { Authorization: `Bearer ${spotify.accessToken}` },
-      });
-      if (res.ok) {
-        const data = await res.json();
-        const hit = data?.tracks?.items?.[0];
-        if (hit?.id) {
-          setPlaybackError(null);
-          const started = await spotify.fetchAndPlayItem('track', hit.id);
-          if (started) return;
-        }
-      }
-    } catch {
-      // Fallback search failed
-    }
-    spotify.openNoDeviceModal();
   };
 
   const handleNext = async () => {
@@ -744,15 +713,11 @@ export function PersistentPlaybackDock() {
                                 <span title={playbackError} className="truncate">{playbackError}</span>
                                 <button
                                   type="button"
-                                  onClick={handlePlayOnSpotifyFallback}
+                                  onClick={handleTogglePlay}
                                   className="shrink-0 underline underline-offset-2 text-white hover:text-emerald-300 cursor-pointer"
-                                  title={
-                                    isAuthenticated
-                                      ? 'Open Spotify to play this track'
-                                      : 'Add Spotify Client ID (Spotify Premium required)'
-                                  }
+                                  title="Retry this recording"
                                 >
-                                  {isAuthenticated ? 'Play on Spotify' : 'Spotify (Premium)'}
+                                  Retry
                                 </button>
                               </span>
                             ) : isBuffering && mode === 'demo' ? (
