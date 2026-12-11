@@ -1,5 +1,6 @@
 'use client';
 import Dexie from 'dexie';
+import { youtubeVideoId } from '@/lib/youtubeMusic';
 import { restoreRedirectPlayback } from './redirectPlayback';
 import { observePreferences } from './themes';
 import { create } from 'zustand';
@@ -152,12 +153,12 @@ function observePlayback(owner: string) {
 export async function resumeLibrarySession() {
   const db = getLibraryDb(),
     saved = await db.playbackSession.get('resume');
-  if (!saved?.value.track?.audioSrc || db !== getLibraryDb())
+  if (!saved?.value.track || (!saved.value.track.audioSrc && !youtubeVideoId(saved.value.track.id)) || db !== getLibraryDb())
     throw new Error('No resumable recording has been saved yet.');
   const { track, queue, position } = saved.value;
   const s = usePlayerStore.getState();
   s.clearQueue();
-  for (const item of queue) if (item.audioSrc) s.addToQueue(item);
+  for (const item of queue) if (item.audioSrc || youtubeVideoId(item.id)) s.addToQueue(item);
   s.playGatekeepTrack(track);
   s.seekTo(Math.min(track.durationMs, Math.max(0, Number(position) || 0)));
 }

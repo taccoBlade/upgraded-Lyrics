@@ -10,6 +10,10 @@ import { useLibraryStore } from '@/stores/useLibraryStore';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { LibraryView } from '@/components/library/LibraryView';
 import { MigrateView } from '@/components/library/MigrateView';
+import { getMusicPage, youtubeVideoId } from '@/lib/youtubeMusic';
+import { hasMusicTrial } from '@/lib/account/musicTrial';
+import { useIdentity } from '@/lib/account/session';
+import { MusicTrialCatalog } from './MusicTrialCatalog';
 import { triggerHaptic } from '@/lib/haptics';
 import { useAccountFeatureAccess } from '@/lib/account/entitlements';
 import { CatalogDialog, CatalogHeader, Cover } from './CatalogDialog';
@@ -18,7 +22,7 @@ import { catalog, localTracks, presets, useCatalogSelection } from './useCatalog
 import styles from './Catalog.module.css';
 
 const tabs = ['Discover', 'Search', 'Tracks', 'Albums', 'Artists', 'Migrate', 'Library', 'Queue'] as const;
-type Tab = typeof tabs[number];
+type Tab = typeof tabs[number] | 'YouTube Music';
 const artists = [
   ['Frank Ocean', 'Alternative R&B'], ['The Weeknd', 'Pop / R&B'],
   ['Kendrick Lamar', 'Hip-hop'], ['Arijit Singh', 'Hindi film music'],
@@ -38,7 +42,10 @@ function focusAdjacent(event: KeyboardEvent<HTMLElement>) {
 }
 
 export const SearchDiscoveryDrawer = memo(function SearchDiscoveryDrawer({ isOpen, onClose }: Props) {
-  const [tab, setTab] = useState<Tab>('Discover');
+  const trial = useIdentity(s => hasMusicTrial(s.user));
+  const [tab, setTab] = useState<Tab>(trial ? 'YouTube Music' : 'Discover');
+  const [trialQuery, setTrialQuery] = useState('');
+  const trialOpen = trial && tab === 'YouTube Music';
   const [query, setQuery] = useState('');
   const [preset, setPreset] = useState(0);
   const [queueLimit, setQueueLimit] = useState(48);
@@ -101,6 +108,18 @@ export const SearchDiscoveryDrawer = memo(function SearchDiscoveryDrawer({ isOpe
       localTracks.filter(t => t.id !== track.id).forEach(player.addToQueue);
       return;
     }
+    const videoId = youtubeVideoId(track.id);
+    if (videoId && trial) {
+      void getMusicPage({ radio: videoId }).then(page => {
+        const state = usePlayerStore.getState();
+        if (state.currentTrack.id !== track.id || state.mode !== 'demo' || !state.queue.some(t => t.id === track.id)) return;
+        const queued = new Set(state.queue.map(t => t.id));
+        for (const next of page.tracks.slice(0, 20)) {
+          if (!queued.has(next.id)) { state.addToQueue(next); queued.add(next.id); }
+        }
+      }).catch(() => {});
+      return;
+    }
     const terms = [...new Set([track.artist, track.album].filter(Boolean))];
     window.setTimeout(() => {
       const current = usePlayerStore.getState();
@@ -132,7 +151,7 @@ export const SearchDiscoveryDrawer = memo(function SearchDiscoveryDrawer({ isOpe
         })
         .catch(() => {});
     }, 1500);
-  }, [tab, onClose]);
+  }, [tab, onClose, trial]);
 
   const playAllPreset = useCallback(() => {
     if (!tracks.length) return;
@@ -163,9 +182,10 @@ export const SearchDiscoveryDrawer = memo(function SearchDiscoveryDrawer({ isOpe
   }
   return (
     <CatalogDialog open={visible} title="Frequencies" onClose={onClose} testId="search-discovery-drawer">
-      <CatalogHeader title="Frequencies" inputRef={input} placeholder="Search tracks, artists, albums"
-        query={query} onQuery={search} onClose={onClose} />
+      <CatalogHeader title="Frequencies" inputRef={input} placeholder={trialOpen ? "Search YouTube Music" : "Search tracks, artists, albums"}
+        query={trialOpen ? trialQuery : query} onQuery={trialOpen ? setTrialQuery : search} onClose={onClose} />
       <nav className={styles.nav} aria-label="Frequencies" onKeyDown={focusAdjacent}>
+        {trial && <button type="button" onClick={() => navigate('YouTube Music')} aria-current={trialOpen ? 'page' : undefined}>YouTube Music</button>}
         {tabs.map(name => {
           const count = name === 'Tracks' ? tracks.length : name === 'Albums' ? albums.length : name === 'Queue' ? queue.length : 0;
           return <button type="button" key={name} onClick={() => navigate(name)}
@@ -190,6 +210,7 @@ export const SearchDiscoveryDrawer = memo(function SearchDiscoveryDrawer({ isOpe
       </nav>
       <div ref={body} className={styles.body}>
         <div key={tab} className={styles.page}>
+          {visible && trialOpen && <MusicTrialCatalog query={trialQuery.trim()} onPlay={play} />}
           {catalogTab && loading && <p className={tab === 'Discover' ? styles.loadingFeature : styles.status} role="status">Loading recordings…</p>}
           {catalogTab && !loading && error && <div className={styles.notice} role="status">
             <span>{error}</span>

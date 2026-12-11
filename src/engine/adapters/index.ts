@@ -61,7 +61,7 @@ export function mapCurrentTrackToGatekeepTrack(legacy: CurrentTrack, provider = 
     storyQuote: legacy.storyQuote,
     audioSrc: legacy.audioSrc,
     spotifyUri: legacy.spotifyUri,
-    provider,
+    provider: legacy.id.startsWith('ytmusic:') ? 'youtube-music' : provider,
     stream: legacy.audioSrc
       ? {
           streamUrl: legacy.audioSrc,

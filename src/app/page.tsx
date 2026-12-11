@@ -9,6 +9,10 @@ import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
 import { ControlBar } from '@/components/navigation/ControlBar';
 import { KineticLyrics } from '@/components/visualizer/KineticLyrics';
+import { YouTubeMusicPlayer } from '@/components/player/YouTubeMusicPlayer';
+import { TrialLyrics, TrialLyricPicker } from '@/components/player/TrialLyrics';
+import { youtubeVideoId } from '@/lib/youtubeMusic';
+import { hasMusicTrial } from '@/lib/account/musicTrial';
 import { AudioController } from '@/components/player/AudioController';
 import { MediaSessionSync } from '@/components/player/MediaSessionSync';
 import { SpotifyWebPlayer } from '@/components/player/SpotifyWebPlayer';
@@ -40,6 +44,8 @@ function PlayerHome({ owner }: { owner: string }) {
   const closeSetupModal = useSpotifyStore((s) => s.closeSetupModal);
   const initAuth = useSpotifyStore((s) => s.initAuth);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const trial = useIdentity(s => hasMusicTrial(s.user));
+  const videoId = usePlayerStore(s => s.mode === 'demo' ? youtubeVideoId(s.currentTrack.id) : undefined);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const visualizerMode = usePlayerStore((s) => s.visualizerMode);
   const isHudVisible = usePlayerStore((s) => s.isHudVisible);
@@ -104,12 +110,13 @@ function PlayerHome({ owner }: { owner: string }) {
           } sm:pb-24 pointer-events-none transition-all duration-700 ease-out`}
         >
           <div className="w-full h-full flex items-center justify-center pointer-events-auto">
-            {!isMomentsDrawerOpen && <KineticLyrics showModeSwitcher={false} />}
+            {!isMomentsDrawerOpen && (trial ? <TrialLyrics><KineticLyrics showModeSwitcher={false} /></TrialLyrics> : <KineticLyrics showModeSwitcher={false} />)}
           </div>
         </section>
 
         {/* Redesigned Compact Persistent Playback Dock */}
         <PersistentPlaybackDock />
+        {trial && isHudVisible && <TrialLyricPicker />}
 
         {/* Minimal Desktop Footer Info (mobile/landscape accesses legal links cleanly inside Profile -> Support) */}
         <footer
@@ -146,7 +153,7 @@ function PlayerHome({ owner }: { owner: string }) {
             onClose={() => setIsMomentsDrawerOpen(false)}
           />
         )}
-        <AudioController />
+        {trial && videoId ? <YouTubeMusicPlayer key={videoId} videoId={videoId} /> : <AudioController />}
         <MediaSessionSync />
         <SpotifyWebPlayer />
         <SpotifySetupModal isOpen={isSetupModalOpen} onClose={closeSetupModal} />

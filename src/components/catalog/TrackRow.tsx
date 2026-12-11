@@ -1,5 +1,6 @@
 'use client';
 
+import { youtubeVideoId } from '@/lib/youtubeMusic';
 import { memo, useEffect, useRef, useState } from 'react';
 import { preconnect } from 'react-dom';
 import { BookmarkPlus, Check, Heart, ListEnd, ListPlus, MoreHorizontal, Play, Volume2 } from 'lucide-react';
@@ -66,7 +67,7 @@ export const TrackRow = memo(function TrackRow({ track, index, onPlay, archive, 
   const [expanded, setExpanded] = useState(false);
   const active = usePlayerStore(s => s.isPlaying && s.currentTrack.id === track.id);
   const liked = useLibraryStore(s => !archive && s.isFavourite(track.id));
-  const playable = !!(track.audioSrc || track.stream?.streamUrl) && track.stream?.isPermitted !== false;
+  const playable = !!(youtubeVideoId(track.id) || track.audioSrc || track.stream?.streamUrl) && track.stream?.isPermitted !== false;
   function warmConnection() {
     const src = track.audioSrc || track.stream?.streamUrl;
     if (!playable || !src?.startsWith('https://')) return;

@@ -1,5 +1,6 @@
 'use client';
 
+import { youtubeVideoId } from '@/lib/youtubeMusic';
 import { useEffect, useRef } from 'react';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
@@ -51,7 +52,7 @@ export function HudActivityController() {
   const isSetupModalOpen = useSpotifyStore((s) => s.isSetupModalOpen);
 
   const hasSelectedTrack = Boolean(
-    currentTrack?.title && (mode === 'demo' ? currentTrack.audioSrc : currentTrack.spotifyUri)
+    currentTrack?.title && (mode === 'demo' ? (currentTrack.audioSrc || youtubeVideoId(currentTrack.id)) : currentTrack.spotifyUri)
   );
   const suppress = shouldSuppressHudDim({
     isPlaying,

@@ -1,5 +1,6 @@
 'use client';
 
+import { youtubeVideoId } from '@/lib/youtubeMusic';
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePlayerStore, type VisualizerMode } from '@/stores/usePlayerStore';
@@ -417,7 +418,7 @@ export function PersistentPlaybackDock() {
   }, [isHudVisible]);
 
   // Has an active playing song with a title
-  const hasSelectedTrack = Boolean(currentTrack?.title && (mode === 'demo' ? currentTrack.audioSrc : currentTrack.spotifyUri));
+  const hasSelectedTrack = Boolean(currentTrack?.title && (mode === 'demo' ? (currentTrack.audioSrc || youtubeVideoId(currentTrack.id)) : currentTrack.spotifyUri));
 
   const handleTogglePlay = async () => {
     triggerHaptic('light');

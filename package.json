@@ -11,6 +11,7 @@
     "test": "node tests/run-all.mjs"
   },
   "dependencies": {
+    "@braccato/parsers": "^0.4.3",
     "@supabase/supabase-js": "2.119.0",
     "@vercel/analytics": "^2.0.1",
     "dexie": "^4.4.7",
@@ -31,6 +32,7 @@
     "@types/papaparse": "^5.5.2",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
+    "@types/youtube": "^0.3.0",
     "autoprefixer": "^10.4.20",
     "eslint": "^9.39.5",
     "eslint-config-next": "^15.5.29",

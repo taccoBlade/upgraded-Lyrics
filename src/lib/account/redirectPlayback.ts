@@ -1,3 +1,4 @@
+import { youtubeVideoId } from '@/lib/youtubeMusic';
 import { usePlayerStore, ALL_THEME_MODES } from '@/stores/usePlayerStore';
 import { mapCurrentTrackToGatekeepTrack } from '@/engine/adapters';
 
@@ -32,7 +33,7 @@ export function restoreRedirectPlayback(owner: string) {
       !Number.isFinite(saved.at) ||
       Date.now() - saved.at > 600000 ||
       (saved.owner && saved.owner !== owner) ||
-      !saved.track?.audioSrc ||
+      (!saved.track?.audioSrc && !youtubeVideoId(saved.track?.id)) ||
       !Array.isArray(saved.queue)
     )
       return;

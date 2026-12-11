@@ -14,13 +14,18 @@ export interface LyricLine {
   isEstimated?: boolean;
 }
 
-export type LyricSource = 'kugou-krc-synced' | 'lrclib-synced' | 'netease-synced' | 'lrclib-plain-estimated' | 'none';
+export type LyricSource = 'qq-portato' | 'better-lyrics' | 'youtube-music' | 'kugou-krc-synced' | 'lrclib-synced' | 'netease-synced' | 'lrclib-plain-estimated' | 'none';
 
 export interface FetchLyricsResult {
   synced: LyricLine[];
   plain?: string;
   source: LyricSource;
   isInstrumental?: boolean;
+}
+
+export interface LyricChoice extends FetchLyricsResult {
+  label: string;
+  timing: 'Word synced' | 'Line synced' | 'Not synced';
 }
 
 export interface LrcResponse {
@@ -432,7 +437,7 @@ function setCachedLyrics(key: string, data: FetchLyricsResult | null) {
 /**
  * 1. Fetch synced lyrics from LRCLIB.net
  */
-async function fetchFromLrclib(
+export async function fetchFromLrclib(
   trackName: string,
   artistName: string,
   durationSeconds?: number,
@@ -731,6 +736,12 @@ export async function fetchLyrics(
 ): Promise<FetchLyricsResult | null> {
   if (signal?.aborted) return null;
   if (!trackName?.trim() && !artistName?.trim()) return null;
+
+  if (typeof window !== 'undefined') {
+    const { fetchTrialLyrics } = await import('./trialLyricsClient');
+    const trial = await fetchTrialLyrics(trackName, artistName, durationSeconds, signal);
+    if (trial || signal?.aborted) return trial;
+  }
 
   const cacheKey = `${(artistName || '').toLowerCase().trim()}::${(trackName || '').toLowerCase().trim()}::${Math.round(durationSeconds || 0)}`;
   const cached = getCachedLyrics(cacheKey);
