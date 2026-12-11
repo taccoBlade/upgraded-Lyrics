@@ -10,6 +10,20 @@ import { YouTubeEmbedPlayer } from './YouTubeEmbedPlayer';
 
 const silence = { bass: 0, mid: 0, treble: 0, overall: 0, analysisAvailable: false } as const;
 
+async function supportsDirectAudio(source: string, signal: AbortSignal) {
+  async function probe(range: string) {
+    const response = await fetch(source, { headers: { Range: range }, signal, cache: 'no-store' });
+    await response.body?.cancel();
+    return response.status === 206 ? response.headers.get('content-range') : null;
+  }
+  const first = await probe('bytes=0-0');
+  const size = Number(first?.match(/^bytes 0-0\/(\d+)$/)?.[1]);
+  if (!Number.isSafeInteger(size) || size < 1) return false;
+  // Some signed streams serve the beginning but refuse ranges later in the file.
+  const last = size - 1;
+  return last === 0 || await probe(`bytes=${last}-${last}`) === `bytes ${last}-${last}/${size}`;
+}
+
 // The existing dock is the only playback UI; this element supplies audio and timing.
 export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
   const [useEmbed, setUseEmbed] = useState(false);
@@ -62,7 +76,11 @@ function DirectMusicPlayer({ videoId, onUnavailable }: {
     function applySeek() {
       const s = store.getState();
       if (s.seekTarget === null || audio.readyState < 1) return;
-      try { audio.currentTime = Math.max(0, s.seekTarget / 1000); s.clearSeekTarget(); } catch { /* Retry when metadata arrives. */ }
+      try {
+        const target = Math.max(0, s.seekTarget / 1000);
+        if (Math.abs(audio.currentTime - target) > 0.05) audio.currentTime = target;
+        s.clearSeekTarget();
+      } catch { /* Retry when metadata arrives. */ }
     }
     function play() {
       if (!started || failed || switching || !active()) return;
@@ -86,12 +104,23 @@ function DirectMusicPlayer({ videoId, onUnavailable }: {
       });
       if (now - lastBridge >= 90) {
         lastBridge = now;
-        if (time !== s.currentTimeMs && s.seekTarget === null) s.setCurrentTimeMs(time);
-        const duration = Math.round(audio.duration * 1000);
-        if (Number.isFinite(duration) && duration > 0 && duration !== s.durationMs) s.setDurationMs(duration);
+        updatePosition();
       }
       frame = requestAnimationFrame(tick);
     }
+    // The browser can stop rendering frames while its media player keeps running.
+    const updatePosition = () => {
+      if (!active() || !started) return;
+      const s = store.getState();
+      const time = Math.round(audio.currentTime * 1000);
+      const duration = Math.round(audio.duration * 1000);
+      if (Number.isFinite(time) && time !== s.currentTimeMs && s.seekTarget === null) s.setCurrentTimeMs(time);
+      if (Number.isFinite(duration) && duration > 0 && duration !== s.durationMs) s.setDurationMs(duration);
+    };
+    const onVisibilityChange = () => {
+      updatePosition();
+      if (store.getState().isPlaying && audio.paused && !audio.ended) play();
+    };
     const onPlaying = () => { if (active()) store.setState({ isPlaying: true, isBuffering: false, isAutoplayBlocked: false, playbackError: null }); };
     const onPause = () => { if (active() && !audio.ended) store.setState({ isPlaying: false, isBuffering: false }); };
     const onWaiting = () => { if (active()) store.setState({ isBuffering: true }); };
@@ -110,8 +139,11 @@ function DirectMusicPlayer({ videoId, onUnavailable }: {
     audio.addEventListener('pause', onPause);
     audio.addEventListener('waiting', onWaiting);
     audio.addEventListener('loadedmetadata', onLoaded);
+    audio.addEventListener('timeupdate', updatePosition);
+    audio.addEventListener('durationchange', updatePosition);
     audio.addEventListener('error', onError);
     audio.addEventListener('ended', onEnded);
+    document.addEventListener('visibilitychange', onVisibilityChange);
     const unsubscribe = store.subscribe((s, prev) => {
       if (!active()) return;
       if (s.lyrics !== prev.lyrics || s.durationMs !== prev.durationMs) sync.loadLyrics(s.lyrics, s.durationMs);
@@ -138,25 +170,21 @@ function DirectMusicPlayer({ videoId, onUnavailable }: {
         const source = '/api/music/stream?videoId=' + videoId;
         const playlist = source + '&format=hls';
         const nativeHls = Boolean(audio.canPlayType('application/vnd.apple.mpegurl'));
-        const mediaSource = nativeHls ? undefined : (await import('hls.js')).default;
-        const canUseHls = nativeHls || mediaSource?.isSupported();
-        const playlistResponse = canUseHls ? await fetch(playlist, {
-          signal: mediaSignal, cache: 'no-store',
-        }) : undefined;
-        const useHls = Boolean(playlistResponse?.ok);
-        await playlistResponse?.body?.cancel();
-        if (!useHls) {
-          const probe = await fetch(source, {
-            headers: { Range: 'bytes=0-1023' }, signal: mediaSignal, cache: 'no-store',
-          });
-          if (probe.status !== 206) throw new Error('The music provider could not serve this recording. Press Retry.');
-          await probe.body?.cancel();
+        const probeSignal = AbortSignal.any([mediaSignal, AbortSignal.timeout(4500)]);
+        const direct = await supportsDirectAudio(source, probeSignal).catch(() => false);
+        let useHls = false;
+        const mediaSource = !nativeHls && !direct ? (await import('hls.js')).default : undefined;
+        if (!direct && (nativeHls || mediaSource?.isSupported())) {
+          const response = await fetch(playlist, { signal: mediaSignal, cache: 'no-store' });
+          useHls = response.ok;
+          await response.body?.cancel();
         }
+        if (!direct && !useHls) throw new Error('The music provider could not serve this recording.');
         if (!active()) return;
         started = true;
         updateVolume();
         if (useHls && !nativeHls && mediaSource) {
-          hls = new mediaSource({ maxBufferLength: 30 });
+          hls = new mediaSource({ maxBufferLength: 90, maxMaxBufferLength: 90 });
           hls.on(mediaSource.Events.MANIFEST_PARSED, () => {
             if (active() && store.getState().isPlaying) play();
           });
@@ -191,8 +219,11 @@ function DirectMusicPlayer({ videoId, onUnavailable }: {
       audio.removeEventListener('pause', onPause);
       audio.removeEventListener('waiting', onWaiting);
       audio.removeEventListener('loadedmetadata', onLoaded);
+      audio.removeEventListener('timeupdate', updatePosition);
+      audio.removeEventListener('durationchange', updatePosition);
       audio.removeEventListener('error', onError);
       audio.removeEventListener('ended', onEnded);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, [videoId, attempt, onUnavailable]);
 

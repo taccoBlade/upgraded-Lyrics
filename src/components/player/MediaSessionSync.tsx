@@ -13,6 +13,15 @@ export function MediaSessionSync() {
   const currentSec = usePlayerStore((s) => Math.floor(s.currentTimeMs / 1000));
   const durationMs = usePlayerStore((s) => s.durationMs);
 
+  useEffect(() => {
+    if (!isPlaying) return;
+    const { audioSession } = navigator as Navigator & { audioSession?: { type: string } };
+    if (!audioSession) return;
+    const previous = audioSession.type;
+    audioSession.type = 'playback';
+    return () => { audioSession.type = previous; };
+  }, [isPlaying]);
+
   // Initialize and wire action handlers
   useEffect(() => {
     const manager = new MediaSessionManager();
