@@ -112,7 +112,10 @@ export function parseMusicPage(data: any): MusicPage {
 export async function musicCatalog(params: URLSearchParams, signal: AbortSignal): Promise<MusicPage> {
   const q = params.get('q'), browse = params.get('browse'), continuation = params.get('continuation');
   const endpoint = q ? 'search' : 'browse';
-  const body = continuation ? { continuation } : q ? { query: q, params: 'EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D' } : { browseId: browse || 'FEmusic_home' };
+  const filter = params.get('type') === 'playlists'
+    ? 'EgeKAQQoADgBahIQAxAEEAkQDhAKEAUQERAQEBU%3D'
+    : 'EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D';
+  const body = continuation ? { continuation } : q ? { query: q, params: filter } : { browseId: browse || 'FEmusic_home' };
   const page = parseMusicPage(await musicRequest(endpoint, body, signal));
   // A signed-out home page can consist entirely of curated playlists.
   if (!q && !browse && !continuation && !page.tracks.length && page.albums.length) {

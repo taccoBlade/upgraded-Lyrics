@@ -1,0 +1,42 @@
+.discovery { color: #f6f7f8; }
+.heading { display: flex; align-items: end; justify-content: space-between; gap: 24px; margin-bottom: 24px; }
+.heading h2 { font-size: clamp(29px, 4vw, 48px); font-weight: 680; line-height: 1.06; letter-spacing: -.045em; }
+.heading p { margin-top: 8px; color: #a9adb2; font-size: 14px; }
+.regions { display: inline-flex; flex-shrink: 0; gap: 4px; padding: 4px; border-radius: 999px; background: #202327; }
+.regions button { min-width: 80px; padding: 8px 15px; border-radius: 999px; color: #bdc2c6; font-size: 13px; font-weight: 600; }
+.regions button[aria-pressed=true] { background: #c6f36b; color: #11160b; }
+.hero { display: grid; grid-template-columns: 195px 1fr; min-height: 195px; overflow: hidden; border-radius: 13px; background: #212b1f; }
+.heroArt { width: 100%; }
+.heroText { display: flex; flex-direction: column; justify-content: center; align-items: start; min-width: 0; padding: 22px 30px; }
+.heroText span { color: #c5ed93; font-size: 12px; font-weight: 650; }
+.heroText h3 { margin-top: 10px; font-size: clamp(28px, 4vw, 48px); line-height: 1.05; font-weight: 700; letter-spacing: -.045em; text-wrap: balance; }
+.heroText p { margin-top: 7px; color: #d4dacd; font-size: 14px; }
+.heroText button { display: inline-flex; align-items: center; gap: 7px; min-height: 38px; margin-top: 20px; padding: 0 17px; border-radius: 999px; background: #c6f36b; color: #11160b; font-size: 13px; font-weight: 700; }
+.heroText button:hover, .regions button[aria-pressed=true]:hover { background: #d7ffa0; }
+.shelf { margin-top: 32px; }
+.shelf h3 { margin-bottom: 15px; font-size: clamp(22px, 2.7vw, 29px); font-weight: 650; line-height: 1.2; letter-spacing: -.035em; }
+.cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.card { min-width: 0; padding: 9px; border-radius: 10px; background: #1b1d20; text-align: left; transition: background .16s, transform .16s; }
+.card:hover { background: #292d30; transform: translateY(-2px); }
+.card strong, .card small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.card strong { margin-top: 10px; font-size: 14px; font-weight: 650; }
+.card small { margin: 3px 0 2px; color: #a9adb2; font-size: 12px; }
+.tracks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
+.tracks > * { min-width: 0; }
+.back { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 12px; color: #c6f36b; font-size: 13px; }
+.back:hover { color: #e0ffad; }
+.status { padding: 22px 0; color: #a9adb2; font-size: 14px; }
+.status button { margin-left: 8px; color: #c6f36b; text-decoration: underline; }
+.more { display: block; min-height: 42px; margin: 20px auto; color: #c6f36b; font-size: 13px; }
+@media (max-width: 760px) { .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } .tracks { grid-template-columns: 1fr; } }
+@media (max-width: 620px) {
+  .heading { align-items: start; flex-direction: column; gap: 16px; }
+  .regions { width: 100%; }
+  .regions button { flex: 1; }
+  .hero { grid-template-columns: 38% 1fr; min-height: 160px; }
+  .heroText { padding: 15px; }
+  .heroText h3 { font-size: clamp(22px, 6vw, 31px); }
+  .heroText button { margin-top: 12px; }
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+}
+@media (prefers-reduced-motion: reduce) { .card { transition: none; } }

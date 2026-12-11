@@ -10,7 +10,7 @@ import { useSpotifyStore } from '@/stores/useSpotifyStore';
 import { ControlBar } from '@/components/navigation/ControlBar';
 import { KineticLyrics } from '@/components/visualizer/KineticLyrics';
 import { YouTubeMusicPlayer } from '@/components/player/YouTubeMusicPlayer';
-import { TrialLyrics, TrialLyricPicker } from '@/components/player/TrialLyrics';
+import { TrialLyrics } from '@/components/player/TrialLyrics';
 import { youtubeVideoId } from '@/lib/youtubeMusic';
 import { hasMusicTrial } from '@/lib/account/musicTrial';
 import { AudioController } from '@/components/player/AudioController';
@@ -116,7 +116,6 @@ function PlayerHome({ owner }: { owner: string }) {
 
         {/* Redesigned Compact Persistent Playback Dock */}
         <PersistentPlaybackDock />
-        {trial && isHudVisible && <TrialLyricPicker />}
 
         {/* Minimal Desktop Footer Info (mobile/landscape accesses legal links cleanly inside Profile -> Support) */}
         <footer

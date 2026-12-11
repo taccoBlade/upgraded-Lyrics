@@ -22,7 +22,7 @@ import { catalog, localTracks, presets, useCatalogSelection } from './useCatalog
 import styles from './Catalog.module.css';
 
 const tabs = ['Discover', 'Search', 'Tracks', 'Albums', 'Artists', 'Migrate', 'Library', 'Queue'] as const;
-type Tab = typeof tabs[number] | 'YouTube Music';
+type Tab = typeof tabs[number] | 'Listen';
 const artists = [
   ['Frank Ocean', 'Alternative R&B'], ['The Weeknd', 'Pop / R&B'],
   ['Kendrick Lamar', 'Hip-hop'], ['Arijit Singh', 'Hindi film music'],
@@ -43,9 +43,9 @@ function focusAdjacent(event: KeyboardEvent<HTMLElement>) {
 
 export const SearchDiscoveryDrawer = memo(function SearchDiscoveryDrawer({ isOpen, onClose }: Props) {
   const trial = useIdentity(s => hasMusicTrial(s.user));
-  const [tab, setTab] = useState<Tab>(trial ? 'YouTube Music' : 'Discover');
+  const [tab, setTab] = useState<Tab>(trial ? 'Listen' : 'Discover');
   const [trialQuery, setTrialQuery] = useState('');
-  const trialOpen = trial && tab === 'YouTube Music';
+  const trialOpen = trial && tab === 'Listen';
   const [query, setQuery] = useState('');
   const [preset, setPreset] = useState(0);
   const [queueLimit, setQueueLimit] = useState(48);
@@ -182,11 +182,11 @@ export const SearchDiscoveryDrawer = memo(function SearchDiscoveryDrawer({ isOpe
   }
   return (
     <CatalogDialog open={visible} title="Frequencies" onClose={onClose} testId="search-discovery-drawer">
-      <CatalogHeader title="Frequencies" inputRef={input} placeholder={trialOpen ? "Search YouTube Music" : "Search tracks, artists, albums"}
+      <CatalogHeader title="Frequencies" inputRef={input} placeholder={trialOpen ? "What do you want to hear?" : "Search tracks, artists, albums"}
         query={trialOpen ? trialQuery : query} onQuery={trialOpen ? setTrialQuery : search} onClose={onClose} />
       <nav className={styles.nav} aria-label="Frequencies" onKeyDown={focusAdjacent}>
-        {trial && <button type="button" onClick={() => navigate('YouTube Music')} aria-current={trialOpen ? 'page' : undefined}>YouTube Music</button>}
-        {tabs.map(name => {
+        {trial && <button type="button" onClick={() => navigate('Listen')} aria-current={trialOpen ? 'page' : undefined}>Listen</button>}
+        {tabs.filter(name => !trial || !['Discover', 'Search', 'Tracks', 'Albums', 'Artists'].includes(name)).map(name => {
           const count = name === 'Tracks' ? tracks.length : name === 'Albums' ? albums.length : name === 'Queue' ? queue.length : 0;
           return <button type="button" key={name} onClick={() => navigate(name)}
             aria-current={tab === name ? 'page' : undefined} className={name === 'Migrate' ? styles.utilityStart : undefined}>

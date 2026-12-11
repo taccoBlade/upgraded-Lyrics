@@ -8,26 +8,17 @@ import { usePlayerStore } from '@/stores/usePlayerStore';
 import { youtubeVideoId } from './youtubeMusic';
 import type { LyricChoice } from './lrclib';
 
-export const useTrialLyrics = create<{ key: string; choices: LyricChoice[]; selected: number }>(() => ({
-  key: '', choices: [], selected: 0,
+export const useTrialLyrics = create<{ key: string; choice: LyricChoice | null }>(() => ({
+  key: '', choice: null,
 }));
-
-export function selectLyricChoice(index: number) {
-  const { key, choices } = useTrialLyrics.getState();
-  const player = usePlayerStore.getState();
-  const choice = choices[index];
-  if (!choice || player.currentTrack.id !== key || !hasMusicTrial(useIdentity.getState().user)) return;
-  useTrialLyrics.setState({ selected: index });
-  player.setLyrics(choice.synced, 'loaded');
-}
 
 export async function fetchTrialLyrics(title: string, artist: string, duration?: number, signal?: AbortSignal): Promise<LyricChoice | null> {
   const owner = useIdentity.getState().user;
   const track = usePlayerStore.getState().currentTrack;
   if (!hasMusicTrial(owner) || !track.id || track.title !== title || track.artist !== artist) return null;
   const current = useTrialLyrics.getState();
-  if (current.key === track.id && current.choices.length) return current.choices[current.selected];
-  useTrialLyrics.setState({ key: track.id, choices: [], selected: 0 });
+  if (current.key === track.id && current.choice) return current.choice;
+  useTrialLyrics.setState({ key: track.id, choice: null });
   const params = new URLSearchParams({ title, artist, album: track.album || '' });
   if (duration) params.set('duration', String(Math.round(duration)));
   const videoId = youtubeVideoId(track.id);
@@ -40,7 +31,7 @@ export async function fetchTrialLyrics(title: string, artist: string, duration?:
     const { choices }: { choices: LyricChoice[] } = await res.json();
     if (!choices.length || signal?.aborted || usePlayerStore.getState().currentTrack.id !== track.id
       || owner?.id !== useIdentity.getState().user?.id) return null;
-    useTrialLyrics.setState({ key: track.id, choices, selected: 0 });
+    useTrialLyrics.setState({ key: track.id, choice: choices[0] });
     return choices[0];
   } catch {
     return null;
