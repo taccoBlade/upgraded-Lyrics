@@ -1,17 +1,18 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
 import { fetchAudioMedia, resolveAudioPlaylist, resolveYouTubeAudio } from '@/lib/youtubeAudioServer';
 
 export const dynamic = 'force-dynamic';
-export const runtime = 'nodejs';
-export const maxDuration = 25;
+export const runtime = 'edge';
+export const preferredRegion = 'bom1';
 
-const digest = Buffer.from('56261022916181369fad3aa542c96ed9316a297dd2772c9d0883bdcafc597d1f', 'hex');
+const digest = '56261022916181369fad3aa542c96ed9316a297dd2772c9d0883bdcafc597d1f';
 const sample = 'Txnqzr_DZYg';
 const headers = { 'Cache-Control': 'private, no-store' };
 
 export async function GET(request: Request) {
   const key = request.headers.get('x-lock-probe') ?? '';
-  if (!timingSafeEqual(createHash('sha256').update(key).digest(), digest))
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
+  const hex = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
+  if (hex !== digest)
     return new Response(null, { status: 404, headers });
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(19000)]);
   async function result<T>(task: () => Promise<T>) {
@@ -25,7 +26,7 @@ export async function GET(request: Request) {
   }
 
   const player = await result(() => resolveYouTubeAudio(sample, signal));
-  if (typeof player === 'string') return Response.json({ player }, { headers });
+  if (typeof player === 'string') return Response.json({ runtime: 'edge', player }, { headers });
 
   const [direct, segmented] = await Promise.all([
     result(async () => {
@@ -45,5 +46,5 @@ export async function GET(request: Request) {
       return { status: response.status, type: response.headers.get('content-type') };
     }),
   ]);
-  return Response.json({ direct, segmented }, { headers });
+  return Response.json({ runtime: 'edge', direct, segmented }, { headers });
 }

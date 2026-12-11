@@ -9,6 +9,7 @@ import { usePlayerStore } from '@/stores/usePlayerStore';
 import { YouTubeEmbedPlayer } from './YouTubeEmbedPlayer';
 
 const silence = { bass: 0, mid: 0, treble: 0, overall: 0, analysisAvailable: false } as const;
+const BACKGROUND_TRANSITION_MS = 1500;
 
 async function supportsDirectAudio(source: string, signal: AbortSignal) {
   async function probe(range: string) {
@@ -55,6 +56,9 @@ function DirectMusicPlayer({ videoId, preferSegmented, onUnavailable }: {
     let disposed = false, started = false, failed = false;
     let switching = false;
     let usingDirectFile = false;
+    let hasPlayed = false;
+    let hiddenSince: number | null = null;
+    let triedBackgroundResume = false;
     let hls: Hls | undefined;
     let frame = 0, frameIndex = 0, previousTime = performance.now(), clock = 0, lastBridge = 0;
     const controller = new AbortController();
@@ -130,12 +134,37 @@ function DirectMusicPlayer({ videoId, preferSegmented, onUnavailable }: {
       if (Number.isFinite(time) && time !== s.currentTimeMs && s.seekTarget === null) s.setCurrentTimeMs(time);
       if (Number.isFinite(duration) && duration > 0 && duration !== s.durationMs) s.setDurationMs(duration);
     };
+    function recoverBackgroundPause() {
+      if (!active() || !hasPlayed || !document.hidden || !audio.paused || audio.ended ||
+          audio.error || failed || switching || triedBackgroundResume || !store.getState().isPlaying) return false;
+      const { audioSession } = navigator as Navigator & { audioSession?: { state: string } };
+      if (audioSession?.state === 'interrupted') return false;
+      hiddenSince ??= performance.now();
+      if (performance.now() - hiddenSince > BACKGROUND_TRANSITION_MS) return false;
+      triedBackgroundResume = true;
+      play();
+      return true;
+    }
     const onVisibilityChange = () => {
       updatePosition();
+      if (document.hidden) {
+        hiddenSince ??= performance.now();
+        recoverBackgroundPause();
+        return;
+      }
+      hiddenSince = null;
+      triedBackgroundResume = false;
       if (store.getState().isPlaying && audio.paused && !audio.ended) play();
     };
-    const onPlaying = () => { if (active()) store.setState({ isPlaying: true, isBuffering: false, isAutoplayBlocked: false, playbackError: null }); };
-    const onPause = () => { if (active() && !switching && !audio.ended && !audio.error) store.setState({ isPlaying: false, isBuffering: false }); };
+    const onPlaying = () => {
+      if (!active()) return;
+      hasPlayed = true;
+      store.setState({ isPlaying: true, isBuffering: false, isAutoplayBlocked: false, playbackError: null });
+    };
+    const onPause = () => {
+      if (!active() || switching || !audio.paused || audio.ended || audio.error) return;
+      if (!recoverBackgroundPause()) store.setState({ isPlaying: false, isBuffering: false });
+    };
     const onWaiting = () => { if (active()) store.setState({ isBuffering: true }); };
     const onLoaded = () => { if (active()) applySeek(); };
     const onError = startFallback;
