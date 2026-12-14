@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { suite, test, expect } from '../helpers/test-harness.mjs';
 import { usePlayerStore } from '@/stores/usePlayerStore';
-import { isLikelyTrackMatch } from '@/lib/lrclib';
+import { cleanTrackTitle, isLikelyTrackMatch } from '@/lib/lrclib';
 import { alignChoiceToYouTube, matchCaptionOffsetMs, shiftLyricsTimestamps } from '@/lib/lyricSourcesServer';
 
 suite('Tier 1 - F99: YouTube Lyric Alignment, Artist Dock Label & Permanent OLED Removal', () => {
@@ -65,6 +65,31 @@ suite('Tier 1 - F99: YouTube Lyric Alignment, Artist Dock Label & Permanent OLED
     const durAligned = alignChoiceToYouTube(baseChoice, 225, { hasEntry: false, introEndMs: 0 }, []);
     expect(durAligned.introOffsetMs).toBe(15_000);
     expect(durAligned.synced[0].timeMs).toBe(25_000);
+
+    // Must not falsely shift tracks with long instrumental outros when studioDurationMs is missing
+    const noStudioChoice = {
+      source: 'qq-portato',
+      label: 'QQ Music (Portato)',
+      timing: 'Word synced',
+      synced: [{ timeMs: 30_000, text: 'Haan yehi rasta hai tera' }, { timeMs: 285_000, text: 'Lakshya toh har haal mein paana hai' }],
+    };
+    const longOutroAtv = alignChoiceToYouTube(noStudioChoice, 376, { hasEntry: false, introEndMs: 0 }, []);
+    expect(longOutroAtv.introOffsetMs).toBe(undefined);
+    expect(longOutroAtv.synced[0].timeMs).toBe(30_000);
+
+    // Must preserve exact 0ms when sibling studioDurationMs matches YouTube duration
+    const siblingMatched = alignChoiceToYouTube(noStudioChoice, 376, { hasEntry: false, introEndMs: 0 }, [], 376_000);
+    expect(siblingMatched.introOffsetMs).toBe(undefined);
+
+    // Plain lyrics inherit SponsorBlock front intro shift
+    const plainChoice = { source: 'youtube-music', label: 'YouTube Music', timing: 'Not synced', plain: 'Line 1\nLine 2', synced: [] };
+    const plainAligned = alignChoiceToYouTube(plainChoice, 183, { hasEntry: true, introEndMs: 17_213 }, []);
+    expect(plainAligned.introOffsetMs).toBe(17_213);
+
+    expect(cleanTrackTitle('Tum Ho Toh (Movie: Saiyaara)')).toBe('Tum Ho Toh');
+    expect(cleanTrackTitle('Kaafi Hai Na - Unplugged')).toBe('Kaafi Hai Na');
+    expect(cleanTrackTitle('Daddy Cool - KING Version (Promo)')).toBe('Daddy Cool');
+    expect(cleanTrackTitle('Full Video | Ziddi Dil | Mary Kom')).toBe('Ziddi Dil');
 
     const shifted = shiftLyricsTimestamps(baseChoice.synced, -5000);
     expect(shifted[0].timeMs).toBe(5000);

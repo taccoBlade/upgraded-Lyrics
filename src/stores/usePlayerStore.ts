@@ -213,11 +213,16 @@ function triggerDynamicLyricsFetch(trackId: string, title: string, artist: strin
       if (res && res.plain) {
         const rawLines = res.plain.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
         if (rawLines.length > 0) {
-          const eff = durationMs > 10000 ? durationMs : rawLines.length * 4000;
-          const step = Math.floor(eff / (rawLines.length + 1));
+          const liveDur = usePlayerStore.getState().durationMs || durationMs;
+          const introShift = Math.max(0, res.introOffsetMs ?? 0);
+          const startAt = introShift > 0 ? introShift + 800 : 1500;
+          const eff = liveDur > startAt + 10000 ? liveDur : startAt + rawLines.length * 4000;
+          const span = Math.max(rawLines.length * 1500, eff - startAt - 3000);
+          const step = Math.floor(span / rawLines.length);
           usePlayerStore.getState().setLyrics(
-            rawLines.map((text, idx) => ({ timeMs: Math.max(0, idx * step + 1500), text, isEstimated: true })),
-            'loaded'
+            rawLines.map((text, idx) => ({ timeMs: Math.max(0, startAt + idx * step), text, isEstimated: true })),
+            'loaded',
+            introShift
           );
           return;
         }

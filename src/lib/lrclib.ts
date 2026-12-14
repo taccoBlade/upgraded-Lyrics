@@ -331,12 +331,14 @@ export function restoreContractions(text: string): string {
 export function cleanTrackTitle(title: string): string {
   if (!title) return '';
   let out = title
+    // If a YouTube upload puts a generic video label before the first pipe ("Full Video | Song Name | ..."), keep the song segment
+    .replace(/^(?:official\s*(?:music\s*|lyric\s*)?(?:video|audio)|full\s*(?:song|video|audio)|lyrical(?:\s*video)?|video\s*song)\s*\|\s*/i, '')
     .replace(/\s*(\(|\[)\s*(feat\.?|ft\.?|prod\.?)\s+[^)\]]+(\)|\])/gi, '')
     .replace(/\s+(feat\.?|ft\.?)\s+.+$/gi, '')
-    .replace(/\s*-\s*(remaster(ed)?(\s*\d+)?|bonus\s*track|radio\s*edit|acoustic|deluxe(\s*edition)?|live(\s*(?:at|from)\s*[^)]+)?|single\s*version|album\s*version|mono|stereo|reimagined.*|slowed\s*(?:\+|&|and)?\s*reverb|sped\s*up).*/gi, '')
-    .replace(/\s*-\s*[^|]*(?:official\s*(?:music\s*|lyric\s*)?(?:video|audio|visualizer)|song\s*video|video\s*song|full\s*(?:song|video|audio)|title\s*track|new\s*song(?:\s*\d{4})?|amazon\s*prime|netflix|t-?series|zee\s*music|tips|saregama|sony\s*music|yrf|\d{2,3}\s*kbps|mp3).*/gi, '')
+    .replace(/\s*-\s*(remaster(ed)?(\s*\d+)?|bonus\s*track|radio\s*edit|acoustic|unplugged|reprise|lofi(?:\s*(?:mix|flip|version))?|deluxe(\s*edition)?|live(\s*(?:at|from)\s*[^)]+)?|single\s*version|album\s*version|mono|stereo|reimagined.*|slowed\s*(?:\+|&|and)?\s*reverb|sped\s*up).*/gi, '')
+    .replace(/\s*-\s*[^|]*(?:official\s*(?:music\s*|lyric\s*)?(?:video|audio|visualizer)|song\s*video|video\s*song|full\s*(?:song|video|audio)|title\s*track|new\s*song(?:\s*\d{4})?|promo|amazon\s*prime|netflix|t-?series|zee\s*music|tips|saregama|sony\s*music|yrf|\d{2,3}\s*kbps|mp3).*/gi, '')
     .replace(/\s*\|\s*.*$/g, '')
-    .replace(/\s*(\(|\[)\s*(remaster(ed)?(\s*\d+)?|bonus\s*track|radio\s*edit|acoustic|deluxe(\s*edition)?|live(\s*(?:at|from)\s*[^)\]]+)?|from\s+[^)\]]+|soundtrack\s*version|official\s*(?:music\s*|lyric\s*)?(?:video|audio|visualizer)|lyric\s*video|lyrics|full\s*(?:song|video|audio)|slowed\s*(?:\+|&|and)?\s*reverb|sped\s*up|\d{2,3}\s*kbps|v\d+|og|leak|snippet|unreleased|demo)(\)|\])/gi, '');
+    .replace(/\s*(\(|\[)\s*(remaster(ed)?(\s*\d+)?|bonus\s*track|radio\s*edit|acoustic|unplugged|reprise|promo|deluxe(\s*edition)?|live(\s*(?:at|from)\s*[^)\]]+)?|from\s+[^)\]]+|movie\s*:\s*[^)\]]+|soundtrack\s*version|official\s*(?:music\s*|lyric\s*)?(?:video|audio|visualizer)|lyric\s*video|lyrics|full\s*(?:song|video|audio)|slowed\s*(?:\+|&|and)?\s*reverb|sped\s*up|\d{2,3}\s*kbps|v\d+|og|leak|snippet|unreleased|demo)(\)|\])/gi, '');
 
   // Handle "Main Song + Encore Live at ..." combos before stripping trailing live/event suffixes
   out = out
@@ -582,19 +584,23 @@ export async function fetchFromLrclib(
 /**
  * 2. Fetch lyrics from Netease Cloud Music API (public API, great for CJK tracks)
  */
-async function fetchFromNetease(
+export async function fetchFromNetease(
   trackName: string,
   artistName: string,
-  durationSeconds?: number
-): Promise<{ synced: LyricLine[]; plain?: string } | null> {
+  durationSeconds?: number,
+  callerSignal?: AbortSignal
+): Promise<{ synced: LyricLine[]; plain?: string; durationMs?: number } | null> {
   const cleanTitle = cleanTrackTitle(trackName);
   const primaryArtist = cleanArtistName(artistName);
   const query = `${primaryArtist} ${cleanTitle}`.trim();
   if (!query) return null;
 
+  const sig = callerSignal
+    ? (typeof AbortSignal.any === 'function' ? AbortSignal.any([AbortSignal.timeout(3500), callerSignal]) : callerSignal)
+    : AbortSignal.timeout(3500);
   const searchRes = await fetch(
     `https://music.163.com/api/search/get/web?type=1&s=${encodeURIComponent(query)}`,
-    { signal: AbortSignal.timeout(3500) }
+    { signal: sig }
   );
 
   if (!searchRes.ok) return null;
@@ -605,7 +611,7 @@ async function fetchFromNetease(
 
   const lyricRes = await fetch(
     `https://music.163.com/api/song/lyric?id=${songId}&lv=1`,
-    { signal: AbortSignal.timeout(3500) }
+    { signal: sig }
   );
 
   if (!lyricRes.ok) return null;
@@ -616,7 +622,10 @@ async function fetchFromNetease(
   const parsed = parseLrc(rawLrc);
   if (parsed.length === 0) return null;
 
-  return { synced: parsed };
+  return {
+    synced: parsed,
+    ...(typeof song?.duration === 'number' && song.duration > 0 ? { durationMs: Math.round(song.duration) } : {}),
+  };
 }
 
 /**
@@ -745,10 +754,13 @@ export async function fetchLyrics(
   if (signal?.aborted) return null;
   if (!trackName?.trim() && !artistName?.trim()) return null;
 
+  let trialPlainFallback: FetchLyricsResult | null = null;
   if (typeof window !== 'undefined') {
     const { fetchTrialLyrics } = await import('./trialLyricsClient');
     const trial = await fetchTrialLyrics(trackName, artistName, durationSeconds, signal);
-    if (trial || signal?.aborted) return trial;
+    if (signal?.aborted) return null;
+    if (trial && hasUsableLyrics(trial.synced)) return trial;
+    if (trial?.plain) trialPlainFallback = trial;
   }
 
   const cacheKey = `${(artistName || '').toLowerCase().trim()}::${(trackName || '').toLowerCase().trim()}::${Math.round(durationSeconds || 0)}`;
@@ -816,7 +828,11 @@ export async function fetchLyrics(
     }
   } catch {}
 
-  // 3. LRCLIB Plain (Estimated)
+  // 3. LRCLIB Plain (Estimated) or trial plain fallback (e.g. YouTube Music lyrics)
+  if (trialPlainFallback) {
+    setCachedLyrics(cacheKey, trialPlainFallback);
+    return trialPlainFallback;
+  }
   try {
     const plainRes = await fetchPlainLyrics(trackName, artistName, durationSeconds, lrclibPlainLyrics);
     if (plainRes && plainRes.synced && plainRes.synced.length > 0) {

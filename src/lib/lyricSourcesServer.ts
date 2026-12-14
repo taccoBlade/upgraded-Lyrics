@@ -1,5 +1,8 @@
 import { parseQRC, parseTTMLContent, type Lyric } from '@braccato/parsers';
-import { fetchFromLrclib, hasUsableLyrics, isCreditOrMetadataLine, type LyricChoice, type LyricLine } from './lrclib';
+import {
+  cleanArtistName, cleanTrackTitle, fetchFromLrclib, fetchFromNetease,
+  hasUsableLyrics, isCreditOrMetadataLine, type LyricChoice, type LyricLine,
+} from './lrclib';
 import { musicPlainLyrics } from './youtubeMusicServer';
 
 interface Song { title: string; artist: string; album: string; duration?: number; videoId?: string }
@@ -149,10 +152,11 @@ function timed(lines: Lyric[]): LyricLine[] {
     })).sort((a, b) => a.timeMs - b.timeMs);
 }
 
-async function betterLyrics(song: Song, qq: boolean, signal: AbortSignal): Promise<LyricChoice[]> {
-  const params = new URLSearchParams({ a: song.artist, s: song.title });
-  if (song.album) params.set('al', song.album);
-  if (song.duration) params.set('d', String(Math.round(song.duration)));
+async function queryBetterLyrics(title: string, artist: string, album: string, duration: number | undefined, qq: boolean, signal: AbortSignal): Promise<LyricChoice[]> {
+  if (!title || !artist) return [];
+  const params = new URLSearchParams({ a: artist, s: title });
+  if (album) params.set('al', album);
+  if (duration) params.set('d', String(Math.round(duration)));
   const response = await fetch('https://api.betterlyrics.org/' + (qq ? 'qq/getLyrics?' : 'getLyrics?') + params, {
     signal, headers: !qq && process.env.BETTER_LYRICS_API_KEY ? { 'X-API-Key': process.env.BETTER_LYRICS_API_KEY } : {},
   });
@@ -160,9 +164,9 @@ async function betterLyrics(song: Song, qq: boolean, signal: AbortSignal): Promi
   const data = await response.json();
   const raw = qq ? data.lyrics : data.ttml;
   if (typeof raw !== 'string' || !raw.trim()) return [];
-  const durationMs = (song.duration || 0) * 1000;
+  const durationMs = (duration || 0) * 1000;
   const parsedDurationMs = typeof data.duration === 'number' && data.duration > 0 ? Math.round(data.duration * 1000) : undefined;
-  const lines = timed(qq ? parseQRC(raw, durationMs, song) : parseTTMLContent(raw, { songDurationMs: durationMs }).lyrics);
+  const lines = timed(qq ? parseQRC(raw, durationMs, { title, artist }) : parseTTMLContent(raw, { songDurationMs: durationMs }).lyrics);
   if (!hasUsableLyrics(lines)) return [];
   const word = lines.some(l => l.words?.length);
   return [{
@@ -174,13 +178,24 @@ async function betterLyrics(song: Song, qq: boolean, signal: AbortSignal): Promi
   }];
 }
 
+async function betterLyrics(song: Song, qq: boolean, signal: AbortSignal): Promise<LyricChoice[]> {
+  const cleanedTitle = cleanTrackTitle(song.title);
+  const primaryArtist = cleanArtistName(song.artist);
+  const first = await queryBetterLyrics(cleanedTitle || song.title, primaryArtist || song.artist, song.album, song.duration, qq, signal);
+  if (first.length || (cleanedTitle === song.title && primaryArtist === song.artist)) return first;
+  return queryBetterLyrics(song.title, song.artist, song.album, song.duration, qq, signal);
+}
+
 export function alignChoiceToYouTube(
   choice: LyricChoice,
   youtubeDurationSec: number | undefined,
   intro: { hasEntry: boolean; introEndMs: number },
   captions: readonly CaptionEvent[],
+  sharedStudioDurationMs?: number,
 ): LyricChoice {
-  if (!choice.synced.length) return choice;
+  if (!choice.synced.length) {
+    return intro.introEndMs > 500 && choice.plain ? { ...choice, introOffsetMs: intro.introEndMs } : choice;
+  }
   const captionShift = matchCaptionOffsetMs(choice.synced, captions);
   if (captionShift !== null && Math.abs(captionShift) >= 800) {
     return {
@@ -196,11 +211,13 @@ export function alignChoiceToYouTube(
       introOffsetMs: intro.introEndMs,
     };
   }
-  if (!intro.hasEntry && youtubeDurationSec && youtubeDurationSec > 20) {
+  // Only infer intro offset from YouTube-vs-studio duration when a real studio duration is known
+  // (never guess from lastLineMs, which misclassifies songs with long instrumental outros like Lakshya).
+  const studioMs = choice.studioDurationMs ?? sharedStudioDurationMs;
+  if (!intro.hasEntry && studioMs && studioMs > 20_000 && youtubeDurationSec && youtubeDurationSec > 20) {
     const youtubeMs = Math.round(youtubeDurationSec * 1000);
-    const estStudioMs = choice.studioDurationMs || (choice.synced[choice.synced.length - 1].timeMs + 14_000);
-    const extraMs = youtubeMs - estStudioMs;
-    if (extraMs >= 8_000 && extraMs <= 90_000) {
+    const extraMs = youtubeMs - studioMs;
+    if (extraMs >= 10_000 && extraMs <= 120_000) {
       const estShiftMs = Math.min(45_000, Math.round(extraMs * 0.6));
       return {
         ...choice,
@@ -228,7 +245,6 @@ export async function loadLyricChoices(song: Song, requestSignal: AbortSignal) {
     let plain = '';
     let result = await fetchFromLrclib(song.title, song.artist, effectiveDuration, text => { plain = text; }, signal).catch(() => null);
     if ((!result || !hasUsableLyrics(result.synced)) && song.videoId && effectiveDuration) {
-      // Retry without YouTube duration filter so music videos with long intros still match studio synced LRCs.
       const fallback = await fetchFromLrclib(song.title, song.artist, undefined, text => { if (!plain) plain = text; }, signal).catch(() => null);
       if (fallback && hasUsableLyrics(fallback.synced)) result = fallback;
     }
@@ -243,18 +259,59 @@ export async function loadLyricChoices(song: Song, requestSignal: AbortSignal) {
     if (plain.trim()) choices.push({ source: 'lrclib-plain-estimated', label: 'LRCLIB', timing: 'Not synced', plain, synced: [] });
     return choices;
   };
+  const netease = async (): Promise<LyricChoice[]> => {
+    let result = await fetchFromNetease(song.title, song.artist, effectiveDuration, signal).catch(() => null);
+    if ((!result || !hasUsableLyrics(result.synced)) && song.videoId && effectiveDuration) {
+      const fallback = await fetchFromNetease(song.title, song.artist, undefined, signal).catch(() => null);
+      if (fallback && hasUsableLyrics(fallback.synced)) result = fallback;
+    }
+    if (!result || !hasUsableLyrics(result.synced)) return [];
+    return [{
+      source: 'netease-synced',
+      label: 'Netease',
+      timing: result.synced.some(l => l.words?.length) ? 'Word synced' : 'Line synced',
+      synced: result.synced,
+      ...(result.durationMs ? { studioDurationMs: result.durationMs } : {}),
+    }];
+  };
   const youtube = async (): Promise<LyricChoice[]> => {
     if (!song.videoId) return [];
     const plain = await musicPlainLyrics(song.videoId, signal);
     return plain ? [{ source: 'youtube-music', label: 'YouTube Music', timing: 'Not synced', plain, synced: [] }] : [];
   };
+  const lyricsOvh = async (): Promise<LyricChoice[]> => {
+    const ovhArtist = cleanArtistName(song.artist);
+    const ovhTitle = cleanTrackTitle(song.title);
+    if (!ovhArtist || !ovhTitle) return [];
+    try {
+      const res = await fetch(
+        `https://api.lyrics.ovh/v1/${encodeURIComponent(ovhArtist)}/${encodeURIComponent(ovhTitle)}`,
+        { signal: AbortSignal.any([signal, AbortSignal.timeout(3500)]), cache: 'no-store' },
+      );
+      if (!res.ok) return [];
+      const data = await res.json();
+      const plain = typeof data?.lyrics === 'string' ? data.lyrics.trim() : '';
+      return plain ? [{ source: 'lrclib-plain-estimated', label: 'Lyrics.ovh', timing: 'Not synced', plain, synced: [] }] : [];
+    } catch {
+      return [];
+    }
+  };
+
   const [results, captions] = await Promise.all([
-    Promise.allSettled([betterLyrics(searchSong, true, signal), betterLyrics(searchSong, false, signal), lrclib(), youtube()]),
+    Promise.allSettled([
+      betterLyrics(searchSong, true, signal),
+      betterLyrics(searchSong, false, signal),
+      lrclib(),
+      netease(),
+      youtube(),
+      lyricsOvh(),
+    ]),
     captionsPromise,
   ]);
+  const rawChoices = results.flatMap(r => r.status === 'fulfilled' ? r.value : []);
+  const sharedStudioDurationMs = rawChoices.find(c => typeof c.studioDurationMs === 'number' && c.studioDurationMs > 20_000)?.studioDurationMs;
   const rank = { 'Word synced': 0, 'Line synced': 1, 'Not synced': 2 };
-  return results
-    .flatMap(r => r.status === 'fulfilled' ? r.value : [])
-    .map(choice => song.videoId ? alignChoiceToYouTube(choice, song.duration, intro, captions) : choice)
+  return rawChoices
+    .map(choice => song.videoId ? alignChoiceToYouTube(choice, song.duration, intro, captions, sharedStudioDurationMs) : choice)
     .sort((a, b) => rank[a.timing] - rank[b.timing]);
 }
