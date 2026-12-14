@@ -11,13 +11,19 @@ import { SeekTransactionController } from '@/engine/playback/SeekTransactionCont
 import {
   DEFAULT_FLOW_PRESET,
   TransitionStateMachine,
+  clampRateWithinStretchCap,
   computeSmartDjTransition,
-  evaluateDjAutomation,
+  evaluateStrategyDspFrame,
   getCachedTrackAudioCues,
+  getSharedAnalysisProfileCache,
   getSharedFlowScheduler,
+  getStrategyDefinition,
+  planTransition,
   registerSessionAnalysisStatusUpdater,
   registerSessionStreamUrl,
+  resolveTrackSourceVersion,
   scheduleSessionLookahead,
+  slewPlaybackRateStep,
   type TransitionPlan,
   type DjMixPresetId,
   type DjTransitionBars,
@@ -1260,7 +1266,7 @@ export function AudioController() {
       });
     }
 
-    // 3. FLOW Phase 1: Capability-Verified Dual-Deck Equal-Power Crossfade & Seamless Handover
+    // 3. FLOW Phase 1 & 4: Capability-Verified Dual-Deck Strategy DSP Crossfade & Seamless Handover
     const commitCrossfadeHandover = (activeCf: NonNullable<typeof crossfadeRef.current>) => {
       const standbyEl = soundCore.getDeckElement(activeCf.targetSlot);
       if (!standbyEl || standbyEl.error || standbyEl.readyState < 2 || standbyEl.paused) {
@@ -1269,10 +1275,12 @@ export function AudioController() {
       }
       const outgoingSlot: 'A' | 'B' = activeCf.targetSlot === 'A' ? 'B' : 'A';
       const outgoingEl = soundCore.getDeckElement(outgoingSlot);
-      standbyEl.playbackRate = 1;
+      // Preserve slight beatmatched playbackRate delta so post-handover frames slew back to 1.0x without a pitch step
+      const needsPostHandoverSlew = Math.abs((standbyEl.playbackRate || 1) - 1) > 0.002;
       soundCore.setActiveDspSlot(activeCf.targetSlot);
       soundCore.setDeckGains(activeCf.targetSlot === 'A' ? 1 : 0, activeCf.targetSlot === 'B' ? 1 : 0);
-      soundCore.resetDeckDjFilters();
+      soundCore.resetDeckDjFilters({ preservePlaybackRate: needsPostHandoverSlew });
+      if (outgoingEl) outgoingEl.playbackRate = 1;
       playerState.setFlowLiveTelemetry({ status: 'IDLE', progress: 0, plan: null });
       if (outgoingEl) {
         outgoingEl.pause();
@@ -1297,6 +1305,11 @@ export function AudioController() {
       playerState.nextTrack({ seamlessHandover: true, incomingTimeMs });
       return true;
     };
+
+    // Smoothly slew any post-handover playbackRate residual back toward natural 1.0x without pitch snaps
+    if (!crossfadeRef.current && activeAudio && Math.abs((activeAudio.playbackRate || 1) - 1) > 0.0015) {
+      activeAudio.playbackRate = slewPlaybackRateStep(activeAudio.playbackRate, 1.0, 0.004);
+    }
 
     const activeCf = crossfadeRef.current;
     if (activeCf) {
@@ -1383,10 +1396,13 @@ export function AudioController() {
                 if (typeof mediaFlags.mozPreservesPitch === 'boolean') {
                   mediaFlags.mozPreservesPitch = true;
                 }
-                standbyEl.playbackRate = activeCf.rateIncoming;
+                standbyEl.playbackRate = clampRateWithinStretchCap(activeCf.rateIncoming, 4.0);
 
                 const outgoingSlot: 'A' | 'B' = activeCf.targetSlot === 'B' ? 'A' : 'B';
-                const initDj = evaluateDjAutomation(activeCf.effectivePreset, 0);
+                const initDj = evaluateStrategyDspFrame(activeCf.plan.strategy, 0, {
+                  initialRateIncoming: activeCf.rateIncoming,
+                  headroomDb: activeCf.plan.headroomDb,
+                });
                 soundCore.setDeckDjState(outgoingSlot, initDj.outgoing);
                 soundCore.setDeckDjState(activeCf.targetSlot, initDj.incoming);
                 playerState.setFlowLiveTelemetry({
@@ -1420,16 +1436,18 @@ export function AudioController() {
         if (isActivelyAudible) {
           const elapsed = Math.max(0, timeMs - activeCf.startTimeMs);
           const progress = elapsed / Math.max(1, activeCf.durationMs);
-          const djFrame = evaluateDjAutomation(activeCf.effectivePreset, progress);
+          const djFrame = evaluateStrategyDspFrame(activeCf.plan.strategy, progress, {
+            initialRateIncoming: activeCf.rateIncoming,
+            headroomDb: activeCf.plan.headroomDb,
+          });
           const outgoingSlot: 'A' | 'B' = activeCf.targetSlot === 'B' ? 'A' : 'B';
           soundCore.setDeckDjState(outgoingSlot, djFrame.outgoing);
           soundCore.setDeckDjState(activeCf.targetSlot, djFrame.incoming);
 
-          // Slew beatmatched standby playbackRate smoothly back to 1.0x over second half of mix
+          // Slew beatmatched standby playbackRate smoothly toward 1.0x across the second half of the overlap
           const standbyEl = soundCore.getDeckElement(activeCf.targetSlot);
           if (standbyEl && Math.abs(activeCf.rateIncoming - 1) > 0.002) {
-            const blend = progress <= 0.5 ? 0 : Math.min(1, (progress - 0.5) * 2);
-            standbyEl.playbackRate = activeCf.rateIncoming + (1 - activeCf.rateIncoming) * blend;
+            standbyEl.playbackRate = djFrame.rateIncoming;
           }
 
           if (frameIndexRef.current % 6 === 0) {
@@ -1652,6 +1670,60 @@ export function AudioController() {
                 cf.durationMs = resolveLiveCrossfadeDurationMs(trackDurMs, refined.durationMs);
                 cf.effectivePreset = refined.effectivePreset;
                 cf.summary = refined;
+
+                // Elevate to full 12-candidate Phase 3 TransitionPlanner when both analyzed profiles exist in cache
+                if (latestPreset === 'auto' && latestBars === 'auto') {
+                  const cache = getSharedAnalysisProfileCache();
+                  const outgoingGatekeepTrack =
+                    latest.queue[latest.queueIndex]?.id === latest.currentTrack.id
+                      ? latest.queue[latest.queueIndex]
+                      : {
+                          ...latest.currentTrack,
+                          durationMs: trackDurMs,
+                          provider: 'demo',
+                        };
+                  const outProf = cache.getSync(outgoingGatekeepTrack.id, resolveTrackSourceVersion(outgoingGatekeepTrack));
+                  const inProf = cache.getSync(next.id, resolveTrackSourceVersion(next));
+                  if (outProf && inProf) {
+                    const outSlotNow = soundCore.getActiveDspSlot();
+                    const inSlotNow = outSlotNow === 'A' ? 'B' : 'A';
+                    const plannedResult = planTransition({
+                      outgoingTrack: outgoingGatekeepTrack,
+                      incomingTrack: next,
+                      outgoingProfile: outProf,
+                      incomingProfile: inProf,
+                      queueRevision: latest.queueRevision,
+                      outgoingDeckId: outSlotNow === 'A' ? 'deckA' : 'deckB',
+                      incomingDeckId: inSlotNow === 'A' ? 'deckA' : 'deckB',
+                      capabilityTier: 'T2',
+                    });
+                    const chosen = plannedResult.selectedPlan;
+                    const chosenDur = resolveLiveCrossfadeDurationMs(trackDurMs, chosen.durationMs);
+                    if (chosenDur > 0 || chosen.strategy === 'energy_reset') {
+                      const prevExp = cf.plan.expiresAtMs;
+                      cf.plan = {
+                        ...chosen,
+                        durationMs: chosenDur,
+                        expiresAtMs: Math.max(prevExp, chosen.expiresAtMs),
+                      };
+                      cf.cueOutMs = chosen.cueOutMs;
+                      cf.cueInMs = chosen.cueInMs;
+                      cf.rateIncoming = chosen.rateIncoming;
+                      cf.durationMs = chosenDur;
+                      cf.summary = {
+                        ...refined,
+                        strategy: chosen.strategy,
+                        strategyLabel: getStrategyDefinition(chosen.strategy).label,
+                        cueOutMs: chosen.cueOutMs,
+                        cueInMs: chosen.cueInMs,
+                        durationMs: chosenDur,
+                        rateIncoming: chosen.rateIncoming,
+                        tempoLocked: Math.abs(chosen.rateIncoming - 1) > 0.001,
+                        confidence: chosen.confidence,
+                      };
+                    }
+                  }
+                }
               }
 
               const armRes = flowFsmRef.current.arm(latest.queueRevision);

@@ -1,4 +1,5 @@
-import { computeEqualPowerGainPair } from '../dsp/CrossfadeCurves';
+import { clampRateWithinStretchCap } from '../dsp/CrossfadeCurves';
+import { evaluateStrategyDspFrame, type DeckDspFrame } from '../dsp/StrategyDspEvaluator';
 import {
   TransitionStateMachine,
   type DeckId,
@@ -18,6 +19,7 @@ export interface DeckAdapter {
   play(): Promise<void>;
   pause(): void;
   release(): void;
+  applyDspFrame?(frame: DeckDspFrame): void;
 }
 
 export interface DualDeckSnapshot {
@@ -98,7 +100,7 @@ export class DualDeckEngine {
 
     const incoming = this.getDeck(plan.incomingDeckId);
     incoming.gain = 0;
-    incoming.rate = plan.rateIncoming;
+    incoming.rate = clampRateWithinStretchCap(plan.rateIncoming, 4.0);
 
     const loaded = await incoming.loadTrack(plan.incomingTrackId, plan.cueInMs);
     if (!loaded) {
@@ -142,16 +144,23 @@ export class DualDeckEngine {
       return { ok: true };
     }
 
-    // Start incoming deck at gain 0 and step to t=0
-    incoming.gain = 0;
-    outgoing.gain = 1;
+    const evalFrame = evaluateStrategyDspFrame(plan.strategy, 0, {
+      initialRateIncoming: plan.rateIncoming,
+      headroomDb: plan.headroomDb,
+    });
+    incoming.gain = evalFrame.incoming.gain;
+    outgoing.gain = evalFrame.outgoing.gain;
+    incoming.rate = evalFrame.rateIncoming;
+    outgoing.applyDspFrame?.(evalFrame.outgoing);
+    incoming.applyDspFrame?.(evalFrame.incoming);
     await incoming.play();
     return { ok: true };
   }
 
   /**
-   * Advances an active crossfade at normalized progress t in [0, 1].
-   * Automatically commits handover when t >= 1.
+   * Advances an active strategy DSP transition at normalized progress t in [0, 1].
+   * Applies strategy-specific gains, EQ/crossover targets, headroom scaling, and +-4% slew,
+   * automatically committing handover when t >= 1.
    */
   public stepCrossfade(elapsedSinceStartMs: number): void {
     const plan = this.fsm.activePlan;
@@ -162,9 +171,15 @@ export class DualDeckEngine {
     const dur = Math.max(1, plan.durationMs);
     const t = Math.max(0, Math.min(1, elapsedSinceStartMs / dur));
 
-    const { outgoingGain, incomingGain } = computeEqualPowerGainPair(t);
-    outgoing.gain = outgoingGain;
-    incoming.gain = incomingGain;
+    const evalFrame = evaluateStrategyDspFrame(plan.strategy, t, {
+      initialRateIncoming: plan.rateIncoming,
+      headroomDb: plan.headroomDb,
+    });
+    outgoing.gain = evalFrame.outgoing.gain;
+    incoming.gain = evalFrame.incoming.gain;
+    incoming.rate = evalFrame.rateIncoming;
+    outgoing.applyDspFrame?.(evalFrame.outgoing);
+    incoming.applyDspFrame?.(evalFrame.incoming);
 
     if (t >= 1) {
       this.commitHandover(plan);

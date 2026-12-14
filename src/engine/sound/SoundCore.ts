@@ -14,6 +14,7 @@ import type {
   DegradationReason,
   HeadroomTelemetry,
 } from '../types/sound';
+import { createFlowLimiterWorkletNode } from '../flow/dsp/FlowLimiterWorklet';
 import {
   ISO_EQ_FREQUENCIES,
   ISO_PEAKING_Q,
@@ -46,8 +47,12 @@ export class SoundCore implements ISoundCore {
   private deckGainB: GainNode | null = null;
   private deckBassA: BiquadFilterNode | null = null;
   private deckBassB: BiquadFilterNode | null = null;
+  private deckMidA: BiquadFilterNode | null = null;
+  private deckMidB: BiquadFilterNode | null = null;
   private deckFilterA: BiquadFilterNode | null = null;
   private deckFilterB: BiquadFilterNode | null = null;
+  private deckLowpassA: BiquadFilterNode | null = null;
+  private deckLowpassB: BiquadFilterNode | null = null;
   private preampGainNode: GainNode | null = null;
   private eqFilters: BiquadFilterNode[] = [];
   private analyserNode: AnalyserNode | null = null;
@@ -55,6 +60,8 @@ export class SoundCore implements ISoundCore {
   private monoDownmixNode: GainNode | null = null;
   private stereoPannerNode: StereoPannerNode | null = null;
   private masterGainNode: GainNode | null = null;
+  private masterLimiterNode: DynamicsCompressorNode | null = null;
+  private workletLimiterNode: AudioWorkletNode | null = null;
 
   // Dual-Element + Dual-Deck Audio Architecture
   private dspAudio: HTMLAudioElement | null = null;
@@ -127,26 +134,44 @@ export class SoundCore implements ISoundCore {
 
   public setDeckDjState(
     slot: 'A' | 'B',
-    state: { gain: number; bassGainDb?: number; highpassHz?: number }
+    state: {
+      gain: number;
+      bassGainDb?: number;
+      midGainDb?: number;
+      highpassHz?: number;
+      lowpassHz?: number;
+    }
   ): void {
     const safeGain = Number.isFinite(state.gain) ? Math.max(0, Math.min(1, state.gain)) : 1;
     const safeBass =
       typeof state.bassGainDb === 'number' && Number.isFinite(state.bassGainDb)
         ? Math.max(-24, Math.min(6, state.bassGainDb))
         : 0;
+    const safeMid =
+      typeof state.midGainDb === 'number' && Number.isFinite(state.midGainDb)
+        ? Math.max(-18, Math.min(6, state.midGainDb))
+        : 0;
     const safeHpf =
       typeof state.highpassHz === 'number' && Number.isFinite(state.highpassHz)
         ? Math.max(20, Math.min(4800, state.highpassHz))
         : 20;
+    const safeLpf =
+      typeof state.lowpassHz === 'number' && Number.isFinite(state.lowpassHz)
+        ? Math.max(250, Math.min(22_000, state.lowpassHz))
+        : 22_000;
 
     this.ensureDeckDjFilters(slot);
     const gainNode = slot === 'A' ? this.deckGainA : this.deckGainB;
     const bassNode = slot === 'A' ? this.deckBassA : this.deckBassB;
+    const midNode = slot === 'A' ? this.deckMidA : this.deckMidB;
     const filterNode = slot === 'A' ? this.deckFilterA : this.deckFilterB;
+    const lowpassNode = slot === 'A' ? this.deckLowpassA : this.deckLowpassB;
 
     this.setAudioParamSmooth(gainNode?.gain, safeGain);
     this.setAudioParamSmooth(bassNode?.gain, safeBass);
+    this.setAudioParamSmooth(midNode?.gain, safeMid);
     this.setAudioParamSmooth(filterNode?.frequency, safeHpf);
+    this.setAudioParamSmooth(lowpassNode?.frequency, safeLpf);
   }
 
   private ensureDeckDjFilters(slot: 'A' | 'B'): void {
@@ -163,36 +188,75 @@ export class SoundCore implements ISoundCore {
     bass.frequency.value = 135;
     bass.gain.value = 0;
 
+    const mid = ctx.createBiquadFilter();
+    mid.type = 'peaking';
+    mid.frequency.value = 1650;
+    mid.Q.value = 0.85;
+    mid.gain.value = 0;
+
     const hpf = ctx.createBiquadFilter();
     hpf.type = 'highpass';
     hpf.frequency.value = 20;
     hpf.Q.value = 1.25;
 
+    const lpf = ctx.createBiquadFilter();
+    lpf.type = 'lowpass';
+    lpf.frequency.value = 22_000;
+    lpf.Q.value = 0.707;
+
     gainNode.disconnect(preamp);
     gainNode.connect(bass);
-    bass.connect(hpf);
-    hpf.connect(preamp);
+    bass.connect(mid);
+    mid.connect(hpf);
+    hpf.connect(lpf);
+    lpf.connect(preamp);
 
     if (slot === 'A') {
       this.deckBassA = bass;
+      this.deckMidA = mid;
       this.deckFilterA = hpf;
+      this.deckLowpassA = lpf;
     } else {
       this.deckBassB = bass;
+      this.deckMidB = mid;
       this.deckFilterB = hpf;
+      this.deckLowpassB = lpf;
     }
   }
 
-  public resetDeckDjFilters(): void {
+  public resetDeckDjFilters(options?: { preservePlaybackRate?: boolean }): void {
     this.setAudioParamSmooth(this.deckBassA?.gain, 0);
     this.setAudioParamSmooth(this.deckBassB?.gain, 0);
+    this.setAudioParamSmooth(this.deckMidA?.gain, 0);
+    this.setAudioParamSmooth(this.deckMidB?.gain, 0);
     this.setAudioParamSmooth(this.deckFilterA?.frequency, 20);
     this.setAudioParamSmooth(this.deckFilterB?.frequency, 20);
+    this.setAudioParamSmooth(this.deckLowpassA?.frequency, 22_000);
+    this.setAudioParamSmooth(this.deckLowpassB?.frequency, 22_000);
     if (this.deckBassA) this.deckBassA.gain.value = 0;
     if (this.deckBassB) this.deckBassB.gain.value = 0;
+    if (this.deckMidA) this.deckMidA.gain.value = 0;
+    if (this.deckMidB) this.deckMidB.gain.value = 0;
     if (this.deckFilterA) this.deckFilterA.frequency.value = 20;
     if (this.deckFilterB) this.deckFilterB.frequency.value = 20;
-    if (this.dspAudio) this.dspAudio.playbackRate = 1;
-    if (this.deck2Audio) this.deck2Audio.playbackRate = 1;
+    if (this.deckLowpassA) this.deckLowpassA.frequency.value = 22_000;
+    if (this.deckLowpassB) this.deckLowpassB.frequency.value = 22_000;
+    if (!options?.preservePlaybackRate) {
+      if (this.dspAudio) this.dspAudio.playbackRate = 1;
+      if (this.deck2Audio) this.deck2Audio.playbackRate = 1;
+    }
+  }
+
+  public getFlowDspDiagnostics(): {
+    hasLimiter: boolean;
+    workletActive: boolean;
+    deckFiltersInitialized: boolean;
+  } {
+    return {
+      hasLimiter: Boolean(this.masterLimiterNode || this.workletLimiterNode),
+      workletActive: Boolean(this.workletLimiterNode),
+      deckFiltersInitialized: Boolean(this.deckBassA || this.deckBassB),
+    };
   }
 
   public getAnalyserNode(): AnalyserNode | null {
@@ -375,9 +439,21 @@ export class SoundCore implements ISoundCore {
     this.masterGainNode = ctx.createGain();
     this.masterGainNode.gain.value = this.masterVolume;
 
+    if (typeof ctx.createDynamicsCompressor === 'function') {
+      const limiter = ctx.createDynamicsCompressor();
+      limiter.threshold.value = -1.2;
+      limiter.knee.value = 6;
+      limiter.ratio.value = 12;
+      limiter.attack.value = 0.002;
+      limiter.release.value = 0.08;
+      this.masterLimiterNode = limiter;
+    } else {
+      this.masterLimiterNode = null;
+    }
+
     // 6. Connect Pre-Master-Gain Split Point after Band 9:
     //    Branch A (Tap-point): filter9 -> AnalyserNode (Visualizers & Spectrum, NO destination connection!)
-    //    Branch B (Audio): filter9 -> preAttenuationGain -> monoDownmix -> [stereoPanner] -> masterGain -> ctx.destination
+    //    Branch B (Audio): filter9 -> preAttenuationGain -> monoDownmix -> [stereoPanner] -> masterGain -> [limiter] -> ctx.destination
     const lastFilter = this.eqFilters[this.eqFilters.length - 1];
     lastFilter.connect(this.analyserNode);
     lastFilter.connect(this.preAttenuationGainNode);
@@ -388,7 +464,34 @@ export class SoundCore implements ISoundCore {
     } else {
       this.monoDownmixNode.connect(this.masterGainNode);
     }
-    this.masterGainNode.connect(ctx.destination);
+    if (this.masterLimiterNode) {
+      this.masterGainNode.connect(this.masterLimiterNode);
+      this.masterLimiterNode.connect(ctx.destination);
+    } else {
+      this.masterGainNode.connect(ctx.destination);
+    }
+
+    // Opportunistically attach off-thread AudioWorklet peak limiter when supported
+    void createFlowLimiterWorkletNode(ctx).then((worklet) => {
+      if (!worklet || !this.isInitialized || this.audioCtx !== ctx || !this.masterGainNode) {
+        if (worklet) {
+          try { worklet.disconnect(); } catch {}
+        }
+        return;
+      }
+      try {
+        this.workletLimiterNode = worklet;
+        this.masterGainNode.disconnect();
+        this.masterGainNode.connect(worklet);
+        if (this.masterLimiterNode) {
+          worklet.connect(this.masterLimiterNode);
+        } else {
+          worklet.connect(ctx.destination);
+        }
+      } catch {
+        this.workletLimiterNode = null;
+      }
+    });
 
     // If reusing a cached AudioContext suspended by a prior dispose() (e.g. StrictMode remount),
     // trigger non-blocking resume so live analysis recovers without stalling pre-gesture init.
@@ -845,8 +948,12 @@ export class SoundCore implements ISoundCore {
     for (const node of [
       this.deckBassA,
       this.deckBassB,
+      this.deckMidA,
+      this.deckMidB,
       this.deckFilterA,
       this.deckFilterB,
+      this.deckLowpassA,
+      this.deckLowpassB,
       this.deckGainA,
       this.deckGainB,
     ]) {
@@ -856,8 +963,12 @@ export class SoundCore implements ISoundCore {
     }
     this.deckBassA = null;
     this.deckBassB = null;
+    this.deckMidA = null;
+    this.deckMidB = null;
     this.deckFilterA = null;
     this.deckFilterB = null;
+    this.deckLowpassA = null;
+    this.deckLowpassB = null;
     this.deckGainA = null;
     this.deckGainB = null;
 
@@ -885,6 +996,14 @@ export class SoundCore implements ISoundCore {
     if (this.stereoPannerNode) {
       try { this.stereoPannerNode.disconnect(); } catch {}
       this.stereoPannerNode = null;
+    }
+    if (this.masterLimiterNode) {
+      try { this.masterLimiterNode.disconnect(); } catch {}
+      this.masterLimiterNode = null;
+    }
+    if (this.workletLimiterNode) {
+      try { this.workletLimiterNode.disconnect(); } catch {}
+      this.workletLimiterNode = null;
     }
     if (this.masterGainNode) {
       try { this.masterGainNode.disconnect(); } catch {}

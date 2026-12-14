@@ -1,0 +1,189 @@
+import type { FlowStrategyId } from '../execution/TransitionStateMachine';
+import {
+  clampRateWithinStretchCap,
+  clampUnit,
+  computeEqualPowerGainPair,
+  dbToLinear,
+} from './CrossfadeCurves';
+
+export interface DeckDspFrame {
+  readonly gain: number;
+  readonly bassGainDb: number;
+  readonly midGainDb: number;
+  readonly highpassHz: number;
+  readonly lowpassHz: number;
+}
+
+export interface StrategyDspEvaluation {
+  readonly strategy: FlowStrategyId;
+  readonly progress: number;
+  readonly outgoing: DeckDspFrame;
+  readonly incoming: DeckDspFrame;
+  readonly rateIncoming: number;
+  readonly headroomScale: number;
+  readonly headroomDbApplied: number;
+}
+
+export interface StrategyDspOptions {
+  readonly initialRateIncoming?: number;
+  readonly headroomDb?: number;
+}
+
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * clampUnit(t);
+}
+
+/**
+ * Computes time-slewed playback rate from `initialRate` back toward `1.0x` over the
+ * second half of the overlap, strictly bounded within +-4%.
+ */
+export function computeSlewedTransitionRate(initialRate: number, progress: number): number {
+  const safeInitial = clampRateWithinStretchCap(initialRate, 4.0);
+  if (Math.abs(safeInitial - 1) <= 0.001) return 1;
+  const t = clampUnit(progress);
+  const blend = t <= 0.5 ? 0 : Math.min(1, (t - 0.5) * 2);
+  return Number((safeInitial + (1 - safeInitial) * blend).toFixed(4));
+}
+
+/**
+ * Evaluates full real-time dual-deck Web Audio DSP parameters across all 11 GATEKEEP FLOW strategies.
+ * Applies smooth midpoint headroom scaling (`0 -> headroomDb -> 0`) so single-track loudness is unaltered
+ * before/after handover while preventing summed overlap peaks.
+ */
+export function evaluateStrategyDspFrame(
+  strategy: FlowStrategyId,
+  progress: number,
+  options: StrategyDspOptions = {}
+): StrategyDspEvaluation {
+  const t = clampUnit(progress);
+  const eq = computeEqualPowerGainPair(t);
+  const headroomDb = Number.isFinite(options.headroomDb) ? Math.max(-6, Math.min(0, options.headroomDb!)) : -1.5;
+  const headroomDbApplied = Number((headroomDb * Math.sin(Math.PI * t)).toFixed(3));
+  const headroomScale = dbToLinear(headroomDbApplied);
+  const rateIncoming = computeSlewedTransitionRate(options.initialRateIncoming ?? 1, t);
+
+  let outGain = eq.outgoingGain;
+  let inGain = eq.incomingGain;
+  let outBass = 0;
+  let inBass = 0;
+  let outMid = 0;
+  let inMid = 0;
+  let outHpf = 20;
+  let inHpf = 20;
+  let outLpf = 22_000;
+  let inLpf = 22_000;
+
+  switch (strategy) {
+    case 'energy_reset': {
+      // Gentle breathing dip around midpoint clears harmonic/rhythmic conflict without EQ coloring
+      const dip = 1 - 0.38 * Math.sin(Math.PI * t);
+      outGain *= dip;
+      inGain *= dip;
+      break;
+    }
+
+    case 'continuity':
+    case 'harmonic_bridge': {
+      // Pure stereo weave with mild sum-bass restraint near center
+      const overlap = Math.sin(Math.PI * t);
+      const bassDip = strategy === 'harmonic_bridge' ? -2.8 : -1.8;
+      outBass = bassDip * overlap;
+      inBass = bassDip * overlap;
+      break;
+    }
+
+    case 'percussive_handoff': {
+      // Punchy front-loaded attack with short low-shelf tuck
+      inGain = Math.pow(t, 0.72);
+      outGain = Math.sqrt(Math.max(0, 1 - inGain * inGain));
+      outBass = -14 * Math.max(0, (t - 0.25) / 0.75);
+      inBass = -10 * Math.max(0, 1 - t / 0.3);
+      break;
+    }
+
+    case 'bass_exchange': {
+      // Hold incoming low end high-passed until beat midpoint [0.46..0.56], then cleanly swap low frequencies
+      const swap = t < 0.46 ? 0 : t > 0.56 ? 1 : (t - 0.46) / 0.1;
+      outBass = lerp(0, -18, swap);
+      inBass = lerp(-16, 0, swap);
+      outHpf = lerp(20, 210, Math.max(0, (t - 0.46) / 0.54));
+      inHpf = lerp(220, 20, Math.min(1, swap * 1.15));
+      break;
+    }
+
+    case 'rhythm_lock':
+    case 'half_double_time': {
+      // Tight rhythmic handoff with balanced bass handover at 45-60% and clean stereo blend
+      const swap = t < 0.42 ? 0 : t > 0.62 ? 1 : (t - 0.42) / 0.2;
+      outBass = lerp(0, -14, swap);
+      inBass = lerp(-12, 0, swap);
+      outHpf = lerp(20, 145, t);
+      inHpf = lerp(140, 20, swap);
+      break;
+    }
+
+    case 'vocal_relay': {
+      // Bow outgoing vocal band (~1.65 kHz) proactively before incoming presence enters
+      outMid = -6.0 * Math.min(1, t * 1.65);
+      inMid = -3.5 * Math.max(0, 1 - t * 1.8);
+      outBass = -6.0 * t;
+      inBass = -4.0 * (1 - t);
+      break;
+    }
+
+    case 'drop_handover': {
+      // Outgoing high-pass riser tension sweep to 72%, followed by snappy incoming impact
+      if (t < 0.72) {
+        const u = t / 0.72;
+        outHpf = Math.round(20 + Math.pow(u, 1.8) * 380);
+        outGain = Math.cos((u * Math.PI) / 4);
+        inGain = Math.sin((u * Math.PI) / 4) * 0.45;
+        inBass = -14;
+        inHpf = 220;
+      } else {
+        const u = (t - 0.72) / 0.28;
+        outHpf = 400 + u * 500;
+        outGain = Math.max(0, 0.7 * (1 - u));
+        inGain = lerp(0.45, 1, Math.min(1, u * 1.5));
+        inBass = lerp(-10, 0, Math.min(1, u * 2.2));
+        inHpf = lerp(160, 20, Math.min(1, u * 2.2));
+      }
+      break;
+    }
+
+    case 'dissolve':
+    case 'atmospheric_passage': {
+      // Outgoing gentle high-pass + low-pass wash while incoming smoothly opens up
+      const wash = Math.pow(t, 1.15);
+      outHpf = Math.round(20 + wash * (strategy === 'atmospheric_passage' ? 520 : 420));
+      outLpf = Math.round(22_000 - wash * (strategy === 'atmospheric_passage' ? 20_800 : 19_500));
+      outBass = -12 * wash;
+      inLpf = Math.round(lerp(strategy === 'atmospheric_passage' ? 1800 : 3200, 22_000, clampUnit(t * 1.35)));
+      inHpf = Math.round(lerp(180, 20, clampUnit(t * 1.5)));
+      inBass = -8 * (1 - clampUnit(t * 1.4));
+      break;
+    }
+  }
+
+  return {
+    strategy,
+    progress: t,
+    outgoing: {
+      gain: Number((clampUnit(outGain) * headroomScale).toFixed(5)),
+      bassGainDb: Number(outBass.toFixed(2)),
+      midGainDb: Number(outMid.toFixed(2)),
+      highpassHz: Math.round(outHpf),
+      lowpassHz: Math.round(outLpf),
+    },
+    incoming: {
+      gain: Number((clampUnit(inGain) * headroomScale).toFixed(5)),
+      bassGainDb: Number(inBass.toFixed(2)),
+      midGainDb: Number(inMid.toFixed(2)),
+      highpassHz: Math.round(inHpf),
+      lowpassHz: Math.round(inLpf),
+    },
+    rateIncoming,
+    headroomScale: Number(headroomScale.toFixed(5)),
+    headroomDbApplied,
+  };
+}

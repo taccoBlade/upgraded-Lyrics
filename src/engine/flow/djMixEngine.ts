@@ -78,6 +78,9 @@ export interface DjTransitionSummary {
   rateIncoming: number;
   tempoLocked: boolean;
   cueSource: 'decoded' | 'heuristic';
+  strategy?: string;
+  strategyLabel?: string;
+  confidence?: number;
   outgoingWave: { mid: number[]; bass: number[] };
   incomingWave: { mid: number[]; bass: number[] };
 }

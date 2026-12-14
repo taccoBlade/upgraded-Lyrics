@@ -18,6 +18,35 @@ export function clampUnit(value: number): number {
   return Math.max(0, Math.min(1, value));
 }
 
+export function dbToLinear(db: number): number {
+  if (!Number.isFinite(db)) return 1;
+  return Math.pow(10, db / 20);
+}
+
+export function linearToDb(linear: number): number {
+  if (!Number.isFinite(linear) || linear <= 1e-6) return -120;
+  return 20 * Math.log10(linear);
+}
+
+/** Hard-caps browser time-stretch playback rate adjustments to +-4% (0.96..1.04). */
+export function clampRateWithinStretchCap(rate: number, maxPct = 4.0): number {
+  if (!Number.isFinite(rate) || rate <= 0) return 1;
+  const frac = Math.max(0, maxPct / 100);
+  return Math.max(1 - frac, Math.min(1 + frac, rate));
+}
+
+/** Smooth per-tick slew toward target rate (default 1.0x) to prevent audible pitch jumps. */
+export function slewPlaybackRateStep(
+  currentRate: number,
+  targetRate = 1.0,
+  maxStep = 0.0035
+): number {
+  if (!Number.isFinite(currentRate) || currentRate <= 0) return targetRate;
+  const delta = targetRate - currentRate;
+  if (Math.abs(delta) <= maxStep) return targetRate;
+  return Number((currentRate + Math.sign(delta) * maxStep).toFixed(5));
+}
+
 export function computeEqualPowerGainPair(progress: number): EqualPowerGainPair {
   const t = clampUnit(progress);
   const angle = (Math.PI * t) / 2;
