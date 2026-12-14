@@ -1,0 +1,771 @@
+import type { GatekeepTrack } from '../../types/track';
+import type { TrackAnalysisProfile } from '../analysis/TrackAnalysisProfile';
+import { DEFAULT_FLOW_PRESET, FLOW_CONFIG_VERSION } from '../config/defaults';
+import { computeCamelotCompatibility } from '../djMixEngine';
+import type { DeckId, FlowStrategyId, TransitionPlan } from '../execution/TransitionStateMachine';
+import {
+  FLOW_STRATEGY_LIBRARY,
+  getStrategyDefinition,
+  isTierSufficient,
+  type CapabilityTierRequirement,
+} from '../strategies/StrategyLibrary';
+
+export const MAX_CANDIDATE_PLANS = 12;
+export const SIMULATION_SHORTLIST_COUNT = 3;
+export const SIMPLICITY_TIE_MARGIN = 0.03;
+export const MAX_RUNTIME_STRETCH_PCT = 4.0;
+export const MAX_SIMULATED_LOUDNESS_JUMP_LU = 2.0;
+export const MAX_SIMULATED_PEAK_DB = -0.3;
+
+export interface OverlapSimulationMetrics {
+  readonly simulated: boolean;
+  readonly peakDb: number;
+  readonly loudnessJumpLu: number;
+  readonly bassBuildupDb: number;
+  readonly beatPhaseResidualMs: number | null;
+  readonly passedSafetyEnvelope: boolean;
+  readonly sampleCount: number;
+}
+
+export interface MixabilityFactorBreakdown {
+  readonly rhythmicCompatibility: number; // 0..1 (20%)
+  readonly vocalCollisionAvoidance: number; // 0..1 (20%)
+  readonly harmonicCompatibility: number; // 0..1 (15%)
+  readonly phraseAlignment: number; // 0..1 (15%)
+  readonly energyContinuity: number; // 0..1 (10%)
+  readonly bassSpectralBalance: number; // 0..1 (10%)
+  readonly structuralArtifactSafety: number; // 0..1 (10%)
+}
+
+export interface EvaluatedTransitionCandidate {
+  readonly candidateId: string;
+  readonly strategy: FlowStrategyId;
+  readonly complexityTier: number;
+  readonly cueOutMs: number;
+  readonly cueInMs: number;
+  readonly durationMs: number;
+  readonly rateIncoming: number;
+  readonly tempoMode: 'direct' | 'half_double' | 'free';
+  readonly bpmDeltaPct: number;
+  readonly factors: MixabilityFactorBreakdown;
+  readonly featureScore: number;
+  readonly simulatedScore: number;
+  readonly simulation: OverlapSimulationMetrics | null;
+  readonly vocalOverlapRatio: number;
+  readonly vetoReasons: readonly string[];
+  readonly eligible: boolean;
+}
+
+export interface PcmAudioSlice {
+  readonly samples: Float32Array;
+  readonly sampleRate: number;
+  /** Offset from track start corresponding to sample index 0 (default 0). */
+  readonly windowStartMs?: number;
+}
+
+export interface PlanTransitionInput {
+  readonly outgoingTrack: GatekeepTrack;
+  readonly incomingTrack: GatekeepTrack;
+  readonly outgoingProfile: TrackAnalysisProfile;
+  readonly incomingProfile: TrackAnalysisProfile;
+  readonly queueRevision: number;
+  readonly outgoingDeckId?: DeckId;
+  readonly incomingDeckId?: DeckId;
+  readonly capabilityTier?: CapabilityTierRequirement;
+  readonly outgoingPcm?: PcmAudioSlice;
+  readonly incomingPcm?: PcmAudioSlice;
+  readonly preferSimplerWithinMargin?: boolean;
+  readonly configVersion?: string;
+  readonly nowMs?: number;
+}
+
+export interface TransitionPlanningResult {
+  readonly selectedPlan: TransitionPlan;
+  readonly selectedCandidate: EvaluatedTransitionCandidate;
+  readonly candidatesEvaluatedCount: number;
+  readonly simulatedCount: number;
+  readonly allCandidates: readonly EvaluatedTransitionCandidate[];
+  readonly fallbackTriggered: boolean;
+  readonly fallbackReason?: string;
+  readonly planningDurationMs: number;
+}
+
+function clamp(v: number, min: number, max: number): number {
+  if (!Number.isFinite(v)) return min;
+  return Math.max(min, Math.min(max, v));
+}
+
+function resolveTempoAlignment(
+  outBpm: number | null,
+  inBpm: number | null,
+  allowsHalfDouble: boolean,
+  allowsTimeStretch: boolean
+): { rateIncoming: number; bpmDeltaPct: number; tempoMode: 'direct' | 'half_double' | 'free' } {
+  if (!outBpm || !inBpm || outBpm <= 0 || inBpm <= 0) {
+    return { rateIncoming: 1, bpmDeltaPct: 0, tempoMode: 'free' };
+  }
+  const directDeltaPct = Math.abs((outBpm - inBpm) / inBpm) * 100;
+  let targetBpm = inBpm;
+  let bestDelta = directDeltaPct;
+  let tempoMode: 'direct' | 'half_double' | 'free' = 'direct';
+
+  if (allowsHalfDouble) {
+    const doubled = inBpm * 2;
+    const halved = inBpm * 0.5;
+    const d2 = Math.abs((outBpm - doubled) / doubled) * 100;
+    const d05 = Math.abs((outBpm - halved) / halved) * 100;
+    if (d2 < bestDelta) {
+      bestDelta = d2;
+      targetBpm = doubled;
+      tempoMode = 'half_double';
+    }
+    if (d05 < bestDelta) {
+      bestDelta = d05;
+      targetBpm = halved;
+      tempoMode = 'half_double';
+    }
+  }
+
+  if (!allowsTimeStretch || bestDelta > MAX_RUNTIME_STRETCH_PCT) {
+    return { rateIncoming: 1, bpmDeltaPct: Number(bestDelta.toFixed(2)), tempoMode: bestDelta <= 12 ? tempoMode : 'free' };
+  }
+
+  const rawRate = outBpm / targetBpm;
+  const clampedRate = clamp(rawRate, 1 - MAX_RUNTIME_STRETCH_PCT / 100, 1 + MAX_RUNTIME_STRETCH_PCT / 100);
+  return {
+    rateIncoming: Number(clampedRate.toFixed(4)),
+    bpmDeltaPct: Number(bestDelta.toFixed(2)),
+    tempoMode,
+  };
+}
+
+function computeIntervalOverlapRatio(
+  windowStartMs: number,
+  windowDurationMs: number,
+  segments: readonly { startMs: number; endMs: number }[]
+): number {
+  if (windowDurationMs <= 0 || segments.length === 0) return 0;
+  const windowEndMs = windowStartMs + windowDurationMs;
+  let overlapMs = 0;
+  for (const seg of segments) {
+    const start = Math.max(windowStartMs, seg.startMs);
+    const end = Math.min(windowEndMs, seg.endMs);
+    if (end > start) overlapMs += end - start;
+  }
+  return clamp(overlapMs / windowDurationMs, 0, 1);
+}
+
+function nearestBoundaryDistanceMs(targetMs: number, boundaries: readonly number[]): number | null {
+  if (boundaries.length === 0) return null;
+  let best = Infinity;
+  for (const b of boundaries) {
+    const dist = Math.abs(b - targetMs);
+    if (dist < best) best = dist;
+  }
+  return Number.isFinite(best) ? best : null;
+}
+
+function dedupeSortedAnchors(values: number[], minGapMs: number): number[] {
+  const sorted = [...values]
+    .filter((v) => Number.isFinite(v) && v >= 0)
+    .sort((a, b) => a - b);
+  const out: number[] = [];
+  for (const v of sorted) {
+    if (out.length === 0 || v - out[out.length - 1] >= minGapMs) {
+      out.push(Math.round(v));
+    }
+  }
+  return out;
+}
+
+/**
+ * Offline PCM overlap simulator for evaluating real signal peak, loudness jump,
+ * low-end buildup, and beat-phase residuals across the top 2-3 transition candidates.
+ */
+export function simulateTransitionOverlap(params: {
+  outgoingPcm: PcmAudioSlice;
+  incomingPcm: PcmAudioSlice;
+  outgoingProfile: TrackAnalysisProfile;
+  incomingProfile: TrackAnalysisProfile;
+  strategy: FlowStrategyId;
+  cueOutMs: number;
+  cueInMs: number;
+  durationMs: number;
+  rateIncoming: number;
+}): OverlapSimulationMetrics {
+  const {
+    outgoingPcm,
+    incomingPcm,
+    outgoingProfile,
+    incomingProfile,
+    strategy,
+    cueOutMs,
+    cueInMs,
+    durationMs,
+    rateIncoming,
+  } = params;
+
+  const sampleRate = outgoingPcm.sampleRate;
+  const def = getStrategyDefinition(strategy);
+  const effectiveDurationMs = clamp(durationMs, 250, DEFAULT_FLOW_PRESET.maxCrossfadeMs);
+  const overlapSamples = Math.max(256, Math.floor((effectiveDurationMs / 1000) * sampleRate));
+
+  const outStartSample = Math.max(
+    0,
+    Math.round(((cueOutMs - (outgoingPcm.windowStartMs ?? 0)) / 1000) * sampleRate)
+  );
+  const inStartSample = Math.max(
+    0,
+    Math.round(((cueInMs - (incomingPcm.windowStartMs ?? 0)) / 1000) * incomingPcm.sampleRate)
+  );
+  const rateRatio = (incomingPcm.sampleRate / sampleRate) * clamp(rateIncoming, 0.85, 1.15);
+
+  const outBuf = outgoingPcm.samples;
+  const inBuf = incomingPcm.samples;
+  const mixed = new Float32Array(overlapSamples);
+  const lowBandOut = new Float32Array(overlapSamples);
+  const lowBandIn = new Float32Array(overlapSamples);
+
+  // Simple 1-pole 160Hz filter state for bass buildup measurement & bass exchange/sweep simulation
+  const lpfAlpha = Math.exp((-2 * Math.PI * 160) / sampleRate);
+  let outLpState = 0;
+  let inLpState = 0;
+  let maxAbsPeak = 0;
+  let sumSq = 0;
+  let bassMixSq = 0;
+
+  for (let i = 0; i < overlapSamples; i++) {
+    const progress = overlapSamples > 1 ? i / (overlapSamples - 1) : 1;
+    const outIdx = outStartSample + i;
+    const rawOut = outIdx >= 0 && outIdx < outBuf.length ? outBuf[outIdx] : 0;
+
+    const inFloatIdx = inStartSample + i * rateRatio;
+    const inIdx0 = Math.floor(inFloatIdx);
+    const inIdx1 = inIdx0 + 1;
+    const frac = inFloatIdx - inIdx0;
+    const s0 = inIdx0 >= 0 && inIdx0 < inBuf.length ? inBuf[inIdx0] : 0;
+    const s1 = inIdx1 >= 0 && inIdx1 < inBuf.length ? inBuf[inIdx1] : s0;
+    const rawIn = s0 + (s1 - s0) * frac;
+
+    outLpState = outLpState * lpfAlpha + rawOut * (1 - lpfAlpha);
+    inLpState = inLpState * lpfAlpha + rawIn * (1 - lpfAlpha);
+
+    let outGain = Math.cos(progress * Math.PI * 0.5);
+    let inGain = Math.sin(progress * Math.PI * 0.5);
+
+    let processedOut = rawOut;
+    let processedIn = rawIn;
+
+    if (def.usesBassCrossover) {
+      // Hold incoming high-passed until 48% then swap sub-bass cleanly on beat midpoint
+      const bassTransfer = progress < 0.48 ? 0 : progress > 0.56 ? 1 : (progress - 0.48) / 0.08;
+      processedOut = (rawOut - outLpState) + outLpState * (1 - bassTransfer);
+      processedIn = (rawIn - inLpState) + inLpState * bassTransfer;
+    } else if (def.usesFilterSweep) {
+      // Outgoing gently ducks low end as incoming opens up
+      const outLowKeep = 1 - progress * 0.65;
+      const inLowKeep = 0.35 + progress * 0.65;
+      processedOut = (rawOut - outLpState) + outLpState * outLowKeep;
+      processedIn = (rawIn - inLpState) + inLpState * inLowKeep;
+    }
+
+    if (strategy === 'energy_reset') {
+      // Quick energy dip at midpoint avoids harsh additive buildup
+      const dip = progress < 0.5 ? 1 - progress * 0.8 : 0.6 + (progress - 0.5) * 0.8;
+      outGain *= dip;
+      inGain *= dip;
+    }
+
+    const mix = processedOut * outGain + processedIn * inGain;
+    mixed[i] = mix;
+    const absM = Math.abs(mix);
+    if (absM > maxAbsPeak) maxAbsPeak = absM;
+    sumSq += mix * mix;
+
+    const lowOutContrib = (processedOut - (rawOut - outLpState)) * outGain;
+    const lowInContrib = (processedIn - (rawIn - inLpState)) * inGain;
+    lowBandOut[i] = lowOutContrib;
+    lowBandIn[i] = lowInContrib;
+    const lowMix = lowOutContrib + lowInContrib;
+    bassMixSq += lowMix * lowMix;
+  }
+
+  // Compute short-window (200ms) loudness excursion relative to pre/post single-track reference level
+  const winLen = Math.max(64, Math.floor(0.2 * sampleRate));
+  const step = Math.max(32, Math.floor(winLen / 2));
+  const refOutSq = (() => {
+    const start = Math.max(0, outStartSample - Math.min(outStartSample, sampleRate));
+    const end = Math.min(outBuf.length, start + sampleRate);
+    if (end <= start) return 1e-6;
+    let s = 0;
+    for (let i = start; i < end; i++) s += outBuf[i] * outBuf[i];
+    return Math.max(1e-8, s / (end - start));
+  })();
+  const refInSq = (() => {
+    const start = Math.min(inBuf.length, inStartSample + overlapSamples);
+    const end = Math.min(inBuf.length, start + Math.round(incomingPcm.sampleRate));
+    if (end <= start) return refOutSq;
+    let s = 0;
+    for (let i = start; i < end; i++) s += inBuf[i] * inBuf[i];
+    return Math.max(1e-8, s / (end - start));
+  })();
+
+  const refLufs = -0.691 + 10 * Math.log10((refOutSq + refInSq) * 0.5);
+  let maxJumpLu = 0;
+  for (let start = 0; start + winLen <= overlapSamples; start += step) {
+    let wSq = 0;
+    for (let i = 0; i < winLen; i++) {
+      const v = mixed[start + i];
+      wSq += v * v;
+    }
+    const wLufs = -0.691 + 10 * Math.log10(Math.max(1e-10, wSq / winLen));
+    const jump = Math.max(0, wLufs - refLufs);
+    if (jump > maxJumpLu) maxJumpLu = jump;
+  }
+
+  // Reference bass RMS vs mixed bass RMS
+  let bassRefSq = 0;
+  let lpTmp = 0;
+  const bassWin = Math.min(outBuf.length, Math.max(256, Math.min(overlapSamples, sampleRate)));
+  for (let i = 0; i < bassWin; i++) {
+    const s = outStartSample + i < outBuf.length ? outBuf[outStartSample + i] : outBuf[Math.max(0, outStartSample - 1 - i)] || 0;
+    lpTmp = lpTmp * lpfAlpha + s * (1 - lpfAlpha);
+    bassRefSq += lpTmp * lpTmp;
+  }
+  const refBassMean = Math.max(1e-9, bassRefSq / Math.max(1, bassWin));
+  const mixBassMean = Math.max(1e-9, bassMixSq / Math.max(1, overlapSamples));
+  const bassBuildupDb = Number((10 * Math.log10(mixBassMean / refBassMean)).toFixed(2));
+
+  // Beat phase residual across beats inside the overlap window
+  let beatPhaseResidualMs: number | null = null;
+  if (outgoingProfile.beatTimestampsMs.length > 0 && incomingProfile.beatTimestampsMs.length > 0) {
+    const outBeats = outgoingProfile.beatTimestampsMs.filter(
+      (t) => t >= cueOutMs && t <= cueOutMs + effectiveDurationMs
+    );
+    const rate = Math.max(0.5, rateIncoming);
+    const inBeatsMapped = incomingProfile.beatTimestampsMs
+      .filter((t) => t >= cueInMs && t <= cueInMs + effectiveDurationMs * rate)
+      .map((t) => cueOutMs + (t - cueInMs) / rate);
+
+    if (outBeats.length > 0 && inBeatsMapped.length > 0) {
+      let sumResidual = 0;
+      let count = 0;
+      for (const ob of outBeats) {
+        let best = Infinity;
+        for (const ib of inBeatsMapped) {
+          const d = Math.abs(ob - ib);
+          if (d < best) best = d;
+        }
+        if (Number.isFinite(best)) {
+          sumResidual += best;
+          count++;
+        }
+      }
+      if (count > 0) {
+        beatPhaseResidualMs = Number((sumResidual / count).toFixed(2));
+      }
+    }
+  }
+
+  const peakDb = Number((20 * Math.log10(Math.max(1e-6, maxAbsPeak))).toFixed(2));
+  const loudnessJumpLu = Number(maxJumpLu.toFixed(2));
+  const passedSafetyEnvelope =
+    peakDb <= MAX_SIMULATED_PEAK_DB &&
+    loudnessJumpLu <= MAX_SIMULATED_LOUDNESS_JUMP_LU &&
+    bassBuildupDb <= 3.0;
+
+  void sumSq;
+  return {
+    simulated: true,
+    peakDb,
+    loudnessJumpLu,
+    bassBuildupDb,
+    beatPhaseResidualMs,
+    passedSafetyEnvelope,
+    sampleCount: overlapSamples,
+  };
+}
+
+/**
+ * Bounded 12-candidate musical transition planner following GATEKEEP FLOW Spec Pages 9-12:
+ * - Generates <= 12 anchored candidates across strategies eligible for the active capability tier
+ * - Evaluates 7-factor weighted mixability score M and hard vocal/tempo vetoes
+ * - Simulates top 2-3 PCM overlaps (when PCM slices exist) to catch clipping, bass buildup, or phase drift
+ * - Chooses the simplest strategy within SIMPLICITY_TIE_MARGIN (0.03), falling back to energy_reset when unsafe
+ */
+export function planTransition(input: PlanTransitionInput): TransitionPlanningResult {
+  const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const capabilityTier = input.capabilityTier ?? 'T2';
+  const configVersion = input.configVersion ?? FLOW_CONFIG_VERSION;
+  const nowMs = input.nowMs ?? Date.now();
+  const preferSimpler = input.preferSimplerWithinMargin ?? true;
+
+  const outDurMs = Math.max(0, input.outgoingProfile.durationMs || input.outgoingTrack.durationMs || 180_000);
+  const inDurMs = Math.max(0, input.incomingProfile.durationMs || input.incomingTrack.durationMs || 180_000);
+
+  const outBpm = input.outgoingProfile.localBpmTail.value ?? input.outgoingProfile.globalBpm.value;
+  const inBpm = input.incomingProfile.localBpmHead.value ?? input.incomingProfile.globalBpm.value;
+  const beatConfidence = Math.min(
+    input.outgoingProfile.globalBpm.confidence,
+    input.incomingProfile.globalBpm.confidence
+  );
+  const outKey = input.outgoingProfile.camelotKey.value;
+  const inKey = input.incomingProfile.camelotKey.value;
+  const bothKeysKnown =
+    Boolean(outKey) &&
+    Boolean(inKey) &&
+    input.outgoingProfile.camelotKey.confidence > 0 &&
+    input.incomingProfile.camelotKey.confidence > 0;
+  const harmonyFactor =
+    bothKeysKnown && outKey && inKey ? computeCamelotCompatibility(outKey, inKey) : 0.55;
+
+  const avgBpm = outBpm ?? inBpm ?? 116;
+  const barMs = (60_000 / clamp(avgBpm, 60, 180)) * 4;
+
+  // Build structural anchor pools (capped so total candidates <= 12)
+  const rawOutAnchors: number[] = [];
+  for (const pb of input.outgoingProfile.phraseBoundariesMs) {
+    if (pb >= outDurMs * 0.5 && pb <= outDurMs - 4000) rawOutAnchors.push(pb);
+  }
+  const outroSeg = input.outgoingProfile.segments.find((s) => s.kind === 'outro' || s.kind === 'breakdown');
+  if (outroSeg) rawOutAnchors.push(outroSeg.startMs);
+  if (input.outgoingProfile.vocalSegmentsMs.length > 0) {
+    const lastVoc = input.outgoingProfile.vocalSegmentsMs[input.outgoingProfile.vocalSegmentsMs.length - 1];
+    rawOutAnchors.push(Math.min(Math.max(outDurMs * 0.5, outDurMs - 6000), lastVoc.endMs + 400));
+  }
+  rawOutAnchors.push(Math.max(0, outDurMs - 8_000));
+  const outAnchors = dedupeSortedAnchors(rawOutAnchors, 3_000).slice(-2);
+
+  const rawInAnchors: number[] = [0];
+  for (const pb of input.incomingProfile.phraseBoundariesMs) {
+    if (pb > 500 && pb <= Math.min(28_000, inDurMs * 0.25)) rawInAnchors.push(pb);
+  }
+  const dropSeg = input.incomingProfile.segments.find((s) => s.kind === 'drop' || s.kind === 'chorus');
+  if (dropSeg && dropSeg.startMs <= Math.min(36_000, inDurMs * 0.35)) rawInAnchors.push(dropSeg.startMs);
+  const inAnchors = dedupeSortedAnchors(rawInAnchors, 2_500).slice(0, 2);
+
+  const strategyPriority: FlowStrategyId[] =
+    capabilityTier === 'T0'
+      ? ['energy_reset']
+      : capabilityTier === 'T1'
+        ? ['continuity', 'percussive_handoff', 'drop_handover', 'energy_reset']
+        : [
+            'harmonic_bridge',
+            'bass_exchange',
+            'rhythm_lock',
+            'vocal_relay',
+            'drop_handover',
+            'half_double_time',
+            'percussive_handoff',
+            'continuity',
+            'dissolve',
+            'atmospheric_passage',
+            'energy_reset',
+          ];
+
+  const generated: EvaluatedTransitionCandidate[] = [];
+  let seq = 0;
+
+  for (const strategy of strategyPriority) {
+    if (generated.length >= MAX_CANDIDATE_PLANS) break;
+    const def = FLOW_STRATEGY_LIBRARY[strategy];
+    if (!isTierSufficient(capabilityTier, def.minTierRequired)) continue;
+
+    // Pair strategies with up to 2 best anchor variants without exceeding MAX_CANDIDATE_PLANS
+    for (let a = 0; a < outAnchors.length && generated.length < MAX_CANDIDATE_PLANS; a++) {
+      // Only take 1 anchor pair for lower-priority fallbacks so rich strategies get anchor search
+      if (a > 0 && generated.length >= MAX_CANDIDATE_PLANS - 3) break;
+
+      const cueOutRaw = outAnchors[a];
+      const cueInRaw = strategy === 'drop_handover' && inAnchors.length > 1 ? inAnchors[inAnchors.length - 1] : inAnchors[0];
+
+      const rawOverlapMs = clamp(
+        Math.round(def.defaultOverlapBars * barMs),
+        def.minDurationMs,
+        Math.min(def.maxDurationMs, DEFAULT_FLOW_PRESET.maxCrossfadeMs)
+      );
+      const safeMaxDur = outDurMs < DEFAULT_FLOW_PRESET.minTrackDurationForCrossfadeMs
+        ? Math.min(rawOverlapMs, Math.max(0, Math.round(outDurMs * 0.3)))
+        : rawOverlapMs;
+      const durationMs = clamp(safeMaxDur, 0, DEFAULT_FLOW_PRESET.maxCrossfadeMs);
+      const cueOutMs = clamp(cueOutRaw, 0, Math.max(0, outDurMs - durationMs));
+      const cueInMs = clamp(cueInRaw, 0, Math.max(0, inDurMs - durationMs));
+
+      const tempo = resolveTempoAlignment(outBpm, inBpm, def.allowsHalfDoubleTime, def.allowsTimeStretch);
+
+      const vetoReasons: string[] = [];
+      if (def.requiresBeatGrid && beatConfidence < def.minBeatConfidence) {
+        vetoReasons.push(`beat_confidence_low:${beatConfidence.toFixed(2)}<${def.minBeatConfidence}`);
+      }
+      if (def.requiresHarmonyMatch && (!bothKeysKnown || harmonyFactor < def.minHarmonyCompatibility)) {
+        vetoReasons.push(`harmony_insufficient:${harmonyFactor.toFixed(2)}`);
+      }
+      if (outBpm && inBpm && tempo.bpmDeltaPct > def.maxBpmDeltaPct && strategy !== 'energy_reset') {
+        vetoReasons.push(`bpm_delta_exceeds:${tempo.bpmDeltaPct}%>${def.maxBpmDeltaPct}%`);
+      }
+      if (strategy === 'half_double_time' && tempo.tempoMode !== 'half_double') {
+        vetoReasons.push('not_half_double_multiple');
+      }
+
+      // Vocal collision check
+      const outVocOverlap = computeIntervalOverlapRatio(
+        cueOutMs,
+        durationMs,
+        input.outgoingProfile.vocalSegmentsMs
+      );
+      const inVocOverlap = computeIntervalOverlapRatio(
+        cueInMs,
+        durationMs,
+        input.incomingProfile.vocalSegmentsMs
+      );
+      const simultaneousVocalRatio = clamp(Math.min(outVocOverlap, inVocOverlap), 0, 1);
+      if (simultaneousVocalRatio > 0.65 && strategy !== 'energy_reset' && strategy !== 'vocal_relay') {
+        vetoReasons.push(`vocal_collision:${simultaneousVocalRatio.toFixed(2)}`);
+      }
+      if (simultaneousVocalRatio > 0.85 && strategy === 'vocal_relay') {
+        vetoReasons.push(`heavy_dual_vocals:${simultaneousVocalRatio.toFixed(2)}`);
+      }
+
+      // Compute 7-factor mixability score M (Spec Page 10 weights: 20/20/15/15/10/10/10)
+      const rhythmicCompatibility =
+        strategy === 'energy_reset'
+          ? 0.68
+          : clamp(
+              (1 - Math.min(tempo.bpmDeltaPct, 18) / 18) * (outBpm && inBpm ? 0.6 + beatConfidence * 0.4 : 0.45),
+              0,
+              1
+            );
+
+      const vocalCollisionAvoidance =
+        strategy === 'vocal_relay'
+          ? clamp(1 - simultaneousVocalRatio * 0.6, 0, 1)
+          : clamp(1 - simultaneousVocalRatio * 1.15, 0, 1);
+
+      const outPhraseDist = nearestBoundaryDistanceMs(cueOutMs, input.outgoingProfile.phraseBoundariesMs);
+      const inPhraseDist = nearestBoundaryDistanceMs(cueInMs, input.incomingProfile.phraseBoundariesMs);
+      const scoreDist = (d: number | null) => (d === null ? 0.5 : d <= 60 ? 1.0 : d <= 400 ? 0.8 : 0.55);
+      const phraseAlignment = Number(((scoreDist(outPhraseDist) + scoreDist(inPhraseDist)) * 0.5).toFixed(3));
+
+      const outE = input.outgoingProfile.energy.value ?? 0.55;
+      const inE = input.incomingProfile.energy.value ?? 0.55;
+      const energyDelta = Math.abs(outE - inE);
+      const energyContinuity =
+        strategy === 'drop_handover'
+          ? clamp(0.7 + (inE - outE) * 0.5, 0.35, 1)
+          : clamp(1 - energyDelta * 1.2, 0.25, 1);
+
+      const outBass = input.outgoingProfile.bassEnergy.value ?? 0.45;
+      const inBass = input.incomingProfile.bassEnergy.value ?? 0.45;
+      const bassClash = Math.min(outBass, inBass);
+      const bassSpectralBalance = def.usesBassCrossover
+        ? clamp(0.88 - Math.max(0, bassClash - 0.75) * 0.4, 0.4, 1)
+        : def.usesFilterSweep
+          ? 0.82
+          : clamp(0.9 - bassClash * 0.45, 0.35, 1);
+
+      const structuralArtifactSafety =
+        durationMs <= DEFAULT_FLOW_PRESET.maxCrossfadeMs && durationMs >= 0 && cueOutMs >= 0 && cueInMs >= 0
+          ? vetoReasons.length === 0
+            ? 0.94
+            : 0.4
+          : 0;
+
+      const factors: MixabilityFactorBreakdown = {
+        rhythmicCompatibility: Number(rhythmicCompatibility.toFixed(3)),
+        vocalCollisionAvoidance: Number(vocalCollisionAvoidance.toFixed(3)),
+        harmonicCompatibility: Number(harmonyFactor.toFixed(3)),
+        phraseAlignment,
+        energyContinuity: Number(energyContinuity.toFixed(3)),
+        bassSpectralBalance: Number(bassSpectralBalance.toFixed(3)),
+        structuralArtifactSafety: Number(structuralArtifactSafety.toFixed(3)),
+      };
+
+      const weightedM =
+        0.20 * factors.rhythmicCompatibility +
+        0.20 * factors.vocalCollisionAvoidance +
+        0.15 * factors.harmonicCompatibility +
+        0.15 * factors.phraseAlignment +
+        0.10 * factors.energyContinuity +
+        0.10 * factors.bassSpectralBalance +
+        0.10 * factors.structuralArtifactSafety;
+
+      const featureScore = Number(weightedM.toFixed(4));
+      seq++;
+      generated.push({
+        candidateId: `cand-${input.queueRevision}-${seq}-${strategy}`,
+        strategy,
+        complexityTier: def.complexityTier,
+        cueOutMs,
+        cueInMs,
+        durationMs,
+        rateIncoming: tempo.rateIncoming,
+        tempoMode: tempo.tempoMode,
+        bpmDeltaPct: tempo.bpmDeltaPct,
+        factors,
+        featureScore,
+        simulatedScore: featureScore,
+        simulation: null,
+        vocalOverlapRatio: Number(simultaneousVocalRatio.toFixed(3)),
+        vetoReasons,
+        eligible: vetoReasons.length === 0,
+      });
+    }
+  }
+
+  // Sort eligible candidates first by featureScore descending; if PCM is present, also include top lower-complexity candidate within margin
+  const eligibleSorted = generated
+    .filter((c) => c.eligible)
+    .sort((a, b) => b.featureScore - a.featureScore);
+
+  const shortlist: EvaluatedTransitionCandidate[] = eligibleSorted.slice(0, Math.min(2, SIMULATION_SHORTLIST_COUNT));
+  const bestFeat = eligibleSorted[0];
+  if (bestFeat && shortlist.length < SIMULATION_SHORTLIST_COUNT) {
+    const simplestContender = eligibleSorted.find(
+      (c) =>
+        !shortlist.some((s) => s.candidateId === c.candidateId) &&
+        c.complexityTier <= 1 &&
+        c.featureScore >= bestFeat.featureScore - SIMPLICITY_TIE_MARGIN * 1.5
+    );
+    if (simplestContender) shortlist.push(simplestContender);
+  }
+  for (const c of eligibleSorted) {
+    if (shortlist.length >= SIMULATION_SHORTLIST_COUNT) break;
+    if (!shortlist.some((s) => s.candidateId === c.candidateId)) shortlist.push(c);
+  }
+  const shortlistIds = new Set(shortlist.map((c) => c.candidateId));
+  let simulatedCount = 0;
+
+  const finalCandidates = generated.map((cand): EvaluatedTransitionCandidate => {
+    if (!shortlistIds.has(cand.candidateId) || !input.outgoingPcm || !input.incomingPcm) {
+      return cand;
+    }
+    simulatedCount++;
+    const sim = simulateTransitionOverlap({
+      outgoingPcm: input.outgoingPcm,
+      incomingPcm: input.incomingPcm,
+      outgoingProfile: input.outgoingProfile,
+      incomingProfile: input.incomingProfile,
+      strategy: cand.strategy,
+      cueOutMs: cand.cueOutMs,
+      cueInMs: cand.cueInMs,
+      durationMs: cand.durationMs,
+      rateIncoming: cand.rateIncoming,
+    });
+
+    let penalty = 0;
+    const updatedVetos = [...cand.vetoReasons];
+    if (sim.peakDb > MAX_SIMULATED_PEAK_DB) {
+      penalty += 0.18;
+      if (sim.peakDb > -0.05) updatedVetos.push(`sim_peak_clip:${sim.peakDb}dB`);
+    }
+    if (sim.loudnessJumpLu > MAX_SIMULATED_LOUDNESS_JUMP_LU) {
+      penalty += Math.min(0.25, (sim.loudnessJumpLu - MAX_SIMULATED_LOUDNESS_JUMP_LU) * 0.08);
+    }
+    if (sim.bassBuildupDb > 2.5) {
+      penalty += Math.min(0.2, (sim.bassBuildupDb - 2.5) * 0.06);
+    }
+    if (sim.beatPhaseResidualMs !== null && sim.beatPhaseResidualMs > 25) {
+      penalty += Math.min(0.15, (sim.beatPhaseResidualMs - 25) * 0.003);
+    }
+
+    return {
+      ...cand,
+      simulatedScore: Number(clamp(cand.featureScore - penalty, 0, 1).toFixed(4)),
+      simulation: sim,
+      vetoReasons: updatedVetos,
+      eligible: updatedVetos.length === 0,
+    };
+  });
+
+  const simulatedEligible = finalCandidates.filter((c) => c.eligible && c.simulation !== null);
+  const postSimEligible = (simulatedEligible.length > 0 ? simulatedEligible : finalCandidates.filter((c) => c.eligible))
+    .sort((a, b) => b.simulatedScore - a.simulatedScore);
+
+  let selectedCandidate: EvaluatedTransitionCandidate | undefined;
+  let fallbackTriggered = false;
+  let fallbackReason: string | undefined;
+
+  if (postSimEligible.length > 0) {
+    const best = postSimEligible[0];
+    if (preferSimpler) {
+      // Spec Page 11: "Between two transition candidates within a small quality margin, choose the simpler strategy."
+      const withinMargin = postSimEligible.filter(
+        (c) => c.simulatedScore >= best.simulatedScore - SIMPLICITY_TIE_MARGIN
+      );
+      withinMargin.sort((a, b) => a.complexityTier - b.complexityTier || b.simulatedScore - a.simulatedScore);
+      selectedCandidate = withinMargin[0];
+    } else {
+      selectedCandidate = best;
+    }
+  } else {
+    fallbackTriggered = true;
+    fallbackReason = 'No candidate passed musical/safety constraints; downgraded to energy_reset.';
+    selectedCandidate =
+      finalCandidates.find((c) => c.strategy === 'energy_reset') ?? {
+        candidateId: `cand-${input.queueRevision}-fallback`,
+        strategy: 'energy_reset',
+        complexityTier: 0,
+        cueOutMs: Math.max(0, outDurMs - 1_500),
+        cueInMs: 0,
+        durationMs: Math.min(1_500, Math.round(outDurMs * 0.25)),
+        rateIncoming: 1,
+        tempoMode: 'free',
+        bpmDeltaPct: 0,
+        factors: {
+          rhythmicCompatibility: 0.6,
+          vocalCollisionAvoidance: 0.9,
+          harmonicCompatibility: 0.55,
+          phraseAlignment: 0.5,
+          energyContinuity: 0.7,
+          bassSpectralBalance: 0.85,
+          structuralArtifactSafety: 0.9,
+        },
+        featureScore: 0.68,
+        simulatedScore: 0.68,
+        simulation: null,
+        vocalOverlapRatio: 0,
+        vetoReasons: [],
+        eligible: true,
+      };
+  }
+
+  const headroomDb =
+    selectedCandidate.simulation && selectedCandidate.simulation.peakDb > -1.5
+      ? Number(Math.max(-6, -1.5 - (selectedCandidate.simulation.peakDb + 1.5)).toFixed(2))
+      : -1.5;
+
+  const selectedPlan: TransitionPlan = {
+    planId: `plan-${input.queueRevision}-${selectedCandidate.strategy}-${nowMs}`,
+    queueRevision: input.queueRevision,
+    outgoingDeckId: input.outgoingDeckId ?? 'deckA',
+    incomingDeckId: input.incomingDeckId ?? 'deckB',
+    outgoingTrackId: input.outgoingTrack.id,
+    incomingTrackId: input.incomingTrack.id,
+    strategy: selectedCandidate.strategy,
+    cueOutMs: selectedCandidate.cueOutMs,
+    cueInMs: selectedCandidate.cueInMs,
+    durationMs: selectedCandidate.durationMs,
+    rateOutgoing: 1,
+    rateIncoming: selectedCandidate.rateIncoming,
+    lyricOwnership: selectedCandidate.vocalOverlapRatio > 0.35 ? 'outgoing' : 'incoming',
+    artworkOwnership: 'incoming',
+    headroomDb,
+    confidence: selectedCandidate.simulatedScore,
+    fallbackStrategy: 'energy_reset',
+    createdAtMs: nowMs,
+    expiresAtMs: nowMs + DEFAULT_FLOW_PRESET.planExpiryMs,
+    configVersion,
+  };
+
+  const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  return {
+    selectedPlan,
+    selectedCandidate,
+    candidatesEvaluatedCount: finalCandidates.length,
+    simulatedCount,
+    allCandidates: finalCandidates,
+    fallbackTriggered,
+    fallbackReason,
+    planningDurationMs: Number((t1 - t0).toFixed(3)),
+  };
+}

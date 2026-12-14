@@ -107,6 +107,19 @@ export interface DbPreference {
   value: any;
 }
 
+export interface DbFlowAnalysisProfile {
+  cacheKey: string; // `${trackId}::${sourceVersion}`
+  trackId: string;
+  sourceVersion: string;
+  extractorVersion: string;
+  policyVersion: string;
+  byteSize: number;
+  lastAccessedAt: number;
+  createdAtMs: number;
+  expiresAtMs: number;
+  profileJson: string;
+}
+
 export interface RawImportTrack {
   readonly originalPosition: number;
   readonly title: string;

@@ -1,4 +1,6 @@
 import type { GatekeepTrack, QueueEntryAnalysisStatus } from '../../types';
+import { buildTrackAnalysisProfile } from '../analysis/TrackAnalysisProfile';
+import { getSharedAnalysisProfileCache, resolveTrackSourceVersion } from '../cache/AnalysisProfileCache';
 import { extractTrackContextProfile } from '../context/ContextRanker';
 import { getCachedTrackAudioCues, probeTrackAudioCues } from '../djMixEngine';
 import { SequentialLookaheadScheduler, type SchedulerTaskItem } from './SequentialScheduler';
@@ -31,6 +33,12 @@ async function analyzeTaskSequentially(item: SchedulerTaskItem, signal: AbortSig
     return true;
   }
 
+  const cache = getSharedAnalysisProfileCache();
+  const cachedProfile = await cache.get(item.track.id, item.sourceVersion);
+  if (cachedProfile || signal.aborted) {
+    return !signal.aborted;
+  }
+
   const streamUrl =
     resolvedStreamUrlMap.get(item.track.id) ||
     item.track.audioSrc ||
@@ -47,7 +55,17 @@ async function analyzeTaskSequentially(item: SchedulerTaskItem, signal: AbortSig
         durationMs: item.track.durationMs,
       },
       streamUrl,
-      signal
+      signal,
+      (samples, sampleRate) => {
+        if (signal.aborted) return;
+        const profile = buildTrackAnalysisProfile({
+          track: item.track,
+          sourceVersion: item.sourceVersion,
+          samples,
+          sampleRate,
+        });
+        void cache.set(profile);
+      }
     );
   }
   return !signal.aborted;
@@ -56,7 +74,9 @@ async function analyzeTaskSequentially(item: SchedulerTaskItem, signal: AbortSig
 export function getSharedFlowScheduler(): SequentialLookaheadScheduler {
   if (!sharedScheduler) {
     sharedScheduler = new SequentialLookaheadScheduler({
-      isCached: (trackId) => getCachedTrackAudioCues(trackId)?.source === 'decoded',
+      isCached: (trackId, sourceVersion) =>
+        getSharedAnalysisProfileCache().hasValidSync(trackId, sourceVersion) ||
+        getCachedTrackAudioCues(trackId)?.source === 'decoded',
       onStatusChange: (trackId, status) => statusUpdater?.(trackId, status),
       analyze: analyzeTaskSequentially,
     });
@@ -79,6 +99,7 @@ export function scheduleSessionLookahead(
   outgoingRemainingMs?: number
 ): Promise<void> {
   return getSharedFlowScheduler().scheduleFromQueue(queue, currentIndex, queueRevision, {
+    sourceVersionResolver: resolveTrackSourceVersion,
     outgoingRemainingMs,
   });
 }

@@ -16,6 +16,7 @@ import type {
   DbTrackMatch,
   DbPlaybackSession,
   DbPreference,
+  DbFlowAnalysisProfile,
 } from './types';
 
 export class GatekeepDatabase extends Dexie {
@@ -29,6 +30,7 @@ export class GatekeepDatabase extends Dexie {
   public trackMatches!: Table<DbTrackMatch, string>;
   public playbackSession!: Table<DbPlaybackSession, string>;
   public preferences!: Table<DbPreference, string>;
+  public flowAnalysisProfiles!: Table<DbFlowAnalysisProfile, string>;
 
   constructor(name = 'gatekeep-library') {
     super(name);
@@ -45,6 +47,21 @@ export class GatekeepDatabase extends Dexie {
       trackMatches: 'id, sourceSignature, providerTrackId, status, matchedAt',
       playbackSession: 'key, updatedAt',
       preferences: 'key',
+    });
+
+    // Schema Version 2 — GATEKEEP FLOW bounded analysis profile cache (metadata/MIR only, 20 MB LRU budget)
+    this.version(2).stores({
+      tracks: 'id, title, artist, album, provider, durationMs, updatedAt',
+      playlists: 'id, title, isImported, trackCount, createdAt, updatedAt',
+      playlistEntries: 'id, playlistId, trackId, position, matchStatus, addedAt',
+      queue: 'id, position, trackId, addedAt',
+      favourites: 'trackId, addedAt',
+      listeningHistory: 'id, trackId, playedAt, completed',
+      importJobs: 'id, status, createdAt',
+      trackMatches: 'id, sourceSignature, providerTrackId, status, matchedAt',
+      playbackSession: 'key, updatedAt',
+      preferences: 'key',
+      flowAnalysisProfiles: 'cacheKey, trackId, extractorVersion, policyVersion, lastAccessedAt, expiresAtMs',
     });
   }
 }

@@ -416,7 +416,8 @@ export function getCachedTrackAudioCues(trackId: string): DjAudioCueData | undef
 export async function probeTrackAudioCues(
   track: DjTrackInput,
   streamUrl: string,
-  externalSignal?: AbortSignal
+  externalSignal?: AbortSignal,
+  onDecodedPcm?: (samples: Float32Array, sampleRate: number, durationSec: number) => void
 ): Promise<DjAudioCueData | null> {
   if (!track.id || !streamUrl || externalSignal?.aborted || typeof window === 'undefined' || typeof fetch === 'undefined') {
     return null;
@@ -456,6 +457,13 @@ export async function probeTrackAudioCues(
       ctx = new AudioCtx();
       const decoded = await ctx.decodeAudioData(buf.slice(0));
       const ch0 = decoded.getChannelData(0);
+      if (onDecodedPcm && !externalSignal?.aborted) {
+        try {
+          onDecodedPcm(ch0, decoded.sampleRate, decoded.duration);
+        } catch {
+          // Non-fatal observer hook
+        }
+      }
       const analyzed = analyzeDecodedPcmCues(
         track.id,
         ch0,

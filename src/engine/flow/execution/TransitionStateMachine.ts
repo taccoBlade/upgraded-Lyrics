@@ -5,7 +5,15 @@ export type DeckId = 'deckA' | 'deckB';
 export type FlowStrategyId =
   | 'continuity'
   | 'dissolve'
-  | 'energy_reset';
+  | 'rhythm_lock'
+  | 'vocal_relay'
+  | 'bass_exchange'
+  | 'harmonic_bridge'
+  | 'drop_handover'
+  | 'atmospheric_passage'
+  | 'energy_reset'
+  | 'half_double_time'
+  | 'percussive_handoff';
 
 export type TransitionLifecycleState =
   | 'IDLE'

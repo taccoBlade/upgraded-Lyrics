@@ -6,4 +6,8 @@ export * from './queue/QueueContract';
 export * from './context/ContextRanker';
 export * from './scheduler/SequentialScheduler';
 export * from './scheduler/SessionSchedulerBridge';
+export * from './analysis/TrackAnalysisProfile';
+export * from './cache/AnalysisProfileCache';
+export * from './strategies/StrategyLibrary';
+export * from './planning/TransitionPlanner';
 export * from './djMixEngine';
