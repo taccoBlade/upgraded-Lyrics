@@ -1,4 +1,5 @@
 import { requireMusicUser } from '@/lib/account/requireMusicUser';
+import { enrichTracksWithOfficialArtwork } from '@/lib/officialArtwork';
 import { musicCatalog, musicRadio } from '@/lib/youtubeMusicServer';
 import { videoIdPattern } from '@/lib/youtubeMusic';
 
@@ -25,7 +26,8 @@ export async function GET(request: Request) {
   }
   try {
     const page = radio ? await musicRadio(radio, request.signal) : await musicCatalog(params, request.signal);
-    return Response.json(page, { headers: { 'Cache-Control': 'private, no-store' } });
+    const tracks = await enrichTracksWithOfficialArtwork(page.tracks, request.signal);
+    return Response.json({ ...page, tracks }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch {
     return Response.json({ error: 'YouTube Music is unavailable.' }, { status: 502 });
   }

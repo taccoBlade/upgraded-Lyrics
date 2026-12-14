@@ -28,6 +28,26 @@ export interface PositionStatePayload {
   readonly position: number; // in seconds
 }
 
+function resolveArtworkUrl(raw?: string): string | undefined {
+  const trimmed = raw?.trim();
+  if (!trimmed || /\.svg(?:[?#]|$)/i.test(trimmed) || trimmed.startsWith('data:image/svg')) {
+    return undefined;
+  }
+  if (trimmed.startsWith('/') && typeof window !== 'undefined' && window.location?.origin) {
+    return `${window.location.origin}${trimmed}`;
+  }
+  return trimmed;
+}
+
+function inferArtworkMimeType(url?: string): string | undefined {
+  if (!url) return undefined;
+  const clean = url.split(/[?#]/)[0].toLowerCase();
+  if (clean.endsWith('.png')) return 'image/png';
+  if (clean.endsWith('.webp')) return 'image/webp';
+  if (clean.endsWith('.jpg') || clean.endsWith('.jpeg')) return 'image/jpeg';
+  return undefined;
+}
+
 export class MediaSessionManager {
   private lastPositionUpdateEpoch = 0;
   private readonly POSITION_THROTTLE_MS = 100;
@@ -55,13 +75,15 @@ export class MediaSessionManager {
     }
 
     if (typeof MediaMetadata !== 'undefined') {
-      const artwork = track.albumArt
+      const resolvedArt = resolveArtworkUrl(track.albumArt);
+      const artType = inferArtworkMimeType(resolvedArt);
+      const artwork = resolvedArt
         ? [
-            { src: track.albumArt, sizes: '96x96', type: 'image/jpeg' },
-            { src: track.albumArt, sizes: '128x128', type: 'image/jpeg' },
-            { src: track.albumArt, sizes: '192x192', type: 'image/jpeg' },
-            { src: track.albumArt, sizes: '256x256', type: 'image/jpeg' },
-            { src: track.albumArt, sizes: '512x512', type: 'image/jpeg' },
+            { src: resolvedArt, sizes: '96x96', ...(artType ? { type: artType } : {}) },
+            { src: resolvedArt, sizes: '128x128', ...(artType ? { type: artType } : {}) },
+            { src: resolvedArt, sizes: '192x192', ...(artType ? { type: artType } : {}) },
+            { src: resolvedArt, sizes: '256x256', ...(artType ? { type: artType } : {}) },
+            { src: resolvedArt, sizes: '512x512', ...(artType ? { type: artType } : {}) },
           ]
         : [];
 

@@ -12,7 +12,7 @@ import {
 
 const SPAM_PATTERN = /\b(mashup|megamix|nonstop|mixtape|karaoke|fanmade|fan-made|hour loop|1 hour|slowed|workout music playlist|exercise music playlist)\b/i;
 
-suite('Tier 1 - F98: Playlist Parsing, Reddit Curations & Language Separation', () => {
+suite('Tier 1 - F98: Playlist Parsing, Blended Curations & Language Separation', () => {
   test('parseMusicPage extracts VL playlists from row.navigationEndpoint.browseEndpoint.browseId', () => {
     const sample = {
       contents: {
@@ -179,10 +179,10 @@ suite('Tier 1 - F98: Playlist Parsing, Reddit Curations & Language Separation', 
 
     const enTitles = enGym.playlists.map(p => p.title);
     const hiTitles = hiGym.playlists.map(p => p.title);
-    expect(enTitles).toContain('r/Fitness · PR & Heavy Lifting');
-    expect(enTitles).toContain('r/hiphopheads · Gym & Pump Anthems');
-    expect(hiTitles).toContain('r/BollywoodMusic · Desi Gym & PR Anthems');
-    expect(hiTitles).toContain('r/IndianHipHopHeads · Desi Iron & Hustle');
+    expect(enTitles).toContain('PR & Heavy Lifting');
+    expect(enTitles).toContain('Gym & Pump Anthems');
+    expect(hiTitles).toContain('Desi Gym & PR Anthems');
+    expect(hiTitles).toContain('Desi Iron & Hustle');
 
     const enSongs = getCuratedPlaylistTracks('reddit:en-gym-lift').map(t => t.title);
     const hiSongs = getCuratedPlaylistTracks('reddit:hi-gym-bollywood').map(t => t.title);
@@ -237,7 +237,7 @@ suite('Tier 1 - F98: Playlist Parsing, Reddit Curations & Language Separation', 
     expect(indieArtists.some(a => /Prateek Kuhad|Anuv Jain|The Local Train/i.test(a))).toBe(true);
   });
 
-  test('All curated Reddit playlists resolve cleanly with valid ytmusic track IDs, distinct high-res artwork, and zero spam', () => {
+  test('All curated playlists resolve cleanly with >=15 tracks, official/high-res art, blended shelves, and zero Reddit branding', () => {
     const allPlaylistCards = [
       ...curatedHomeConfig.English.playlists.flatMap(s => s.items),
       ...curatedHomeConfig.Hindi.playlists.flatMap(s => s.items),
@@ -245,9 +245,14 @@ suite('Tier 1 - F98: Playlist Parsing, Reddit Curations & Language Separation', 
       ...curatedSections.Hindi.flatMap(s => s.playlists),
     ];
 
+    for (const shelf of [...curatedHomeConfig.English.playlists, ...curatedHomeConfig.Hindi.playlists]) {
+      expect(/reddit|^r\//i.test(shelf.title)).toBe(false);
+    }
+
     const seenRedditIds = new Set();
     const redditCovers = new Set();
     for (const card of allPlaylistCards) {
+      expect(/reddit|\br\/[a-z]/i.test(`${card.title} ${card.artist}`)).toBe(false);
       expect(card.id.startsWith('VLPL')).toBe(false);
       expect(card.artwork.startsWith('https://')).toBe(true);
       expect(card.artwork.includes('=w120-h120')).toBe(false);
@@ -261,7 +266,7 @@ suite('Tier 1 - F98: Playlist Parsing, Reddit Curations & Language Separation', 
         redditCovers.add(card.artwork);
         const page = getCuratedPlaylistPage(card.id);
         expect(page).toBeTruthy();
-        expect(page.tracks.length).toBeGreaterThanOrEqual(10);
+        expect(page.tracks.length).toBeGreaterThanOrEqual(15);
         const countMatch = card.artist.match(/(\d+)\s+songs/);
         expect(countMatch ? Number(countMatch[1]) : -1).toBe(page.tracks.length);
         const trackIds = new Set();
@@ -272,9 +277,10 @@ suite('Tier 1 - F98: Playlist Parsing, Reddit Curations & Language Separation', 
           expect(t.artist.length).toBeGreaterThan(0);
           expect(t.album.length).toBeGreaterThan(0);
           expect(t.albumArt.startsWith('https://')).toBe(true);
-          expect(t.albumArt.includes('=w544-h544')).toBe(true);
+          expect(/mzstatic\.com|saavncdn\.com|=w544-h544/.test(t.albumArt)).toBe(true);
           expect(t.albumArt.includes('=w120-h120')).toBe(false);
           expect(t.albumArt.includes('hqdefault.jpg')).toBe(false);
+          expect(t.albumArt.includes('i.ytimg.com')).toBe(false);
           expect(t.durationMs).toBeGreaterThan(0);
           expect(t.durationMs).toBeLessThanOrEqual(8 * 60_000);
           expect(SPAM_PATTERN.test(t.title)).toBe(false);
@@ -308,6 +314,7 @@ suite('Tier 1 - F98: Playlist Parsing, Reddit Curations & Language Separation', 
     expect(uiSource).toContain('searching && !collection ? mergeAlbums(current.albums, next.albums) : current.albums');
     expect(uiSource.includes('workout fitness music playlist')).toBe(false);
     expect(uiSource.includes('top english songs')).toBe(false);
+    expect(/reddit/i.test(uiSource)).toBe(false);
     expect(uiSource).toContain('Add to Library');
     expect(uiSource).toContain('Play playlist');
     expect(uiSource).toContain('Play all');

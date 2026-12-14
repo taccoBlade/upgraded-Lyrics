@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { DEMO_TRACKS, ALL_DEMO_TRACKS, DemoTrack } from '@/data/demoTracks';
 import { LyricLine, cleanLyricText, parseEnhancedWordTimings, isCreditOrMetadataLine, fetchLyrics } from '@/lib/lrclib';
+import { isOfficialCoverUrl } from '@/lib/officialArtwork';
 import type { LyricsStatus } from '@/engine/hiddenWorlds';
 import { QueueManager } from '@/engine/queue';
 import { LyricsService } from '@/engine/sync';
@@ -173,6 +174,58 @@ function shiftVaultLyricsForIntro(
     return { lyrics: shiftLineTimestamps(synced, shiftMs), shiftMs };
   }
   return { lyrics: synced, shiftMs: 0 };
+}
+
+const officialArtworkClientCache = new Map<string, string | null>();
+let activeArtworkAbortController: AbortController | null = null;
+
+function triggerOfficialArtworkFetch(trackId: string, title: string, artist: string, currentArt?: string) {
+  if (typeof window === 'undefined' || !title || !trackId || trackId.startsWith('vault:')) return;
+  if (currentArt?.startsWith('/demo/covers/') || isOfficialCoverUrl(currentArt)) return;
+
+  const key = `${title.toLowerCase().trim()}::${artist.toLowerCase().trim()}`;
+  const applyArtwork = (artwork: string) => {
+    const patchTrack = (t: GatekeepTrack) => (t.id === trackId ? { ...t, albumArt: artwork } : t);
+    if (queueManager.state.queue.some((t) => t.id === trackId)) {
+      queueManager.setQueue(queueManager.state.queue.map(patchTrack), Math.max(0, queueManager.state.currentIndex));
+    }
+    usePlayerStore.setState((state) => ({
+      currentTrack: state.currentTrack.id === trackId ? { ...state.currentTrack, albumArt: artwork } : state.currentTrack,
+      queue: state.queue.map(patchTrack),
+    }));
+  };
+
+  if (officialArtworkClientCache.has(key)) {
+    const cached = officialArtworkClientCache.get(key);
+    if (cached) applyArtwork(cached);
+    return;
+  }
+
+  activeArtworkAbortController?.abort();
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  activeArtworkAbortController = controller;
+
+  void (async () => {
+    try {
+      const { musicRequestHeaders } = await import('@/lib/account/client');
+      const headers = await musicRequestHeaders();
+      const params = new URLSearchParams({ title, artist });
+      const res = await fetch(`/api/catalog/artwork?${params.toString()}`, {
+        headers,
+        signal: controller?.signal,
+        cache: 'no-store',
+      });
+      if (!res.ok || controller?.signal.aborted) return;
+      const json = (await res.json()) as { artwork?: string | null };
+      const artwork = typeof json.artwork === 'string' && json.artwork ? json.artwork : null;
+      officialArtworkClientCache.set(key, artwork);
+      if (artwork && usePlayerStore.getState().currentTrack.id === trackId) {
+        applyArtwork(artwork);
+      }
+    } catch {
+      // Retain original cover on abort/network miss
+    }
+  })();
 }
 
 function triggerDynamicLyricsFetch(trackId: string, title: string, artist: string, durationMs: number) {
@@ -821,6 +874,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       queue: [...queueManager.state.queue],
       queueIndex: queueManager.state.currentIndex,
     }));
+    triggerOfficialArtworkFetch(track.id, track.title, track.artist, track.albumArt);
   },
 
   playingPlaylistId: null,
@@ -852,6 +906,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     if (initialLyrics.length === 0 && track.title) {
       triggerDynamicLyricsFetch(track.id, track.title, track.artist, track.durationMs);
     }
+    triggerOfficialArtworkFetch(track.id, track.title, track.artist, track.albumArt);
   },
 
   addToQueue: (track) => {
@@ -938,6 +993,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       if (initialLyrics.length === 0 && track.title) {
         triggerDynamicLyricsFetch(track.id, track.title, track.artist, track.durationMs);
       }
+      triggerOfficialArtworkFetch(track.id, track.title, track.artist, track.albumArt);
     }
   },
 
@@ -1122,6 +1178,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     if ((!track.lyrics || track.lyrics.length === 0) && track.title) {
       triggerDynamicLyricsFetch(track.id, track.title, track.artist, track.durationMs);
     }
+    triggerOfficialArtworkFetch(track.id, track.title, track.artist, track.albumArt);
   },
 
   nextTrack: (options) => {
@@ -1157,6 +1214,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       if (initialLyrics.length === 0 && qTrack.title) {
         triggerDynamicLyricsFetch(qTrack.id, qTrack.title, qTrack.artist, qTrack.durationMs);
       }
+      triggerOfficialArtworkFetch(qTrack.id, qTrack.title, qTrack.artist, qTrack.albumArt);
       return;
     }
     const { currentTrack, loadCustomTrack } = get();
@@ -1209,6 +1267,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       if (initialLyrics.length === 0 && qTrack.title) {
         triggerDynamicLyricsFetch(qTrack.id, qTrack.title, qTrack.artist, qTrack.durationMs);
       }
+      triggerOfficialArtworkFetch(qTrack.id, qTrack.title, qTrack.artist, qTrack.albumArt);
       return;
     }
     const { currentTrack, loadCustomTrack } = get();

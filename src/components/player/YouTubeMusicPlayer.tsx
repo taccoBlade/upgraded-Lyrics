@@ -184,6 +184,8 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
   const audioARef = useRef<HTMLAudioElement | null>(null);
   const audioBRef = useRef<HTMLAudioElement | null>(null);
   const nativeAudioRef = useRef<HTMLAudioElement | null>(null);
+  const keepaliveAudioRef = useRef<HTMLAudioElement | null>(null);
+  const keepaliveUrlRef = useRef<string | null>(null);
   const ytHostARef = useRef<HTMLDivElement | null>(null);
   const ytHostBRef = useRef<HTMLDivElement | null>(null);
 
@@ -298,6 +300,46 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
     deck.transport = 'none';
   }, [getDeckAudio]);
 
+  const syncKeepaliveAudio = useCallback((shouldRun: boolean) => {
+    const keepalive = keepaliveAudioRef.current;
+    if (!keepalive) return;
+    if (!shouldRun) {
+      if (!keepalive.paused) keepalive.pause();
+      return;
+    }
+    if (!keepaliveUrlRef.current && typeof URL !== 'undefined' && typeof Blob !== 'undefined') {
+      // 0.25s silent mono PCM WAV keeps top-level document MediaSession active in mobile Brave during cross-origin YT embeds.
+      const samples = 2000;
+      const dataSize = samples * 2;
+      const buf = new ArrayBuffer(44 + dataSize);
+      const view = new DataView(buf);
+      const writeStr = (off: number, s: string) => {
+        for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i));
+      };
+      writeStr(0, 'RIFF');
+      view.setUint32(4, 36 + dataSize, true);
+      writeStr(8, 'WAVE');
+      writeStr(12, 'fmt ');
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, 8000, true);
+      view.setUint32(28, 16000, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, 'data');
+      view.setUint32(40, dataSize, true);
+      keepaliveUrlRef.current = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+      keepalive.src = keepaliveUrlRef.current;
+    }
+    keepalive.loop = true;
+    keepalive.volume = 0.01;
+    keepalive.muted = false;
+    if (keepalive.paused && keepalive.src) {
+      void keepalive.play().catch(() => {});
+    }
+  }, []);
+
   const syncDeckOwnershipToStore = useCallback((slot: DeckSlot) => {
     const deck = decksRef.current[slot];
     const core = getSharedSoundCore();
@@ -311,7 +353,9 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
         core.resetDeckDjFilters();
       }
       usePlayerStore.setState({ youtubeFallbackTrackId: deck.trackId || null });
+      syncKeepaliveAudio(store.isPlaying);
     } else if (deck.transport === 'audio' || deck.transport === 'hls') {
+      syncKeepaliveAudio(false);
       if (core.state.isInitialized) {
         core.setActiveDspSlot(slot);
         core.setDeckGains(slot === 'A' ? 1 : 0, slot === 'B' ? 1 : 0);
@@ -327,7 +371,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
     if (deck.trackId && store.currentTrack.id === deck.trackId) {
       store.applyAutonomousAudioAlignment(deck.origin);
     }
-  }, []);
+  }, [syncKeepaliveAudio]);
 
   const cancelActiveCrossfade = useCallback(() => {
     const cf = crossfadeRef.current;
@@ -390,6 +434,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
     const deck = decksRef.current[slot];
     if (!deck.started || deck.failed) return;
     if (deck.transport === 'yt-embed' && deck.ytPlayer && deck.ytReady) {
+      syncKeepaliveAudio(activeSlotRef.current === slot || !suppressAutoplayBlock);
       try {
         deck.ytPlayer.playVideo();
       } catch {}
@@ -397,6 +442,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
     }
     const audio = getDeckAudio(slot);
     if (!audio) return;
+    if (activeSlotRef.current === slot) syncKeepaliveAudio(false);
     const core = getSharedSoundCore();
     if (core.state.isInitialized && core.state.analysisAvailable) {
       void core.resumeContext().catch(() => {});
@@ -411,6 +457,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
 
   const pauseDeck = useCallback((slot: DeckSlot) => {
     const deck = decksRef.current[slot];
+    if (activeSlotRef.current === slot) syncKeepaliveAudio(false);
     if (deck.transport === 'yt-embed' && deck.ytPlayer && deck.ytReady) {
       try {
         deck.ytPlayer.pauseVideo();
@@ -419,7 +466,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
     }
     const audio = getDeckAudio(slot);
     if (audio && !audio.paused) audio.pause();
-  }, [getDeckAudio]);
+  }, [getDeckAudio, syncKeepaliveAudio]);
 
   const seekDeckSec = useCallback((slot: DeckSlot, sec: number) => {
     const deck = decksRef.current[slot];
@@ -882,8 +929,8 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
       const scheduleNext = () => {
         if (disposedRef.current) return;
         if (isHidden) {
-          if (store.isPlaying && store.isFlowEnabled) {
-            bgTimerRef.current = setTimeout(() => tick(performance.now()), 90);
+          if (store.isPlaying) {
+            bgTimerRef.current = setTimeout(() => tick(performance.now()), store.isFlowEnabled ? 90 : 450);
           }
           return;
         }
@@ -1137,6 +1184,9 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
       }
+      const st = usePlayerStore.getState();
+      const slot = activeSlotRef.current;
+      syncKeepaliveAudio(st.isPlaying && decksRef.current[slot].transport === 'yt-embed');
       tick(performance.now());
     };
 
@@ -1210,6 +1260,11 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
       const snapshotB = currentDecks.B;
       stopAndClearDeck('A');
       stopAndClearDeck('B');
+      syncKeepaliveAudio(false);
+      if (keepaliveUrlRef.current && typeof URL !== 'undefined') {
+        URL.revokeObjectURL(keepaliveUrlRef.current);
+        keepaliveUrlRef.current = null;
+      }
       try { snapshotA.ytPlayer?.destroy(); } catch {}
       try { snapshotB.ytPlayer?.destroy(); } catch {}
       ytMountA?.replaceChildren();
@@ -1231,6 +1286,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
     playDeck,
     seekDeckSec,
     stopAndClearDeck,
+    syncKeepaliveAudio,
   ]);
 
   // Respond when `videoId` changes (if seamless DJ handover already placed `videoId` on activeSlot, DO NOT reload!)
@@ -1327,14 +1383,14 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
   return (
     <aside
       aria-hidden="true"
-      inert
+      tabIndex={-1}
       style={{
         position: 'fixed',
-        left: '-9999px',
-        top: '0px',
+        left: '0px',
+        bottom: '0px',
         width: '200px',
         height: '200px',
-        opacity: 0,
+        opacity: 0.001,
         pointerEvents: 'none',
         overflow: 'hidden',
         zIndex: -50,
@@ -1344,6 +1400,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
       <audio ref={audioARef} crossOrigin="anonymous" preload="auto" {...handlersA} />
       <audio ref={audioBRef} crossOrigin="anonymous" preload="auto" {...handlersB} />
       <audio ref={nativeAudioRef} preload="auto" />
+      <audio ref={keepaliveAudioRef} preload="auto" loop aria-hidden="true" />
       <div ref={ytHostARef} className="absolute inset-0 h-full w-full" />
       <div ref={ytHostBRef} className="absolute inset-0 h-full w-full" />
     </aside>

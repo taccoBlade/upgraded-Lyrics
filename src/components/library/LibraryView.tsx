@@ -165,16 +165,29 @@ export function LibraryView() {
       await useLibraryStore.getState().loadPlaylists();
     } catch {setFeedback('Could not change playlist order. Reopen the library and retry.');}
   }
-  const handlePlayAll = (tracks: (GatekeepTrack | null)[], shuffle = false) => {
+  const handlePlayAll = (tracks: (GatekeepTrack | null)[], shuffle = false, playlistId?: string) => {
     const valid = tracks.filter((t): t is GatekeepTrack => Boolean(t));
     if (valid.length === 0) return;
     triggerHaptic('medium');
 
     const toPlay = shuffle ? [...valid].sort(() => Math.random() - 0.5) : valid;
-    playGatekeepTrack(toPlay[0], activePlaylist?.id);
+    usePlayerStore.getState().clearQueue();
+    playGatekeepTrack(toPlay[0], playlistId);
     for (let i = 1; i < toPlay.length; i++) {
       addToQueue(toPlay[i]);
     }
+  };
+
+  const playFromCollection = (tracks: (GatekeepTrack | null)[], selectedTrack: GatekeepTrack, playlistId?: string) => {
+    const valid = tracks.filter((t): t is GatekeepTrack => Boolean(t));
+    const startIdx = valid.findIndex((t) => t.id === selectedTrack.id);
+    if (startIdx < 0) {
+      usePlayerStore.getState().clearQueue();
+      playGatekeepTrack(selectedTrack, playlistId);
+      return;
+    }
+    const ordered = [valid[startIdx], ...valid.slice(startIdx + 1), ...valid.slice(0, startIdx)];
+    handlePlayAll(ordered.slice(0, 60), false, playlistId);
   };
 
   const handleExportBackup = async () => {
@@ -245,7 +258,7 @@ export function LibraryView() {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => handlePlayAll(activePlaylist.entries.map((e) => e.track), false)}
+              onClick={() => handlePlayAll(activePlaylist.entries.map((e) => e.track), false, activePlaylist.id)}
               disabled={!activePlaylist.entries.some(e=>e.track)}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-lime-300 hover:bg-lime-200 disabled:opacity-40 text-black text-xs font-semibold tracking-wide transition cursor-pointer"
             >
@@ -255,7 +268,7 @@ export function LibraryView() {
 
             <button
               type="button"
-              onClick={() => handlePlayAll(activePlaylist.entries.map((e) => e.track), true)}
+              onClick={() => handlePlayAll(activePlaylist.entries.map((e) => e.track), true, activePlaylist.id)}
               disabled={!activePlaylist.entries.some(e=>e.track)}
               className="p-1.5 rounded-sm bg-white/[0.05] hover:bg-white/[0.1] text-neutral-300 hover:text-white transition cursor-pointer"
               title="Shuffle Play"
@@ -323,7 +336,7 @@ export function LibraryView() {
 
                   <button
                     type="button"
-                    onClick={() => playGatekeepTrack(track, activePlaylist?.id)}
+                    onClick={() => playFromCollection(activePlaylist.entries.map((item) => item.track), track, activePlaylist.id)}
                     className="relative w-9 h-9 rounded-lg overflow-hidden bg-neutral-900 border border-white/15 shrink-0 flex items-center justify-center cursor-pointer"
                   >
                     {track.albumArt ? (
@@ -336,7 +349,7 @@ export function LibraryView() {
                     </div>
                   </button>
 
-                  <div className="flex-1 min-w-0 cursor-pointer" onClick={() => playGatekeepTrack(track, activePlaylist?.id)}>
+                  <div className="flex-1 min-w-0 cursor-pointer" onClick={() => playFromCollection(activePlaylist.entries.map((item) => item.track), track, activePlaylist.id)}>
                     <p className={`text-xs sm:text-sm font-semibold truncate ${isCurrent ? 'text-lime-300' : 'text-neutral-100 group-hover:text-white'}`}>
                       {track.title}
                     </p>
@@ -670,7 +683,7 @@ export function LibraryView() {
 
                 <button
                   type="button"
-                  onClick={() => playGatekeepTrack(track)}
+                  onClick={() => playFromCollection(favourites, track)}
                   className="relative w-9 h-9 rounded-lg overflow-hidden bg-neutral-900 border border-white/10 shrink-0 flex items-center justify-center cursor-pointer"
                 >
                   {track.albumArt ? (
@@ -683,7 +696,7 @@ export function LibraryView() {
                   </div>
                 </button>
 
-                <div className="flex-1 min-w-0 cursor-pointer" onClick={() => playGatekeepTrack(track)}>
+                <div className="flex-1 min-w-0 cursor-pointer" onClick={() => playFromCollection(favourites, track)}>
                   <p className="text-xs sm:text-sm font-semibold text-white group-hover:text-lime-300 transition-colors truncate">
                     {track.title}
                   </p>
@@ -737,7 +750,7 @@ export function LibraryView() {
               >
                 <button
                   type="button"
-                  onClick={() => playGatekeepTrack(item.track)}
+                  onClick={() => playFromCollection(history.map((h) => h.track), item.track)}
                   className="relative w-9 h-9 rounded-lg overflow-hidden bg-neutral-900 border border-white/10 shrink-0 flex items-center justify-center cursor-pointer"
                 >
                   {item.track.albumArt ? (
@@ -750,7 +763,7 @@ export function LibraryView() {
                   </div>
                 </button>
 
-                <div className="flex-1 min-w-0 cursor-pointer" onClick={() => playGatekeepTrack(item.track)}>
+                <div className="flex-1 min-w-0 cursor-pointer" onClick={() => playFromCollection(history.map((h) => h.track), item.track)}>
                   <p className="text-xs sm:text-sm font-semibold text-white group-hover:text-lime-300 transition-colors truncate">
                     {item.track.title}
                   </p>

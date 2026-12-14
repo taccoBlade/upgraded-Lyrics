@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
 import { MediaSessionManager } from '@/engine/playback/MediaSessionManager';
@@ -13,6 +13,7 @@ export function MediaSessionSync() {
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const currentSec = usePlayerStore((s) => Math.floor(s.currentTimeMs / 1000));
   const durationMs = usePlayerStore((s) => s.durationMs);
+  const youtubeFallbackTrackId = usePlayerStore((s) => s.youtubeFallbackTrackId);
 
   useEffect(() => {
     const bridge = (window as Window & { GatekeepAndroidPlayback?: { postMessage(message: string): void } })
@@ -33,11 +34,7 @@ export function MediaSessionSync() {
     return () => { audioSession.type = previous; };
   }, [isPlaying]);
 
-  // Initialize and wire action handlers
-  useEffect(() => {
-    const manager = new MediaSessionManager();
-    managerRef.current = manager;
-
+  const registerActionHandlers = useCallback((manager: MediaSessionManager) => {
     const pause = () => {
       const state = usePlayerStore.getState();
       if (state.mode === 'spotify') {
@@ -46,7 +43,6 @@ export function MediaSessionSync() {
         state.setIsPlaying(false);
       }
     };
-    window.addEventListener('gatekeep-android-pause', pause);
 
     manager.setActionHandlers({
       play: () => {
@@ -81,37 +77,72 @@ export function MediaSessionSync() {
         state.seekTo(0);
       },
     });
-
-    return () => {
-      window.removeEventListener('gatekeep-android-pause', pause);
-      manager.dispose();
-    };
+    return pause;
   }, []);
 
-  // Sync metadata
-  useEffect(() => {
-    const manager = managerRef.current;
-    if (!manager || !manager.isSupported()) return;
-
-    if (currentTrack && currentTrack.title) {
+  const syncMetadataAndState = useCallback((manager: MediaSessionManager) => {
+    if (!manager.isSupported()) return;
+    const state = usePlayerStore.getState();
+    const track = state.currentTrack;
+    if (track && track.title) {
       manager.updateMetadata({
-        title: currentTrack.title,
-        artist: currentTrack.artist || 'Unknown Artist',
-        album: currentTrack.album || 'GATEKEEP',
-        albumArt: currentTrack.albumArt || undefined,
+        title: track.title,
+        artist: track.artist || 'Unknown Artist',
+        album: track.album || 'GATEKEEP',
+        albumArt: track.albumArt || undefined,
       });
     } else {
       manager.updateMetadata(null);
     }
-  }, [currentTrack?.title, currentTrack?.artist, currentTrack?.album, currentTrack?.albumArt]);
+    manager.updatePlaybackState(state.isPlaying ? 'playing' : 'paused');
+  }, []);
 
-  // Sync playback state
+  // Initialize and wire action handlers + re-assert ownership when screen locks or fallback iframe starts
+  useEffect(() => {
+    const manager = new MediaSessionManager();
+    managerRef.current = manager;
+    const pause = registerActionHandlers(manager);
+    window.addEventListener('gatekeep-android-pause', pause);
+
+    const onVisibility = () => {
+      registerActionHandlers(manager);
+      syncMetadataAndState(manager);
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
+    return () => {
+      window.removeEventListener('gatekeep-android-pause', pause);
+      document.removeEventListener('visibilitychange', onVisibility);
+      manager.dispose();
+    };
+  }, [registerActionHandlers, syncMetadataAndState]);
+
+  // Sync metadata, action handlers & playback state across native audio and YT fallback transitions
   useEffect(() => {
     const manager = managerRef.current;
     if (!manager || !manager.isSupported()) return;
 
-    manager.updatePlaybackState(isPlaying ? 'playing' : 'paused');
-  }, [isPlaying]);
+    registerActionHandlers(manager);
+    syncMetadataAndState(manager);
+
+    if (!youtubeFallbackTrackId && !isPlaying) return;
+    // Cross-origin YT embed overrides child-frame mediaSession briefly on startup; reclaim parent session after settle.
+    const reclaimTimer = window.setTimeout(() => {
+      registerActionHandlers(manager);
+      syncMetadataAndState(manager);
+    }, 400);
+    return () => window.clearTimeout(reclaimTimer);
+  }, [
+    currentTrack?.id,
+    currentTrack?.title,
+    currentTrack?.artist,
+    currentTrack?.album,
+    currentTrack?.albumArt,
+    isPlaying,
+    youtubeFallbackTrackId,
+    registerActionHandlers,
+    syncMetadataAndState,
+  ]);
 
   // Sync position state (throttled inside manager)
   useEffect(() => {

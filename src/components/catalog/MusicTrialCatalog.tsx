@@ -196,7 +196,7 @@ export function MusicTrialCatalog({
   return <div className={styles.discovery}>
     {!searching && !collection && !category && <>
       <header className={styles.heading}>
-        <div><h2>Find your next favorite</h2><p>Fresh picks, Reddit playlists, and songs worth coming back to.</p></div>
+        <div><h2>Find your next favorite</h2><p>Fresh picks, curated playlists, and songs worth coming back to.</p></div>
         {languageSwitch}
       </header>
       {new Date().getMonth() === 11 && <button type="button" className={styles.seasonal}
