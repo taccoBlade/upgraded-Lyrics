@@ -17,6 +17,9 @@ export interface DjTrackInput {
   artist?: string;
   durationMs: number;
   vibeTag?: string;
+  firstLyricMs?: number;
+  lastLyricMs?: number;
+  introOffsetMs?: number;
   flowAnalysis?: {
     bpm?: number;
     musicalKey?: string;
@@ -626,9 +629,16 @@ export function computeSmartDjTransition(
   const minSafeFade = durOutMs > 30_000 ? 2400 : Math.min(1200, maxSafeFade);
   const durationMs = Math.max(minSafeFade, Math.min(maxSafeFade, targetFadeMs));
 
-  const skipOutMs = smartSkip && durOutMs >= 65_000
+  let skipOutMs = smartSkip && durOutMs >= 65_000
     ? Math.min(Math.round(durOutMs * 0.22), Math.max(0, outCues.outroTrimMs))
     : 0;
+  if (typeof outgoing.lastLyricMs === 'number' && outgoing.lastLyricMs > 0) {
+    const safePostVocalSkip = Math.max(0, durOutMs - (outgoing.lastLyricMs + 2500));
+    skipOutMs = Math.min(skipOutMs, safePostVocalSkip);
+    if (smartSkip && safePostVocalSkip >= 8_000 && outCues.source === 'heuristic') {
+      skipOutMs = Math.min(Math.round(durOutMs * 0.22), safePostVocalSkip);
+    }
+  }
   const maxCueOut = Math.max(0, durOutMs - durationMs);
   const cueOutMs = Math.min(
     maxCueOut,
@@ -636,9 +646,15 @@ export function computeSmartDjTransition(
   );
 
   const durInMs = Math.max(0, incoming.durationMs || 180_000);
-  const cueInMs = smartSkip && durInMs >= 65_000
+  let cueInMs = smartSkip && durInMs >= 65_000
     ? Math.min(28_000, Math.round(durInMs * 0.18), Math.max(0, inCues.introCueMs))
     : 0;
+  if (typeof incoming.firstLyricMs === 'number' && incoming.firstLyricMs >= 0 && inCues.source === 'heuristic') {
+    cueInMs = Math.min(cueInMs, Math.max(0, incoming.firstLyricMs - 1500));
+  }
+  if (typeof incoming.introOffsetMs === 'number' && incoming.introOffsetMs > 1500) {
+    cueInMs = Math.min(45_000, Math.round(durInMs * 0.3), Math.max(cueInMs, incoming.introOffsetMs));
+  }
 
   const inWave =
     inCues.source === 'decoded'

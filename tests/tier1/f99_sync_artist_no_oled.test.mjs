@@ -3,7 +3,19 @@ import path from 'node:path';
 import { suite, test, expect } from '../helpers/test-harness.mjs';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { cleanTrackTitle, isLikelyTrackMatch } from '@/lib/lrclib';
-import { alignChoiceToYouTube, matchCaptionOffsetMs, shiftLyricsTimestamps } from '@/lib/lyricSourcesServer';
+import {
+  alignChoiceToYouTube,
+  detectCaptionPromoIntroEndMs,
+  matchCaptionOffsetMs,
+  parseDescriptionIntroMs,
+  shiftLyricsTimestamps,
+  transliterateIndicToLatin,
+} from '@/lib/lyricSourcesServer';
+import {
+  detectVocalEntryShiftMs,
+  findEnvelopeCrossCorrelationShiftMs,
+} from '@/lib/audioSyncAligner';
+import { computeSmartDjTransition } from '@/engine/flow';
 
 suite('Tier 1 - F99: YouTube Lyric Alignment, Artist Dock Label & Permanent OLED Removal', () => {
   test('isLikelyTrackMatch matches multi-artist Bollywood/Hindi credits against composer-only LRCLIB credits', () => {
@@ -161,5 +173,79 @@ suite('Tier 1 - F99: YouTube Lyric Alignment, Artist Dock Label & Permanent OLED
     const pageSrc = fs.readFileSync(path.join(root, 'src/app/page.tsx'), 'utf-8');
     expect(/OledProtocolController|isOledProtocol|toggleOledProtocol|setAttribute\(['"]data-oled/i.test(pageSrc)).toBe(false);
     expect(pageSrc).toContain("removeAttribute('data-oled')");
+  });
+
+  test('Autonomous Indic ASR transliteration, promo/chapter boundaries, and audio cross-correlation align accurately', () => {
+    // 1) Devanagari Hindi ASR voice-recognition matching against Hinglish lyrics
+    expect(transliterateIndicToLatin('तेरे नाल नचना')).toContain('tere');
+    const hindiLyrics = [
+      { timeMs: 7000, text: 'Main toh tere naal nachna hai' },
+      { timeMs: 11000, text: 'Soniye dil mera lut gaya' },
+    ];
+    const hindiAsrCaptions = [
+      { startMs: 320, durationMs: 1800, text: 'सुर में गाना सीखिए पादानी सा ऐप के साथ' },
+      { startMs: 4800, durationMs: 900, text: 'सारे गामा' },
+      { startMs: 12800, durationMs: 2500, text: 'मैं तो तेरे नाल नचना है' },
+    ];
+    expect(matchCaptionOffsetMs(hindiLyrics, hindiAsrCaptions)).toBe(5800);
+    expect(detectCaptionPromoIntroEndMs(hindiAsrCaptions)).toBe(5700);
+    expect(parseDescriptionIntroMs('0:00 Promo Skit\n0:24 Naal Nachna Song\n2:30 Credits', 'Naal Nachna')).toBe(24_000);
+
+    // 2) Audio envelope normalized cross-correlation (100ms resolution)
+    const studioEnv = Array.from({ length: 120 }, (_, i) => Number((0.15 + 0.7 * Math.abs(Math.sin(i * 0.27))).toFixed(3)));
+    const paddedSilence = Array.from({ length: 42 }, () => 0.02); // 4.2s front intro/ad
+    const ytEnv = [...paddedSilence, ...studioEnv];
+    const corr = findEnvelopeCrossCorrelationShiftMs(ytEnv, studioEnv, 100);
+    expect(corr !== null && corr.shiftMs === 4200 && corr.confidence > 0.9).toBe(true);
+    expect(findEnvelopeCrossCorrelationShiftMs(studioEnv, studioEnv, 100)).toBe(null);
+
+    // 3) Vocal onset fallback when studio audio is absent
+    const vocalEnv = [...Array.from({ length: 50 }, () => 0.03), ...Array.from({ length: 50 }, () => 0.8)];
+    expect(detectVocalEntryShiftMs(vocalEnv, 1000, 100)).toBe(4000);
+  });
+
+  test('Vocal-safe DJ cues & persistent Dual-Deck YouTube DJ player preserve singing and swap origins cleanly', () => {
+    const store = usePlayerStore.getState();
+    store.setTrack({
+      id: 'ytmusic:dualdeck01',
+      title: 'Dual Deck Test',
+      artist: 'Artist A',
+      album: 'Album A',
+      albumArt: '',
+      durationMs: 180_000,
+      palette: ['#000000', '#111111', '#222222', '#333333'],
+    });
+    store.setLyrics([
+      { timeMs: 8000, text: 'Line one' },
+      { timeMs: 165_000, text: 'Final sung word' },
+    ], 'loaded', 5800);
+    expect(usePlayerStore.getState().trackLyricShiftMs).toBe(5800);
+
+    // Switching active deck origin to clean studio AAC zeroes out MV promo shift automatically
+    store.applyAutonomousAudioAlignment('studio');
+    expect(usePlayerStore.getState().trackLyricShiftMs).toBe(0);
+    expect(usePlayerStore.getState().lyrics[0].timeMs).toBe(2200);
+
+    // Switching back to YouTube origin restores exact MV shift
+    store.applyAutonomousAudioAlignment('youtube');
+    expect(usePlayerStore.getState().trackLyricShiftMs).toBe(5800);
+
+    // Vocal-safe DJ transition never cuts inside sung lyrics
+    const plan = computeSmartDjTransition(
+      { id: 'ytmusic:a', title: 'Song A', artist: 'A', durationMs: 200_000, lastLyricMs: 194_000 },
+      { id: 'ytmusic:b', title: 'Song B', artist: 'B', durationMs: 200_000, firstLyricMs: 4000, introOffsetMs: 6000 },
+      { preset: 'auto', bars: 4, smartSkip: true }
+    );
+    expect(plan.skipOutSec).toBeLessThanOrEqual(4);
+    expect(plan.cueInMs).toBeGreaterThanOrEqual(4000);
+
+    const root = process.cwd();
+    const pageSrc = fs.readFileSync(path.join(root, 'src/app/page.tsx'), 'utf-8');
+    const ytPlayerSrc = fs.readFileSync(path.join(root, 'src/components/player/YouTubeMusicPlayer.tsx'), 'utf-8');
+    expect(pageSrc).toContain('<YouTubeMusicPlayer videoId={videoId} />');
+    expect(pageSrc.includes('<YouTubeMusicPlayer key={videoId}')).toBe(false);
+    expect(ytPlayerSrc).toContain('computeSmartDjTransition');
+    expect(ytPlayerSrc).toContain('evaluateDjAutomation');
+    expect(ytPlayerSrc).toContain('getSharedSoundCore');
   });
 });

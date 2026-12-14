@@ -171,7 +171,8 @@ function extractSaavnArtists(item: any): string[] {
 export function selectExactJioSaavnMatch(
   results: readonly any[],
   track: { title: string; artist: string; durationMs?: number },
-  bitrate: SaavnBitrateKbps = 320
+  bitrate: SaavnBitrateKbps = 320,
+  maxDurationDiffMs = 20_000
 ): string | null {
   const srcTitleRaw = decodeEntities(track.title).toLowerCase();
   const cleanTitle = norm(track.title);
@@ -206,7 +207,7 @@ export function selectExactJioSaavnMatch(
     if (!artistMatch) continue;
 
     const durSec = Number(item?.more_info?.duration ?? item?.duration);
-    if (track.durationMs && Number.isFinite(durSec) && durSec > 0 && Math.abs(track.durationMs - durSec * 1000) > 20_000) {
+    if (track.durationMs && Number.isFinite(durSec) && durSec > 0 && Math.abs(track.durationMs - durSec * 1000) > maxDurationDiffMs) {
       continue;
     }
 
@@ -224,7 +225,8 @@ export function selectExactJioSaavnMatch(
 export async function searchJioSaavnDirectStream(
   track: { title: string; artist: string; durationMs?: number },
   signal?: AbortSignal,
-  bitrate: SaavnBitrateKbps = 320
+  bitrate: SaavnBitrateKbps = 320,
+  maxDurationDiffMs = 20_000
 ): Promise<string | null> {
   const cleanTitle = norm(track.title);
   const primaryArtist = norm(track.artist.split(/[,&]/)[0] || track.artist);
@@ -241,7 +243,7 @@ export async function searchJioSaavnDirectStream(
     if (!res.ok) return null;
     const json = await res.json();
     const results = Array.isArray(json?.results) ? json.results : [];
-    return selectExactJioSaavnMatch(results, track, bitrate);
+    return selectExactJioSaavnMatch(results, track, bitrate, maxDurationDiffMs);
   } catch {
     return null;
   }

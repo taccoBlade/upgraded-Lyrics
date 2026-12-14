@@ -11,6 +11,7 @@ export async function GET(request: Request) {
   const artist = searchParams.get('artist')?.trim();
   const durationRaw = searchParams.get('durationMs');
   const durationMs = durationRaw ? Number(durationRaw) : undefined;
+  const looseDuration = searchParams.get('looseDuration') === '1';
   const bitrateRaw = Number(searchParams.get('bitrate'));
   const bitrateKbps: 320 | 160 | 96 = bitrateRaw === 160 ? 160 : bitrateRaw === 96 ? 96 : 320;
 
@@ -25,7 +26,8 @@ export async function GET(request: Request) {
       durationMs: durationMs && Number.isFinite(durationMs) && durationMs > 0 ? durationMs : undefined,
     },
     request.signal,
-    bitrateKbps
+    bitrateKbps,
+    looseDuration ? 75_000 : 20_000
   );
 
   if (!streamUrl) {

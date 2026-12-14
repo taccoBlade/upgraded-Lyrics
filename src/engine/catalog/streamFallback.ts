@@ -175,16 +175,18 @@ const compressedStreamCache = new Map<string, string>();
 export async function findExactJioSaavnFallback(
   track: { title: string; artist: string; durationMs?: number },
   signal?: AbortSignal,
-  bitrate: 320 | 160 = 320
+  bitrate: 320 | 160 = 320,
+  looseDuration = false
 ): Promise<string | null> {
   if (typeof window === 'undefined' || !track.title || !track.artist) return null;
-  const cacheKey = `${normalize(track.title)}::${normalize(track.artist)}::${bitrate}`;
+  const cacheKey = `${normalize(track.title)}::${normalize(track.artist)}::${bitrate}::${looseDuration ? 'loose' : 'strict'}`;
   const cached = compressedStreamCache.get(cacheKey);
   if (cached) return cached;
   try {
     const params = new URLSearchParams({ title: track.title, artist: track.artist });
     if (track.durationMs && track.durationMs > 0) params.set('durationMs', String(Math.round(track.durationMs)));
     if (bitrate !== 320) params.set('bitrate', String(bitrate));
+    if (looseDuration) params.set('looseDuration', '1');
     const headers = await (await import('../../lib/account/client')).musicRequestHeaders();
     const res = await fetch(`/api/catalog/fallback-stream?${params.toString()}`, {
       headers,
@@ -247,10 +249,10 @@ export async function findExactAudiusFallback(
 export async function findAlternateStreamFallback(
   track: { title: string; artist: string; durationMs?: number },
   signal?: AbortSignal,
-  opts: { bitrate?: 320 | 160; fastOnly?: boolean } = {}
+  opts: { bitrate?: 320 | 160; fastOnly?: boolean; looseDuration?: boolean } = {}
 ): Promise<{ url: string; expectedCORS: boolean } | null> {
   const bitrate = opts.bitrate ?? 320;
-  const jiosaavnUrl = await findExactJioSaavnFallback(track, signal, bitrate);
+  const jiosaavnUrl = await findExactJioSaavnFallback(track, signal, bitrate, Boolean(opts.looseDuration));
   if (jiosaavnUrl) return { url: jiosaavnUrl, expectedCORS: true };
   if (opts.fastOnly) return null;
 

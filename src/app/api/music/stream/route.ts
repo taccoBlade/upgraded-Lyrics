@@ -29,12 +29,12 @@ export async function GET(request: Request) {
       });
       const url = playlist.segments[Number(segment)];
       if (!url) return new Response(null, { status: 404, headers: privateHeaders });
-      const upstream = await fetchAudioMedia(url, request.signal);
+      const upstream = await fetchAudioMedia(url, request.signal, playlist.userAgent);
       if (upstream.status !== 200 || !upstream.body) throw new Error(`YouTube segment HTTP ${upstream.status}`);
       return new Response(upstream.body, { headers: { ...privateHeaders, 'Content-Type': 'audio/aac' } });
     }
 
-    const { file: stream } = await resolveYouTubeAudio(videoId, request.signal);
+    const { file: stream, userAgent } = await resolveYouTubeAudio(videoId, request.signal);
     if (!stream) return new Response(null, { status: 404, headers: privateHeaders });
     const range = request.headers.get('range');
     const match = range?.match(/^bytes=(\d+)-(\d*)$/);
@@ -47,7 +47,7 @@ export async function GET(request: Request) {
     const url = new URL(stream.url);
     // Signed parameters must retain their original encoding.
     url.search += `&range=${start}-${end}`;
-    const upstream = await fetchAudioMedia(url, request.signal);
+    const upstream = await fetchAudioMedia(url, request.signal, userAgent);
     if (![200, 206].includes(upstream.status)) throw new Error(`YouTube range HTTP ${upstream.status}`);
     const length = end - start + 1;
     const actualRange = `bytes ${start}-${end}/${stream.size}`;

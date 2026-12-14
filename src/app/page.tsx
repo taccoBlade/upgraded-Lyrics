@@ -153,7 +153,7 @@ function PlayerHome({ owner }: { owner: string }) {
             onClose={() => setIsMomentsDrawerOpen(false)}
           />
         )}
-        {trial && videoId ? <YouTubeMusicPlayer key={videoId} videoId={videoId} />
+        {trial && videoId ? <YouTubeMusicPlayer videoId={videoId} />
           : trial && currentTrack.id.startsWith('monochrome:')
             ? <LegacyMusicResolver trackId={currentTrack.id} title={currentTrack.title} artist={currentTrack.artist} retry={isPlaying} />
             : <AudioController />}

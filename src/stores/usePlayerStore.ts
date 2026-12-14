@@ -201,28 +201,40 @@ function triggerDynamicLyricsFetch(trackId: string, title: string, artist: strin
       if (controller?.signal.aborted) return;
       if (usePlayerStore.getState().currentTrack.id !== trackId) return;
       if (res && res.synced && res.synced.length > 0) {
-        const liveDur = usePlayerStore.getState().durationMs || durationMs;
+        const stateSnap = usePlayerStore.getState();
+        const liveDur = stateSnap.durationMs || durationMs;
         if (isVault && !res.introOffsetMs) {
           const shifted = shiftVaultLyricsForIntro(res.synced, liveDur);
           usePlayerStore.getState().setLyrics(shifted.lyrics, 'loaded', shifted.shiftMs);
         } else {
-          usePlayerStore.getState().setLyrics(res.synced, 'loaded', res.introOffsetMs ?? 0);
+          const ytShift = res.introOffsetMs ?? 0;
+          const studioLyrics = ytShift !== 0 ? shiftLineTimestamps(res.synced, -ytShift) : res.synced;
+          usePlayerStore.setState({ youtubeIntroOffsetMs: ytShift });
+          const useShift = stateSnap.activeAudioOrigin === 'studio' ? 0 : ytShift;
+          usePlayerStore.getState().setLyrics(
+            useShift === ytShift ? res.synced : studioLyrics,
+            'loaded',
+            useShift
+          );
         }
         return;
       }
       if (res && res.plain) {
         const rawLines = res.plain.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
         if (rawLines.length > 0) {
-          const liveDur = usePlayerStore.getState().durationMs || durationMs;
+          const stateSnap = usePlayerStore.getState();
+          const liveDur = stateSnap.durationMs || durationMs;
           const introShift = Math.max(0, res.introOffsetMs ?? 0);
-          const startAt = introShift > 0 ? introShift + 800 : 1500;
+          usePlayerStore.setState({ youtubeIntroOffsetMs: introShift });
+          const effShift = stateSnap.activeAudioOrigin === 'studio' ? 0 : introShift;
+          const startAt = effShift > 0 ? effShift + 800 : 1500;
           const eff = liveDur > startAt + 10000 ? liveDur : startAt + rawLines.length * 4000;
           const span = Math.max(rawLines.length * 1500, eff - startAt - 3000);
           const step = Math.floor(span / rawLines.length);
           usePlayerStore.getState().setLyrics(
             rawLines.map((text, idx) => ({ timeMs: Math.max(0, startAt + idx * step), text, isEstimated: true })),
             'loaded',
-            introShift
+            effShift
           );
           return;
         }
@@ -277,6 +289,9 @@ export interface PlayerState {
   lyrics: LyricLine[];
   baseLyrics: LyricLine[];
   trackLyricShiftMs: number;
+  youtubeIntroOffsetMs: number;
+  activeAudioOrigin: 'youtube' | 'studio';
+  manualSyncTouched: boolean;
   lyricsStatus: LyricsStatus;
   activeLineIndex: number;
   isHiddenWorldsEnabled: boolean;
@@ -372,6 +387,7 @@ export interface PlayerState {
   shiftTrackLyrics: (deltaMs: number) => void;
   alignLyricLineToCurrentTime: (lineIndex: number) => void;
   resetTrackLyricShift: () => void;
+  applyAutonomousAudioAlignment: (origin: 'youtube' | 'studio', detectedYouTubeShiftMs?: number) => void;
   setLyricsStatus: (status: LyricsStatus) => void;
   setHiddenWorldsEnabled: (enabled: boolean) => void;
   selectDemoTrack: (index: number) => void;
@@ -537,6 +553,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   lyrics: [],
   baseLyrics: [],
   trackLyricShiftMs: 0,
+  youtubeIntroOffsetMs: 0,
+  activeAudioOrigin: 'youtube',
+  manualSyncTouched: false,
   lyricsStatus: 'idle',
   activeLineIndex: -1,
   isHiddenWorldsEnabled: true,
@@ -793,6 +812,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       lyrics: trackChanged ? [] : state.lyrics,
       baseLyrics: trackChanged ? [] : state.baseLyrics,
       trackLyricShiftMs: trackChanged ? 0 : state.trackLyricShiftMs,
+      youtubeIntroOffsetMs: trackChanged ? 0 : state.youtubeIntroOffsetMs,
+      activeAudioOrigin: trackChanged ? 'youtube' : state.activeAudioOrigin,
+      manualSyncTouched: trackChanged ? false : state.manualSyncTouched,
       lyricsStatus: trackChanged ? 'idle' : state.lyricsStatus,
       activeLineIndex: trackChanged ? -1 : state.activeLineIndex,
       seekTarget: null,
@@ -814,6 +836,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       lyrics: initialLyrics,
       baseLyrics: initialLyrics,
       trackLyricShiftMs: 0,
+      youtubeIntroOffsetMs: 0,
+      activeAudioOrigin: 'youtube',
+      manualSyncTouched: false,
       lyricsStatus: initialLyrics.length > 0 ? 'loaded' : track.title ? 'loading' : 'unavailable',
       durationMs: track.durationMs,
       currentTimeMs: 0,
@@ -950,6 +975,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       lyrics: cleanedLyrics,
       baseLyrics,
       trackLyricShiftMs: safeShift,
+      ...(safeShift !== 0 ? { youtubeIntroOffsetMs: safeShift } : {}),
       activeLineIndex: newActiveIndex,
       lyricsStatus: nextStatus,
     });
@@ -965,6 +991,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       baseLyrics: origin,
       lyrics: shifted,
       trackLyricShiftMs: nextShift,
+      manualSyncTouched: true,
       activeLineIndex: findActiveLineIndex(shifted, currentTimeMs + syncOffsetMs),
     });
   },
@@ -979,6 +1006,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       baseLyrics: origin,
       lyrics: shifted,
       trackLyricShiftMs: nextShift,
+      manualSyncTouched: true,
       activeLineIndex: findActiveLineIndex(shifted, currentTimeMs + syncOffsetMs),
     });
   },
@@ -990,7 +1018,46 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     set({
       lyrics: origin,
       trackLyricShiftMs: 0,
+      manualSyncTouched: false,
       activeLineIndex: findActiveLineIndex(origin, currentTimeMs + syncOffsetMs),
+    });
+  },
+
+  applyAutonomousAudioAlignment: (originKind, detectedYouTubeShiftMs) => {
+    const {
+      baseLyrics, lyrics, youtubeIntroOffsetMs, manualSyncTouched,
+      trackLyricShiftMs, currentTimeMs, syncOffsetMs,
+    } = get();
+    const nextYtShift =
+      typeof detectedYouTubeShiftMs === 'number' && Number.isFinite(detectedYouTubeShiftMs) && Math.abs(detectedYouTubeShiftMs) >= 800
+        ? Math.max(-180_000, Math.min(180_000, Math.round(detectedYouTubeShiftMs)))
+        : youtubeIntroOffsetMs;
+
+    if (manualSyncTouched) {
+      set({ activeAudioOrigin: originKind, youtubeIntroOffsetMs: nextYtShift });
+      return;
+    }
+
+    const rawBase = baseLyrics.length ? baseLyrics : lyrics;
+    if (!rawBase.length) {
+      set({ activeAudioOrigin: originKind, youtubeIntroOffsetMs: nextYtShift });
+      return;
+    }
+
+    const desiredShift = originKind === 'studio' ? 0 : nextYtShift;
+    if (desiredShift === trackLyricShiftMs) {
+      set({ activeAudioOrigin: originKind, youtubeIntroOffsetMs: nextYtShift });
+      return;
+    }
+
+    const aligned = desiredShift === 0 ? rawBase : shiftLineTimestamps(rawBase, desiredShift);
+    set({
+      activeAudioOrigin: originKind,
+      youtubeIntroOffsetMs: nextYtShift,
+      baseLyrics: rawBase,
+      lyrics: aligned,
+      trackLyricShiftMs: desiredShift,
+      activeLineIndex: findActiveLineIndex(aligned, currentTimeMs + syncOffsetMs),
     });
   },
 
@@ -1011,6 +1078,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       lyrics: demo.lyrics,
       baseLyrics: demo.lyrics,
       trackLyricShiftMs: 0,
+      youtubeIntroOffsetMs: 0,
+      activeAudioOrigin: 'studio',
+      manualSyncTouched: false,
       lyricsStatus: demo.lyrics.length > 0 ? 'loaded' : demo.title ? 'loading' : 'unavailable',
       durationMs: demo.durationMs,
       currentTimeMs: 0,
@@ -1036,6 +1106,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       lyrics: track.lyrics,
       baseLyrics: track.lyrics,
       trackLyricShiftMs: 0,
+      youtubeIntroOffsetMs: 0,
+      activeAudioOrigin: track.id.startsWith('ytmusic:') ? 'youtube' : 'studio',
+      manualSyncTouched: false,
       lyricsStatus: track.lyrics.length > 0 ? 'loaded' : track.title ? 'loading' : 'unavailable',
       durationMs: track.durationMs,
       currentTimeMs: 0,
@@ -1068,6 +1141,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         lyrics: initialLyrics,
         baseLyrics: initialLyrics,
         trackLyricShiftMs: 0,
+        youtubeIntroOffsetMs: 0,
+        activeAudioOrigin: 'youtube',
+        manualSyncTouched: false,
         lyricsStatus: initialLyrics.length > 0 ? 'loaded' : qTrack.title ? 'loading' : 'unavailable',
         durationMs: qTrack.durationMs,
         currentTimeMs: nextTimeMs,
@@ -1117,6 +1193,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         lyrics: initialLyrics,
         baseLyrics: initialLyrics,
         trackLyricShiftMs: 0,
+        youtubeIntroOffsetMs: 0,
+        activeAudioOrigin: 'youtube',
+        manualSyncTouched: false,
         lyricsStatus: initialLyrics.length > 0 ? 'loaded' : qTrack.title ? 'loading' : 'unavailable',
         durationMs: qTrack.durationMs,
         currentTimeMs: 0,
