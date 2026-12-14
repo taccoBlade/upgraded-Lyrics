@@ -9,6 +9,8 @@ import {
   evaluateDjAutomation,
   probeTrackAudioCues,
   getCachedTrackAudioCues,
+  getLatestFlowLabSnapshot,
+  getSharedAnalysisProfileCache,
   type DjMixPresetId,
   type DjTransitionBars,
   type EffectiveDjPresetId,
@@ -205,6 +207,7 @@ export function DjFlowDrawer({ isOpen, onClose }: DjFlowDrawerProps) {
   const flowLiveTelemetry = usePlayerStore((s) => s.flowLiveTelemetry);
 
   const [cueRevision, setCueRevision] = React.useState(0);
+  const [showLabDetails, setShowLabDetails] = React.useState(false);
 
   const currentQTrack = useMemo(
     () =>
@@ -543,6 +546,19 @@ export function DjFlowDrawer({ isOpen, onClose }: DjFlowDrawerProps) {
 
                   <button
                     type="button"
+                    onClick={() => setShowLabDetails((v) => !v)}
+                    className={`px-2 py-1 rounded-md text-[10px] font-mono border transition cursor-pointer ${
+                      showLabDetails
+                        ? 'bg-sky-500/20 border-sky-400/40 text-sky-200'
+                        : 'bg-white/5 border-white/10 text-neutral-400 hover:text-white'
+                    }`}
+                    title="Owner Private FLOW Lab diagnostics"
+                  >
+                    {showLabDetails ? 'Hide Lab' : 'FLOW Lab'}
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={handlePreviewMix}
                     className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#1DB954] hover:bg-[#1ed760] text-black text-[10px] font-mono font-bold transition cursor-pointer"
                     title="Jump straight to the transition cue point now"
@@ -552,6 +568,49 @@ export function DjFlowDrawer({ isOpen, onClose }: DjFlowDrawerProps) {
                   </button>
                 </div>
               </div>
+
+              {showLabDetails && (() => {
+                const lab = getLatestFlowLabSnapshot();
+                const cacheStats = getSharedAnalysisProfileCache().getStats();
+                const cacheMb = (cacheStats.totalBytes / (1024 * 1024)).toFixed(2);
+                return (
+                  <div className="mt-2 pt-2 border-t border-white/10 text-[10px] font-mono text-neutral-300 space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-neutral-400">
+                      <span>
+                        Cache: {cacheStats.entryCount} profiles ({cacheMb} / 20.00 MB) · H:{cacheStats.hits}/M:{cacheStats.misses}
+                      </span>
+                      <span>
+                        {lab ? `${lab.experimentId} · ${lab.planningDurationMs}ms` : 'No autonomous transition recorded yet'}
+                      </span>
+                    </div>
+                    {lab && (
+                      <div className="rounded-lg bg-white/[0.04] border border-white/10 p-2 space-y-1">
+                        <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-white">
+                          <span>Strategy: <strong>{lab.selectedStrategy}</strong></span>
+                          <span>Feature M: <strong>{lab.featureScore.toFixed(3)}</strong></span>
+                          <span>Sim Score: <strong>{lab.simulatedScore.toFixed(3)}</strong></span>
+                          <span>Evaluated: {lab.candidatesEvaluated}/12</span>
+                          <span>Simulated: {lab.simulatedCount}</span>
+                        </div>
+                        <div className="text-neutral-400">
+                          {lab.simulationMeasured && lab.simulation
+                            ? `PCM Sim — Peak: ${lab.simulation.peakDb} dBFS · Jump: ${lab.simulation.loudnessJumpLu} LU · Bass: ${lab.simulation.bassBuildupDb} dB · BeatResidual: ${lab.simulation.beatPhaseResidualMs ?? 'unknown'} ms`
+                            : 'PCM Sim — NOT SIMULATED (feature-domain plan only)'}
+                        </div>
+                        {lab.rejectedCandidates.length > 0 && (
+                          <div className="text-amber-300/90 truncate">
+                            Vetoes ({lab.rejectedCandidates.length}):{' '}
+                            {lab.rejectedCandidates
+                              .slice(0, 3)
+                              .map((r) => `${r.strategy}[${r.vetoReasons[0] ?? 'veto'}]`)
+                              .join(' · ')}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
           )}
         </motion.section>

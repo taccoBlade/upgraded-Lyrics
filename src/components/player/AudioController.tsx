@@ -19,6 +19,7 @@ import {
   getSharedFlowScheduler,
   getStrategyDefinition,
   planTransition,
+  recordTransitionPlanSnapshot,
   registerSessionAnalysisStatusUpdater,
   registerSessionStreamUrl,
   resolveTrackSourceVersion,
@@ -1698,6 +1699,7 @@ export function AudioController() {
                       capabilityTier: 'T2',
                     });
                     const chosen = plannedResult.selectedPlan;
+                    recordTransitionPlanSnapshot(plannedResult);
                     const chosenDur = resolveLiveCrossfadeDurationMs(trackDurMs, chosen.durationMs);
                     if (chosenDur > 0 || chosen.strategy === 'energy_reset') {
                       const prevExp = cf.plan.expiresAtMs;

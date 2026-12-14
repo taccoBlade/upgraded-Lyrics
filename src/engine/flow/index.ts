@@ -12,4 +12,5 @@ export * from './analysis/TrackAnalysisProfile';
 export * from './cache/AnalysisProfileCache';
 export * from './strategies/StrategyLibrary';
 export * from './planning/TransitionPlanner';
+export * from './diagnostics/FlowLabDiagnostics';
 export * from './djMixEngine';

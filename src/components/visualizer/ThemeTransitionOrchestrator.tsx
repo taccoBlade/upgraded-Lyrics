@@ -88,9 +88,11 @@ export function ThemeTransitionOrchestrator({ children }: ThemeTransitionOrchest
       activeTimerRef.current = null;
     }
 
-    // Handle instant, clean theme switching
+    // Handle instant, clean theme switching (sync displayedTrack so simultaneous track+theme switches never replay exit fade)
     if (modeChanged) {
+      setPreviousMode(displayedMode);
       setDisplayedMode(visualizerMode);
+      setDisplayedTrack(currentTrack);
       setPhase('idle');
       setTransitionCounter((c) => c + 1);
       return;

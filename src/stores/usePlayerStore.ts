@@ -26,6 +26,7 @@ import {
 import {
   extractUncommittedAutoplaySuffix,
   rankAutoplayCandidates,
+  recordContextRankingSnapshot,
   type DjMixPresetId,
   type DjTransitionBars,
   type DjTransitionSummary,
@@ -955,6 +956,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         items.map((entry) => entry.track),
         { recentHistory: [anchor, ...queueManager.state.history.slice(0, 4)] }
       );
+      recordContextRankingSnapshot(plan);
       queueManager.rerankAutoplayTail(
         plan.orderedTracks.map((t) => t.id),
         queueRevision,
