@@ -75,7 +75,8 @@ async function loadSuites() {
       import('./tier1/f94_snow_vault_enhancements.test.mjs'),
       import('./tier1/f95_dj_flow_engine.test.mjs'),
       import('./tier1/f96_migrate_matching_platforms.test.mjs'),
-      import('./tier1/f97_ui_refinement_and_studio_security.test.mjs')
+      import('./tier1/f97_ui_refinement_and_studio_security.test.mjs'),
+      import('./tier1/f98_curated_playlists_and_languages.test.mjs')
     );
   }
 

@@ -1,174 +1,205 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Play } from 'lucide-react';
 import { getMusicPage, type MusicPage } from '@/lib/youtubeMusic';
+import {
+  curatedHomeConfig, curatedSections, findCuratedSection, getCuratedPlaylistPage,
+  getCuratedPlaylistTracks, seasonalHolidaySection, type MusicRegion,
+} from '@/lib/curatedCatalog';
 import type { GatekeepTrack } from '@/engine/types';
 import type { MonochromeRelease } from '@/engine/catalog/MonochromeProvider';
 import { TrackRow } from './TrackRow';
 import { Cover } from './CatalogDialog';
 import styles from './MusicTrialCatalog.module.css';
 
-type Region = 'English' | 'Hindi';
-const year = new Date().getFullYear();
-const shelves = {
-  English: [
-    { title: 'Trending English', query: `top english songs ${year} official`, type: 'songs' },
-    { title: `Top 50 English · ${year}`, query: `top 50 global hits ${year}`, type: 'playlists' },
-    { title: `Best of ${year}`, query: `best pop songs ${year} playlist`, type: 'playlists' },
-  ],
-  Hindi: [
-    { title: 'Trending Hindi', query: `top hindi songs ${year} official`, type: 'songs' },
-    { title: `Top 50 Hindi · ${year}`, query: `top 50 hindi songs ${year}`, type: 'playlists' },
-    { title: `Bollywood ${year}`, query: `best bollywood songs ${year} playlist`, type: 'playlists' },
-  ],
-} as const;
-const categories = [
-  { title: 'New releases', query: 'new music releases playlist', tone: 'blue' },
-  { title: 'Pop', query: 'pop hits playlist', tone: 'rose' },
-  { title: 'DHS · Desi hip-hop', query: 'desi hip hop playlist', tone: 'orange' },
-  { title: 'Hip-hop', query: 'hip hop hits playlist', tone: 'violet' },
-  { title: 'Bollywood', query: 'bollywood hits playlist', tone: 'pink' },
-  { title: 'Punjabi', query: 'punjabi hits playlist', tone: 'amber' },
-  { title: 'Ghazal', query: 'best ghazals playlist', tone: 'teal' },
-  { title: 'Party', query: 'party hits playlist', tone: 'pink' },
-  { title: 'Workout', query: 'workout fitness music playlist', tone: 'lime' },
-  { title: 'Mood', query: 'feel good mood playlist', tone: 'yellow' },
-  { title: 'Sleep', query: 'sleep calming music playlist', tone: 'indigo' },
-  { title: 'Devotional', query: 'devotional bhajans playlist', tone: 'amber' },
-  { title: 'Indie', query: 'indie music favorites playlist', tone: 'green' },
-  { title: 'R&B', query: 'rnb hits playlist', tone: 'purple' },
-  { title: 'Focus', query: 'focus concentration music playlist', tone: 'slate' },
-  { title: 'Romance', query: 'romantic songs playlist', tone: 'red' },
-  { title: 'Dance', query: 'dance hits playlist', tone: 'rose' },
-  { title: 'Electronic', query: 'electronic music playlist', tone: 'blue' },
-  { title: 'Rock', query: 'rock hits playlist', tone: 'orange' },
-  { title: 'Jazz', query: 'jazz essentials playlist', tone: 'teal' },
-  { title: 'Classical', query: 'classical music favorites playlist', tone: 'indigo' },
-  { title: 'Lo-fi', query: 'lofi beats playlist', tone: 'purple' },
-  { title: 'Chill', query: 'chill music playlist', tone: 'green' },
-  { title: 'Throwbacks', query: 'throwback hits playlist', tone: 'yellow' },
-  { title: 'Travel', query: 'road trip songs playlist', tone: 'lime' },
-  { title: 'Sad songs', query: 'sad songs playlist', tone: 'slate' },
-  { title: 'Acoustic', query: 'acoustic songs playlist', tone: 'red' },
-  { title: 'Afrobeats', query: 'afrobeats hits playlist', tone: 'violet' },
-] as const;
-const empty: MusicPage = { tracks: [], albums: [] };
+const mergeTracks = (...groups: GatekeepTrack[][]) =>
+  [...new Map(groups.flat().map(track => [track.id, track])).values()];
+
+const mergeAlbums = (...groups: readonly MonochromeRelease[][]) =>
+  [...new Map(groups.flat().map(album => [album.id, album])).values()];
 
 export function MusicTrialCatalog({ query, onPlay }: { query: string; onPlay: (track: GatekeepTrack, index: number) => void }) {
-  const [region, setRegion] = useState<Region>('English');
-  const [category, setCategory] = useState<{ title: string; query: string; tone: string } | null>(null);
+  const [region, setRegion] = useState<MusicRegion>('English');
+  const [categoryId, setCategoryId] = useState<string | null>(null);
   const [collection, setCollection] = useState<MonochromeRelease | null>(null);
   const [page, setPage] = useState<MusicPage | null>(null);
-  const [home, setHome] = useState<MusicPage[]>([]);
+  const [trending, setTrending] = useState<GatekeepTrack[] | null>(null);
   const [error, setError] = useState('');
   const [loadingMore, setLoadingMore] = useState(false);
   const [retry, setRetry] = useState(0);
+  const moreController = useRef<AbortController | null>(null);
   const searching = Boolean(query.trim());
+  const homeConfig = curatedHomeConfig[region];
+  const category = categoryId ? findCuratedSection(region, categoryId) : null;
+  const sections = curatedSections[region];
 
-  useEffect(() => { setCollection(null); setCategory(null); }, [query, region]);
+  useEffect(() => { setCollection(null); setCategoryId(null); }, [query]);
+
+  function selectRegion(next: MusicRegion) {
+    if (next === region) return;
+    setRegion(next);
+    setCollection(null);
+    setCategoryId(current => (current && findCuratedSection(next, current) ? current : null));
+  }
+
   useEffect(() => {
     const controller = new AbortController();
-    setPage(null);
-    setHome([]);
+    moreController.current?.abort();
+    moreController.current = null;
+    setLoadingMore(false);
     setError('');
+    if (collection) {
+      const curated = getCuratedPlaylistPage(collection.id);
+      if (curated) { setPage(curated); return () => controller.abort(); }
+      setPage(null);
+    } else if (category && !searching) {
+      const curatedTracks = category.curatedId ? getCuratedPlaylistTracks(category.curatedId) : [];
+      setPage({ tracks: curatedTracks, albums: [...category.playlists] });
+    } else if (searching) {
+      setPage(null);
+    } else {
+      const curatedTracks = homeConfig.trending.curatedId ? getCuratedPlaylistTracks(homeConfig.trending.curatedId) : [];
+      setTrending(curatedTracks.length ? curatedTracks : null);
+      setPage(null);
+    }
+
     const timer = window.setTimeout(async () => {
       try {
         if (collection) {
           const result = await getMusicPage({ browse: collection.id }, controller.signal);
           if (!controller.signal.aborted) setPage(result);
-        } else if (searching || category) {
-          const term = category?.query || query;
+        } else if (searching) {
           const [songs, playlists] = await Promise.all([
-            getMusicPage({ q: term }, controller.signal),
-            getMusicPage({ q: term, type: 'playlists' }, controller.signal),
+            getMusicPage({ q: query }, controller.signal),
+            getMusicPage({ q: query, type: 'playlists' }, controller.signal),
           ]);
           if (!controller.signal.aborted) setPage({
             ...songs,
-            albums: [...new Map([...playlists.albums, ...songs.albums].map(album => [album.id, album])).values()],
+            albums: mergeAlbums(playlists.albums, songs.albums),
+          });
+        } else if (category) {
+          const curatedTracks = category.curatedId ? getCuratedPlaylistTracks(category.curatedId) : [];
+          const result = await getMusicPage({ browse: category.tracksBrowseId }, controller.signal);
+          if (!controller.signal.aborted) setPage({
+            albums: [...category.playlists],
+            tracks: mergeTracks(curatedTracks, result.tracks),
+            continuation: result.continuation,
           });
         } else {
-          const results = await Promise.allSettled(shelves[region].map(shelf =>
-            getMusicPage({ q: shelf.query, ...(shelf.type === 'playlists' ? { type: 'playlists' } : {}) }, controller.signal)));
-          if (controller.signal.aborted) return;
-          if (results.every(result => result.status === 'rejected')) throw new Error();
-          setHome(results.map(result => result.status === 'fulfilled' ? result.value : empty));
+          const curatedTracks = homeConfig.trending.curatedId ? getCuratedPlaylistTracks(homeConfig.trending.curatedId) : [];
+          const result = await getMusicPage({ browse: homeConfig.trending.browseId }, controller.signal);
+          if (!controller.signal.aborted) {
+            setTrending(result.tracks.length ? mergeTracks(result.tracks, curatedTracks) : curatedTracks);
+          }
         }
       } catch {
-        if (!controller.signal.aborted) setError('Music is temporarily unavailable.');
+        if (controller.signal.aborted) return;
+        const hasCategoryCurated = Boolean(!searching && !collection && category?.curatedId);
+        const hasHomeCurated = Boolean(!searching && !collection && !category && homeConfig.trending.curatedId);
+        if (!hasCategoryCurated && !hasHomeCurated) setError('Music is temporarily unavailable.');
       }
     }, searching ? 200 : 0);
-    return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [query, region, collection, category, retry, searching]);
+    return () => { window.clearTimeout(timer); controller.abort(); moreController.current?.abort(); };
+  }, [query, region, collection, category, homeConfig, retry, searching]);
 
   async function more() {
     if (loadingMore || !page?.continuation) return;
+    moreController.current?.abort();
+    const controller = new AbortController();
+    moreController.current = controller;
     setLoadingMore(true);
     try {
-      const next = await getMusicPage({ ...(collection ? { browse: collection.id } : { q: category?.query || query }), continuation: page.continuation });
-      setPage(current => current && ({
-        tracks: [...new Map([...current.tracks, ...next.tracks].map(track => [track.id, track])).values()],
-        albums: [...new Map([...current.albums, ...next.albums].map(album => [album.id, album])).values()],
-        continuation: next.continuation === current.continuation ? undefined : next.continuation,
-      }));
-    } catch { setError('Could not load more music.'); }
-    finally { setLoadingMore(false); }
+      const browseId = collection?.id || (!searching ? category?.tracksBrowseId : undefined);
+      const next = await getMusicPage(
+        { ...(browseId ? { browse: browseId } : { q: query }), continuation: page.continuation },
+        controller.signal,
+      );
+      if (controller.signal.aborted) return;
+      setPage(current => {
+        if (!current) return current;
+        const tracks = mergeTracks(current.tracks, next.tracks);
+        const albums = searching && !collection ? mergeAlbums(current.albums, next.albums) : current.albums;
+        const grew = tracks.length > current.tracks.length || albums.length > current.albums.length;
+        return {
+          tracks,
+          albums,
+          continuation: grew && next.continuation !== current.continuation ? next.continuation : undefined,
+        };
+      });
+    } catch {
+      if (!controller.signal.aborted) setError('Could not load more music.');
+    } finally {
+      if (!controller.signal.aborted) setLoadingMore(false);
+    }
   }
 
-  const featured = home[0]?.tracks[0];
+  const languageSwitch = (
+    <div className={styles.regions} role="group" aria-label="Music language">
+      {(['English', 'Hindi'] as const).map(name => (
+        <button key={name} type="button" aria-pressed={region === name} onClick={() => selectRegion(name)}>{name}</button>
+      ))}
+    </div>
+  );
+
+  const featured = trending?.[0];
   return <div className={styles.discovery}>
     {!searching && !collection && !category && <>
       <header className={styles.heading}>
-        <div><h2>Find your next favorite</h2><p>Fresh picks and songs worth coming back to.</p></div>
-        <div className={styles.regions} role="group" aria-label="Music language">
-          {(['English', 'Hindi'] as const).map(name => <button key={name} type="button"
-            aria-pressed={region === name} onClick={() => setRegion(name)}>{name}</button>)}
-        </div>
+        <div><h2>Find your next favorite</h2><p>Fresh picks, Reddit playlists, and songs worth coming back to.</p></div>
+        {languageSwitch}
       </header>
       {new Date().getMonth() === 11 && <button type="button" className={styles.seasonal}
-        onClick={() => setCategory({ title: 'Christmas', query: 'christmas favorites playlist', tone: 'red' })}>
+        onClick={() => setCategoryId(seasonalHolidaySection.id)}>
         <strong>Christmas favorites</strong><span>Open holiday playlists <ArrowRight size={15} aria-hidden="true" /></span>
       </button>}
       {featured && <div className={styles.hero}>
         <div className={styles.heroArt}><Cover src={featured.albumArt} priority /></div>
-        <div className={styles.heroText}><span>{shelves[region][0].title}</span>
+        <div className={styles.heroText}><span>{homeConfig.trending.title}</span>
           <h3>{featured.title}</h3><p>{featured.artist}</p>
           <button type="button" onClick={() => onPlay(featured, 0)}><Play size={16} fill="currentColor" /> Play now</button>
         </div>
       </div>}
-      {home[0]?.tracks.length > 0 && <section className={styles.shelf}>
-        <h3>{shelves[region][0].title}</h3>
-        <div className={styles.tracks}>{home[0].tracks.slice(0, 8).map((track, index) =>
+      {!!trending?.length && <section className={styles.shelf}>
+        <h3>{homeConfig.trending.title}</h3>
+        <div className={styles.tracks}>{trending.slice(0, 8).map((track, index) =>
           <TrackRow key={track.id} track={track} index={index} onPlay={onPlay} />)}</div>
       </section>}
-      {shelves[region].slice(1).map((shelf, index) => {
-        const albums = home[index + 1]?.albums ?? [];
-        return albums.length > 0 && <section key={shelf.title} className={styles.shelf}>
+      {homeConfig.playlists.map(shelf => (
+        <section key={shelf.title} className={styles.shelf}>
           <h3>{shelf.title}</h3>
-          <div className={styles.cards}>{albums.slice(0, 8).map(album =>
+          <div className={styles.cards}>{shelf.items.map(album => (
             <button type="button" key={album.id} className={styles.card} onClick={() => setCollection(album)}>
-              <Cover src={album.artwork} /><strong>{album.title}</strong><small>{album.artist === 'YouTube Music' ? 'Playlist' : album.artist || 'Playlist'}</small>
-            </button>)}</div>
-        </section>;
-      })}
+              <Cover src={album.artwork} /><strong>{album.title}</strong>
+              <small>{album.artist === 'YouTube Music' ? 'Playlist' : album.artist || 'Playlist'}</small>
+            </button>
+          ))}</div>
+        </section>
+      ))}
       <section className={styles.shelf}>
         <h3>Browse everything</h3>
-        <div className={styles.categoryGrid}>{categories.map(item =>
-          <button type="button" key={item.title} className={styles.category} data-tone={item.tone} onClick={() => setCategory(item)}>
+        <div className={styles.categoryGrid}>{sections.map(item => (
+          <button type="button" key={item.id} className={styles.category} data-tone={item.tone} onClick={() => setCategoryId(item.id)}>
             {item.title}
-          </button>)}</div>
+          </button>
+        ))}</div>
       </section>
     </>}
     {(searching || collection || category) && <>
-      <header className={styles.heading}><div>
-        {(collection || category) && <button type="button" className={styles.back} onClick={() => collection ? setCollection(null) : setCategory(null)}><ArrowLeft size={16} /> Back</button>}
-        <h2>{collection?.title || category?.title || 'Search results'}</h2>
-        {collection?.artist && <p>{collection.artist}</p>}
-      </div></header>
-      {!!page?.albums.length && <section className={styles.shelf}><h3>Playlists and albums</h3>
-        <div className={styles.cards}>{page.albums.slice(0, 12).map(album =>
+      <header className={styles.heading}>
+        <div>
+          {(collection || category) && <button type="button" className={styles.back} onClick={() => collection ? setCollection(null) : setCategoryId(null)}><ArrowLeft size={16} /> Back</button>}
+          <h2>{collection?.title || category?.title || 'Search results'}</h2>
+          {collection?.artist && <p>{collection.artist === 'YouTube Music' ? 'Playlist' : collection.artist}</p>}
+        </div>
+        {!searching && !collection && category && languageSwitch}
+      </header>
+      {!collection && !!page?.albums.length && <section className={styles.shelf}><h3>{searching ? 'Playlists and albums' : 'Playlists'}</h3>
+        <div className={styles.cards}>{page.albums.slice(0, 12).map(album => (
           <button type="button" key={album.id} className={styles.card} onClick={() => setCollection(album)}>
-            <Cover src={album.artwork} /><strong>{album.title}</strong><small>{album.artist === 'YouTube Music' ? 'Playlist' : album.artist || 'Playlist'}</small>
-          </button>)}</div></section>}
+            <Cover src={album.artwork} /><strong>{album.title}</strong>
+            <small>{album.artist === 'YouTube Music' ? 'Playlist' : album.artist || 'Playlist'}</small>
+          </button>
+        ))}</div></section>}
       {!!page?.tracks.length && <section className={styles.shelf}><h3>Songs</h3>
         <div className={styles.tracks}>{page.tracks.map((track, index) =>
           <TrackRow key={track.id} track={track} index={index} onPlay={onPlay} />)}</div></section>}
@@ -176,7 +207,7 @@ export function MusicTrialCatalog({ query, onPlay }: { query: string; onPlay: (t
       {page?.continuation && <button type="button" className={styles.more} onClick={more} disabled={loadingMore}>
         {loadingMore ? 'Loading…' : 'Show more'}</button>}
     </>}
-    {!home.length && !page && !error && <p role="status" className={styles.status}>Loading music…</p>}
+    {((searching || collection || category) ? !page : trending === null) && !error && <p role="status" className={styles.status}>Loading music…</p>}
     {error && <p role="status" className={styles.status}>{error} <button type="button" onClick={() => setRetry(value => value + 1)}>Retry</button></p>}
   </div>;
 }

@@ -77,10 +77,15 @@ export function parseMusicPage(data: any): MusicPage {
   const artist = artistText(header?.straplineTextOne?.runs ?? []);
   const cover = artwork(header?.thumbnail);
   const continuationShelf = data.continuationContents?.musicShelfContinuation ?? data.continuationContents?.musicPlaylistShelfContinuation;
-  const shelves = continuationShelf ? [continuationShelf] : sections.flatMap((s: any) => {
-    const shelf = s.musicPlaylistShelfRenderer ?? s.musicShelfRenderer ?? (!layout && s.musicCarouselShelfRenderer);
-    return shelf ? [shelf] : [];
-  });
+  const actionItems = (data.onResponseReceivedActions ?? []).flatMap(
+    (action: any) => action.appendContinuationItemsAction?.continuationItems ?? [],
+  );
+  const shelves = continuationShelf ? [continuationShelf]
+    : actionItems.length ? [{ contents: actionItems }]
+    : sections.flatMap((s: any) => {
+      const shelf = s.musicPlaylistShelfRenderer ?? s.musicShelfRenderer ?? (!layout && s.musicCarouselShelfRenderer);
+      return shelf ? [shelf] : [];
+    });
   for (const shelf of shelves) {
     for (const entry of shelf.contents ?? []) {
       const row = entry.musicResponsiveListItemRenderer;
@@ -103,7 +108,7 @@ export function parseMusicPage(data: any): MusicPage {
             title, artistName, album?.text || release, art, duration));
         }
         if (album) addAlbum(browseId(album), album.text || '', artistName, art);
-        addAlbum(browseId(columns[0]?.[0]), title, artistName, art);
+        addAlbum(browseId(row) || browseId(columns[0]?.[0]), title, artistName, art);
       } else if (tile) {
         const title = runsText(tile.title?.runs), meta = tile.subtitle?.runs ?? [];
         const art = artwork(tile.thumbnailRenderer), ep = tile.navigationEndpoint;
