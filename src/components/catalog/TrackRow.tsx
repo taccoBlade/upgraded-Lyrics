@@ -94,9 +94,13 @@ export const TrackRow = memo(function TrackRow({ track, index, onPlay, archive, 
       {!archive && <button className={styles.more} type="button" aria-expanded={expanded}
         aria-label={`Actions for ${track.title}`} onClick={() => setExpanded(!expanded)}><MoreHorizontal size={18} /></button>}
       <div className={styles.rowActions}>
+        <button className={styles.icon} type="button" title="Play song" aria-label={`Play ${track.title}`}
+          onClick={() => onPlay(track, index)}>
+          <Play size={14} fill="currentColor" />
+        </button>
         {!archive && <button className={styles.icon} type="button" aria-pressed={liked}
-          aria-label={`${liked ? 'Remove' : 'Save'} ${track.title} ${liked ? 'from' : 'to'} Liked Songs`}
-          title={liked ? 'Remove from Liked Songs' : 'Save to Liked Songs'}
+          aria-label={`${liked ? 'Remove' : 'Add'} ${track.title} ${liked ? 'from' : 'to'} Library`}
+          title={liked ? 'In Library (Liked Songs)' : 'Add to Library'}
           onClick={() => { triggerHaptic('light'); void useLibraryStore.getState().toggleFavourite(track); }}>
           <Heart size={15} className={liked ? 'text-lime-300' : undefined} fill={liked ? 'currentColor' : 'none'} />
         </button>}

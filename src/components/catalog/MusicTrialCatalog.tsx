@@ -1,11 +1,13 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Play } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookmarkPlus, Check, Heart, Play } from 'lucide-react';
 import { getMusicPage, type MusicPage } from '@/lib/youtubeMusic';
 import {
   curatedHomeConfig, curatedSections, findCuratedSection, getCuratedPlaylistPage,
   getCuratedPlaylistTracks, seasonalHolidaySection, type MusicRegion,
 } from '@/lib/curatedCatalog';
+import { useLibraryStore } from '@/stores/useLibraryStore';
+import { triggerHaptic } from '@/lib/haptics';
 import type { GatekeepTrack } from '@/engine/types';
 import type { MonochromeRelease } from '@/engine/catalog/MonochromeProvider';
 import { TrackRow } from './TrackRow';
@@ -18,7 +20,15 @@ const mergeTracks = (...groups: GatekeepTrack[][]) =>
 const mergeAlbums = (...groups: readonly MonochromeRelease[][]) =>
   [...new Map(groups.flat().map(album => [album.id, album])).values()];
 
-export function MusicTrialCatalog({ query, onPlay }: { query: string; onPlay: (track: GatekeepTrack, index: number) => void }) {
+export function MusicTrialCatalog({
+  query,
+  onPlay,
+  onPlayAll,
+}: {
+  query: string;
+  onPlay: (track: GatekeepTrack, index: number) => void;
+  onPlayAll?: (tracks: readonly GatekeepTrack[]) => void;
+}) {
   const [region, setRegion] = useState<MusicRegion>('English');
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [collection, setCollection] = useState<MonochromeRelease | null>(null);
@@ -26,12 +36,18 @@ export function MusicTrialCatalog({ query, onPlay }: { query: string; onPlay: (t
   const [trending, setTrending] = useState<GatekeepTrack[] | null>(null);
   const [error, setError] = useState('');
   const [loadingMore, setLoadingMore] = useState(false);
+  const [savingPlaylist, setSavingPlaylist] = useState(false);
+  const [savedPlaylistIds, setSavedPlaylistIds] = useState<Record<string, boolean>>({});
+  const [saveNotice, setSaveNotice] = useState('');
   const [retry, setRetry] = useState(0);
   const moreController = useRef<AbortController | null>(null);
   const searching = Boolean(query.trim());
   const homeConfig = curatedHomeConfig[region];
   const category = categoryId ? findCuratedSection(region, categoryId) : null;
   const sections = curatedSections[region];
+  const featured = trending?.[0];
+  const featuredLiked = useLibraryStore(s => Boolean(featured && s.isFavourite(featured.id)));
+  const libraryPlaylists = useLibraryStore(s => s.playlists);
 
   useEffect(() => { setCollection(null); setCategoryId(null); }, [query]);
 
@@ -141,7 +157,42 @@ export function MusicTrialCatalog({ query, onPlay }: { query: string; onPlay: (t
     </div>
   );
 
-  const featured = trending?.[0];
+  async function saveCollectionToLibrary() {
+    if (!collection || !page?.tracks.length || savingPlaylist) return;
+    setSavingPlaylist(true);
+    setSaveNotice('');
+    try {
+      triggerHaptic('medium');
+      const store = useLibraryStore.getState();
+      const existing = libraryPlaylists.find(p => p.title.trim().toLowerCase() === collection.title.trim().toLowerCase());
+      const target = existing ?? await store.createPlaylist(
+        collection.title,
+        collection.artist === 'YouTube Music' ? 'Playlist' : collection.artist || '',
+        collection.artwork,
+      );
+      await store.addTracksToPlaylist(target.id, page.tracks);
+      setSavedPlaylistIds(prev => ({ ...prev, [collection.id]: true }));
+      setSaveNotice(`Saved ${page.tracks.length} songs to "${target.title}"`);
+    } catch {
+      setSaveNotice('Could not save playlist to library.');
+    } finally {
+      setSavingPlaylist(false);
+    }
+  }
+
+  function playTracks(tracks: readonly GatekeepTrack[]) {
+    if (!tracks.length) return;
+    if (onPlayAll) onPlayAll(tracks);
+    else onPlay(tracks[0], 0);
+  }
+
+  const collectionSaved = Boolean(
+    collection && (
+      savedPlaylistIds[collection.id]
+      || libraryPlaylists.some(p => p.title.trim().toLowerCase() === collection.title.trim().toLowerCase())
+    ),
+  );
+
   return <div className={styles.discovery}>
     {!searching && !collection && !category && <>
       <header className={styles.heading}>
@@ -156,7 +207,13 @@ export function MusicTrialCatalog({ query, onPlay }: { query: string; onPlay: (t
         <div className={styles.heroArt}><Cover src={featured.albumArt} priority /></div>
         <div className={styles.heroText}><span>{homeConfig.trending.title}</span>
           <h3>{featured.title}</h3><p>{featured.artist}</p>
-          <button type="button" onClick={() => onPlay(featured, 0)}><Play size={16} fill="currentColor" /> Play now</button>
+          <div className={styles.heroActions}>
+            <button type="button" onClick={() => onPlay(featured, 0)}><Play size={16} fill="currentColor" /> Play now</button>
+            <button type="button" className={styles.secondaryAction} aria-pressed={featuredLiked}
+              onClick={() => { triggerHaptic('light'); void useLibraryStore.getState().toggleFavourite(featured); }}>
+              <Heart size={15} fill={featuredLiked ? 'currentColor' : 'none'} /> {featuredLiked ? 'In Library' : 'Add to Library'}
+            </button>
+          </div>
         </div>
       </div>}
       {!!trending?.length && <section className={styles.shelf}>
@@ -190,6 +247,17 @@ export function MusicTrialCatalog({ query, onPlay }: { query: string; onPlay: (t
           {(collection || category) && <button type="button" className={styles.back} onClick={() => collection ? setCollection(null) : setCategoryId(null)}><ArrowLeft size={16} /> Back</button>}
           <h2>{collection?.title || category?.title || 'Search results'}</h2>
           {collection?.artist && <p>{collection.artist === 'YouTube Music' ? 'Playlist' : collection.artist}</p>}
+          {collection && !!page?.tracks.length && <div className={styles.collectionActions}>
+            <button type="button" className={styles.primaryAction} onClick={() => playTracks(page.tracks)}>
+              <Play size={15} fill="currentColor" /> Play playlist
+            </button>
+            <button type="button" className={styles.secondaryAction} disabled={savingPlaylist} aria-pressed={collectionSaved}
+              onClick={() => void saveCollectionToLibrary()}>
+              {collectionSaved ? <Check size={15} /> : <BookmarkPlus size={15} />}
+              {savingPlaylist ? 'Saving…' : collectionSaved ? 'Saved to Library' : 'Add to Library'}
+            </button>
+          </div>}
+          {saveNotice && <p role="status" className={styles.saveNotice}>{saveNotice}</p>}
         </div>
         {!searching && !collection && category && languageSwitch}
       </header>
@@ -200,7 +268,13 @@ export function MusicTrialCatalog({ query, onPlay }: { query: string; onPlay: (t
             <small>{album.artist === 'YouTube Music' ? 'Playlist' : album.artist || 'Playlist'}</small>
           </button>
         ))}</div></section>}
-      {!!page?.tracks.length && <section className={styles.shelf}><h3>Songs</h3>
+      {!!page?.tracks.length && <section className={styles.shelf}>
+        <div className={styles.shelfHead}>
+          <h3>Songs</h3>
+          {!collection && <button type="button" className={styles.playAllLink} onClick={() => playTracks(page.tracks)}>
+            <Play size={13} fill="currentColor" /> Play all
+          </button>}
+        </div>
         <div className={styles.tracks}>{page.tracks.map((track, index) =>
           <TrackRow key={track.id} track={track} index={index} onPlay={onPlay} />)}</div></section>}
       {page && !page.tracks.length && !page.albums.length && <p className={styles.status}>No music found. Try a song or artist.</p>}

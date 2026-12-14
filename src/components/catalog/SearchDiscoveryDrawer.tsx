@@ -157,17 +157,21 @@ export const SearchDiscoveryDrawer = memo(function SearchDiscoveryDrawer({ isOpe
     }, 1500);
   }, [tab, onClose, trial]);
 
-  const playAllPreset = useCallback(() => {
-    if (!tracks.length) return;
+  const playTracks = useCallback((items: readonly GatekeepTrack[]) => {
+    if (!items.length) return;
     const player = usePlayerStore.getState();
     triggerHaptic('medium');
     player.clearQueue();
-    player.playGatekeepTrack(tracks[0]);
-    for (let i = 1; i < tracks.length; i++) {
-      player.addToQueue(tracks[i]);
+    player.playGatekeepTrack(items[0]);
+    for (let i = 1; i < items.length; i++) {
+      player.addToQueue(items[i]);
     }
     onClose();
-  }, [tracks, onClose]);
+  }, [onClose]);
+
+  const playAllPreset = useCallback(() => {
+    playTracks(tracks);
+  }, [tracks, playTracks]);
 
   function rows(items: readonly GatekeepTrack[], offset = 0) {
     return items.map((track, i) => <TrackRow key={`${track.id}-${i}`} track={track} index={i + offset} onPlay={play} />);
@@ -215,7 +219,7 @@ export const SearchDiscoveryDrawer = memo(function SearchDiscoveryDrawer({ isOpe
       </nav>
       <div ref={body} className={styles.body}>
         <div key={tab} className={styles.page}>
-          {visible && trialOpen && <MusicTrialCatalog query={trialQuery.trim()} onPlay={play} />}
+          {visible && trialOpen && <MusicTrialCatalog query={trialQuery.trim()} onPlay={play} onPlayAll={playTracks} />}
           {catalogTab && loading && <p className={tab === 'Discover' ? styles.loadingFeature : styles.status} role="status">Loading recordings…</p>}
           {catalogTab && !loading && error && <div className={styles.notice} role="status">
             <span>{error}</span>

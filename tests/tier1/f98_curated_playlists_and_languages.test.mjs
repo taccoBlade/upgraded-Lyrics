@@ -308,5 +308,16 @@ suite('Tier 1 - F98: Playlist Parsing, Reddit Curations & Language Separation', 
     expect(uiSource).toContain('searching && !collection ? mergeAlbums(current.albums, next.albums) : current.albums');
     expect(uiSource.includes('workout fitness music playlist')).toBe(false);
     expect(uiSource.includes('top english songs')).toBe(false);
+    expect(uiSource).toContain('Add to Library');
+    expect(uiSource).toContain('Play playlist');
+    expect(uiSource).toContain('Play all');
+    expect(uiSource).toContain('saveCollectionToLibrary');
+
+    const rowSource = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/catalog/TrackRow.tsx'),
+      'utf-8',
+    );
+    expect(rowSource).toContain('title="Play song"');
+    expect(rowSource).toContain("'Add to Library'");
   });
 });
