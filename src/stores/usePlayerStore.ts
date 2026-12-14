@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { DEMO_TRACKS, ALL_DEMO_TRACKS, DemoTrack } from '@/data/demoTracks';
 import { LyricLine, cleanLyricText, parseEnhancedWordTimings, isCreditOrMetadataLine, fetchLyrics } from '@/lib/lrclib';
-import { isOfficialCoverUrl } from '@/lib/officialArtwork';
+import { isOfficialCoverUrl, queryItunesCover } from '@/lib/officialArtwork';
 import type { LyricsStatus } from '@/engine/hiddenWorlds';
 import { QueueManager } from '@/engine/queue';
 import { LyricsService } from '@/engine/sync';
@@ -217,7 +217,10 @@ function triggerOfficialArtworkFetch(trackId: string, title: string, artist: str
       });
       if (!res.ok || controller?.signal.aborted) return;
       const json = (await res.json()) as { artwork?: string | null };
-      const artwork = typeof json.artwork === 'string' && json.artwork ? json.artwork : null;
+      let artwork = typeof json.artwork === 'string' && json.artwork ? json.artwork : null;
+      if (!artwork && !controller?.signal.aborted) {
+        artwork = await queryItunesCover(title, artist, controller?.signal).catch(() => null);
+      }
       officialArtworkClientCache.set(key, artwork);
       if (artwork && usePlayerStore.getState().currentTrack.id === trackId) {
         applyArtwork(artwork);

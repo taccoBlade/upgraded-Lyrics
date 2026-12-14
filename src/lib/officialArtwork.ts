@@ -64,54 +64,50 @@ function hasDisallowedModifier(expectedTitle: string, candidateTitle: string): b
   return !expLower.includes(match[1].toLocaleLowerCase());
 }
 
-async function queryItunesCover(
-  title: string,
-  artist: string,
+export async function queryItunesCover(
+  rawTitle: string,
+  rawArtist: string,
   signal?: AbortSignal
 ): Promise<string | null> {
-  const terms = [
-    artist ? `${artist} ${title}` : '',
-    title,
-  ].filter((t, i, arr) => t.length > 0 && arr.indexOf(t) === i);
-
-  for (const term of terms) {
-    if (signal?.aborted) return null;
-    try {
-      const res = await fetch(
-        `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&entity=song&limit=6`,
-        {
-          headers: { Accept: 'application/json' },
-          signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(1800)]) : AbortSignal.timeout(1800),
-        }
-      );
-      if (!res.ok) continue;
-      const json = (await res.json()) as {
-        results?: Array<{ trackName?: string; artistName?: string; artworkUrl100?: string }>;
-      };
-      const results = Array.isArray(json.results) ? json.results : [];
-      for (const item of results) {
-        if (!item.trackName || !item.artworkUrl100) continue;
-        if (hasDisallowedModifier(title, item.trackName)) continue;
-        const matched = artist
-          ? isLikelyTrackMatch(title, artist, item.trackName, item.artistName || '')
-          : normTokens(cleanTrackTitle(item.trackName)) === normTokens(title);
-        if (!matched) continue;
-        return item.artworkUrl100
-          .replace(/^http:\/\//i, 'https://')
-          .replace(/\/\d+x\d+bb\./i, '/600x600bb.');
+  const { title, artist } = normalizeArtworkQuery(rawTitle, rawArtist);
+  if (!title || signal?.aborted) return null;
+  const term = artist ? `${artist} ${title}` : title;
+  try {
+    const res = await fetch(
+      `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&entity=song&limit=6`,
+      {
+        headers: { Accept: 'application/json' },
+        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(2600)]) : AbortSignal.timeout(2600),
       }
-    } catch {
-      // Try next term or fallback source
+    );
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      results?: Array<{ trackName?: string; artistName?: string; artworkUrl100?: string }>;
+    };
+    const results = Array.isArray(json.results) ? json.results : [];
+    for (const item of results) {
+      if (!item.trackName || !item.artworkUrl100) continue;
+      if (hasDisallowedModifier(title, item.trackName)) continue;
+      const matched = artist
+        ? isLikelyTrackMatch(title, artist, item.trackName, item.artistName || '')
+        : normTokens(cleanTrackTitle(item.trackName)) === normTokens(title);
+      if (!matched) continue;
+      return item.artworkUrl100
+        .replace(/^http:\/\//i, 'https://')
+        .replace(/\/\d+x\d+bb\./i, '/600x600bb.');
     }
+  } catch {
+    // Try fallback source
   }
   return null;
 }
 
 async function queryJioSaavnCover(
-  title: string,
-  artist: string,
+  rawTitle: string,
+  rawArtist: string,
   signal?: AbortSignal
 ): Promise<string | null> {
+  const { title, artist } = normalizeArtworkQuery(rawTitle, rawArtist);
   const query = artist ? `${title} ${artist}` : title;
   if (!query) return null;
   try {
@@ -119,7 +115,7 @@ async function queryJioSaavnCover(
       `https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&_marker=0&cc=in&includeMetaTags=1&n=6&q=${encodeURIComponent(query)}`,
       {
         headers: { Accept: 'application/json' },
-        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(1800)]) : AbortSignal.timeout(1800),
+        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(2600)]) : AbortSignal.timeout(2600),
       }
     );
     if (!res.ok) return null;
@@ -169,15 +165,14 @@ export async function fetchOfficialCoverArt(
   if (existing) return existing;
 
   const job = (async () => {
-    const itunes = await queryItunesCover(title, artist, signal);
-    if (itunes) {
-      setCacheEntry(key, itunes);
-      return itunes;
-    }
-    const saavn = await queryJioSaavnCover(title, artist, signal);
-    if (saavn) {
-      setCacheEntry(key, saavn);
-      return saavn;
+    const [itunes, saavn] = await Promise.all([
+      queryItunesCover(title, artist, signal),
+      queryJioSaavnCover(title, artist, signal),
+    ]);
+    const chosen = itunes ?? saavn;
+    if (chosen) {
+      setCacheEntry(key, chosen);
+      return chosen;
     }
     if (!signal?.aborted) setCacheEntry(key, null);
     return null;
@@ -189,14 +184,52 @@ export async function fetchOfficialCoverArt(
   return job;
 }
 
+export async function enrichTracksClientFallback<
+  T extends { title: string; artist: string; albumArt: string }
+>(tracks: readonly T[], signal?: AbortSignal): Promise<T[]> {
+  if (typeof window === 'undefined' || tracks.length === 0 || signal?.aborted) return [...tracks];
+  const unresolved = tracks.filter((t) => t.title && !isOfficialCoverUrl(t.albumArt)).slice(0, 12);
+  if (unresolved.length === 0) return [...tracks];
+
+  const batchSignal = signal
+    ? AbortSignal.any([signal, AbortSignal.timeout(1400)])
+    : AbortSignal.timeout(1400);
+
+  const resolved = new Map<string, string>();
+  await Promise.all(
+    unresolved.map(async (track) => {
+      const { title, artist } = normalizeArtworkQuery(track.title, track.artist);
+      const k = cacheKey(title, artist);
+      if (artworkCache.has(k)) {
+        const hit = artworkCache.get(k);
+        if (hit) resolved.set(k, hit);
+        return;
+      }
+      const cover = await queryItunesCover(track.title, track.artist, batchSignal).catch(() => null);
+      if (cover) {
+        setCacheEntry(k, cover);
+        resolved.set(k, cover);
+      }
+    })
+  );
+
+  if (resolved.size === 0) return [...tracks];
+  return tracks.map((track) => {
+    if (isOfficialCoverUrl(track.albumArt)) return track;
+    const { title, artist } = normalizeArtworkQuery(track.title, track.artist);
+    const cover = resolved.get(cacheKey(title, artist));
+    return cover ? { ...track, albumArt: cover } : track;
+  });
+}
+
 export async function enrichTracksWithOfficialArtwork<
   T extends { title: string; artist: string; albumArt: string }
 >(tracks: readonly T[], signal?: AbortSignal): Promise<T[]> {
   if (tracks.length === 0 || signal?.aborted) return [...tracks];
 
   const batchSignal = signal
-    ? AbortSignal.any([signal, AbortSignal.timeout(2600)])
-    : AbortSignal.timeout(2600);
+    ? AbortSignal.any([signal, AbortSignal.timeout(3500)])
+    : AbortSignal.timeout(3500);
 
   const uniqueKeys = new Map<string, { title: string; artist: string }>();
   for (const track of tracks) {
@@ -211,7 +244,7 @@ export async function enrichTracksWithOfficialArtwork<
 
   const entries = Array.from(uniqueKeys.entries());
   const resolved = new Map<string, string>();
-  const concurrency = Math.min(8, entries.length);
+  const concurrency = Math.min(6, entries.length);
   let cursor = 0;
 
   await Promise.all(

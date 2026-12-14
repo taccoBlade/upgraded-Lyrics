@@ -1386,11 +1386,11 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
       tabIndex={-1}
       style={{
         position: 'fixed',
-        left: '0px',
-        bottom: '0px',
+        left: '-9999px',
+        top: '0px',
         width: '200px',
         height: '200px',
-        opacity: 0.001,
+        opacity: 0,
         pointerEvents: 'none',
         overflow: 'hidden',
         zIndex: -50,
