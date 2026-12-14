@@ -647,7 +647,7 @@ export function computeSmartDjTransition(
 
   const durInMs = Math.max(0, incoming.durationMs || 180_000);
   let cueInMs = smartSkip && durInMs >= 65_000
-    ? Math.min(28_000, Math.round(durInMs * 0.18), Math.max(0, inCues.introCueMs))
+    ? Math.min(inCues.source === 'decoded' ? 28_000 : 4_000, Math.round(durInMs * 0.18), Math.max(0, inCues.introCueMs))
     : 0;
   if (typeof incoming.firstLyricMs === 'number' && incoming.firstLyricMs >= 0 && inCues.source === 'heuristic') {
     cueInMs = Math.min(cueInMs, Math.max(0, incoming.firstLyricMs - 1500));

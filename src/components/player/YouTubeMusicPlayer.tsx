@@ -48,6 +48,7 @@ interface DeckRuntime {
   ytReady: boolean;
   ytPlaying: boolean;
   ytBuffering: boolean;
+  cuedStartSec: number;
   controller?: AbortController;
   started: boolean;
   failed: boolean;
@@ -159,6 +160,7 @@ function makeEmptyDeck(slot: DeckSlot): DeckRuntime {
     ytReady: false,
     ytPlaying: false,
     ytBuffering: false,
+    cuedStartSec: 0,
     started: false,
     failed: false,
     hasPlayed: false,
@@ -265,6 +267,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
     deck.hasPlayed = false;
     deck.ytPlaying = false;
     deck.ytBuffering = false;
+    deck.cuedStartSec = 0;
     deck.videoId = '';
     deck.trackId = '';
     deck.streamUrl = undefined;
@@ -445,7 +448,14 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
   const handleForegroundEnded = useCallback((slot: DeckSlot) => {
     if (disposedRef.current || activeSlotRef.current !== slot) return;
     const cf = crossfadeRef.current;
-    if (cf && cf.outgoingSlot === slot && cf.status === 'EXECUTING' && isDeckPlayingNow(cf.incomingSlot)) {
+    if (
+      cf &&
+      cf.outgoingSlot === slot &&
+      (cf.status === 'EXECUTING' || cf.status === 'WAITING_STANDBY_START') &&
+      decksRef.current[cf.incomingSlot].started &&
+      !decksRef.current[cf.incomingSlot].failed
+    ) {
+      if (!isDeckPlayingNow(cf.incomingSlot)) playDeck(cf.incomingSlot, true);
       if (commitCrossfadeHandoverRef.current(cf)) return;
     }
     if (cf && cf.outgoingSlot === slot) cancelActiveCrossfade();
@@ -491,6 +501,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
 
     if (deck.ytPlayer && deck.ytReady) {
       deck.started = true;
+      deck.cuedStartSec = Math.max(0, Math.floor(opts.startSec));
       updateYtVol();
       if (opts.autoplay) {
         deck.ytPlayer.loadVideoById({ videoId: vid, startSeconds: Math.max(0, opts.startSec) });
@@ -533,6 +544,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
             deck.ytPlayer = player;
             deck.ytReady = true;
             deck.started = true;
+            deck.cuedStartSec = opts.startSec > 0.5 ? Math.floor(opts.startSec) : 0;
             try {
               player.getIframe().setAttribute('tabindex', '-1');
             } catch {}
@@ -549,8 +561,6 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
                 }
                 player.playVideo();
               }
-            } else if (opts.startSec > 0.5) {
-              player.cueVideoById({ videoId: vid, startSeconds: opts.startSec });
             }
             resolve();
           },
@@ -960,7 +970,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
 
             const remainingMs = durMs - timeMs;
             const inDeck = decksRef.current[cf.incomingSlot];
-            const leadMs = inDeck.transport === 'yt-embed' ? 450 : 0;
+            const leadMs = inDeck.transport === 'yt-embed' ? 1800 : 0;
             if (inDeck.started && !inDeck.failed && (timeMs + leadMs >= cf.cueOutMs || remainingMs <= cf.durationMs + leadMs)) {
               const execRes = flowFsmRef.current.beginExecution(store.queue.length);
               if (execRes.valid) {
@@ -970,7 +980,10 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
                 if (inAudio && inDeck.transport !== 'yt-embed') {
                   inAudio.playbackRate = cf.rateIncoming;
                 }
-                seekDeckSec(cf.incomingSlot, cf.cueInMs / 1000);
+                const targetStartSec = cf.cueInMs / 1000;
+                if (inDeck.transport !== 'yt-embed' || Math.abs(inDeck.cuedStartSec - targetStartSec) > 1.5) {
+                  seekDeckSec(cf.incomingSlot, targetStartSec);
+                }
                 playDeck(cf.incomingSlot, true);
                 cf.waitStartWallMs = Date.now();
                 cf.status = isDeckPlayingNow(cf.incomingSlot) ? 'EXECUTING' : 'WAITING_STANDBY_START';
@@ -985,7 +998,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
             cf.status = 'EXECUTING';
             cf.startTimeMs = timeMs;
             store.setFlowLiveTelemetry({ status: 'EXECUTING', progress: 0, plan: cf.summary });
-          } else if (Date.now() - cf.waitStartWallMs > 2200) {
+          } else if (Date.now() - cf.waitStartWallMs > 7500) {
             cf.status = 'FAILED';
             flowFsmRef.current.triggerFallback('network_error');
             flowFsmRef.current.resetToIdle();
@@ -1043,8 +1056,9 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
             outgoingAlbumArt: store.currentTrack.albumArt,
             incomingAlbumArt: nextQ.albumArt,
           });
-          const armTriggerMs = Math.max(8_000, summary.cueOutMs - DEFAULT_FLOW_PRESET.armLeadMs);
-          if (timeMs >= armTriggerMs || durMs - timeMs <= DEFAULT_FLOW_PRESET.armLeadMs) {
+          const ytArmLeadMs = Math.max(DEFAULT_FLOW_PRESET.armLeadMs, 22_000);
+          const armTriggerMs = Math.max(8_000, summary.cueOutMs - ytArmLeadMs);
+          if (timeMs >= armTriggerMs || durMs - timeMs <= ytArmLeadMs) {
             const targetSlot: DeckSlot = slot === 'A' ? 'B' : 'A';
             const nowMs = Date.now();
             const queueRev = store.queue.length;
@@ -1183,6 +1197,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
 
     const ytMountA = ytHostARef.current;
     const ytMountB = ytHostBRef.current;
+    const currentDecks = decksRef.current;
 
     return () => {
       disposedRef.current = true;
@@ -1191,8 +1206,8 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
       if (bgTimerRef.current) clearTimeout(bgTimerRef.current);
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
 
-      const snapshotA = decksRef.current.A;
-      const snapshotB = decksRef.current.B;
+      const snapshotA = currentDecks.A;
+      const snapshotB = currentDecks.B;
       stopAndClearDeck('A');
       stopAndClearDeck('B');
       try { snapshotA.ytPlayer?.destroy(); } catch {}
@@ -1310,7 +1325,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
   const handlersB = makeAudioHandlers('B');
 
   return (
-    <aside aria-hidden="true" inert className="fixed top-0 left-0 pointer-events-none opacity-0 w-[200px] h-[200px] [&_iframe]:pointer-events-none">
+    <aside aria-hidden="true" inert className="fixed top-0 left-0 -z-50 pointer-events-none opacity-0 w-[200px] h-[200px] overflow-hidden [clip-path:inset(100%)] [&_iframe]:pointer-events-none">
       <audio ref={audioARef} crossOrigin="anonymous" preload="auto" {...handlersA} />
       <audio ref={audioBRef} crossOrigin="anonymous" preload="auto" {...handlersB} />
       <audio ref={nativeAudioRef} preload="auto" />
