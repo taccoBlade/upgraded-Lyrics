@@ -13,8 +13,11 @@ import {
   TransitionStateMachine,
   computeSmartDjTransition,
   evaluateDjAutomation,
-  probeTrackAudioCues,
   getCachedTrackAudioCues,
+  getSharedFlowScheduler,
+  registerSessionAnalysisStatusUpdater,
+  registerSessionStreamUrl,
+  scheduleSessionLookahead,
   type TransitionPlan,
   type DjMixPresetId,
   type DjTransitionBars,
@@ -1359,7 +1362,7 @@ export function AudioController() {
           const remainingMs = trackDurMs - timeMs;
           if (timeMs >= activeCf.cueOutMs || remainingMs <= activeCf.durationMs) {
             if (standbyEl && standbyEl.readyState >= 2) {
-              const execRes = flowFsmRef.current.beginExecution(playerState.queue.length);
+              const execRes = flowFsmRef.current.beginExecution(playerState.queueRevision);
               if (execRes.valid) {
                 activeCf.status = 'EXECUTING';
                 activeCf.startTimeMs = timeMs;
@@ -1534,7 +1537,7 @@ export function AudioController() {
           const incomingDeckId = targetSlot === 'A' ? 'deckA' : 'deckB';
           const nowMs = Date.now();
           const outgoingTrackId = playerState.currentTrack.id;
-          const queueRev = playerState.queue.length;
+          const queueRev = playerState.queueRevision;
           const plan: TransitionPlan = {
             planId: `flow-${outgoingTrackId}-${next.id}-${nowMs}`,
             queueRevision: queueRev,
@@ -1586,20 +1589,27 @@ export function AudioController() {
             const currentSrc =
               fromQTrack.audioSrc || playerState.currentTrack.audioSrc || activeAudio.currentSrc || '';
 
-            // Resolve compressed AAC first if next track uses tracks.monochrome.st, then run live CORS probe + waveform decode
+            // Resolve compressed AAC first if next track uses tracks.monochrome.st, then run CORS check + sequential 1->2->3->4 analysis
             void (async () => {
               const effectiveNextSrc = nextSrc.startsWith('https://tracks.monochrome.st')
                 ? ((await findExactJioSaavnFallback(next, undefined, getPreferredCompressedBitrate()).catch(() => null)) ?? nextSrc)
                 : nextSrc;
-              const [corsOk, decodedIncomingCues, decodedOutgoingCues] = await Promise.all([
+              const preStates = usePlayerStore.getState();
+              registerSessionAnalysisStatusUpdater(preStates.setQueueEntryAnalysisStatus);
+              if (currentSrc) registerSessionStreamUrl(fromQTrack.id, currentSrc);
+              registerSessionStreamUrl(next.id, effectiveNextSrc);
+
+              const [corsOk] = await Promise.all([
                 verifyStreamCorsForCrossfade(effectiveNextSrc),
-                getCachedTrackAudioCues(next.id)?.source === 'decoded'
-                  ? Promise.resolve(getCachedTrackAudioCues(next.id)!)
-                  : probeTrackAudioCues(next, effectiveNextSrc).catch(() => null),
-                currentSrc && getCachedTrackAudioCues(fromQTrack.id)?.source !== 'decoded'
-                  ? probeTrackAudioCues({ ...fromQTrack, durationMs: trackDurMs }, currentSrc).catch(() => null)
-                  : Promise.resolve(getCachedTrackAudioCues(fromQTrack.id) ?? null),
+                scheduleSessionLookahead(
+                  preStates.queue,
+                  preStates.queueIndex,
+                  queueRev,
+                  Math.max(0, trackDurMs - timeMs)
+                ).catch(() => undefined),
               ]);
+              const decodedIncomingCues = getCachedTrackAudioCues(next.id) ?? null;
+              const decodedOutgoingCues = getCachedTrackAudioCues(fromQTrack.id) ?? null;
               const cf = crossfadeRef.current;
               const latest = usePlayerStore.getState();
               if (!cf || cf.outgoingTrackId !== outgoingTrackId || cf.incomingTrackId !== next.id || latest.currentTrack.id !== outgoingTrackId) {
@@ -1644,13 +1654,15 @@ export function AudioController() {
                 cf.summary = refined;
               }
 
-              const armRes = flowFsmRef.current.arm(latest.queue.length);
+              const armRes = flowFsmRef.current.arm(latest.queueRevision);
               const standbyEl = soundCore.getDeckElement(targetSlot);
               if (!armRes.valid || !standbyEl) {
+                getSharedFlowScheduler().invalidate(latest.queueRevision, 'arm_failed_or_stale');
                 cf.status = 'FAILED';
                 flowFsmRef.current.resetToIdle();
                 return;
               }
+              latest.commitNextQueueTrack(latest.queueRevision);
               standbyEl.pause();
               standbyEl.crossOrigin = 'anonymous';
               standbyEl.volume = 1.0;
@@ -1698,10 +1710,19 @@ export function AudioController() {
     };
     document.addEventListener('visibilitychange', wakeLoop);
     let prevMiniOpen = usePlayerStore.getState().isMiniOpen;
+    let prevQueueRev = usePlayerStore.getState().queueRevision;
     const unsubStore = usePlayerStore.subscribe((state) => {
       if (state.isMiniOpen !== prevMiniOpen) {
         prevMiniOpen = state.isMiniOpen;
         wakeLoop();
+      }
+      if (state.queueRevision !== prevQueueRev) {
+        prevQueueRev = state.queueRevision;
+        getSharedFlowScheduler().invalidate(state.queueRevision, 'queue_revision_changed');
+        const activeCf = crossfadeRef.current;
+        if (activeCf && activeCf.plan.queueRevision !== state.queueRevision) {
+          cancelActiveCrossfade();
+        }
       }
     });
 

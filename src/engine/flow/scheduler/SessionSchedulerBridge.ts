@@ -1,0 +1,91 @@
+import type { GatekeepTrack, QueueEntryAnalysisStatus } from '../../types';
+import { extractTrackContextProfile } from '../context/ContextRanker';
+import { getCachedTrackAudioCues, probeTrackAudioCues } from '../djMixEngine';
+import { SequentialLookaheadScheduler, type SchedulerTaskItem } from './SequentialScheduler';
+
+const resolvedStreamUrlMap = new Map<string, string>();
+let sharedScheduler: SequentialLookaheadScheduler | null = null;
+let pressureListenerBound = false;
+let statusUpdater: ((trackId: string, status: QueueEntryAnalysisStatus) => void) | null = null;
+
+export function registerSessionAnalysisStatusUpdater(
+  fn: ((trackId: string, status: QueueEntryAnalysisStatus) => void) | null
+): void {
+  statusUpdater = fn;
+}
+
+export function registerSessionStreamUrl(trackId: string, streamUrl?: string): void {
+  if (!trackId || !streamUrl) return;
+  if (resolvedStreamUrlMap.size > 120) {
+    const oldest = resolvedStreamUrlMap.keys().next().value;
+    if (oldest) resolvedStreamUrlMap.delete(oldest);
+  }
+  resolvedStreamUrlMap.set(trackId, streamUrl);
+}
+
+async function analyzeTaskSequentially(item: SchedulerTaskItem, signal: AbortSignal): Promise<boolean> {
+  if (signal.aborted) return false;
+  // Speculative slots 3 & 4 compute lightweight context profile metadata only (zero extra PCM decode/decks).
+  if (item.lookaheadOffset >= 2) {
+    extractTrackContextProfile(item.track);
+    return true;
+  }
+
+  const streamUrl =
+    resolvedStreamUrlMap.get(item.track.id) ||
+    item.track.audioSrc ||
+    item.track.stream?.streamUrl;
+
+  extractTrackContextProfile(item.track);
+
+  if (streamUrl && (item.track.stream?.requiresCORS !== false || streamUrl.startsWith('/'))) {
+    await probeTrackAudioCues(
+      {
+        id: item.track.id,
+        title: item.track.title,
+        artist: item.track.artist,
+        durationMs: item.track.durationMs,
+      },
+      streamUrl,
+      signal
+    );
+  }
+  return !signal.aborted;
+}
+
+export function getSharedFlowScheduler(): SequentialLookaheadScheduler {
+  if (!sharedScheduler) {
+    sharedScheduler = new SequentialLookaheadScheduler({
+      isCached: (trackId) => getCachedTrackAudioCues(trackId)?.source === 'decoded',
+      onStatusChange: (trackId, status) => statusUpdater?.(trackId, status),
+      analyze: analyzeTaskSequentially,
+    });
+  }
+  if (!pressureListenerBound && typeof document !== 'undefined') {
+    pressureListenerBound = true;
+    const syncPressure = () => {
+      sharedScheduler?.setResourcePressure({ hiddenTab: document.hidden });
+    };
+    document.addEventListener('visibilitychange', syncPressure);
+    syncPressure();
+  }
+  return sharedScheduler;
+}
+
+export function scheduleSessionLookahead(
+  queue: readonly GatekeepTrack[],
+  currentIndex: number,
+  queueRevision: number,
+  outgoingRemainingMs?: number
+): Promise<void> {
+  return getSharedFlowScheduler().scheduleFromQueue(queue, currentIndex, queueRevision, {
+    outgoingRemainingMs,
+  });
+}
+
+export function resetSharedFlowSchedulerForTest(): void {
+  sharedScheduler?.dispose();
+  sharedScheduler = null;
+  resolvedStreamUrlMap.clear();
+  statusUpdater = null;
+}

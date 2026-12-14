@@ -2,4 +2,8 @@ export * from './config/defaults';
 export * from './dsp/CrossfadeCurves';
 export * from './execution/TransitionStateMachine';
 export * from './execution/DualDeckEngine';
+export * from './queue/QueueContract';
+export * from './context/ContextRanker';
+export * from './scheduler/SequentialScheduler';
+export * from './scheduler/SessionSchedulerBridge';
 export * from './djMixEngine';

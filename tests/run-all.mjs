@@ -78,7 +78,8 @@ async function loadSuites() {
       import('./tier1/f97_ui_refinement_and_studio_security.test.mjs'),
       import('./tier1/f98_curated_playlists_and_languages.test.mjs'),
       import('./tier1/f99_sync_artist_no_oled.test.mjs'),
-      import('./tier1/f101_official_artwork_and_mediasession.test.mjs')
+      import('./tier1/f101_official_artwork_and_mediasession.test.mjs'),
+      import('./tier1/f102_flow_phase2_queue_context_scheduler.test.mjs')
     );
   }
 

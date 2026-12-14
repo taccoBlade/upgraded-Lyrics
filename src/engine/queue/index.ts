@@ -1,22 +1,37 @@
 /**
  * GATEKEEPENGINE V2 - Layer 2: Queue Subsystem Contracts & Logic
- * Linear and shuffled queue traversal, history management, and repeat modes.
- * Strictly depends on Layer 0 (types).
+ * Linear and shuffled queue traversal, history management, repeat modes,
+ * and FLOW Queue Ownership Contract enforcement.
  */
 
 import type {
+  AutoplayRerankResult,
   GatekeepTrack,
-  RepeatMode,
-  QueueState,
   IQueueManager,
+  QueueEntryAnalysisStatus,
+  QueueEntryMeta,
   QueueEventListener,
+  QueueOrigin,
+  QueueState,
+  RepeatMode,
+  SetQueueOptions,
 } from '../types/index';
+import {
+  applySuffixRerankOrder,
+  createQueueEntryMeta,
+  resolveEligibleAutoplaySuffixStart,
+} from '../flow/queue/QueueContract';
 
 export type {
-  RepeatMode,
-  QueueState,
+  AutoplayRerankResult,
   IQueueManager,
+  QueueEntryAnalysisStatus,
+  QueueEntryMeta,
   QueueEventListener,
+  QueueOrigin,
+  QueueState,
+  RepeatMode,
+  SetQueueOptions,
 };
 
 /**
@@ -54,19 +69,30 @@ export function cycleRepeatMode(current: RepeatMode): RepeatMode {
 export const MAX_HISTORY_LENGTH = 100;
 
 /**
- * Pure in-memory QueueManager implementation satisfying IQueueManager.
+ * Pure in-memory QueueManager implementation satisfying IQueueManager + FLOW Queue Contract.
  */
 export class QueueManager implements IQueueManager {
   private readonly listeners = new Set<QueueEventListener>();
+  private _originalEntries: QueueEntryMeta[] = [];
   private _state: QueueState;
 
-  constructor(initialTracks: readonly GatekeepTrack[] = [], startIndex = 0) {
+  constructor(initialTracks: readonly GatekeepTrack[] = [], startIndex = 0, options?: SetQueueOptions) {
     const queue = [...initialTracks];
     const validIndex = queue.length > 0 ? Math.max(0, Math.min(startIndex, queue.length - 1)) : -1;
+    const defaultOrigin: QueueOrigin = options?.origin ?? (queue.length > 1 ? 'saved_playlist' : 'user_queue');
+    const entries = queue.map((track, idx) =>
+      createQueueEntryMeta(track, defaultOrigin, {
+        confidence: options?.confidenceById?.[track.id],
+        commitLocked: idx === validIndex,
+      })
+    );
+    this._originalEntries = [...entries];
     this._state = {
       currentTrack: validIndex >= 0 ? queue[validIndex] : null,
       currentIndex: validIndex,
       queue,
+      entries,
+      queueRevision: 1,
       history: [],
       repeatMode: 'off',
       isShuffled: false,
@@ -92,33 +118,54 @@ export class QueueManager implements IQueueManager {
     }
   }
 
-  public setQueue(tracks: readonly GatekeepTrack[], startIndex = 0): void {
+  public setQueue(tracks: readonly GatekeepTrack[], startIndex = 0, options?: SetQueueOptions): void {
     const queue = [...tracks];
     const validIndex = queue.length > 0 ? Math.max(0, Math.min(startIndex, queue.length - 1)) : -1;
+    const origin: QueueOrigin = options?.origin ?? (queue.length > 1 ? 'saved_playlist' : 'user_queue');
+    const entries = queue.map((track, idx) =>
+      createQueueEntryMeta(track, origin, {
+        confidence: options?.confidenceById?.[track.id],
+        commitLocked: idx === validIndex,
+      })
+    );
+    this._originalEntries = [...entries];
     this._state = {
       ...this._state,
       queue,
+      entries,
       originalOrder: queue,
       currentIndex: validIndex,
       currentTrack: validIndex >= 0 ? queue[validIndex] : null,
       isShuffled: false,
+      queueRevision: this._state.queueRevision + 1,
     };
     this.emit();
   }
 
-  public enqueue(track: GatekeepTrack, playNext = false): void {
+  public enqueue(track: GatekeepTrack, playNext = false, origin?: QueueOrigin): void {
+    const resolvedOrigin: QueueOrigin = origin ?? (playNext ? 'explicit_next' : 'user_queue');
+    const newMeta = createQueueEntryMeta(track, resolvedOrigin);
     const queue = [...this._state.queue];
+    const entries = [...this._state.entries];
+
     const originalOrder =
       playNext && this._state.currentIndex < 0
         ? [track, ...this._state.originalOrder]
         : [...this._state.originalOrder, track];
+    this._originalEntries =
+      playNext && this._state.currentIndex < 0
+        ? [newMeta, ...this._originalEntries]
+        : [...this._originalEntries, newMeta];
 
     if (playNext && this._state.currentIndex >= 0) {
       queue.splice(this._state.currentIndex + 1, 0, track);
+      entries.splice(this._state.currentIndex + 1, 0, newMeta);
     } else if (playNext) {
       queue.unshift(track);
+      entries.unshift(newMeta);
     } else {
       queue.push(track);
+      entries.push(newMeta);
     }
 
     const currentIndex = this._state.currentTrack
@@ -128,10 +175,180 @@ export class QueueManager implements IQueueManager {
     this._state = {
       ...this._state,
       queue,
+      entries,
       originalOrder,
       currentIndex,
       currentTrack: currentIndex >= 0 ? queue[currentIndex] : null,
+      queueRevision: this._state.queueRevision + 1,
     };
+    this.emit();
+  }
+
+  public enqueueAutoplayTail(
+    tracks: readonly GatekeepTrack[],
+    expectedRevision?: number,
+    options?: { confidenceById?: Readonly<Record<string, number>> }
+  ): { added: number; queueRevision: number } {
+    if (expectedRevision !== undefined && expectedRevision !== this._state.queueRevision) {
+      return { added: 0, queueRevision: this._state.queueRevision };
+    }
+    if (!tracks.length) {
+      return { added: 0, queueRevision: this._state.queueRevision };
+    }
+
+    const seen = new Set(this._state.queue.map((t) => t.id));
+    if (this._state.currentTrack?.id) seen.add(this._state.currentTrack.id);
+
+    const queue = [...this._state.queue];
+    const entries = [...this._state.entries];
+    const originalOrder = [...this._state.originalOrder];
+    const originalEntries = [...this._originalEntries];
+    let added = 0;
+
+    for (const track of tracks) {
+      if (!track || seen.has(track.id)) continue;
+      seen.add(track.id);
+      const meta = createQueueEntryMeta(track, 'autoplay_tail', {
+        confidence: options?.confidenceById?.[track.id],
+      });
+      queue.push(track);
+      entries.push(meta);
+      originalOrder.push(track);
+      originalEntries.push(meta);
+      added++;
+    }
+
+    if (added === 0) {
+      return { added: 0, queueRevision: this._state.queueRevision };
+    }
+
+    this._originalEntries = originalEntries;
+    const nextRevision = this._state.queueRevision + 1;
+    this._state = {
+      ...this._state,
+      queue,
+      entries,
+      originalOrder,
+      queueRevision: nextRevision,
+    };
+    this.emit();
+    return { added, queueRevision: nextRevision };
+  }
+
+  public rerankAutoplayTail(
+    orderedSuffixIds: readonly string[],
+    expectedRevision: number,
+    options?: { confidenceById?: Readonly<Record<string, number>> }
+  ): AutoplayRerankResult {
+    if (expectedRevision !== this._state.queueRevision) {
+      return {
+        applied: false,
+        reason: 'stale_revision',
+        queueRevision: this._state.queueRevision,
+        protectedPrefixCount: this._state.queue.length,
+        rerankedSuffixCount: 0,
+      };
+    }
+
+    const res = applySuffixRerankOrder(
+      this._state.queue,
+      this._state.entries,
+      this._state.currentIndex,
+      orderedSuffixIds,
+      options?.confidenceById
+    );
+    const suffixCount = res.nextQueue.length - res.suffixStart;
+
+    if (suffixCount <= 1 || orderedSuffixIds.length === 0) {
+      return {
+        applied: false,
+        reason: 'no_eligible_suffix',
+        queueRevision: this._state.queueRevision,
+        protectedPrefixCount: res.suffixStart,
+        rerankedSuffixCount: 0,
+      };
+    }
+
+    const updatedOriginalOrder = !this._state.isShuffled ? [...res.nextQueue] : this._state.originalOrder;
+    if (!this._state.isShuffled) {
+      this._originalEntries = [...res.nextEntries];
+    }
+
+    if (!res.changed) {
+      // Still allow updating recommendationConfidence metadata even when rank order stays identical
+      this._state = {
+        ...this._state,
+        entries: res.nextEntries,
+      };
+      this.emit();
+      return {
+        applied: false,
+        reason: 'unchanged',
+        queueRevision: this._state.queueRevision,
+        protectedPrefixCount: res.suffixStart,
+        rerankedSuffixCount: suffixCount,
+      };
+    }
+
+    const nextRevision = this._state.queueRevision + 1;
+    this._state = {
+      ...this._state,
+      queue: res.nextQueue,
+      entries: res.nextEntries,
+      originalOrder: updatedOriginalOrder,
+      queueRevision: nextRevision,
+    };
+    this.emit();
+
+    return {
+      applied: true,
+      queueRevision: nextRevision,
+      protectedPrefixCount: res.suffixStart,
+      rerankedSuffixCount: suffixCount,
+    };
+  }
+
+  public commitNextTrack(expectedRevision?: number): boolean {
+    if (expectedRevision !== undefined && expectedRevision !== this._state.queueRevision) {
+      return false;
+    }
+    const nextIdx = this._state.currentIndex + 1;
+    if (this._state.currentIndex < 0 || nextIdx >= this._state.entries.length) {
+      return false;
+    }
+    if (this._state.entries[nextIdx].commitLocked) return true;
+
+    const entries = this._state.entries.map((entry, idx) =>
+      idx === nextIdx ? { ...entry, commitLocked: true } : entry
+    );
+    this._state = { ...this._state, entries };
+    this.emit();
+    return true;
+  }
+
+  public unlockNextTrack(): boolean {
+    const nextIdx = this._state.currentIndex + 1;
+    if (this._state.currentIndex < 0 || nextIdx >= this._state.entries.length) {
+      return false;
+    }
+    if (!this._state.entries[nextIdx].commitLocked) return false;
+    const entries = this._state.entries.map((entry, idx) =>
+      idx === nextIdx ? { ...entry, commitLocked: false } : entry
+    );
+    this._state = { ...this._state, entries };
+    this.emit();
+    return true;
+  }
+
+  public setEntryAnalysisStatus(trackId: string, status: QueueEntryAnalysisStatus): void {
+    let updated = false;
+    const entries = this._state.entries.map((entry) => {
+      if (entry.trackId !== trackId || entry.analysisStatus === status) return entry;
+      updated = true;
+      return { ...entry, analysisStatus: status };
+    });
+    if (!updated) return;
+    this._state = { ...this._state, entries };
     this.emit();
   }
 
@@ -139,7 +356,14 @@ export class QueueManager implements IQueueManager {
     if (index < 0 || index >= this._state.queue.length) return false;
     const removedTrack = this._state.queue[index];
     const queue = this._state.queue.filter((_, i) => i !== index);
-    const originalOrder = this._state.originalOrder.filter((t) => t.id !== removedTrack.id);
+    const entries = this._state.entries.filter((_, i) => i !== index);
+
+    const origIdx = this._state.originalOrder.findIndex((t) => t.id === removedTrack.id);
+    const originalOrder =
+      origIdx >= 0 ? this._state.originalOrder.filter((_, i) => i !== origIdx) : this._state.originalOrder;
+    if (origIdx >= 0) {
+      this._originalEntries = this._originalEntries.filter((_, i) => i !== origIdx);
+    }
 
     let currentIndex = this._state.currentIndex;
     if (index < currentIndex) {
@@ -151,9 +375,11 @@ export class QueueManager implements IQueueManager {
     this._state = {
       ...this._state,
       queue,
+      entries,
       originalOrder,
       currentIndex,
       currentTrack: currentIndex >= 0 ? queue[currentIndex] : null,
+      queueRevision: this._state.queueRevision + 1,
     };
     this.emit();
     return true;
@@ -167,33 +393,54 @@ export class QueueManager implements IQueueManager {
     if (fromIndex === toIndex) return true;
 
     const queue = [...this._state.queue];
-    const [moved] = queue.splice(fromIndex, 1);
-    queue.splice(toIndex, 0, moved);
+    const entries = [...this._state.entries];
+    const [movedTrack] = queue.splice(fromIndex, 1);
+    const [movedEntry] = entries.splice(fromIndex, 1);
+    // Moving a track manually marks its position user-owned and releases stale next commit locks
+    const updatedMovedEntry: QueueEntryMeta = {
+      ...movedEntry,
+      userLocked: true,
+      commitLocked: false,
+    };
+    queue.splice(toIndex, 0, movedTrack);
+    entries.splice(toIndex, 0, updatedMovedEntry);
 
     const currentIndex = this._state.currentTrack
       ? queue.findIndex((t) => t.id === this._state.currentTrack!.id)
       : -1;
 
+    const cleanEntries = entries.map((e, i) =>
+      e.commitLocked && i !== currentIndex ? { ...e, commitLocked: false } : e
+    );
+
     const originalOrder = !this._state.isShuffled ? [...queue] : this._state.originalOrder;
+    if (!this._state.isShuffled) {
+      this._originalEntries = [...cleanEntries];
+    }
 
     this._state = {
       ...this._state,
       queue,
+      entries: cleanEntries,
       originalOrder,
       currentIndex,
       currentTrack: currentIndex >= 0 ? queue[currentIndex] : null,
+      queueRevision: this._state.queueRevision + 1,
     };
     this.emit();
     return true;
   }
 
   public clearQueue(): void {
+    this._originalEntries = [];
     this._state = {
       ...this._state,
       queue: [],
+      entries: [],
       originalOrder: [],
       currentIndex: -1,
       currentTrack: null,
+      queueRevision: this._state.queueRevision + 1,
     };
     this.emit();
   }
@@ -201,7 +448,6 @@ export class QueueManager implements IQueueManager {
   public next(): GatekeepTrack | null {
     if (this._state.queue.length === 0) return null;
 
-    // Track repeat mode: replay current track
     if (this._state.repeatMode === 'track' && this._state.currentTrack) {
       return this._state.currentTrack;
     }
@@ -211,7 +457,6 @@ export class QueueManager implements IQueueManager {
       return this.jumpTo(nextIndex);
     }
 
-    // Queue repeat mode: loop back to beginning
     if (this._state.repeatMode === 'queue' && this._state.queue.length > 0) {
       return this.jumpTo(0);
     }
@@ -244,11 +489,18 @@ export class QueueManager implements IQueueManager {
       history = [previousTrack, ...history.slice(0, MAX_HISTORY_LENGTH - 1)];
     }
 
+    const entries = this._state.entries.map((entry, i) => ({
+      ...entry,
+      commitLocked: i === index,
+    }));
+
     this._state = {
       ...this._state,
       currentIndex: index,
       currentTrack: newTrack,
+      entries,
       history,
+      queueRevision: this._state.queueRevision + 1,
     };
     this.emit();
     return newTrack;
@@ -272,28 +524,48 @@ export class QueueManager implements IQueueManager {
   public toggleShuffle(): boolean {
     const nextShuffle = !this._state.isShuffled;
     let queue: readonly GatekeepTrack[];
+    let entries: readonly QueueEntryMeta[];
 
     if (nextShuffle) {
-      // Retain current playing track at index 0, shuffle the remainder
       const current = this._state.currentTrack;
-      const others = this._state.queue.filter((t) => t.id !== current?.id);
-      queue = current ? [current, ...shuffleArray(others)] : shuffleArray(this._state.queue);
+      const currentEntry = current ? this._state.entries[this._state.currentIndex] : undefined;
+      const pairedOthers = this._state.queue
+        .map((track, idx) => ({ track, entry: this._state.entries[idx] }))
+        .filter((pair) => pair.track.id !== current?.id);
+      const shuffledPairs = shuffleArray(pairedOthers);
+      queue = current ? [current, ...shuffledPairs.map((p) => p.track)] : shuffledPairs.map((p) => p.track);
+      entries =
+        current && currentEntry
+          ? [{ ...currentEntry, commitLocked: true }, ...shuffledPairs.map((p) => ({ ...p.entry, commitLocked: false }))]
+          : shuffledPairs.map((p) => ({ ...p.entry, commitLocked: false }));
     } else {
       queue = [...this._state.originalOrder];
+      entries =
+        this._originalEntries.length === this._state.originalOrder.length
+          ? this._originalEntries.map((e) => ({ ...e, commitLocked: false }))
+          : queue.map((t) => createQueueEntryMeta(t, 'saved_playlist'));
     }
 
     const currentIndex = this._state.currentTrack
       ? queue.findIndex((t) => t.id === this._state.currentTrack!.id)
-      : 0;
+      : queue.length > 0
+        ? 0
+        : -1;
 
     this._state = {
       ...this._state,
       isShuffled: nextShuffle,
       queue,
+      entries,
       currentIndex,
+      queueRevision: this._state.queueRevision + 1,
     };
     this.emit();
     return nextShuffle;
+  }
+
+  public getProtectedPrefixCount(): number {
+    return resolveEligibleAutoplaySuffixStart(this._state.entries, this._state.currentIndex);
   }
 
   public dispose(): void {

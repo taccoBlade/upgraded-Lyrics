@@ -415,9 +415,10 @@ export function getCachedTrackAudioCues(trackId: string): DjAudioCueData | undef
  */
 export async function probeTrackAudioCues(
   track: DjTrackInput,
-  streamUrl: string
+  streamUrl: string,
+  externalSignal?: AbortSignal
 ): Promise<DjAudioCueData | null> {
-  if (!track.id || !streamUrl || typeof window === 'undefined' || typeof fetch === 'undefined') {
+  if (!track.id || !streamUrl || externalSignal?.aborted || typeof window === 'undefined' || typeof fetch === 'undefined') {
     return null;
   }
   const existing = audioCueCache.get(track.id);
@@ -434,12 +435,16 @@ export async function probeTrackAudioCues(
     try {
       const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
       const tid = ctrl ? setTimeout(() => ctrl.abort(), 3800) : null;
+      const reqSignal =
+        externalSignal && ctrl && typeof AbortSignal.any === 'function'
+          ? AbortSignal.any([externalSignal, ctrl.signal])
+          : (ctrl?.signal ?? externalSignal);
       let buf: ArrayBuffer;
       try {
         const res = await fetch(streamUrl, {
           headers: { Range: 'bytes=0-655359' },
           mode: 'cors',
-          signal: ctrl?.signal,
+          signal: reqSignal,
         });
         if (!res.ok && res.status !== 206) return null;
         buf = await res.arrayBuffer();

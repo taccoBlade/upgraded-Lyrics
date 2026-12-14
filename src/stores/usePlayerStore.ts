@@ -3,7 +3,7 @@ import { DEMO_TRACKS, ALL_DEMO_TRACKS, DemoTrack } from '@/data/demoTracks';
 import { LyricLine, cleanLyricText, parseEnhancedWordTimings, isCreditOrMetadataLine, fetchLyrics } from '@/lib/lrclib';
 import { isOfficialCoverUrl, queryItunesCover } from '@/lib/officialArtwork';
 import type { LyricsStatus } from '@/engine/hiddenWorlds';
-import { QueueManager } from '@/engine/queue';
+import { QueueManager, type QueueEntryAnalysisStatus, type QueueEntryMeta, type QueueOrigin } from '@/engine/queue';
 import { LyricsService } from '@/engine/sync';
 import type { GatekeepTrack, RepeatMode, DegradationReason, EqualizerPreset } from '@/engine/types';
 import { mapGatekeepTrackToCurrentTrack, mapCurrentTrackToGatekeepTrack } from '@/engine/adapters';
@@ -23,10 +23,12 @@ import {
   saveSoundLabSettings,
   getSharedSoundCore,
 } from '@/engine/sound';
-import type {
-  DjMixPresetId,
-  DjTransitionBars,
-  DjTransitionSummary,
+import {
+  extractUncommittedAutoplaySuffix,
+  rankAutoplayCandidates,
+  type DjMixPresetId,
+  type DjTransitionBars,
+  type DjTransitionSummary,
 } from '@/engine/flow';
 
 export type PlaybackMode = 'demo' | 'spotify';
@@ -310,17 +312,26 @@ function triggerDynamicLyricsFetch(trackId: string, title: string, artist: strin
     });
 }
 
-function activateTrackInQueue(track: GatekeepTrack) {
+function activateTrackInQueue(track: GatekeepTrack, origin?: QueueOrigin) {
   const existing = queueManager.state.queue.findIndex((t) => t.id === track.id);
   if (existing >= 0) {
     queueManager.jumpTo(existing);
     return;
   }
-  queueManager.enqueue(track, true);
+  queueManager.enqueue(track, true, origin ?? 'user_queue');
   const inserted = queueManager.state.queue.findIndex((t) => t.id === track.id);
   if (inserted >= 0) {
     queueManager.jumpTo(inserted);
   }
+}
+
+function syncQueueSnapshot() {
+  return {
+    queue: [...queueManager.state.queue],
+    queueEntries: [...queueManager.state.entries],
+    queueIndex: queueManager.state.currentIndex,
+    queueRevision: queueManager.state.queueRevision,
+  };
 }
 
 export const queueManager = new QueueManager([], -1);
@@ -354,7 +365,9 @@ export interface PlayerState {
 
   // Queue Subsystem
   queue: GatekeepTrack[];
+  queueEntries: QueueEntryMeta[];
   queueIndex: number;
+  queueRevision: number;
   repeatMode: RepeatMode;
   isShuffled: boolean;
 
@@ -430,8 +443,11 @@ export interface PlayerState {
   setPlaybackError: (error: string | null) => void;
   setTrack: (track: CurrentTrack) => void;
   playingPlaylistId: string | null;
-  playGatekeepTrack: (track: GatekeepTrack, playlistId?: string) => void;
-  addToQueue: (track: GatekeepTrack | CurrentTrack) => void;
+  playGatekeepTrack: (track: GatekeepTrack, playlistId?: string, origin?: QueueOrigin) => void;
+  addToQueue: (track: GatekeepTrack | CurrentTrack, origin?: QueueOrigin) => void;
+  enqueueAutoplayTail: (tracks: readonly GatekeepTrack[], seedTrack?: GatekeepTrack) => void;
+  commitNextQueueTrack: (expectedRevision?: number) => boolean;
+  setQueueEntryAnalysisStatus: (trackId: string, status: QueueEntryAnalysisStatus) => void;
   playNext: (track: GatekeepTrack | CurrentTrack) => void;
   removeFromQueue: (index: number) => void;
   reorderQueue: (fromIndex: number, toIndex: number) => void;
@@ -616,7 +632,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   activeLineIndex: -1,
   isHiddenWorldsEnabled: true,
   queue: [...queueManager.state.queue],
+  queueEntries: [...queueManager.state.entries],
   queueIndex: queueManager.state.currentIndex,
+  queueRevision: queueManager.state.queueRevision,
   repeatMode: queueManager.state.repeatMode,
   isShuffled: queueManager.state.isShuffled,
   isSearchDrawerOpen: false,
@@ -874,15 +892,14 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       lyricsStatus: trackChanged ? 'idle' : state.lyricsStatus,
       activeLineIndex: trackChanged ? -1 : state.activeLineIndex,
       seekTarget: null,
-      queue: [...queueManager.state.queue],
-      queueIndex: queueManager.state.currentIndex,
+      ...syncQueueSnapshot(),
     }));
     triggerOfficialArtworkFetch(track.id, track.title, track.artist, track.albumArt);
   },
 
   playingPlaylistId: null,
-  playGatekeepTrack: (track: GatekeepTrack, playlistId?: string) => {
-    activateTrackInQueue(track);
+  playGatekeepTrack: (track: GatekeepTrack, playlistId?: string, origin?: QueueOrigin) => {
+    activateTrackInQueue(track, origin ?? (playlistId ? 'saved_playlist' : 'user_queue'));
     const current = mapGatekeepTrackToCurrentTrack(track);
     const initialLyrics = getTrackLyrics(track.id);
     set({
@@ -903,8 +920,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       isPlaying: true,
       isBuffering: true,
       seekTarget: 0,
-      queue: [...queueManager.state.queue],
-      queueIndex: queueManager.state.currentIndex,
+      ...syncQueueSnapshot(),
     });
     if (initialLyrics.length === 0 && track.title) {
       triggerDynamicLyricsFetch(track.id, track.title, track.artist, track.durationMs);
@@ -912,47 +928,75 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     triggerOfficialArtworkFetch(track.id, track.title, track.artist, track.albumArt);
   },
 
-  addToQueue: (track) => {
+  addToQueue: (track, origin) => {
     const gkTrack = 'provider' in track ? (track as GatekeepTrack) : mapCurrentTrackToGatekeepTrack(track as CurrentTrack);
-    queueManager.enqueue(gkTrack, false);
-    set({
-      queue: [...queueManager.state.queue],
-      queueIndex: queueManager.state.currentIndex,
-    });
+    queueManager.enqueue(gkTrack, false, origin);
+    set(syncQueueSnapshot());
+  },
+
+  enqueueAutoplayTail: (tracks, seedTrack) => {
+    if (!tracks.length) return;
+    const { added, queueRevision } = queueManager.enqueueAutoplayTail(tracks);
+    if (added === 0) return;
+
+    const anchor =
+      seedTrack ??
+      queueManager.state.currentTrack ??
+      mapCurrentTrackToGatekeepTrack(get().currentTrack);
+    const { items } = extractUncommittedAutoplaySuffix(
+      queueManager.state.queue,
+      queueManager.state.entries,
+      queueManager.state.currentIndex
+    );
+
+    if (anchor && items.length > 1) {
+      const plan = rankAutoplayCandidates(
+        anchor,
+        items.map((entry) => entry.track),
+        { recentHistory: [anchor, ...queueManager.state.history.slice(0, 4)] }
+      );
+      queueManager.rerankAutoplayTail(
+        plan.orderedTracks.map((t) => t.id),
+        queueRevision,
+        { confidenceById: plan.confidenceById }
+      );
+    }
+    set(syncQueueSnapshot());
+  },
+
+  commitNextQueueTrack: (expectedRevision) => {
+    const ok = queueManager.commitNextTrack(expectedRevision);
+    if (ok) set(syncQueueSnapshot());
+    return ok;
+  },
+
+  setQueueEntryAnalysisStatus: (trackId, status) => {
+    queueManager.setEntryAnalysisStatus(trackId, status);
+    set({ queueEntries: [...queueManager.state.entries] });
   },
 
   playNext: (track) => {
     const gkTrack = 'provider' in track ? (track as GatekeepTrack) : mapCurrentTrackToGatekeepTrack(track as CurrentTrack);
-    queueManager.enqueue(gkTrack, true);
-    set({
-      queue: [...queueManager.state.queue],
-      queueIndex: queueManager.state.currentIndex,
-    });
+    queueManager.enqueue(gkTrack, true, 'explicit_next');
+    set(syncQueueSnapshot());
   },
 
   removeFromQueue: (index) => {
     queueManager.dequeue(index);
     set({
-      queue: [...queueManager.state.queue],
-      queueIndex: queueManager.state.currentIndex,
+      ...syncQueueSnapshot(),
       currentTrack: queueManager.state.currentTrack ? mapGatekeepTrackToCurrentTrack(queueManager.state.currentTrack) : get().currentTrack,
     });
   },
 
   reorderQueue: (fromIndex, toIndex) => {
     queueManager.reorder(fromIndex, toIndex);
-    set({
-      queue: [...queueManager.state.queue],
-      queueIndex: queueManager.state.currentIndex,
-    });
+    set(syncQueueSnapshot());
   },
 
   clearQueue: () => {
     queueManager.clearQueue();
-    set({
-      queue: [],
-      queueIndex: -1,
-    });
+    set(syncQueueSnapshot());
   },
 
   cycleRepeatMode: () => {
@@ -965,8 +1009,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     const isShuffled = queueManager.toggleShuffle();
     set({
       isShuffled,
-      queue: [...queueManager.state.queue],
-      queueIndex: queueManager.state.currentIndex,
+      ...syncQueueSnapshot(),
     });
     return isShuffled;
   },
@@ -990,8 +1033,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         isPlaying: true,
         isBuffering: true,
         seekTarget: 0,
-        queue: [...queueManager.state.queue],
-        queueIndex: queueManager.state.currentIndex,
+        ...syncQueueSnapshot(),
       });
       if (initialLyrics.length === 0 && track.title) {
         triggerDynamicLyricsFetch(track.id, track.title, track.artist, track.durationMs);
@@ -1147,8 +1189,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       isPlaying: true,
       isBuffering: true,
       seekTarget: 0,
-      queue: [...queueManager.state.queue],
-      queueIndex: queueManager.state.currentIndex,
+      ...syncQueueSnapshot(),
     });
     if ((!demo.lyrics || demo.lyrics.length === 0) && demo.title) {
       triggerDynamicLyricsFetch(track.id, track.title, track.artist, demo.durationMs);
@@ -1175,8 +1216,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       isPlaying: true,
       isBuffering: true,
       seekTarget: 0,
-      queue: [...queueManager.state.queue],
-      queueIndex: queueManager.state.currentIndex,
+      ...syncQueueSnapshot(),
     });
     if ((!track.lyrics || track.lyrics.length === 0) && track.title) {
       triggerDynamicLyricsFetch(track.id, track.title, track.artist, track.durationMs);
@@ -1211,8 +1251,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         isPlaying: true,
         isBuffering: seamlessMs !== null ? false : true,
         seekTarget: seamlessMs !== null ? null : 0,
-        queue: [...queueManager.state.queue],
-        queueIndex: queueManager.state.currentIndex,
+        ...syncQueueSnapshot(),
       });
       if (initialLyrics.length === 0 && qTrack.title) {
         triggerDynamicLyricsFetch(qTrack.id, qTrack.title, qTrack.artist, qTrack.durationMs);
@@ -1264,8 +1303,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         isPlaying: true,
         isBuffering: true,
         seekTarget: 0,
-        queue: [...queueManager.state.queue],
-        queueIndex: queueManager.state.currentIndex,
+        ...syncQueueSnapshot(),
       });
       if (initialLyrics.length === 0 && qTrack.title) {
         triggerDynamicLyricsFetch(qTrack.id, qTrack.title, qTrack.artist, qTrack.durationMs);

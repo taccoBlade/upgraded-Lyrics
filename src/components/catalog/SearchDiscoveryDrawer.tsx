@@ -5,7 +5,6 @@ import { ArrowRight, ArrowUpRight, Play } from 'lucide-react';
 import type { GatekeepTrack } from '@/engine/types';
 import { SpotifyParser } from '@/engine/library/importer/SpotifyParser';
 import { detectPlatformUrl } from '@/engine/library/importer/PlatformExtractor';
-import { FlowPlanner } from '@/engine/nexus';
 import { useLibraryStore } from '@/stores/useLibraryStore';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { LibraryView } from '@/components/library/LibraryView';
@@ -109,7 +108,7 @@ export const SearchDiscoveryDrawer = memo(function SearchDiscoveryDrawer({ isOpe
     player.playGatekeepTrack(track);
     onClose();
     if (track.provider === 'demo') {
-      localTracks.filter(t => t.id !== track.id).forEach(player.addToQueue);
+      localTracks.filter(t => t.id !== track.id).forEach(t => player.addToQueue(t, 'saved_playlist'));
       return;
     }
     const videoId = youtubeVideoId(track.id);
@@ -117,10 +116,7 @@ export const SearchDiscoveryDrawer = memo(function SearchDiscoveryDrawer({ isOpe
       void getMusicPage({ radio: videoId }).then(page => {
         const state = usePlayerStore.getState();
         if (state.currentTrack.id !== track.id || state.mode !== 'demo' || !state.queue.some(t => t.id === track.id)) return;
-        const queued = new Set(state.queue.map(t => t.id));
-        for (const next of page.tracks.slice(0, 20)) {
-          if (!queued.has(next.id)) { state.addToQueue(next); queued.add(next.id); }
-        }
+        state.enqueueAutoplayTail(page.tracks.slice(0, 20), track);
       }).catch(() => {});
       return;
     }
@@ -138,20 +134,7 @@ export const SearchDiscoveryDrawer = memo(function SearchDiscoveryDrawer({ isOpe
             .flatMap((result) => result.tracks)
             .filter((t) => !seen.has(t.id) && (seen.add(t.id), true));
 
-          let cursor: GatekeepTrack = track;
-          const ordered: GatekeepTrack[] = [];
-          const remaining = [...pool];
-          while (remaining.length > 0 && ordered.length < 8) {
-            const pick = FlowPlanner.selectBestNext(cursor, remaining, ordered.map((o) => o.id));
-            if (!pick) break;
-            ordered.push(pick.track);
-            cursor = pick.track;
-            const idx = remaining.indexOf(pick.track);
-            if (idx >= 0) remaining.splice(idx, 1);
-          }
-          for (const next of ordered) {
-            state.addToQueue(next);
-          }
+          state.enqueueAutoplayTail(pool.slice(0, 12), track);
         })
         .catch(() => {});
     }, 1500);
@@ -162,9 +145,9 @@ export const SearchDiscoveryDrawer = memo(function SearchDiscoveryDrawer({ isOpe
     const player = usePlayerStore.getState();
     triggerHaptic('medium');
     player.clearQueue();
-    player.playGatekeepTrack(items[0]);
+    player.playGatekeepTrack(items[0], undefined, 'saved_playlist');
     for (let i = 1; i < items.length; i++) {
-      player.addToQueue(items[i]);
+      player.addToQueue(items[i], 'saved_playlist');
     }
     onClose();
   }, [onClose]);
