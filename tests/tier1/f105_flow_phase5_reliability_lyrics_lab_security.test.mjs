@@ -230,6 +230,7 @@ suite('Tier 1 (F105): FLOW Phase 5 Reliability (100 Transitions), Failure Inject
 
     // Entitlement boundary verification (BLACKWALL)
     expect(hasAccountFeatureAccess('saumyaparekh937@gmail.com', 'djFlowConsole')).toBe(true);
+    expect(hasAccountFeatureAccess('techsam927@gmail.com', 'djFlowConsole')).toBe(true);
     expect(hasAccountFeatureAccess('random.user@example.com', 'djFlowConsole')).toBe(false);
     expect(hasAccountFeatureAccess(null, 'djFlowConsole')).toBe(false);
     expect(hasAccountFeatureAccess('', 'theMoment')).toBe(false);

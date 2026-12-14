@@ -1,4 +1,8 @@
 export const OWNER_EMAIL = 'saumyaparekh937@gmail.com';
+export const OWNER_EMAILS: ReadonlySet<string> = new Set([
+  OWNER_EMAIL,
+  'techsam927@gmail.com',
+]);
 
 export interface OwnerAuthResult {
   readonly authorized: boolean;
@@ -45,7 +49,7 @@ export async function verifyOwnerRequestWithVerifier(
   }
 
   const normalized = (claims.email || '').trim().toLowerCase();
-  if (normalized !== OWNER_EMAIL) {
+  if (!OWNER_EMAILS.has(normalized)) {
     return { authorized: false, status: 403, reason: 'Owner access restricted' };
   }
 

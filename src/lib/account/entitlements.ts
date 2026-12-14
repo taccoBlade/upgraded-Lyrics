@@ -10,7 +10,10 @@ export type AccountFeature =
   | 'vaultLibrary'
   | 'djFlowConsole';
 
-const OWNER_ALLOWLIST = new Set(['saumyaparekh937@gmail.com']);
+const OWNER_ALLOWLIST = new Set([
+  'saumyaparekh937@gmail.com',
+  'techsam927@gmail.com',
+]);
 
 const FEATURE_EMAIL_ALLOWLIST: Partial<Record<AccountFeature, ReadonlySet<string>>> = {
   theMoment: OWNER_ALLOWLIST,
