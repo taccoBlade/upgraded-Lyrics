@@ -2,9 +2,28 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { suite, test, expect } from '../helpers/test-harness.mjs';
 import { usePlayerStore } from '@/stores/usePlayerStore';
+import { isLikelyTrackMatch } from '@/lib/lrclib';
 import { alignChoiceToYouTube, matchCaptionOffsetMs, shiftLyricsTimestamps } from '@/lib/lyricSourcesServer';
 
 suite('Tier 1 - F99: YouTube Lyric Alignment, Artist Dock Label & Permanent OLED Removal', () => {
+  test('isLikelyTrackMatch matches multi-artist Bollywood/Hindi credits against composer-only LRCLIB credits', () => {
+    expect(isLikelyTrackMatch(
+      'Naal Nachna',
+      'Afsana Khan, Reble, Shashwat Sachdev, Irshad Kamil',
+      'Naal Nachna',
+      'Shashwat Sachdev',
+      155,
+      155,
+    )).toBe(true);
+    expect(isLikelyTrackMatch(
+      'Naal Nachna',
+      'Afsana Khan, Reble, Shashwat Sachdev, Irshad Kamil',
+      'Naal Nachna',
+      'Completely Wrong Artist',
+      155,
+      155,
+    )).toBe(false);
+  });
   test('matchCaptionOffsetMs aligns studio lyric lines to YouTube caption word timestamps', () => {
     const synced = [
       { timeMs: 12000, text: 'I have been trying to call' },

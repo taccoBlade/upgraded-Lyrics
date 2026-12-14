@@ -367,7 +367,11 @@ export function isLikelyTrackMatch(title: string, artist: string, candidateTitle
     collapseContractionSpaces(
       value.toLocaleLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
     );
-  const expectedArtist = normalize(cleanArtistName(artist));
+  const expectedArtists = (artist || '')
+    .split(/[,;/|&]+|\s+(?:feat\.?|ft\.?|x)\s+/i)
+    .map((a) => normalize(a))
+    .filter((a) => a.length >= 2 && a !== 'unknown artist' && a !== 'various artists' && a !== 'vault');
+  const expectedArtist = expectedArtists[0] || normalize(cleanArtistName(artist));
   const actualArtist = normalize(candidateArtist);
 
   // Strip leading "Artist - " prefix some catalog entries include in trackName (e.g. "sombr - 12 to 12")
@@ -375,19 +379,18 @@ export function isLikelyTrackMatch(title: string, artist: string, candidateTitle
   if (expectedArtist && candidateTitle.includes(' - ')) {
     const dashIdx = candidateTitle.indexOf(' - ');
     const prefixNorm = normalize(candidateTitle.slice(0, dashIdx));
-    if (prefixNorm && (prefixNorm === expectedArtist || actualArtist.includes(prefixNorm))) {
+    if (prefixNorm && (expectedArtists.includes(prefixNorm) || actualArtist.includes(prefixNorm))) {
       trimmedCandidateTitle = candidateTitle.slice(dashIdx + 3).trim();
     }
   }
 
   const expectedTitle = normalize(cleanTrackTitle(title));
   const actualTitle = normalize(cleanTrackTitle(trimmedCandidateTitle));
-  const isGenericArtist =
-    !expectedArtist ||
-    expectedArtist === 'unknown artist' ||
-    expectedArtist === 'various artists' ||
-    expectedArtist === 'vault';
-  if (!isGenericArtist && (!actualArtist || !actualArtist.includes(expectedArtist))) return false;
+  const isGenericArtist = expectedArtists.length === 0;
+  const artistMatches = expectedArtists.some(
+    (exp) => actualArtist.includes(exp) || (actualArtist.length >= 4 && exp.includes(actualArtist))
+  );
+  if (!isGenericArtist && (!actualArtist || !artistMatches)) return false;
   if (!expectedTitle || !actualTitle) return false;
   if (expectedTitle !== actualTitle) {
     // Allow matching the core song title when a Vault/YouTube filename appends album/collab/year words, provided artist matches.
