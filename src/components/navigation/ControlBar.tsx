@@ -55,7 +55,6 @@ export function ControlBar() {
   const isHudVisible = usePlayerStore((s) => s.isHudVisible);
   const isHudDimmed = usePlayerStore((s) => s.isHudDimmed);
   const toggleSearchDrawer = usePlayerStore((s) => s.toggleSearchDrawer);
-  const toggleOledProtocol = usePlayerStore((s) => s.toggleOledProtocol);
 
   // Theme unlocking
   const isThemeUnlocked = useThemeUnlockStore((s) => s.isThemeUnlocked);
@@ -120,11 +119,6 @@ export function ControlBar() {
         e.preventDefault();
         triggerHaptic('light');
         window.dispatchEvent(new CustomEvent('gatekeep:toggle-mini'));
-      } else if ((e.key === 'o' || e.key === 'O') && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        e.preventDefault();
-        triggerHaptic('light');
-        playMechanicalClick();
-        toggleOledProtocol();
       } else if (e.key === '?' || (e.shiftKey && e.key === '/')) {
         e.preventDefault();
         triggerHaptic('light');
@@ -223,7 +217,6 @@ export function ControlBar() {
     nextTrack,
     prevTrack,
     toggleSearchDrawer,
-    toggleOledProtocol,
   ]);
 
   return (

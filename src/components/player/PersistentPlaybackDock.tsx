@@ -26,6 +26,8 @@ import {
   Loader2,
   PictureInPicture2,
   MoreHorizontal,
+  Clock,
+  RotateCcw,
 } from 'lucide-react';
 import { VolumeControl } from './VolumeControl';
 import { QueueDrawer } from './QueueDrawer';
@@ -299,7 +301,8 @@ export function PersistentPlaybackDock() {
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const isBuffering = usePlayerStore((s) => s.isBuffering);
   const playbackError = usePlayerStore((s) => s.playbackError);
-  const usingYouTubeFallback = usePlayerStore((s) => s.mode === 'demo' && s.youtubeFallbackTrackId === s.currentTrack.id);
+  const lyrics = usePlayerStore((s) => s.lyrics);
+  const trackLyricShiftMs = usePlayerStore((s) => s.trackLyricShiftMs);
   const setPlaybackError = usePlayerStore((s) => s.setPlaybackError);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
   const nextTrack = usePlayerStore((s) => s.nextTrack);
@@ -385,22 +388,29 @@ export function PersistentPlaybackDock() {
     }
   };
 
-  // Narrow-viewport overflow menu state
+  // Narrow-viewport overflow menu & Lyrics Sync popover state
   const [isOverflowOpen, setIsOverflowOpen] = useState(false);
+  const [isSyncOpen, setIsSyncOpen] = useState(false);
+  const [syncQuery, setSyncQuery] = useState('');
   const overflowRef = useRef<HTMLDivElement | null>(null);
+  const syncRef = useRef<HTMLDivElement | null>(null);
 
-  // Close overflow menu on click outside or Escape
+  // Close overflow / sync popovers on click outside or Escape
   useEffect(() => {
-    if (!isOverflowOpen) return;
+    if (!isOverflowOpen && !isSyncOpen) return;
     const handleClickOutside = (e: MouseEvent) => {
       const target = e.target as Node;
       if (isOverflowOpen && overflowRef.current && !overflowRef.current.contains(target)) {
         setIsOverflowOpen(false);
       }
+      if (isSyncOpen && syncRef.current && !syncRef.current.contains(target)) {
+        setIsSyncOpen(false);
+      }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setIsOverflowOpen(false);
+        setIsSyncOpen(false);
       }
     };
     window.addEventListener('mousedown', handleClickOutside);
@@ -409,13 +419,27 @@ export function PersistentPlaybackDock() {
       window.removeEventListener('mousedown', handleClickOutside);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOverflowOpen]);
+  }, [isOverflowOpen, isSyncOpen]);
 
   useEffect(() => {
     if (!isHudVisible) {
       setIsOverflowOpen(false);
+      setIsSyncOpen(false);
     }
   }, [isHudVisible]);
+
+  useEffect(() => {
+    setSyncQuery('');
+  }, [currentTrack.id]);
+
+  const trimmedSyncQuery = syncQuery.trim().toLowerCase();
+  const matchingSyncLines = lyrics
+    .map((line, index) => ({ line, index }))
+    .filter(({ line }) => !trimmedSyncQuery || line.text.toLowerCase().includes(trimmedSyncQuery))
+    .slice(0, 24);
+  const shiftLabel = trackLyricShiftMs === 0
+    ? '0.0s'
+    : `${trackLyricShiftMs > 0 ? '+' : ''}${(trackLyricShiftMs / 1000).toFixed(1)}s`;
 
   // Has an active playing song with a title
   const hasSelectedTrack = Boolean(currentTrack?.title && (mode === 'demo' ? (currentTrack.audioSrc || youtubeVideoId(currentTrack.id)) : currentTrack.spotifyUri));
@@ -728,8 +752,6 @@ export function PersistentPlaybackDock() {
                                 <SpotifyBrandIcon className="w-3 h-3 shrink-0 opacity-90" fill="#1DB954" />
                                 <span className="truncate">{currentTrack.artist || 'Spotify'}</span>
                               </span>
-                            ) : usingYouTubeFallback ? (
-                              <span role="status" title="YouTube fallback can pause when the screen locks.">YouTube fallback</span>
                             ) : (
                               currentTrack.artist || 'GATEKEEP Library'
                             )}
@@ -814,6 +836,116 @@ export function PersistentPlaybackDock() {
                         >
                           <ListMusic size={13} />
                         </button>
+
+                        {/* Lyrics Sync Popover Trigger (works on any song with intro/ad offset) */}
+                        {lyrics.length > 0 && (
+                          <div ref={syncRef} className="relative shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic('light');
+                                playMechanicalClick();
+                                setIsSyncOpen((prev) => !prev);
+                              }}
+                              aria-haspopup="dialog"
+                              aria-expanded={isSyncOpen}
+                              aria-label="Sync lyrics timing"
+                              title={`Sync lyrics timing (${shiftLabel})`}
+                              className={`w-7 h-7 flex items-center justify-center transition cursor-pointer hover:scale-110 active:scale-95 ${
+                                isSyncOpen || trackLyricShiftMs !== 0 ? 'text-lime-300' : 'text-neutral-400 hover:text-white'
+                              }`}
+                            >
+                              <Clock size={13} />
+                            </button>
+
+                            {isSyncOpen && (
+                              <div
+                                role="dialog"
+                                aria-label="Sync lyrics timing"
+                                className="absolute bottom-full right-0 mb-2.5 w-[290px] sm:w-[320px] p-3 rounded-2xl bg-[#0C0E14]/95 border border-white/15 shadow-[0_18px_48px_rgba(0,0,0,0.92)] backdrop-blur-2xl winter-frost-subtle z-50 text-left"
+                              >
+                                <div className="flex items-center justify-between gap-2 mb-2">
+                                  <span className="text-[11px] font-mono uppercase tracking-[0.14em] text-neutral-300">
+                                    Lyrics Sync · <strong className="text-lime-300">{shiftLabel}</strong>
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      triggerHaptic('light');
+                                      usePlayerStore.getState().resetTrackLyricShift();
+                                    }}
+                                    disabled={trackLyricShiftMs === 0}
+                                    className="inline-flex items-center gap-1 text-[10px] font-mono text-neutral-400 hover:text-white disabled:opacity-40 cursor-pointer"
+                                    title="Reset lyric sync offset"
+                                  >
+                                    <RotateCcw size={11} />
+                                    Reset
+                                  </button>
+                                </div>
+
+                                <div className="grid grid-cols-4 gap-1.5 mb-2">
+                                  {([-2000, -500, 500, 2000] as const).map((delta) => (
+                                    <button
+                                      key={delta}
+                                      type="button"
+                                      onClick={() => {
+                                        triggerHaptic('light');
+                                        usePlayerStore.getState().shiftTrackLyrics(delta);
+                                      }}
+                                      className="px-2 py-1.5 rounded-lg bg-white/5 hover:bg-white/12 text-[11px] font-mono text-neutral-200 transition cursor-pointer"
+                                    >
+                                      {delta > 0 ? `+${delta / 1000}s` : `${delta / 1000}s`}
+                                    </button>
+                                  ))}
+                                </div>
+
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    triggerHaptic('medium');
+                                    usePlayerStore.getState().alignLyricLineToCurrentTime(0);
+                                  }}
+                                  className="w-full mb-2 px-3 py-1.5 rounded-lg bg-[#c6f36b] hover:bg-[#d7ffa0] text-[#11160b] text-[11px] font-semibold transition cursor-pointer"
+                                >
+                                  First lyric starts now
+                                </button>
+
+                                <input
+                                  type="text"
+                                  value={syncQuery}
+                                  onChange={(e) => setSyncQuery(e.target.value)}
+                                  placeholder="Type words you hear to match line…"
+                                  aria-label="Filter lyrics to match current playback time"
+                                  className="w-full mb-2 px-2.5 py-1.5 rounded-lg bg-black/50 border border-white/10 text-xs text-white placeholder:text-neutral-500 focus:outline-none focus:border-lime-300/60"
+                                />
+
+                                <div className="max-h-40 overflow-y-auto flex flex-col gap-1 pr-0.5">
+                                  {matchingSyncLines.map(({ line, index }) => (
+                                    <button
+                                      key={`${index}-${line.text}`}
+                                      type="button"
+                                      onClick={() => {
+                                        triggerHaptic('medium');
+                                        usePlayerStore.getState().alignLyricLineToCurrentTime(index);
+                                        setIsSyncOpen(false);
+                                      }}
+                                      className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-left text-[11px] text-neutral-200 hover:bg-white/10 transition cursor-pointer"
+                                      title="Snap this line to the current timestamp"
+                                    >
+                                      <span className="truncate">{line.text}</span>
+                                      <span className="shrink-0 font-mono text-[10px] text-neutral-400">
+                                        {formatSec(line.timeMs / 1000)}
+                                      </span>
+                                    </button>
+                                  ))}
+                                  {matchingSyncLines.length === 0 && (
+                                    <span className="px-2 py-2 text-[11px] text-neutral-500">No matching lyric lines.</span>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
 
                         {/* GATEKEEP MINI Floating Window Button */}
                         <button

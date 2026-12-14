@@ -14,7 +14,6 @@ import {
   LogIn,
   LogOut,
   Minus,
-  Moon,
   Palette,
   Plus,
   RefreshCw,
@@ -141,8 +140,6 @@ export function LoginGateModal() {
   const setPreferredPlaybackSource = usePlayerStore((s) => s.setPreferredPlaybackSource);
   const isSnowVisible = usePlayerStore((s) => s.isSnowVisible);
   const toggleSnow = usePlayerStore((s) => s.toggleSnow);
-  const isOledProtocol = usePlayerStore((s) => s.isOledProtocol);
-  const toggleOledProtocol = usePlayerStore((s) => s.toggleOledProtocol);
 
   const syncOffsetMs = usePlayerStore((s) => s.syncOffsetMs);
   const setSyncOffsetMs = usePlayerStore((s) => s.setSyncOffsetMs);
@@ -534,7 +531,7 @@ export function LoginGateModal() {
               )}
 
               {/* VISUALIZER & EXPERIENCE */}
-              {matchesFilter('visuals playback source visualizer default theme moment snow oled frost') && (
+              {matchesFilter('visuals playback source visualizer default theme moment snow frost') && (
                 <>
                   <span className={styles.groupLabel} aria-hidden="true">EXPERIENCE &amp; VISUALS</span>
                   <div className={styles.cardGroup}>
@@ -592,25 +589,6 @@ export function LoginGateModal() {
                           </span>
                         </span>
                         <span className={`${styles.pillToggle} ${isSnowVisible ? styles.pillToggleOn : ''}`} aria-hidden="true">
-                          <span className={styles.pillKnob} />
-                        </span>
-                      </button>
-                    )}
-
-                    {matchesFilter('oled protocol dark screen burn in') && (
-                      <button
-                        type="button"
-                        className={styles.actionRow}
-                        aria-pressed={isOledProtocol}
-                        onClick={toggleOledProtocol}
-                      >
-                        <span className={styles.rowLeft}>
-                          <span className={styles.rowIcon}><Moon size={17} /></span>
-                          <span className={styles.rowTextWrap}>
-                            <span className={styles.rowTitle}>OLED Protocol</span>
-                          </span>
-                        </span>
-                        <span className={`${styles.pillToggle} ${isOledProtocol ? styles.pillToggleOn : ''}`} aria-hidden="true">
                           <span className={styles.pillKnob} />
                         </span>
                       </button>

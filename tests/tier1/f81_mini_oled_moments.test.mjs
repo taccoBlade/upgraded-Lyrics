@@ -126,16 +126,7 @@ suite('THE MOMENT: Adaptive Multi-Genre Highlight Detection', () => {
   });
 });
 
-suite('OLED PROTOCOL & Moment Loop Session Safety', () => {
-  test('T1.OL.1: OLED Protocol toggles cleanly in store', () => {
-    const store = usePlayerStore.getState();
-    const initial = store.isOledProtocol;
-    store.toggleOledProtocol();
-    expect(usePlayerStore.getState().isOledProtocol).toBe(!initial);
-    store.toggleOledProtocol();
-    expect(usePlayerStore.getState().isOledProtocol).toBe(initial);
-  });
-
+suite('Moment Loop Session Safety', () => {
   test('T1.MO.5: Moment session begin/end restores playback state and clears active loop', () => {
     const store = usePlayerStore.getState();
     store.setTrack({

@@ -596,13 +596,12 @@ export function ParticleField({
 /**
  * Cozy cinematic winter/holiday snowfall overlay across GATEKEEP.
  * Flakes fall softly with warm candlelight glints and physically stack on frosted UI shelves.
- * Automatically respects Overworld's native pixel-snow style, OLED mode, and Moments Studio.
+ * Automatically respects Overworld's native pixel-snow style and Moments Studio.
  */
 export function SeasonalSnow({ standalone = false }: { standalone?: boolean }) {
   const isSnowVisible = usePlayerStore((s) => s.isSnowVisible);
   const visualizerMode = usePlayerStore((s) => s.visualizerMode);
   const isMomentsDrawerOpen = usePlayerStore((s) => s.isMomentsDrawerOpen);
-  const isOledProtocol = usePlayerStore((s) => s.isOledProtocol);
 
   const [isPageVisible, setIsPageVisible] = useState(true);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
@@ -635,7 +634,6 @@ export function SeasonalSnow({ standalone = false }: { standalone?: boolean }) {
     ? !prefersReducedMotion
     : isSnowVisible &&
       !isMomentsDrawerOpen &&
-      !isOledProtocol &&
       !prefersReducedMotion;
 
   const config: ParticleConfig = useMemo(

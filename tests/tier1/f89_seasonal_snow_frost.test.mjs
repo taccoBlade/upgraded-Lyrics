@@ -40,7 +40,7 @@ suite('Tier 1 (F89): Consolidated Seasonal Snow & Frosted UI Panels', () => {
     ).toBe(false);
   });
 
-  test('Frosted winter panels and snow toggle pill are wired without breaking OLED mode', () => {
+  test('Frosted winter panels and snow toggle pill are wired cleanly', () => {
     const root = process.cwd();
     const globalsCss = fs.readFileSync(path.join(root, 'src/app/globals.css'), 'utf8');
     const profileModalSrc = fs.readFileSync(path.join(root, 'src/components/modals/LoginGateModal.tsx'), 'utf8');
@@ -49,7 +49,7 @@ suite('Tier 1 (F89): Consolidated Seasonal Snow & Frosted UI Panels', () => {
 
     expect(globalsCss).toContain('.winter-frost::before');
     expect(globalsCss).toContain('.winter-frost-subtle::after');
-    expect(globalsCss).toContain("html[data-oled='true'] .winter-frost::before");
+    expect(globalsCss.includes('data-oled')).toBe(false);
     expect(profileModalSrc).toContain('Seasonal snow');
     expect(profileModalSrc).toContain('toggleSnow');
     expect(dockSrc).toContain('winter-frost');

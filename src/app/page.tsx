@@ -25,7 +25,6 @@ import { ThemeTransitionOrchestrator } from '@/components/visualizer/ThemeTransi
 import { ThemeBackgroundCover } from '@/components/visualizer/ThemeBackgroundCover';
 import { SeasonalSnow } from '@/components/seasonal/Snowfall';
 import { useLibraryStore } from '@/stores/useLibraryStore';
-import { OledProtocolController } from '@/components/oled/OledProtocolController';
 import { HudActivityController } from '@/components/navigation/HudActivityController';
 import { MomentsDrawer } from '@/components/moments/MomentsDrawer';
 import { MomentHudController } from '@/components/moments/MomentHudController';
@@ -64,9 +63,9 @@ function PlayerHome({ owner }: { owner: string }) {
     initAuth();
     useLibraryStore.getState().initLibrary();
     try {
-      if (localStorage.getItem('gatekeep_oled_protocol_v1') === '1' && !usePlayerStore.getState().isOledProtocol) {
-        usePlayerStore.getState().toggleOledProtocol();
-      }
+      localStorage.removeItem('gatekeep_oled_protocol_v1');
+      document.documentElement.removeAttribute('data-oled');
+      document.documentElement.removeAttribute('data-oled-idle');
       if (localStorage.getItem('gatekeep_seasonal_snow_v1') === '0') {
         usePlayerStore.getState().setIsSnowVisible(false);
       }
@@ -146,7 +145,6 @@ function PlayerHome({ owner }: { owner: string }) {
         </footer>
 
         {/* Background Audio Engine & Modals */}
-        <OledProtocolController />
         <HudActivityController />
         <MomentHudController />
         {canUseTheMoment && (

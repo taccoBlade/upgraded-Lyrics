@@ -21,11 +21,14 @@ export interface FetchLyricsResult {
   plain?: string;
   source: LyricSource;
   isInstrumental?: boolean;
+  durationMs?: number;
+  introOffsetMs?: number;
 }
 
 export interface LyricChoice extends FetchLyricsResult {
   label: string;
   timing: 'Word synced' | 'Line synced' | 'Not synced';
+  studioDurationMs?: number;
 }
 
 export interface LrcResponse {
@@ -443,7 +446,7 @@ export async function fetchFromLrclib(
   durationSeconds?: number,
   onPlainLyrics?: (plain: string) => void,
   callerSignal?: AbortSignal
-): Promise<{ synced: LyricLine[]; plain?: string; instrumental?: boolean } | null> {
+): Promise<{ synced: LyricLine[]; plain?: string; instrumental?: boolean; durationMs?: number } | null> {
   const cleanTitle = cleanTrackTitle(trackName);
   const primaryArtist = cleanArtistName(artistName);
 
@@ -499,6 +502,7 @@ export async function fetchFromLrclib(
         synced: parseLrc(data.syncedLyrics),
         plain: data.plainLyrics,
         instrumental: Boolean(data.instrumental),
+        durationMs: data.duration > 0 ? Math.round(data.duration * 1000) : undefined,
       };
     }
   }
@@ -562,6 +566,7 @@ export async function fetchFromLrclib(
             synced: parseLrc(best.syncedLyrics),
             plain: best.plainLyrics,
             instrumental: Boolean(best.instrumental),
+            durationMs: best.duration > 0 ? Math.round(best.duration * 1000) : undefined,
           };
         }
       }

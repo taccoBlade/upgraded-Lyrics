@@ -142,19 +142,37 @@ function getTrackLyrics(trackId: string): LyricLine[] {
 
 let activeLyricsAbortController: AbortController | null = null;
 
+function shiftLineTimestamps(lines: LyricLine[], shiftMs: number): LyricLine[] {
+  if (!lines.length || !Number.isFinite(shiftMs) || Math.round(shiftMs) === 0) return lines;
+  const delta = Math.round(shiftMs);
+  return lines.map((line) => ({
+    ...line,
+    timeMs: Math.max(0, Math.round(line.timeMs + delta)),
+    ...(line.words?.length
+      ? {
+          words: line.words.map((w) => ({
+            ...w,
+            startMs: Math.max(0, Math.round(w.startMs + delta)),
+            endMs: Math.max(0, Math.round(w.endMs + delta)),
+          })),
+        }
+      : {}),
+  }));
+}
+
 function shiftVaultLyricsForIntro(
   synced: LyricLine[],
   actualDurationMs: number
-): LyricLine[] {
-  if (synced.length === 0 || actualDurationMs <= 0) return synced;
+): { lyrics: LyricLine[]; shiftMs: number } {
+  if (synced.length === 0 || actualDurationMs <= 0) return { lyrics: synced, shiftMs: 0 };
   const lastMs = synced[synced.length - 1].timeMs;
   const estimatedStudioMs = lastMs + 14_000;
   const extraMs = actualDurationMs - estimatedStudioMs;
   if (extraMs >= 4_000 && extraMs <= 75_000) {
     const shiftMs = Math.min(45_000, Math.round(extraMs * 0.65));
-    return synced.map((l) => ({ ...l, timeMs: l.timeMs + shiftMs }));
+    return { lyrics: shiftLineTimestamps(synced, shiftMs), shiftMs };
   }
-  return synced;
+  return { lyrics: synced, shiftMs: 0 };
 }
 
 function triggerDynamicLyricsFetch(trackId: string, title: string, artist: string, durationMs: number) {
@@ -170,11 +188,12 @@ function triggerDynamicLyricsFetch(trackId: string, title: string, artist: strin
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   activeLyricsAbortController = controller;
   const isVault = trackId.startsWith('vault:');
+  const isYouTube = trackId.startsWith('ytmusic:');
   const durationSec = durationMs > 0 && !(isVault && durationMs === 180_000) ? durationMs / 1000 : undefined;
   const runFetch = async () => {
     const primary = await fetchLyrics(title, artist, durationSec, controller?.signal);
-    if (primary || !isVault || durationSec === undefined || controller?.signal.aborted) return primary;
-    // Retry without duration constraint for VAULT music videos whose length differs from studio recordings
+    if (primary || (!isVault && !isYouTube) || durationSec === undefined || controller?.signal.aborted) return primary;
+    // Retry without duration constraint for VAULT or YouTube music videos whose length differs from studio recordings
     return fetchLyrics(title, artist, undefined, controller?.signal);
   };
   void runFetch()
@@ -183,8 +202,12 @@ function triggerDynamicLyricsFetch(trackId: string, title: string, artist: strin
       if (usePlayerStore.getState().currentTrack.id !== trackId) return;
       if (res && res.synced && res.synced.length > 0) {
         const liveDur = usePlayerStore.getState().durationMs || durationMs;
-        const finalLyrics = isVault ? shiftVaultLyricsForIntro(res.synced, liveDur) : res.synced;
-        usePlayerStore.getState().setLyrics(finalLyrics, 'loaded');
+        if (isVault && !res.introOffsetMs) {
+          const shifted = shiftVaultLyricsForIntro(res.synced, liveDur);
+          usePlayerStore.getState().setLyrics(shifted.lyrics, 'loaded', shifted.shiftMs);
+        } else {
+          usePlayerStore.getState().setLyrics(res.synced, 'loaded', res.introOffsetMs ?? 0);
+        }
         return;
       }
       if (res && res.plain) {
@@ -247,6 +270,8 @@ export interface PlayerState {
   currentTrack: CurrentTrack;
   demoTrackIndex: number;
   lyrics: LyricLine[];
+  baseLyrics: LyricLine[];
+  trackLyricShiftMs: number;
   lyricsStatus: LyricsStatus;
   activeLineIndex: number;
   isHiddenWorldsEnabled: boolean;
@@ -299,7 +324,6 @@ export interface PlayerState {
   preferredPlaybackSource: PreferredPlaybackSource;
   visualIntensity: 'low' | 'medium' | 'high';
   isThermalAlbumArtMode: boolean;
-  isOledProtocol: boolean;
   isSnowVisible: boolean;
   isFlowEnabled: boolean;
   flowPreset: DjMixPresetId;
@@ -339,7 +363,10 @@ export interface PlayerState {
   cycleRepeatMode: () => RepeatMode;
   toggleShuffle: () => boolean;
   jumpToQueueIndex: (index: number) => void;
-  setLyrics: (lyrics: LyricLine[], status?: LyricsStatus) => void;
+  setLyrics: (lyrics: LyricLine[], status?: LyricsStatus, initialShiftMs?: number) => void;
+  shiftTrackLyrics: (deltaMs: number) => void;
+  alignLyricLineToCurrentTime: (lineIndex: number) => void;
+  resetTrackLyricShift: () => void;
   setLyricsStatus: (status: LyricsStatus) => void;
   setHiddenWorldsEnabled: (enabled: boolean) => void;
   selectDemoTrack: (index: number) => void;
@@ -360,7 +387,6 @@ export interface PlayerState {
   setPreferredPlaybackSource: (source: PreferredPlaybackSource) => void;
   setVisualIntensity: (intensity: 'low' | 'medium' | 'high') => void;
   toggleThermalAlbumArt: () => void;
-  toggleOledProtocol: () => void;
   setIsSnowVisible: (visible: boolean) => void;
   toggleSnow: () => void;
   setIsFlowEnabled: (enabled: boolean) => void;
@@ -504,6 +530,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   currentTrack: EMPTY_TRACK,
   demoTrackIndex: 0,
   lyrics: [],
+  baseLyrics: [],
+  trackLyricShiftMs: 0,
   lyricsStatus: 'idle',
   activeLineIndex: -1,
   isHiddenWorldsEnabled: true,
@@ -532,7 +560,6 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   preferredPlaybackSource: getInitialPreferredPlaybackSource(),
   visualIntensity: 'medium',
   isThermalAlbumArtMode: true,
-  isOledProtocol: false,
   isSnowVisible: true,
   isFlowEnabled: true,
   flowPreset: 'auto',
@@ -759,6 +786,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       durationMs: track.durationMs || 0,
       currentTimeMs: 0,
       lyrics: trackChanged ? [] : state.lyrics,
+      baseLyrics: trackChanged ? [] : state.baseLyrics,
+      trackLyricShiftMs: trackChanged ? 0 : state.trackLyricShiftMs,
       lyricsStatus: trackChanged ? 'idle' : state.lyricsStatus,
       activeLineIndex: trackChanged ? -1 : state.activeLineIndex,
       seekTarget: null,
@@ -778,6 +807,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       playbackError: null,
       playingPlaylistId: playlistId ?? null,
       lyrics: initialLyrics,
+      baseLyrics: initialLyrics,
+      trackLyricShiftMs: 0,
       lyricsStatus: initialLyrics.length > 0 ? 'loaded' : track.title ? 'loading' : 'unavailable',
       durationMs: track.durationMs,
       currentTimeMs: 0,
@@ -862,6 +893,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         currentTrack: current,
         playbackError: null,
         lyrics: initialLyrics,
+        baseLyrics: initialLyrics,
+        trackLyricShiftMs: 0,
         lyricsStatus: initialLyrics.length > 0 ? 'loaded' : track.title ? 'loading' : 'unavailable',
         durationMs: track.durationMs,
         currentTimeMs: 0,
@@ -881,7 +914,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   setLyricsStatus: (lyricsStatus) => set({ lyricsStatus }),
   setHiddenWorldsEnabled: (isHiddenWorldsEnabled) => set({ isHiddenWorldsEnabled }),
 
-  setLyrics: (lyrics, status) => {
+  setLyrics: (lyrics, status, initialShiftMs = 0) => {
     const cleanedLyrics = (lyrics || [])
       .filter((line) => line && line.text && !isCreditOrMetadataLine(line.text))
       .map((line) => {
@@ -903,10 +936,57 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         };
       })
       .filter((line) => line && line.text && !isCreditOrMetadataLine(line.text));
+    const safeShift = Number.isFinite(initialShiftMs) ? Math.max(-180_000, Math.min(180_000, Math.round(initialShiftMs))) : 0;
+    const baseLyrics = safeShift !== 0 ? shiftLineTimestamps(cleanedLyrics, -safeShift) : cleanedLyrics;
     const { currentTimeMs, syncOffsetMs } = get();
     const newActiveIndex = findActiveLineIndex(cleanedLyrics, currentTimeMs + syncOffsetMs);
     const nextStatus: LyricsStatus = status ?? (cleanedLyrics.length > 0 ? 'loaded' : 'unavailable');
-    set({ lyrics: cleanedLyrics, activeLineIndex: newActiveIndex, lyricsStatus: nextStatus });
+    set({
+      lyrics: cleanedLyrics,
+      baseLyrics,
+      trackLyricShiftMs: safeShift,
+      activeLineIndex: newActiveIndex,
+      lyricsStatus: nextStatus,
+    });
+  },
+
+  shiftTrackLyrics: (deltaMs: number) => {
+    const { baseLyrics, lyrics, trackLyricShiftMs, currentTimeMs, syncOffsetMs } = get();
+    const origin = baseLyrics.length ? baseLyrics : lyrics;
+    if (!origin.length || !Number.isFinite(deltaMs)) return;
+    const nextShift = Math.max(-180_000, Math.min(180_000, Math.round(trackLyricShiftMs + deltaMs)));
+    const shifted = shiftLineTimestamps(origin, nextShift);
+    set({
+      baseLyrics: origin,
+      lyrics: shifted,
+      trackLyricShiftMs: nextShift,
+      activeLineIndex: findActiveLineIndex(shifted, currentTimeMs + syncOffsetMs),
+    });
+  },
+
+  alignLyricLineToCurrentTime: (lineIndex: number) => {
+    const { baseLyrics, lyrics, currentTimeMs, syncOffsetMs } = get();
+    const origin = baseLyrics.length ? baseLyrics : lyrics;
+    if (!origin.length || lineIndex < 0 || lineIndex >= origin.length) return;
+    const nextShift = Math.max(-180_000, Math.min(180_000, Math.round(currentTimeMs - origin[lineIndex].timeMs)));
+    const shifted = shiftLineTimestamps(origin, nextShift);
+    set({
+      baseLyrics: origin,
+      lyrics: shifted,
+      trackLyricShiftMs: nextShift,
+      activeLineIndex: findActiveLineIndex(shifted, currentTimeMs + syncOffsetMs),
+    });
+  },
+
+  resetTrackLyricShift: () => {
+    const { baseLyrics, lyrics, currentTimeMs, syncOffsetMs } = get();
+    const origin = baseLyrics.length ? baseLyrics : lyrics;
+    if (!origin.length) return;
+    set({
+      lyrics: origin,
+      trackLyricShiftMs: 0,
+      activeLineIndex: findActiveLineIndex(origin, currentTimeMs + syncOffsetMs),
+    });
   },
 
   selectDemoTrack: (index: number) => {
@@ -924,6 +1004,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       currentTrack: track,
       playbackError: null,
       lyrics: demo.lyrics,
+      baseLyrics: demo.lyrics,
+      trackLyricShiftMs: 0,
       lyricsStatus: demo.lyrics.length > 0 ? 'loaded' : demo.title ? 'loading' : 'unavailable',
       durationMs: demo.durationMs,
       currentTimeMs: 0,
@@ -947,6 +1029,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       currentTrack: current,
       playbackError: null,
       lyrics: track.lyrics,
+      baseLyrics: track.lyrics,
+      trackLyricShiftMs: 0,
       lyricsStatus: track.lyrics.length > 0 ? 'loaded' : track.title ? 'loading' : 'unavailable',
       durationMs: track.durationMs,
       currentTimeMs: 0,
@@ -977,6 +1061,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         currentTrack: current,
         playbackError: null,
         lyrics: initialLyrics,
+        baseLyrics: initialLyrics,
+        trackLyricShiftMs: 0,
         lyricsStatus: initialLyrics.length > 0 ? 'loaded' : qTrack.title ? 'loading' : 'unavailable',
         durationMs: qTrack.durationMs,
         currentTimeMs: nextTimeMs,
@@ -1024,6 +1110,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         currentTrack: current,
         playbackError: null,
         lyrics: initialLyrics,
+        baseLyrics: initialLyrics,
+        trackLyricShiftMs: 0,
         lyricsStatus: initialLyrics.length > 0 ? 'loaded' : qTrack.title ? 'loading' : 'unavailable',
         durationMs: qTrack.durationMs,
         currentTimeMs: 0,
@@ -1116,16 +1204,6 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   },
   setVisualIntensity: (visualIntensity) => set({ visualIntensity }),
   toggleThermalAlbumArt: () => set((state) => ({ isThermalAlbumArtMode: !state.isThermalAlbumArtMode })),
-  toggleOledProtocol: () =>
-    set((state) => {
-      const next = !state.isOledProtocol;
-      if (typeof window !== 'undefined') {
-        try {
-          localStorage.setItem('gatekeep_oled_protocol_v1', next ? '1' : '0');
-        } catch {}
-      }
-      return { isOledProtocol: next };
-    }),
   setIsSnowVisible: (isSnowVisible) => {
     if (typeof window !== 'undefined') {
       try {
