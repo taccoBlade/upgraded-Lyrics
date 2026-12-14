@@ -162,7 +162,7 @@ export function YouTubeEmbedPlayer({ videoId }: { videoId: string }) {
       mount.replaceChildren();
     };
   }, [videoId, attempt]);
-  return <aside aria-hidden="true" inert className="fixed top-0 left-0 -z-50 pointer-events-none opacity-0 w-[200px] h-[200px] overflow-hidden [clip-path:inset(100%)] [&_iframe]:pointer-events-none">
+  return <aside aria-hidden="true" inert style={{ position: 'fixed', left: '-9999px', top: '0px', width: '200px', height: '200px', opacity: 0, pointerEvents: 'none', overflow: 'hidden', zIndex: -50 }} className="[&_iframe]:pointer-events-none">
     <div ref={host} className="h-full w-full" />
   </aside>;
 }
