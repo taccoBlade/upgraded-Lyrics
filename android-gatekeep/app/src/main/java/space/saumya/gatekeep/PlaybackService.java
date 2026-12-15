@@ -12,9 +12,11 @@ import android.media.session.PlaybackState;
 import android.os.IBinder;
 
 public final class PlaybackService extends Service {
-    static final String ACTION_PAUSE_WEB = "space.saumya.gatekeep.PAUSE_WEB";
+    static final String ACTION_CONTROL = "space.saumya.gatekeep.CONTROL";
     static final String CONTROL_PERMISSION = "space.saumya.gatekeep.CONTROL_PLAYBACK";
-    private static final String ACTION_PAUSE = "space.saumya.gatekeep.PAUSE";
+    static boolean running;
+    private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable expire = this::stopSelf;
     private static final String CHANNEL = "gatekeep-playback";
 
     private MediaSession session;
@@ -30,17 +32,29 @@ public final class PlaybackService extends Service {
         session = new MediaSession(this, "Gatekeep");
         session.setSessionActivity(openPlayer);
         session.setCallback(new MediaSession.Callback() {
-            @Override public void onPause() { pause(); }
-            @Override public void onStop() { pause(); }
+            @Override public void onPause() { control("pause"); }
+            @Override public void onPlay() { control("play"); }
+            @Override public void onSkipToNext() { control("next"); }
+            @Override public void onSkipToPrevious() { control("previous"); }
+            @Override public void onStop() { control("pause"); }
         });
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent == null || ACTION_PAUSE.equals(intent.getAction())) {
-            pause();
+        if (intent == null) {
+            stopSelf();
             return START_NOT_STICKY;
         }
+        if (intent.hasExtra("control")) {
+            control(intent.getStringExtra("control"));
+            if (!running) stopSelf();
+            return START_NOT_STICKY;
+        }
+        running = true;
+        boolean playing = intent.getBooleanExtra("playing", true);
+        handler.removeCallbacks(expire);
+        if (!playing) handler.postDelayed(expire, 300_000);
         String title = intent.getStringExtra("title");
         String artist = intent.getStringExtra("artist");
         session.setMetadata(new MediaMetadata.Builder()
@@ -48,35 +62,46 @@ public final class PlaybackService extends Service {
                 .putString(MediaMetadata.METADATA_KEY_ARTIST, artist)
                 .build());
         session.setPlaybackState(new PlaybackState.Builder()
-                .setActions(PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_STOP)
-                .setState(PlaybackState.STATE_PLAYING, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1)
+                .setActions(PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PLAY_PAUSE
+                        | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_STOP)
+                .setState(playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
+                        PlaybackState.PLAYBACK_POSITION_UNKNOWN, playing ? 1f : 0f)
                 .build());
         session.setActive(true);
 
-        PendingIntent pause = PendingIntent.getService(this, 1,
-                new Intent(this, PlaybackService.class).setAction(ACTION_PAUSE), PendingIntent.FLAG_IMMUTABLE);
         Notification notification = new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_media_play)
                 .setContentTitle(title)
                 .setContentText(artist)
                 .setContentIntent(openPlayer)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
-                .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_pause, "Pause", pause).build())
-                .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0))
+                .addAction(action(android.R.drawable.ic_media_previous, "Previous", "previous", 1))
+                .addAction(playing ? action(android.R.drawable.ic_media_pause, "Pause", "pause", 2)
+                        : action(android.R.drawable.ic_media_play, "Play", "play", 3))
+                .addAction(action(android.R.drawable.ic_media_next, "Next", "next", 4))
+                .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0, 1, 2))
                 .build();
         startForeground(1, notification);
         return START_NOT_STICKY;
     }
 
-    private void pause() {
-        sendBroadcast(new Intent(ACTION_PAUSE_WEB).setPackage(getPackageName()), CONTROL_PERMISSION);
-        stopSelf();
+    private Notification.Action action(int icon, String label, String command, int id) {
+        Intent intent = new Intent(this, PlaybackService.class).putExtra("control", command);
+        return new Notification.Action.Builder(icon, label,
+                PendingIntent.getService(this, id, intent, PendingIntent.FLAG_IMMUTABLE)).build();
+    }
+
+    private void control(String command) {
+        sendBroadcast(new Intent(ACTION_CONTROL).setPackage(getPackageName())
+                .putExtra("control", command), CONTROL_PERMISSION);
     }
 
     @Override public IBinder onBind(Intent intent) { return null; }
 
     @Override
     public void onDestroy() {
+        running = false;
+        handler.removeCallbacks(expire);
         session.release();
         super.onDestroy();
     }

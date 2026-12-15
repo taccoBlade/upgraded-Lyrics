@@ -34,17 +34,22 @@ public final class GatekeepActivity extends Activity {
 
     private WebView player;
     private SharedPreferences signIn;
-    private boolean pauseReceiverRegistered;
-    private final BroadcastReceiver pauseReceiver = new BroadcastReceiver() {
+    private boolean controlReceiverRegistered;
+    private final BroadcastReceiver controlReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
             String url = player == null ? null : player.getUrl();
             if (url != null && isGatekeep(Uri.parse(url))) {
-                player.evaluateJavascript("window.dispatchEvent(new Event('gatekeep-android-pause'))", null);
+                String action = intent.getStringExtra("control");
+                if (action != null && action.matches("play|pause|next|previous")) {
+                    player.evaluateJavascript("window.dispatchEvent(new Event('gatekeep-android-" + action + "'))", null);
+                }
             }
         }
     };
 
+    // Before API 33 the receiver is protected by the app's signature permission.
+    @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag")
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -61,7 +66,7 @@ public final class GatekeepActivity extends Activity {
         }
 
         player = new WebView(this);
-        player.setBackgroundColor(Color.BLACK);
+        player.setBackgroundColor(Color.rgb(8, 8, 8));
         WebSettings settings = player.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -81,7 +86,17 @@ public final class GatekeepActivity extends Activity {
                 });
         WebViewCompat.addDocumentStartJavaScript(player, EmbedVisibility.SCRIPT,
                 Collections.singleton("https://www.youtube.com"));
+        player.setAlpha(0f);
         player.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageCommitVisible(WebView view, String url) {
+                view.animate().alpha(1f).setDuration(280).start();
+            }
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                if (view.getAlpha() == 0f) view.setAlpha(1f);
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
@@ -91,10 +106,10 @@ public final class GatekeepActivity extends Activity {
             }
         });
 
-        IntentFilter pauseFilter = new IntentFilter(PlaybackService.ACTION_PAUSE_WEB);
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(pauseReceiver, pauseFilter, Context.RECEIVER_NOT_EXPORTED);
-        else registerReceiver(pauseReceiver, pauseFilter, PlaybackService.CONTROL_PERMISSION, null);
-        pauseReceiverRegistered = true;
+        IntentFilter controlFilter = new IntentFilter(PlaybackService.ACTION_CONTROL);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(controlReceiver, controlFilter, Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(controlReceiver, controlFilter, PlaybackService.CONTROL_PERMISSION, null);
+        controlReceiverRegistered = true;
         setContentView(player);
         if (!finishSignIn(getIntent()) && (savedInstanceState == null || player.restoreState(savedInstanceState) == null)) {
             player.loadUrl(ORIGIN);
@@ -111,10 +126,12 @@ public final class GatekeepActivity extends Activity {
         try {
             JSONObject state = new JSONObject(message);
             Intent service = new Intent(this, PlaybackService.class);
-            if (!state.optBoolean("playing")) {
+            boolean playing = state.optBoolean("playing");
+            if (!playing && !(state.optBoolean("active") && PlaybackService.running)) {
                 stopService(service);
                 return;
             }
+            service.putExtra("playing", playing);
             service.putExtra("title", state.optString("title", "Gatekeep"));
             service.putExtra("artist", state.optString("artist"));
             startForegroundService(service);
@@ -191,7 +208,7 @@ public final class GatekeepActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        if (pauseReceiverRegistered) unregisterReceiver(pauseReceiver);
+        if (controlReceiverRegistered) unregisterReceiver(controlReceiver);
         stopService(new Intent(this, PlaybackService.class));
         if (player != null) {
             setContentView(new android.widget.FrameLayout(this));

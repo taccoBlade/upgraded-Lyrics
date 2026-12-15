@@ -19,6 +19,7 @@ export function MediaSessionSync() {
     const bridge = (window as Window & { GatekeepAndroidPlayback?: { postMessage(message: string): void } })
       .GatekeepAndroidPlayback;
     bridge?.postMessage(JSON.stringify({
+      active: mode === 'demo' && Boolean(currentTrack.title),
       playing: mode === 'demo' && isPlaying && Boolean(currentTrack.title),
       title: currentTrack.title,
       artist: currentTrack.artist,
@@ -102,6 +103,12 @@ export function MediaSessionSync() {
     const manager = new MediaSessionManager();
     managerRef.current = manager;
     const pause = registerActionHandlers(manager);
+    const play = () => usePlayerStore.getState().setIsPlaying(true);
+    const next = () => usePlayerStore.getState().nextTrack();
+    const previous = () => usePlayerStore.getState().prevTrack();
+    window.addEventListener('gatekeep-android-play', play);
+    window.addEventListener('gatekeep-android-next', next);
+    window.addEventListener('gatekeep-android-previous', previous);
     window.addEventListener('gatekeep-android-pause', pause);
 
     const onVisibility = () => {
@@ -114,6 +121,9 @@ export function MediaSessionSync() {
     document.addEventListener('visibilitychange', onVisibility);
 
     return () => {
+      window.removeEventListener('gatekeep-android-play', play);
+      window.removeEventListener('gatekeep-android-next', next);
+      window.removeEventListener('gatekeep-android-previous', previous);
       window.removeEventListener('gatekeep-android-pause', pause);
       window.removeEventListener('gatekeep-mediasession-reclaim', onVisibility);
       window.removeEventListener('focus', onVisibility);

@@ -9,7 +9,7 @@
         android:allowBackup="false"
         android:icon="@drawable/gatekeep"
         android:label="Gatekeep"
-        android:theme="@android:style/Theme.Material.NoActionBar"
+        android:theme="@style/Theme.Gatekeep"
         android:usesCleartextTraffic="false">
         <service android:name=".PlaybackService"
             android:exported="false"
