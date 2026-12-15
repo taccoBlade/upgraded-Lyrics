@@ -47,11 +47,24 @@ interface BackgroundMeteor {
   opacity: number;
 }
 
+interface StarMote {
+  active: boolean;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  life: number;
+  maxLife: number;
+  isGold: boolean;
+}
+
 interface ExitingConstellation {
   nodes: StarNode[];
   words: LyricWord[];
   edges: ReturnType<typeof buildConstellationEdges>;
   exitStartTime: number;
+  motesSpawned?: boolean;
 }
 
 interface ConstellationCanvasProps {
@@ -156,6 +169,33 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
       twinkleSpeed: 0.8 + Math.random() * 1.8,
       phase: Math.random() * Math.PI * 2,
     }));
+
+    // Pre-allocated zero-GC star-dissolution particle pool (lyric dispersion + FLOW cover dissolve)
+    const starMotes: StarMote[] = Array.from({ length: 220 }, () => ({
+      active: false,
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      size: 1.5,
+      life: 0,
+      maxLife: 1,
+      isGold: false,
+    }));
+    let moteCursor = 0;
+    const spawnStarMote = (x: number, y: number, vx: number, vy: number, size: number, maxLife: number, isGold: boolean) => {
+      const m = starMotes[moteCursor];
+      moteCursor = (moteCursor + 1) % starMotes.length;
+      m.active = true;
+      m.x = x;
+      m.y = y;
+      m.vx = vx;
+      m.vy = vy;
+      m.size = size;
+      m.life = 0;
+      m.maxLife = maxLife;
+      m.isGold = isGold;
+    };
 
     // Occasional delicate background meteors & font/width memo cache
     let activeMeteor: BackgroundMeteor | null = null;
@@ -606,7 +646,7 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
       ctx.clearRect(0, 0, width, height);
 
       // Subtle inward pull on drop tension / FLOW vanishing convergence
-      const flowWarp = flowFrame.isActive && !isReduced ? Math.sin(flowFrame.blend * Math.PI) * 0.14 * flowFrame.intensityScalar : 0;
+      const flowWarp = flowFrame.isActive && !isReduced && flowFrame.phase === 'blending' ? Math.sin(flowFrame.blend * Math.PI) * 0.14 * flowFrame.intensityScalar : 0;
       const flowConverge = flowFrame.isActive && !isReduced ? flowFrame.depart * 0.035 : 0;
       if (dropTension > 0.01 || dropRelease > 0.01 || outroProgress > 0.01 || flowWarp > 0.005 || flowConverge > 0.002) {
         const zoom = 1 - outroProgress * 0.36 - dropTension * 0.04 + dropRelease * 0.035 - flowConverge + flowWarp;
@@ -615,18 +655,20 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
         ctx.translate(-width * 0.5, -height * 0.5);
       }
 
-      // 1. Ambient Deep Space Twinkling Starfield (fast fillRect sprites, pauses drift when paused)
+      // 1. Ambient Deep Space Twinkling Starfield + Astronomical FLOW Sidereal Streaks
+      const blendCurve = flowFrame.isActive && !isReduced && flowFrame.phase === 'blending' ? Math.sin(flowFrame.blend * Math.PI) : 0;
+      const radialDrift = flowFrame.isActive && !isReduced && isPlayingNow ? flowFrame.depart * 0.0005 + blendCurve * 0.0026 : 0;
       ctx.fillStyle = currentPalette.starInactive;
-      const radialDrift = flowFrame.isActive && !isReduced && isPlayingNow ? flowFrame.depart * 0.0005 + Math.sin(flowFrame.blend * Math.PI) * 0.0024 : 0;
       for (let i = 0; i < stars.length; i++) {
         const s = stars[i];
+        const dx = s.x - 0.5;
+        const dy = s.y - 0.5;
         if (!isReduced && isPlayingNow) {
           if (radialDrift > 0.0001) {
             const sign = flowFrame.variantIndex === 2 ? -1 : 1;
-            const dx = s.x - 0.5;
-            const dy = s.y - 0.5;
-            s.x = (s.x + (s.vx * dt * 1000) + dx * radialDrift * sign * (flowFrame.phase === 'departing' ? -0.45 : 1) + 1) % 1;
-            s.y = (s.y + (s.vy * dt * 1000) + dy * radialDrift * sign * (flowFrame.phase === 'departing' ? -0.45 : 1) + 1) % 1;
+            const mul = flowFrame.phase === 'departing' ? -0.45 : 1;
+            s.x = (s.x + (s.vx * dt * 1000) + dx * radialDrift * sign * mul + 1) % 1;
+            s.y = (s.y + (s.vy * dt * 1000) + dy * radialDrift * sign * mul + 1) % 1;
           } else {
             s.x = (s.x + s.vx * dt * 1000 + 1) % 1;
             s.y = (s.y + s.vy * dt * 1000 + 1) % 1;
@@ -635,9 +677,62 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
         const px = s.x * width;
         const py = s.y * height;
         const twinkle = isReduced || !isPlayingNow ? 0.85 : 0.6 + 0.4 * Math.sin(now * 0.0012 * s.twinkleSpeed + s.phase);
-        const d = s.size * 1.8 * (1 + Math.sin(flowFrame.blend * Math.PI) * 0.25);
-        ctx.globalAlpha = Math.min(1, s.baseOpacity * twinkle * (1 - flowFrame.depart * 0.1 + Math.sin(flowFrame.blend * Math.PI) * 0.28));
-        ctx.fillRect(px - d * 0.5, py - d * 0.5, d, d);
+        const d = s.size * 1.8 * (1 + blendCurve * 0.35);
+        const alpha = Math.min(1, s.baseOpacity * twinkle * (1 - flowFrame.depart * 0.08 + blendCurve * 0.42));
+        ctx.globalAlpha = alpha;
+        if (blendCurve > 0.14 && !isReduced) {
+          const streak = (4 + blendCurve * 16) * (0.4 + s.size * 0.5);
+          const dist = Math.hypot(dx, dy) || 1;
+          const sx = (dx / dist) * streak;
+          const sy = (dy / dist) * streak;
+          ctx.strokeStyle = i % 4 === 0 ? currentPalette.starActive : '#FFFFFF';
+          ctx.lineWidth = Math.max(0.8, s.size * 0.85);
+          ctx.beginPath();
+          ctx.moveTo(px, py);
+          ctx.lineTo(px - sx, py - sy);
+          ctx.stroke();
+        } else {
+          ctx.fillRect(px - d * 0.5, py - d * 0.5, d, d);
+        }
+      }
+
+      // Emit astronomical cover/lyrics starlight motes smoothly during ACT I-II FLOW blend
+      if (!isReduced && isPlayingNow && flowFrame.isActive && (flowFrame.phase === 'departing' || flowFrame.phase === 'blending')) {
+        const emitChance = flowFrame.phase === 'blending' ? 0.85 : 0.35;
+        if (Math.random() < emitChance) {
+          const spreadR = Math.min(width, height) * 0.28;
+          const ang = Math.random() * Math.PI * 2;
+          const rad = Math.sqrt(Math.random()) * spreadR;
+          const mx = width * 0.5 + Math.cos(ang) * rad;
+          const my = height * 0.5 + Math.sin(ang) * rad;
+          const tangX = -Math.sin(ang) * 28 + Math.cos(ang) * 18;
+          const tangY = Math.cos(ang) * 28 + Math.sin(ang) * 18 - 14;
+          spawnStarMote(mx, my, tangX, tangY, 1.4 + Math.random() * 2.2, 1.1 + Math.random() * 1.1, Math.random() < 0.6);
+        }
+      }
+
+      // Advance and draw dissolving starlight motes
+      if (!isReduced) {
+        for (let i = 0; i < starMotes.length; i++) {
+          const m = starMotes[i];
+          if (!m.active) continue;
+          if (isPlayingNow) {
+            m.life += dt;
+            if (m.life >= m.maxLife) {
+              m.active = false;
+              continue;
+            }
+            m.x += m.vx * dt;
+            m.y += m.vy * dt;
+            m.vx *= 0.992;
+            m.vy -= 4 * dt;
+          }
+          const t = m.life / m.maxLife;
+          const fade = t < 0.15 ? t / 0.15 : 1 - (t - 0.15) / 0.85;
+          ctx.fillStyle = m.isGold ? currentPalette.starActive : '#FFFFFF';
+          ctx.globalAlpha = Math.max(0, fade * 0.85);
+          ctx.fillRect(m.x - m.size * 0.5, m.y - m.size * 0.5, m.size, m.size);
+        }
       }
 
       // STELLAR Hidden World Cartography during gaps / instrumental / no timed lyrics
@@ -724,22 +819,46 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
       const enterElapsed = now - enterStartTimeRef.current;
       const enterAlpha = Math.min(1.0, enterElapsed / 280) * Math.max(0, 1 - outroProgress * 0.92);
 
-      // 2. Render Exiting Constellation (Smooth 300ms Dissolve)
+      // 2. Render Exiting Constellation (780ms Particle Starlight Dispersion)
       const exiting = exitingConstellationRef.current;
       if (exiting) {
         const elapsedExit = now - exiting.exitStartTime;
-        const exitProgress = Math.min(1.0, elapsedExit / 300);
-        const exitAlpha = Math.max(0.0, 1.0 - exitProgress);
+        const exitProgress = Math.min(1.0, elapsedExit / 780);
+        const exitAlpha = Math.max(0.0, 1.0 - exitProgress * exitProgress);
+
+        // Emit glowing star motes directly along each exiting lyric word once at handover
+        if (!exiting.motesSpawned && !isReduced) {
+          exiting.motesSpawned = true;
+          for (let i = 0; i < exiting.nodes.length; i++) {
+            const en = exiting.nodes[i];
+            const wordStr = cleanWordPunctuation(exiting.words[i]?.text || '');
+            const motesPerWord = Math.min(10, Math.max(4, wordStr.length));
+            for (let k = 0; k < motesPerWord; k++) {
+              const spreadX = (k / Math.max(1, motesPerWord - 1) - 0.5) * Math.max(24, wordStr.length * 7);
+              const ang = Math.atan2(en.y - height * 0.5, en.x - width * 0.5) + (Math.random() - 0.5) * 0.9;
+              const spd = 16 + Math.random() * 44;
+              spawnStarMote(
+                en.x + spreadX,
+                en.y + 18 + (Math.random() - 0.5) * 8,
+                Math.cos(ang) * spd,
+                Math.sin(ang) * spd - 14,
+                1.4 + Math.random() * 2.1,
+                0.85 + Math.random() * 0.75,
+                Math.random() < 0.55
+              );
+            }
+          }
+        }
 
         if (exitAlpha > 0.01) {
           ctx.save();
-          // Connect existing constellation lines
+          // Connect existing constellation lines fading cleanly into stardust
           for (const edge of exiting.edges) {
             const n1 = exiting.nodes[edge.fromIndex];
             const n2 = exiting.nodes[edge.toIndex];
             if (n1 && n2) {
               ctx.strokeStyle = currentPalette.starActive;
-              ctx.lineWidth = 1.8;
+              ctx.lineWidth = 1.6 * (1 - exitProgress * 0.5);
               ctx.globalAlpha = 0.35 * exitAlpha;
               ctx.beginPath();
               ctx.moveTo(n1.x, n1.y);
@@ -748,19 +867,20 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
             }
           }
 
-          // Stars & faded words
+          // Stars & dissolving floating words releasing into starlight
           for (let i = 0; i < exiting.nodes.length; i++) {
             const en = exiting.nodes[i];
             const ew = exiting.words[i];
-            drawCelestialStar(ctx, en.x, en.y, en.size * 1.3, currentPalette.starActive, false, 0.55 * exitAlpha, 0);
+            const driftY = -14 * exitProgress * exitProgress;
+            drawCelestialStar(ctx, en.x, en.y + driftY * 0.5, en.size * (1.3 - exitProgress * 0.4), currentPalette.starActive, false, 0.55 * exitAlpha, 0);
 
             if (ew && ew.text) {
               const ewText = cleanWordPunctuation(ew.text);
               ctx.font = getCachedFont(ewText, isMobile ? 14 : 18, 500);
               ctx.fillStyle = '#FFFFFF';
-              ctx.globalAlpha = 0.30 * exitAlpha;
+              ctx.globalAlpha = 0.34 * exitAlpha;
               ctx.textAlign = 'center';
-              ctx.fillText(ewText, en.x, en.y + 22);
+              ctx.fillText(ewText, en.x, en.y + 22 + driftY);
             }
           }
           ctx.restore();

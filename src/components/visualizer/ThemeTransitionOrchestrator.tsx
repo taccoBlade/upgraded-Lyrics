@@ -423,11 +423,11 @@ export function ThemeTransitionOrchestrator({ children }: ThemeTransitionOrchest
         return;
       }
 
-      // Manual Skip or Direct Select -> theme-native crisp short transition (distinct from full FLOW)
+      // Manual Skip or Direct Select -> fluid multi-layer overlap (never an abrupt instant cut)
       const kind: FlowTransitionKind = lastTransitionKind === 'manual_skip' ? 'manual_skip' : 'flow_mix';
-      const totalMs = prefersReducedMotion ? 240 : currentSpec.manualSkipMs;
-      const blendDurMs = Math.round(totalMs * 0.44);
-      const arriveDurMs = Math.max(160, totalMs - blendDurMs);
+      const totalMs = prefersReducedMotion ? 260 : currentSpec.manualSkipMs;
+      const blendDurMs = Math.round(totalMs * 0.62);
+      const arriveDurMs = Math.max(320, totalMs - blendDurMs);
 
       pickNextVariant(displayedMode, currentTrack.id);
       activeSkipRef.current = {
@@ -442,7 +442,7 @@ export function ThemeTransitionOrchestrator({ children }: ThemeTransitionOrchest
       };
       setFlowKind(kind);
       setFlowIntensity('cinematic');
-      setFlowIntensityScalar(0.85);
+      setFlowIntensityScalar(0.92);
       setFlowPhase('blending');
       setPhase('exit');
       setTransitionCounter((c) => c + 1);
@@ -500,7 +500,7 @@ export function ThemeTransitionOrchestrator({ children }: ThemeTransitionOrchest
           rawDepart = 1;
         } else {
           rawArrive = clamp01(sk.elapsedMs / Math.max(1, sk.arriveDurMs));
-          rawBlend = 1 - rawArrive;
+          rawBlend = 1;
         }
         durMs = sk.blendDurMs + sk.arriveDurMs;
         outArt = sk.outgoingTrack.albumArt || outArt;
@@ -511,6 +511,7 @@ export function ThemeTransitionOrchestrator({ children }: ThemeTransitionOrchest
         const arr = arrivalStateRef.current;
         if (dtMs > 0) arr.elapsedMs += dtMs;
         rawArrive = clamp01(arr.elapsedMs / Math.max(1, arr.durMs));
+        rawBlend = 1;
         outPhase = rawArrive >= 1 ? 'idle' : 'arriving';
         if (rawArrive >= 1) {
           arr.active = false;

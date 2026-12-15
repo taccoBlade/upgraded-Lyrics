@@ -17,18 +17,27 @@ export interface FlowLyricBridgeProps {
   outgoingLyrics: LyricLine[];
 }
 
+const FOUR_CORE_MODES = new Set<VisualizerMode>([
+  'constellation',
+  'type-garden',
+  'void',
+  'unsent',
+]);
+
 /**
- * Transition-Aware Dual-Track Lyric Layer (ACT I–III).
- * Evaluates incoming track synced timestamps independently without mutating SyncCore or fabricating text,
- * preventing heavy colliding text walls while giving each theme's incoming vocal phrase its native signature.
+ * Theme-Native Transition Lyric Layer for STELLAR, FLORA, VOID, and UNSENT.
+ * Evaluates incoming synced lines independently without altering SyncCore or inventing text,
+ * rendering bare editorial theme typography (or native message bubble strictly in UNSENT).
  */
 export function FlowLyricBridge({ mode, outgoingLyrics }: FlowLyricBridgeProps) {
   const { flowVisual, incomingLyrics } = useThemeTransition();
   const prefersReducedMotion = useReducedMotion() ?? false;
   const spec = getThemeFlowDirector(mode);
   const [arb, setArb] = useState<FlowLyricArbitration | null>(null);
+  const isCore = FOUR_CORE_MODES.has(mode);
 
   useEffect(() => {
+    if (!isCore) return;
     let lastKey = '';
     return subscribeFlowVisualFrame((frame) => {
       if (frame.phase !== 'blending' && frame.phase !== 'departing') {
@@ -57,14 +66,15 @@ export function FlowLyricBridge({ mode, outgoingLyrics }: FlowLyricBridgeProps) 
         setArb(resolved);
       }
     });
-  }, [incomingLyrics, outgoingLyrics]);
+  }, [incomingLyrics, isCore, outgoingLyrics]);
+
+  if (!isCore) return null;
 
   const phase = flowVisual.phase;
   if (phase !== 'departing' && phase !== 'blending') {
     return null;
   }
 
-  // Only render secondary/incoming bridge layer during active transition when incoming lyrics are genuinely due
   const incomingLineToShow =
     phase === 'blending' && arb
       ? arb.primarySource === 'incoming'
@@ -75,62 +85,59 @@ export function FlowLyricBridge({ mode, outgoingLyrics }: FlowLyricBridgeProps) 
       : null;
 
   const isPrimaryTakeover = arb?.primarySource === 'incoming';
-  const showIncomingTitleWhisper =
-    phase === 'blending' && !incomingLineToShow && Boolean(flowVisual.incomingTitle) && flowVisual.blendProgress >= 0.42;
-
-  if (!incomingLineToShow && !showIncomingTitleWhisper) {
+  if (!incomingLineToShow) {
     return null;
   }
 
-  const accent = spec.accentColor;
-  const fontClass =
+  // Native per-theme typography with zero pill-chrome outside UNSENT's message motif
+  if (mode === 'unsent') {
+    return (
+      <div
+        aria-live="off"
+        className="pointer-events-none fixed inset-x-4 sm:inset-x-10 bottom-32 sm:bottom-36 z-20 flex justify-center"
+      >
+        <div
+          className={`max-w-lg px-4 py-2 rounded-2xl bg-[#0B63F6]/20 border border-[#2B7FFF]/35 backdrop-blur-md text-white/95 text-sm sm:text-base transition-all ${
+            prefersReducedMotion ? 'duration-150' : 'duration-500'
+          }`}
+        >
+          <MultilingualText text={incomingLineToShow.text} />
+        </div>
+      </div>
+    );
+  }
+
+  const typoClass =
     mode === 'type-garden'
-      ? 'font-serif italic'
+      ? 'font-serif italic text-[#F5F2EE]'
       : mode === 'void'
-        ? 'font-serif uppercase tracking-[0.2em]'
-        : mode === 'js-terminal'
-          ? 'font-mono'
-          : mode === 'swiss-editorial'
-            ? 'font-sans uppercase tracking-tight'
-            : mode === 'xerox-89'
-              ? 'font-mono tracking-wide'
-              : 'font-sans';
+        ? 'font-serif uppercase tracking-[0.26em] text-neutral-100'
+        : 'font-sans tracking-wide text-[#FFF8E7]';
 
   return (
     <div
       aria-live="off"
-      className="pointer-events-none fixed inset-x-4 sm:inset-x-10 bottom-32 sm:bottom-36 z-20 flex flex-col items-center justify-end text-center"
+      className="pointer-events-none fixed inset-x-6 sm:inset-x-14 bottom-28 sm:bottom-36 z-20 flex flex-col items-center justify-end text-center"
     >
-      {incomingLineToShow ? (
-        <div
-          className={`max-w-2xl px-4 py-2 rounded-full backdrop-blur-md border border-white/10 shadow-2xl transition-all ${
-            prefersReducedMotion ? 'duration-150' : 'duration-500'
-          } ${fontClass} ${
-            isPrimaryTakeover ? 'bg-black/75 text-white text-base sm:text-xl' : 'bg-black/55 text-white/80 text-xs sm:text-sm'
-          }`}
-          style={{
-            borderColor: `${accent}40`,
-            boxShadow: mode === 'void' ? 'none' : `0 8px 32px ${accent}20`,
-          }}
-        >
-          <span
-            className="inline-block w-1.5 h-1.5 rounded-full mr-2 align-middle"
-            style={{ backgroundColor: accent }}
-          />
-          <MultilingualText text={incomingLineToShow.text} />
-        </div>
-      ) : showIncomingTitleWhisper ? (
-        <div
-          className={`px-3 py-1 rounded-full bg-black/50 backdrop-blur-sm border border-white/10 text-[10px] sm:text-xs text-white/75 tracking-wider transition-opacity ${
-            prefersReducedMotion ? 'duration-150' : 'duration-500'
-          } ${fontClass}`}
-          style={{ borderColor: `${accent}30` }}
-        >
-          <span className="opacity-65 mr-1.5">{spec.displayName}</span>
-          <span className="font-medium text-white/90">{flowVisual.incomingTitle}</span>
-          {flowVisual.incomingArtist && <span className="opacity-60"> · {flowVisual.incomingArtist}</span>}
-        </div>
-      ) : null}
+      <p
+        className={`max-w-3xl transition-all ${
+          prefersReducedMotion ? 'duration-150' : 'duration-700'
+        } ${typoClass} ${
+          isPrimaryTakeover
+            ? 'text-xl sm:text-3xl opacity-95'
+            : 'text-sm sm:text-lg opacity-70'
+        }`}
+        style={{
+          textShadow:
+            mode === 'constellation'
+              ? `0 0 24px ${spec.accentColor}66, 0 2px 12px rgba(0,0,0,0.9)`
+              : mode === 'type-garden'
+                ? '0 2px 16px rgba(133,9,16,0.5), 0 2px 10px rgba(0,0,0,0.95)'
+                : '0 2px 12px rgba(0,0,0,0.95)',
+        }}
+      >
+        <MultilingualText text={incomingLineToShow.text} />
+      </p>
     </div>
   );
 }

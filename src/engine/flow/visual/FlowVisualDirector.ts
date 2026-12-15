@@ -110,13 +110,13 @@ export function evaluateVisualEnvelope(params: {
     };
   }
 
-  // 'arriving'
+  // 'arriving': blend stays locked at 1 (C0/C1 continuity, never reverses ACT II); arrive settles 0 -> 1
   return {
     progress: arrive,
     outgoingGain: 0,
     incomingGain: 1,
     depart: 0,
-    blend: 1 - arrive,
+    blend: 1,
     arrive,
   };
 }

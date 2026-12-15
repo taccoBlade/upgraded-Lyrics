@@ -11,7 +11,6 @@ import amber from '../../AmberLight.module.css';
 import { useCoverColors } from '@/hooks/useCoverColors';
 import styles from './SpotifyCard3d.module.css';
 import { useThemeTransition } from '../ThemeTransitionOrchestrator';
-import { FlowArtworkMorph } from '../flow/FlowArtworkMorph';
 import { VisualizerThemeProps } from './ThemeRegistry';
 import { useHiddenWorld } from '@/hooks/useHiddenWorld';
 import { clamp01, easeInOutSine, smoothstep } from '@/engine/hiddenWorlds';
@@ -129,13 +128,8 @@ export function SpotifyCard3d({ lyrics: supplied, className = '' }: VisualizerTh
         </div>
         <div aria-hidden="true" className={`${amber.light} ${styles.sleeveHalo}`} />
         <div aria-hidden="true" className={`${amber.light} ${styles.sleeveRim}`} />
-        <div className="absolute inset-0 overflow-hidden rounded-md border border-white/25 bg-[#171820] shadow-[0_30px_80px_rgba(0,0,0,.7)]" style={{ transformStyle: 'preserve-3d' }}>
-          <FlowArtworkMorph
-            mode="spotify-card-3d"
-            className="w-full h-full"
-            imgClassName="h-full w-full object-cover"
-            alt={track.album || track.title}
-          />
+        <AnimatePresence mode="wait"><motion.div key={track.albumArt || 'empty'} initial={{ opacity: 0, rotateY: reduced ? 0 : -20 }} animate={{ opacity: 1, rotateY: 0 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? 0.1 : 0.55 }} className="absolute inset-0 overflow-hidden rounded-md border border-white/25 bg-[#171820] shadow-[0_30px_80px_rgba(0,0,0,.7)]" style={{ transformStyle: 'preserve-3d' }}>
+          {track.albumArt && <img src={track.albumArt} alt={track.album || track.title} className="h-full w-full object-cover" />}
           <div aria-hidden="true" className={styles.edge} />
           {isHiddenWorldActive && euphonicaObs && !reduced && (
             <div
@@ -149,7 +143,7 @@ export function SpotifyCard3d({ lyrics: supplied, className = '' }: VisualizerTh
             />
           )}
           {!isHiddenWorldActive && line && <div aria-hidden="true" key={line.timeMs} className={styles.glint} />}
-        </div>
+        </motion.div></AnimatePresence>
       </div>
       <div className="relative min-w-0 max-w-2xl text-center md:flex-1 md:text-left">
         {isHiddenWorldActive && euphonicaObs ? (

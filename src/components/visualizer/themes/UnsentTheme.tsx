@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useThemeLifecycle } from '@/hooks/useThemeLifecycle';
-import { useThemeTransition } from '../ThemeTransitionOrchestrator';
+import { getCurrentFlowVisualFrame, useThemeTransition } from '../ThemeTransitionOrchestrator';
 import { FlowArtworkMorph } from '../flow/FlowArtworkMorph';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
 import { MultilingualText } from '@/lib/typographyEngine';
@@ -214,15 +214,33 @@ export function UnsentTheme({
         }
       }
 
-      // 4. Restrained atmospheric room glow behind conversation
+      // 4. Restrained atmospheric room glow & ACT I-III thread chapter handoff
       if (ambientGlowRef.current && !prefersReducedMotion && !nextPaused) {
         ambientGlowRef.current.style.opacity = (0.22 + pulse * 0.08).toFixed(3);
+      }
+      const flowFrame = getCurrentFlowVisualFrame();
+      if (viewportRef.current && flowFrame.activeThemeId === 'unsent') {
+        if (flowFrame.isActive) {
+          const midDip = flowFrame.phase === 'blending' ? Math.sin(flowFrame.blend * Math.PI) * 0.68 : 0;
+          const fadeOp = Math.max(0.18, 1 - flowFrame.depart * 0.16 - midDip + flowFrame.arrive * 0.16);
+          viewportRef.current.style.opacity = fadeOp.toFixed(3);
+          viewportRef.current.style.transform = `translate3d(0, ${(-flowFrame.depart * 6 - (flowFrame.phase === 'blending' ? flowFrame.blend * 16 : 0)).toFixed(1)}px, 0)`;
+        } else {
+          viewportRef.current.style.opacity = '1';
+          viewportRef.current.style.transform = '';
+        }
       }
     },
   });
 
   const { visibleMessages, activeIndex, typingSide, activeReceipt } =
     timelineState ?? EMPTY_STATE;
+  const effectiveTypingSide =
+    typingSide ??
+    (transition.flowVisual.phase === 'departing' ||
+    (transition.flowVisual.phase === 'blending' && transition.flowVisual.blendProgress < 0.55)
+      ? 'incoming'
+      : null);
 
   const startClockLabel = songStartEpochMs !== null ? formatClock(songStartEpochMs) : '';
 
@@ -406,10 +424,10 @@ export function UnsentTheme({
                 );
               })}
 
-              {/* Pre-lyric typing indicator driven strictly by real playback timestamps */}
-              {typingSide && (
+              {/* Pre-lyric or late-night chapter-turn typing indicator driven by playback/FLOW state */}
+              {effectiveTypingSide && (
                 <motion.div
-                  key={`typing-${typingSide}`}
+                  key={`typing-${effectiveTypingSide}`}
                   initial={
                     prefersReducedMotion || skipEntranceRef.current
                       ? false
@@ -419,20 +437,20 @@ export function UnsentTheme({
                   exit={{ opacity: 0, transition: { duration: 0.16 } }}
                   transition={{ duration: 0.18, ease: 'easeOut' }}
                   className={`${styles.row} ${styles.groupGap} ${
-                    typingSide === 'outgoing' ? styles.rowOutgoing : styles.rowIncoming
+                    effectiveTypingSide === 'outgoing' ? styles.rowOutgoing : styles.rowIncoming
                   }`}
                 >
                   <div
                     className={`${styles.typingBubble} ${
-                      typingSide === 'outgoing'
+                      effectiveTypingSide === 'outgoing'
                         ? `${styles.typingOutgoing} ${styles.cornerOutSolo}`
                         : `${styles.typingIncoming} ${styles.cornerInSolo}`
                     }`}
                   >
                     <BubbleTail
-                      side={typingSide}
+                      side={effectiveTypingSide}
                       color={
-                        typingSide === 'outgoing' ? 'rgba(11, 99, 246, 0.52)' : '#21242c'
+                        effectiveTypingSide === 'outgoing' ? 'rgba(11, 99, 246, 0.52)' : '#21242c'
                       }
                     />
                     <span className={styles.dot} />

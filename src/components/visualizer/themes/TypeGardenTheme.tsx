@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { useReducedMotion } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useThemeLifecycle } from '@/hooks/useThemeLifecycle';
 import type { VisualizerThemeProps } from './ThemeRegistry';
@@ -28,12 +28,7 @@ import {
   type FloraMotionProfile,
 } from './floraComposition';
 import { FloraTakeoverOverlay } from './FloraTakeoverOverlay';
-import {
-  getLoadedFloraImage,
-  pickFloraLeafSprite,
-  pickFloraRoseSprite,
-  preloadAllFloraSprites,
-} from './floraAssets';
+import { preloadAllFloraSprites } from './floraAssets';
 
 /**
  * Type Garden — Minimal botanical typography theme inspired by Akshat Agarwal's Type Garden.
@@ -363,33 +358,9 @@ function drawLeaf(
   a: number,
   Llen: number,
   bend: number,
-  spriteSeed = 0
+  _spriteSeed = 0
 ): void {
   if (Llen < 0.5) return;
-  if (Llen > 5) {
-    const sprite = pickFloraLeafSprite(spriteSeed);
-    const img = getLoadedFloraImage(sprite.src);
-    if (img) {
-      const targetH = Llen * 1.48;
-      const targetW = (sprite.w / sprite.h) * targetH;
-      const rot = a - (sprite.naturalAngleDeg * Math.PI) / 180;
-      g.save();
-      g.translate(bx, by);
-      // Petiole bridge so leaf base fuses smoothly onto the stem curve
-      const petLen = Math.min(5, Llen * 0.2);
-      g.beginPath();
-      g.moveTo(-Math.cos(a) * 1.5, -Math.sin(a) * 1.5);
-      g.lineTo(Math.cos(a) * petLen, Math.sin(a) * petLen);
-      g.strokeStyle = ROSE_NOIR.blue;
-      g.lineWidth = Math.max(1.2, Llen * 0.08);
-      g.lineCap = 'round';
-      g.stroke();
-      g.rotate(rot);
-      g.drawImage(img, -sprite.anchorX * targetW, -sprite.anchorY * targetH, targetW, targetH);
-      g.restore();
-      return;
-    }
-  }
   const ca = Math.cos(a);
   const sa = Math.sin(a);
   const px = -sa;
@@ -398,7 +369,7 @@ function drawLeaf(
     const b = Math.sin(Math.PI * u) * bend * 0.15 * Llen;
     return [bx + ca * u * Llen + px * b, by + sa * u * Llen + py * b];
   };
-  const hw = (u: number) => Llen * 0.18 * Math.sin(Math.PI * Math.pow(u, 0.8));
+  const hw = (u: number) => Llen * 0.21 * Math.sin(Math.PI * Math.pow(u, 0.78));
   const N = 12;
   const s1: [number, number][] = [];
   const s2: [number, number][] = [];
@@ -413,10 +384,10 @@ function drawLeaf(
   const base = ax(0);
   const poly = [base, ...s1.slice(1, N), tip, tip, ...s2.slice(1, N).reverse(), base];
   fillPts(g, poly, '#1C42E2');
-  strokePts(g, poly, 'rgba(3, 8, 32, 0.72)', Math.max(0.7, Llen * 0.025));
-  if (Llen > 6) {
+  strokePts(g, poly, 'rgba(3, 8, 32, 0.78)', Math.max(0.75, Llen * 0.028));
+  if (Llen > 5) {
     const v: [number, number][] = [];
-    for (let i = 0; i <= 8; i++) v.push(ax(0.08 + (0.76 * i) / 8));
+    for (let i = 0; i <= 8; i++) v.push(ax(0.08 + (0.78 * i) / 8));
     strokePts(g, v, ROSE_NOIR.vein, Math.max(0.85, Llen * 0.032));
   }
 }
@@ -429,73 +400,12 @@ function drawRose(
   rot: number,
   e: RoseEl,
   age: number,
-  tl: [number, number] | null
+  _tl: [number, number] | null
 ): void {
-  const variant = R >= 8.5 ? 'full' : R >= 5 ? 'half' : 'bud';
-  const sprite = pickFloraRoseSprite(variant, e.id);
-  const img = getLoadedFloraImage(sprite.src);
-  if (img) {
-    const bloomT = spr(age / 1000, 7, 13);
-    if (bloomT <= 0.01) return;
-    const maxSide = R * (variant === 'full' ? 2.55 : variant === 'half' ? 2.45 : 2.3) * Math.min(1.06, bloomT);
-    const aspect = sprite.w / sprite.h;
-    const targetW = aspect >= 1 ? maxSide : maxSide * aspect;
-    const targetH = aspect >= 1 ? maxSide / aspect : maxSide;
-    const tm = tl ? Math.hypot(tl[0], tl[1]) : 0;
-    const alignedRot =
-      variant !== 'full' && e.tipAngle != null
-        ? e.tipAngle - (sprite.naturalAngleDeg * Math.PI) / 180 + rot * 0.25
-        : rot;
-    const calyxDir = e.tipAngle != null ? e.tipAngle : -Math.PI / 2;
-
-    g.save();
-    g.globalAlpha *= clamp01(age / 240);
-    // Keep anchor pinned strictly to the stem endpoint (never detach the rose off its stem)
-    g.translate(cx, cy);
-
-    // Draw tapered cobalt calyx socket at (0, 0) fusing stem directly into petals
-    const cupR = Math.max(2.6, R * 0.34) * Math.min(1, bloomT);
-    g.save();
-    g.rotate(calyxDir);
-    g.beginPath();
-    g.moveTo(-cupR * 0.55, -cupR * 0.32);
-    g.quadraticCurveTo(cupR * 0.45, -cupR * 0.85, cupR * 1.15, -cupR * 0.42);
-    g.lineTo(cupR * 0.85, 0);
-    g.lineTo(cupR * 1.15, cupR * 0.42);
-    g.quadraticCurveTo(cupR * 0.45, cupR * 0.85, -cupR * 0.55, cupR * 0.32);
-    g.closePath();
-    g.fillStyle = ROSE_NOIR.blue;
-    g.fill();
-    g.strokeStyle = 'rgba(3, 8, 28, 0.78)';
-    g.lineWidth = 1;
-    g.stroke();
-    g.restore();
-
-    g.rotate(alignedRot + (1 - Math.min(1, bloomT)) * -0.22 + (tl ? tl[0] * 0.14 : 0));
-    if (tm > 0.01) {
-      g.scale(1 - tm * 0.04, 1 - tm * 0.07);
-    }
-    g.drawImage(img, -sprite.anchorX * targetW, -sprite.anchorY * targetH, targetW, targetH);
-    g.restore();
-    return;
-  }
-
+  // Pure 2D flat editorial botanical rose (no 3D perspective skew or bitmap engravings)
   const cr = Math.cos(rot);
   const sr = Math.sin(rot);
-  const tm = tl ? Math.hypot(tl[0], tl[1]) : 0;
-  const ux = tm ? tl![0] / tm : 0;
-  const uy = tm ? tl![1] / tm : 0;
-  const sq = -0.28 * tm;
-  const T = (x: number, y: number, z = 0): [number, number] => {
-    let dx = x * cr - y * sr;
-    let dy = x * sr + y * cr;
-    if (tm && tl) {
-      const k = (dx * ux + dy * uy) * sq;
-      dx += k * ux + tl[0] * R * z;
-      dy += k * uy + tl[1] * R * z;
-    }
-    return [cx + dx, cy + dy];
-  };
+  const T = (x: number, y: number): [number, number] => [cx + x * cr - y * sr, cy + x * sr + y * cr];
 
   // 10 asymmetric overlapping petals (shadowed outer -> mid velvety -> crisp inner heart, zero flat center dot)
   const petals = [
@@ -529,7 +439,7 @@ function drawRose(
       const ly = Math.sin(th) * q[3] * rr;
       const px = q[0] + lx * ca - ly * sa;
       const py = q[1] + lx * sa + ly * ca;
-      return T(px * s * R, (0.5 + (py - 0.5) * s) * R, q[5]);
+      return T(px * s * R, (0.5 + (py - 0.5) * s) * R);
     };
     const pts: [number, number][] = [];
     for (let k = 0; k < 20; k++) pts.push(pt((k / 20) * Math.PI * 2));
@@ -551,14 +461,14 @@ function drawRose(
       const u = i / 48;
       const th = e.ph1 + u * turns * Math.PI * 2;
       const rr = R * (0.06 + 0.52 * u);
-      sp.push(T(Math.cos(th) * rr * 1.05, Math.sin(th) * rr * 0.72 - 0.1 * R, 0.34 - 0.24 * u));
+      sp.push(T(Math.cos(th) * rr * 1.05, Math.sin(th) * rr * 0.72 - 0.1 * R));
     }
     strokeRange(g, sp, 0, fr, 'rgba(26, 2, 4, 0.82)', lw * 1.15);
     strokeRange(g, sp, 0, fr, 'rgba(196, 22, 32, 0.72)', lw * 0.58);
     if (R >= 12) {
       for (let i = 0; i <= 30; i++) {
         const u = i / 30;
-        scl.push(T((-0.72 + 1.5 * u) * R, 0.36 * R + 0.16 * R * Math.abs(Math.sin(u * Math.PI * 3)), 0.18));
+        scl.push(T((-0.72 + 1.5 * u) * R, 0.36 * R + 0.16 * R * Math.abs(Math.sin(u * Math.PI * 3))));
       }
       strokeRange(g, scl, 0, fr, 'rgba(220, 40, 35, 0.52)', lw * 0.55);
     }
@@ -961,14 +871,14 @@ export function TypeGardenTheme({
         const r = createRng(ws * 7 + 13);
         const prof = floraProfileRef.current;
         return {
-          roseP: (0.14 + r() * 0.14) * (prof.state === 'CHORUS_PEAK' ? 1.35 : 1),
-          leafy: (0.5 + r() * 0.6) * (prof.state === 'CHORUS_PEAK' ? 1.25 : 0.95),
+          roseP: (0.30 + r() * 0.18) * (prof.state === 'CHORUS_PEAK' ? 1.3 : 1.05),
+          leafy: (0.72 + r() * 0.62) * (prof.state === 'CHORUS_PEAK' ? 1.25 : 1.0),
           dens: 1,
           lean: (r() - 0.5) * 0.55,
-          big: (0.85 + r() * 0.4) * prof.roseScaleMul,
-          curvy: 0.8 + r() * 0.55,
-          bridgeP: 0.45 + r() * 0.35,
-          lenMul: prof.vineLengthMul,
+          big: (0.95 + r() * 0.42) * prof.roseScaleMul,
+          curvy: 0.85 + r() * 0.55,
+          bridgeP: 0.58 + r() * 0.32,
+          lenMul: prof.vineLengthMul * 1.08,
           w: 0.5,
         };
       };
@@ -1125,16 +1035,16 @@ export function TypeGardenTheme({
         const inX = () => (r() - 0.5) * w * 0.7;
         p.w = w;
 
-        // Non-keyword words get 1–2 subtle botanical accents distributed across the line
+        // Non-keyword words get delicate botanical stems, leaves & occasional 2D rosebuds across the line
         if (!decoratedSet.has(wordIdx)) {
-          const isAccentLetter = !diacriticProtected && (l.wi === 0 || (l.wi === 3 && r() < 0.45));
+          const isAccentLetter = !diacriticProtected && (l.wi === 0 || (l.wi % 3 === 2 && r() < 0.62));
           if (isAccentLetter) {
             growEls(r, E, nid, p, {
-              base: [inX(), -r() * 0.22],
-              dir: -Math.PI / 2 + p.lean * 0.4 + (r() - 0.5) * 0.6,
-              len: 0.32 + r() * 0.24,
-              d0: 45 + l.wi * 40,
-              tip: null,
+              base: [inX(), -0.34 - r() * 0.22],
+              dir: -Math.PI / 2 + p.lean * 0.45 + (r() - 0.5) * 0.65,
+              len: 0.44 + r() * 0.28,
+              d0: 40 + l.wi * 35,
+              tip: l.wi === 0 && r() < 0.42 ? 'rose' : 'leaf',
             });
           }
           l.els = E;
@@ -1145,16 +1055,16 @@ export function TypeGardenTheme({
 
         const isHeroWord = wordIdx === heroWordIdx;
 
-        // Root upward stems inside headline/shirorekha contour (`-0.58`) so Indic matras & glyphs stay crisp while stems visibly emerge out of letters
-        const nUp = r() < (isHeroWord ? 0.85 : diacriticProtected ? 0.42 : 0.58) ? 1 : 0;
+        // Root rich upward botanical stems & 2D roses cleanly above headline contour
+        const nUp = isHeroWord ? (r() < 0.68 ? 2 : 1) : r() < (diacriticProtected ? 0.62 : 0.88) ? 1 : 0;
         for (let i = 0; i < nUp; i++) {
           growEls(r, E, nid, p, {
             base: [inX() * (diacriticProtected ? 0.55 : 1), diacriticProtected ? -0.58 - r() * 0.06 : -0.60 - r() * 0.10],
-            dir: -Math.PI / 2 + p.lean * 0.45 + (r() - 0.5) * 0.55,
-            len: 0.54 + r() * 0.34,
+            dir: -Math.PI / 2 + p.lean * 0.45 + (r() - 0.5) * 0.65 + (i === 1 ? 0.38 : 0),
+            len: 0.62 + r() * 0.36,
             d0: 35 + i * 110,
             layer0: 0,
-            tip: isHeroWord && l.wi === 0 && i === 0 ? 'rose' : null,
+            tip: i === 0 && (isHeroWord || l.wi % 2 === 0) ? 'rose' : null,
           });
         }
         if (!diacriticProtected && r() < 0.28) {
@@ -1477,14 +1387,14 @@ export function TypeGardenTheme({
           decoratedWordsRef.current = { set: decoratedWords, hero: heroWordIndex, lineSeed };
         }
 
-        // 2. Determine target grapheme/akshara units revealed so far based on word-by-word sync
+        // 2. Determine smooth progressive character count across word intervals (true typing instead of whole-word pops)
         if (curLine && curLine.text) {
           const units = cachedUnits;
           const sync = resolveWordSyncState(words, snap.timeMs + store.syncOffsetMs);
           let targetCodeUnits = 0;
 
           if (words.length > 0 && sync.activeWordIndex >= 0) {
-            const wordCharProgress = Math.min(1, Math.max(0, sync.wordProgress * 1.15));
+            const smoothWordProgress = Math.min(1, Math.max(0.05, sync.wordProgress / 0.86));
             let searchStart = 0;
             for (let wi = 0; wi <= sync.activeWordIndex; wi++) {
               const wText = words[wi].text;
@@ -1494,8 +1404,8 @@ export function TypeGardenTheme({
                   searchStart = foundIdx + wText.length;
                   targetCodeUnits = searchStart;
                 } else {
-                  const charsInActive = Math.max(1, Math.ceil(wText.length * wordCharProgress));
-                  targetCodeUnits = foundIdx + charsInActive;
+                  const charsInActive = Math.max(1, Math.round(wText.length * smoothWordProgress));
+                  targetCodeUnits = foundIdx + Math.min(wText.length, charsInActive);
                 }
               }
             }
@@ -1503,7 +1413,7 @@ export function TypeGardenTheme({
             const lineElapsed = Math.max(0, snap.timeMs + store.syncOffsetMs - curLine.timeMs);
             targetCodeUnits = Math.min(
               curLine.text.length,
-              Math.max(1, Math.ceil((lineElapsed / 1800) * curLine.text.length))
+              Math.max(1, Math.ceil((lineElapsed / 2400) * curLine.text.length))
             );
           }
 
@@ -1522,20 +1432,19 @@ export function TypeGardenTheme({
           }
           const slots = precomputedSlotsRef.current.slots;
 
-          // Typewriter character-by-character cadence so letters write onto the page instead of spawning whole words
+          // Steady expressive typewriter pacing (~34-44ms/letter) so words write smoothly character by character
           const typeClock = snap.isPlaying ? wallNow : clockNow;
           if (targetUnits > st.typedCharCount) {
             const pending = targetUnits - st.typedCharCount;
-            if (pending > 12) {
-              // Seek catch-up
-              const stepUnits = Math.min(targetUnits, st.typedCharCount + Math.ceil(pending * 0.45));
+            if (pending > 28) {
+              const stepUnits = Math.min(targetUnits, st.typedCharCount + Math.ceil(pending * 0.4));
               for (let u = st.typedCharCount; u < stepUnits; u++) {
                 pushChar(units[u], slots[u], typeClock);
               }
               st.typedCharCount = stepUnits;
               st.lastTypeAtMs = typeClock;
             } else {
-              const charIntervalMs = pending > 4 ? 14 : pending > 1 ? 22 : 0;
+              const charIntervalMs = pending > 10 ? 22 : pending > 4 ? 34 : 44;
               if (st.lastTypeAtMs === 0 || typeClock - st.lastTypeAtMs >= charIntervalMs) {
                 const u = st.typedCharCount;
                 pushChar(units[u], slots[u], typeClock);
@@ -1701,16 +1610,15 @@ export function TypeGardenTheme({
           const a = age - e.d0;
           if (a < 0 || kk <= 0.001) return;
           const p = warpPt(l, l.x + e.x * S, l.y + e.y * S);
-          const tl = computeFaceTurn(st.fa, e.id, st.mx, st.my, p[0], p[1]);
           drawRose(
             g,
             p[0],
             p[1],
             e.R * S * kk * (1 + release * 0.08),
-            e.rot + sway + (tl ? tl[0] * 0.22 : 0),
+            e.rot + sway,
             e,
             a,
-            tl
+            null
           );
         }
       };
@@ -1748,10 +1656,10 @@ export function TypeGardenTheme({
       for (const l of L) {
         if (l.ch === ' ' || l.x == null || l.y == null) continue;
         const rawAge = Math.max(0, typeClockNow - l.birth);
-        const reveal = reduced ? 1 : eo(Math.min(1, rawAge / 260));
+        const reveal = reduced ? 1 : eo(Math.min(1, rawAge / 380));
         const alpha = l.dead ? kd(l) : reveal;
-        const floatUpY = l.dead || reduced ? 0 : (1 - reveal) * (S * 0.16);
-        const settleScale = l.dead || reduced ? 1 : 0.86 + 0.14 * reveal;
+        const floatUpY = l.dead || reduced ? 0 : (1 - reveal) * (S * 0.22);
+        const settleScale = l.dead || reduced ? 1 : 0.88 + 0.12 * reveal;
         const gentleSwayY =
           l.dead || reduced ? 0 : Math.sin(clockSec * 1.15 + l.wi * 0.52) * (S * 0.014) * reveal;
 
@@ -1762,9 +1670,10 @@ export function TypeGardenTheme({
         g.textBaseline = 'alphabetic';
         g.translate(l.x, l.y + floatUpY + gentleSwayY);
         g.scale(settleScale, settleScale);
-        // Smooth left-to-right typewriter wipe for multi-char Indic shaped words
+        // Smooth left-to-right calligraphic typewriter wipe for multi-char Indic shaped words
         if (!l.dead && l.ch.length > 1 && /[\u0900-\u0D7F]/.test(l.ch) && l.tw) {
-          const wipe = Math.max(0.14, eo(Math.min(1, rawAge / 280)));
+          const wipeDur = Math.min(720, Math.max(380, l.ch.length * 85));
+          const wipe = Math.max(0.10, eo(Math.min(1, rawAge / wipeDur)));
           g.beginPath();
           g.rect(-l.tw / 2 - 4, -S * 1.2, (l.tw + 8) * wipe, S * 1.6);
           g.clip();
@@ -1832,6 +1741,25 @@ export function TypeGardenTheme({
       }
 
       drawLayer(1);
+
+      // Shed gentle 2D crimson rose petals upward off living typography during FLOW Act I-II transition
+      if (!reduced && snap.isPlaying && flowFrame.isActive && (flowFrame.phase === 'departing' || flowFrame.phase === 'blending') && petalsRef.current.length < 44 && Math.random() < (flowFrame.phase === 'blending' ? 0.45 : 0.2)) {
+        const srcLetter = act.length > 0 ? act[Math.floor(Math.random() * act.length)] : null;
+        const px = srcLetter?.x ?? st.W * (0.3 + Math.random() * 0.4);
+        const py = srcLetter?.y ?? st.H * (0.42 + Math.random() * 0.2);
+        petalsRef.current.push({
+          x: px + (Math.random() - 0.5) * 28,
+          y: py - S * (0.25 + Math.random() * 0.35),
+          vx: (Math.random() - 0.5) * 0.55,
+          vy: -0.45 - Math.random() * 0.65,
+          rot: Math.random() * Math.PI * 2,
+          vr: (Math.random() - 0.5) * 0.05,
+          size: 3.4 + Math.random() * 4.5,
+          life: 0,
+          maxLife: 2100 + Math.random() * 1400,
+          crimson: Math.random() < 0.78,
+        });
+      }
 
       // Floating rose petals & luminescent botanical spores drifting upward around blooming words
       if (!reduced && petalsRef.current.length > 0) {

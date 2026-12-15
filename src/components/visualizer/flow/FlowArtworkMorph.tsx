@@ -4,7 +4,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Disc3 } from 'lucide-react';
 import { useReducedMotion } from 'framer-motion';
 import type { VisualizerMode } from '@/stores/usePlayerStore';
-import { getThemeFlowDirector, type ArtworkTransitionStyle } from '@/engine/flow';
 import { subscribeFlowVisualFrame, useThemeTransition } from '../ThemeTransitionOrchestrator';
 
 export interface FlowArtworkMorphProps {
@@ -16,10 +15,17 @@ export interface FlowArtworkMorphProps {
   fallbackClassName?: string;
 }
 
+const FOUR_CORE_MODES = new Set<VisualizerMode>([
+  'constellation',
+  'type-garden',
+  'void',
+  'unsent',
+]);
+
 /**
- * 60 FPS GPU-composited Theme-Native Artwork Metamorphosis Stage.
- * Renders outgoing and incoming covers simultaneously across ACT I–III without React re-renders,
- * driving theme-specific masks, perspective pivots, thermal exposure, or eclipse fades directly via refs.
+ * Continuous 60 FPS Dual-Slot Artwork Dissolve (zero stencil circles, zero handover snaps).
+ * Holds outgoing artwork stable throughout `departing -> blending -> arriving` while
+ * the preloaded incoming cover emerges cleanly underneath with theme-authentic depth & tone.
  */
 export function FlowArtworkMorph({
   mode,
@@ -31,16 +37,40 @@ export function FlowArtworkMorph({
 }: FlowArtworkMorphProps) {
   const { displayedTrack, flowVisual } = useThemeTransition();
   const prefersReducedMotion = useReducedMotion() ?? false;
-  const spec = getThemeFlowDirector(mode);
-  const styleKind: ArtworkTransitionStyle = spec.artworkStyle;
+  const isCoreMode = FOUR_CORE_MODES.has(mode);
 
-  const outSrc = displayedTrack.albumArt || '';
-  const rawInSrc =
-    flowVisual.incomingAlbumArt && flowVisual.incomingAlbumArt !== outSrc
-      ? flowVisual.incomingAlbumArt
-      : '';
+  const liveOutUrl = flowVisual.outgoingAlbumArt || displayedTrack.albumArt || '';
+  const liveInUrl = flowVisual.incomingAlbumArt || '';
 
+  // Keep both dual-buffer URLs stable across handover until settled back to idle
+  const [slotUrls, setSlotUrls] = useState<{ out: string; in: string }>({
+    out: liveOutUrl,
+    in: liveInUrl && liveInUrl !== liveOutUrl ? liveInUrl : '',
+  });
   const [failedUrls, setFailedUrls] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    const isTransitionActive =
+      flowVisual.phase === 'departing' ||
+      flowVisual.phase === 'blending' ||
+      flowVisual.phase === 'arriving';
+
+    setSlotUrls((prev) => {
+      if (!isTransitionActive) {
+        const nextOut = displayedTrack.albumArt || liveOutUrl;
+        const nextIn = liveInUrl && liveInUrl !== nextOut ? liveInUrl : '';
+        if (prev.out === nextOut && prev.in === nextIn) return prev;
+        return { out: nextOut, in: nextIn };
+      }
+      // During transition: never overwrite `prev.out` cleanly with incoming prematurely
+      const nextOut = prev.out || liveOutUrl;
+      const candidateIn = liveInUrl || displayedTrack.albumArt || '';
+      const nextIn = candidateIn && candidateIn !== nextOut ? candidateIn : prev.in;
+      if (prev.out === nextOut && prev.in === nextIn) return prev;
+      return { out: nextOut, in: nextIn };
+    });
+  }, [displayedTrack.albumArt, flowVisual.phase, liveInUrl, liveOutUrl]);
+
   const outLayerRef = useRef<HTMLDivElement | null>(null);
   const inLayerRef = useRef<HTMLDivElement | null>(null);
   const fxOverlayRef = useRef<HTMLDivElement | null>(null);
@@ -52,174 +82,104 @@ export function FlowArtworkMorph({
       const fxEl = fxOverlayRef.current;
       if (!outEl) return;
 
-      const d = frame.depart;
-      const b = frame.blend;
-      const a = frame.arrive;
-      const intensity = frame.intensityScalar;
-      const variant = frame.variantIndex;
-      const hasIn = Boolean(rawInSrc);
-
+      const hasIn = Boolean(slotUrls.in);
       if (!frame.isActive || prefersReducedMotion) {
-        const simpleOutOp = hasIn && frame.phase === 'blending' ? 1 - b : 1;
-        const simpleInOp = hasIn && frame.phase === 'blending' ? b : 0;
-        outEl.style.opacity = String(simpleOutOp);
+        const settled = frame.phase === 'arriving' && hasIn;
+        outEl.style.opacity = settled ? '0' : '1';
         outEl.style.transform = 'translate3d(0,0,0) scale(1)';
-        outEl.style.clipPath = 'none';
         outEl.style.filter = '';
         if (inEl) {
-          inEl.style.opacity = String(simpleInOp);
+          inEl.style.opacity = settled ? '1' : '0';
           inEl.style.transform = 'translate3d(0,0,0) scale(1)';
-          inEl.style.clipPath = 'none';
           inEl.style.filter = '';
         }
         if (fxEl) fxEl.style.opacity = '0';
         return;
       }
 
-      const dirSign = variant % 2 === 0 ? 1 : -1;
+      // Smooth Hermite S-curve across blend & arrival so velocity hits zero smoothly on both ends
+      const bRaw = frame.phase === 'arriving' ? 1 : frame.blend;
+      const b = bRaw * bRaw * (3 - 2 * bRaw);
+      const d = frame.depart;
+      const a = frame.arrive;
+      const variant = frame.variantIndex;
+      const intensity = frame.intensityScalar;
 
-      switch (styleKind) {
-        case 'celestial-warp': {
-          // STELLAR: Outgoing dissolves into starfield center; incoming emerges from cosmic distance
-          const warp = 0.14 * intensity;
-          const outScale = 1 - d * 0.04 * intensity - b * warp;
-          const inScale = 0.84 + b * 0.14 + a * 0.02;
-          outEl.style.opacity = (1 - b).toFixed(4);
-          outEl.style.transform = `translate3d(${(dirSign * b * 14).toFixed(1)}px, 0, 0) scale(${outScale.toFixed(4)})`;
-          outEl.style.clipPath =
-            b > 0.01 ? `circle(${((1 - b * 0.92) * 78).toFixed(1)}% at 50% 50%)` : 'none';
-          if (inEl) {
-            inEl.style.opacity = hasIn ? Math.pow(b, 0.85).toFixed(4) : '0';
-            inEl.style.transform = `translate3d(${(-dirSign * (1 - b) * 16).toFixed(1)}px, 0, 0) scale(${inScale.toFixed(4)})`;
-            inEl.style.clipPath = `circle(${(18 + b * 66).toFixed(1)}% at 50% 50%)`;
-          }
-          break;
+      if (!isCoreMode) {
+        // Non-core themes keep clean minimal dissolve on dock thumbnail
+        outEl.style.opacity = hasIn ? (1 - b).toFixed(4) : '1';
+        if (inEl) inEl.style.opacity = hasIn ? b.toFixed(4) : '0';
+        return;
+      }
+
+      if (mode === 'constellation') {
+        // STELLAR: No hard oval cutout! Cosmic luminance dissolve + subtle astronomical parallax drift
+        const outGlowFade = Math.max(0, 1 - Math.pow(b, 0.85) - d * 0.08);
+        const driftSign = variant % 2 === 0 ? 1 : -1;
+        outEl.style.opacity = hasIn ? outGlowFade.toFixed(4) : '1';
+        outEl.style.transform = `translate3d(${(driftSign * b * 10 * intensity).toFixed(1)}px, 0, 0) scale(${(1 - d * 0.025 - b * 0.12).toFixed(4)})`;
+        outEl.style.filter = b > 0.02 ? `brightness(${(1 + b * 0.35).toFixed(2)}) blur(${(b * 3.2).toFixed(1)}px)` : '';
+
+        if (inEl) {
+          // Incoming cover emerges out of cosmic depth smoothly across [0.14 .. 1.0]
+          const inCurve = Math.max(0, Math.min(1, (b - 0.14) / 0.86));
+          const easeIn = inCurve * inCurve * (3 - 2 * inCurve);
+          inEl.style.opacity = hasIn ? (frame.phase === 'arriving' ? 1 : easeIn).toFixed(4) : '0';
+          inEl.style.transform = `translate3d(${(-driftSign * (1 - easeIn) * 10).toFixed(1)}px, 0, 0) scale(${(0.88 + easeIn * 0.12).toFixed(4)})`;
+          inEl.style.filter = easeIn < 0.98 ? `blur(${((1 - easeIn) * 4).toFixed(1)}px)` : '';
         }
-        case 'botanical-reclaim': {
-          // FLORA: Dark botanical iris softly obscures edges on departure, parting cleanly onto incoming cover
-          const reclaimPct = 76 - d * 12 - b * 64;
-          outEl.style.opacity = (1 - Math.pow(b, 1.15) - d * 0.12).toFixed(4);
-          outEl.style.transform = `scale(${(1 + d * 0.018 + b * 0.03).toFixed(4)})`;
-          outEl.style.clipPath = `ellipse(${Math.max(4, reclaimPct).toFixed(1)}% ${Math.max(4, reclaimPct * 0.94).toFixed(1)}% at 50% 48%)`;
-          if (inEl) {
-            inEl.style.opacity = hasIn ? Math.min(1, b * 1.12).toFixed(4) : '0';
-            inEl.style.transform = `scale(${(0.95 + b * 0.05).toFixed(4)})`;
-            inEl.style.clipPath = `ellipse(${(14 + b * 66).toFixed(1)}% ${(14 + b * 66).toFixed(1)}% at 50% 48%)`;
-          }
-          break;
+        return;
+      }
+
+      if (mode === 'type-garden') {
+        // FLORA: Rose Noir velvet shadow veil (no oval cutout) breathing gracefully into Song B
+        const outFade = Math.max(0, 1 - Math.pow(b, 0.92) - d * 0.10);
+        outEl.style.opacity = hasIn ? outFade.toFixed(4) : '1';
+        outEl.style.transform = `scale(${(1 + d * 0.015 + b * 0.045).toFixed(4)})`;
+        outEl.style.filter = b > 0.02 ? `brightness(${(1 - Math.sin(b * Math.PI) * 0.32).toFixed(2)}) blur(${(b * 2.5).toFixed(1)}px)` : '';
+
+        if (inEl) {
+          const bloomT = Math.max(0, Math.min(1, (b - 0.18) / 0.82));
+          const easeBloom = bloomT * bloomT * (3 - 2 * bloomT);
+          inEl.style.opacity = hasIn ? (frame.phase === 'arriving' ? 1 : easeBloom).toFixed(4) : '0';
+          inEl.style.transform = `scale(${(0.95 + easeBloom * 0.05).toFixed(4)})`;
+          inEl.style.filter = easeBloom < 0.98 ? `brightness(${(0.75 + easeBloom * 0.25).toFixed(2)}) blur(${((1 - easeBloom) * 2.8).toFixed(1)}px)` : '';
         }
-        case 'negative-space-eclipse': {
-          // VOID: Slow austere dimming into pure silence, razor-thin hairline at midpoint, calm emergence
-          const blackout = Math.sin(b * Math.PI);
-          outEl.style.opacity = Math.max(0, 1 - d * 0.35 - b * 1.35).toFixed(4);
-          outEl.style.transform = `scale(${(1 - b * 0.04).toFixed(4)})`;
-          if (inEl) {
-            const lateReveal = Math.max(0, (b - 0.36) / 0.64);
-            inEl.style.opacity = hasIn ? (lateReveal * 0.92 + a * 0.08).toFixed(4) : '0';
-            inEl.style.transform = `scale(${(0.965 + lateReveal * 0.035).toFixed(4)})`;
-          }
-          if (fxEl) {
-            fxEl.style.opacity = blackout.toFixed(4);
-            fxEl.style.transform = `scaleX(${(0.18 + blackout * 0.82).toFixed(3)})`;
-          }
-          break;
+        return;
+      }
+
+      if (mode === 'void') {
+        // VOID: Art-film monochrome sink into pure silence -> deliberate pause -> calm emergence
+        const outSink = Math.max(0, 1 - d * 0.35 - Math.min(1, b * 1.48));
+        outEl.style.opacity = hasIn ? outSink.toFixed(4) : '1';
+        outEl.style.transform = `scale(${(1 - b * 0.035).toFixed(4)})`;
+        if (inEl) {
+          const lateReveal = frame.phase === 'arriving' ? 1 : Math.max(0, Math.min(1, (b - 0.42) / 0.58));
+          const smoothLate = lateReveal * lateReveal * (3 - 2 * lateReveal);
+          inEl.style.opacity = hasIn ? smoothLate.toFixed(4) : '0';
+          inEl.style.transform = `scale(${(0.97 + smoothLate * 0.03).toFixed(4)})`;
         }
-        case 'crt-scan-slice': {
-          // GHOST: Raster horizontal scan wipe
-          const wipePct = Math.round(b * 100);
-          outEl.style.opacity = (1 - d * 0.1 - b * 0.4).toFixed(4);
-          outEl.style.clipPath = `inset(${wipePct}% 0 0 0)`;
-          if (inEl) {
-            inEl.style.opacity = hasIn ? '0.92' : '0';
-            inEl.style.clipPath = `inset(0 0 ${Math.max(0, 100 - wipePct)}% 0)`;
-          }
-          break;
+        if (fxEl) {
+          const blackout = frame.phase === 'arriving' ? (1 - a) * 0.4 : Math.sin(b * Math.PI);
+          fxEl.style.opacity = blackout.toFixed(4);
+          fxEl.style.transform = `scaleX(${(0.2 + blackout * 0.8).toFixed(3)})`;
         }
-        case 'editorial-shutter': {
-          // AXIOM: Modular column or vertical shutter wipe
-          const p = Math.round(b * 100);
-          outEl.style.opacity = (1 - b * 0.25).toFixed(4);
-          outEl.style.clipPath =
-            variant % 2 === 0 ? `inset(0 ${p}% 0 0)` : `inset(0 0 ${p}% 0)`;
-          if (inEl) {
-            inEl.style.opacity = hasIn ? '1' : '0';
-            inEl.style.clipPath =
-              variant % 2 === 0 ? `inset(0 0 0 ${100 - p}%)` : `inset(${100 - p}% 0 0 0)`;
-          }
-          break;
-        }
-        case 'vinyl-sleeve-pivot': {
-          // EUPHONIA: Gentle deck sleeve Y-tilt + swap across spotlight midpoint
-          const pivotOut = b * dirSign * 78;
-          const pivotIn = (1 - b) * -dirSign * 78;
-          outEl.style.opacity = (b < 0.55 ? 1 - b * 1.4 : 0).toFixed(4);
-          outEl.style.transform = `perspective(900px) rotateY(${pivotOut.toFixed(1)}deg) translate3d(${(dirSign * -b * 28).toFixed(1)}px, 0, 0)`;
-          if (inEl) {
-            inEl.style.opacity = hasIn && b > 0.35 ? Math.min(1, (b - 0.35) / 0.65).toFixed(4) : '0';
-            inEl.style.transform = `perspective(900px) rotateY(${pivotIn.toFixed(1)}deg) translate3d(${(-dirSign * (1 - b) * 28).toFixed(1)}px, 0, 0)`;
-          }
-          break;
-        }
-        case 'thermal-cool-bloom': {
-          // PYRAXIS: Outgoing cools into midnight violet, incoming blooms with radiant warmth
-          outEl.style.opacity = (1 - b).toFixed(4);
-          outEl.style.filter = `brightness(${(1 - b * 0.45).toFixed(2)}) saturate(${(1 - b * 0.5).toFixed(2)})`;
-          outEl.style.transform = `scale(${(1 + d * 0.02 - b * 0.05).toFixed(4)})`;
-          if (inEl) {
-            inEl.style.opacity = hasIn ? b.toFixed(4) : '0';
-            inEl.style.filter = `brightness(${(0.65 + b * 0.35 + a * 0.08).toFixed(2)}) contrast(1.08)`;
-            inEl.style.transform = `scale(${(0.95 + b * 0.05).toFixed(4)})`;
-          }
-          break;
-        }
-        case 'photocopier-halftone': {
-          // ECHO: Paper sheet feed + exposure bar mask
-          const feedPct = Math.round(b * 100);
-          outEl.style.opacity = (1 - b * 0.3).toFixed(4);
-          outEl.style.transform = `translate3d(0, ${(-b * 14).toFixed(1)}px, 0)`;
-          outEl.style.clipPath = `inset(${feedPct}% 0 0 0)`;
-          if (inEl) {
-            inEl.style.opacity = hasIn ? '1' : '0';
-            inEl.style.transform = `translate3d(0, ${((1 - b) * 14).toFixed(1)}px, 0)`;
-            inEl.style.clipPath = `inset(0 0 ${Math.max(0, 100 - feedPct)}% 0)`;
-          }
-          break;
-        }
-        case 'horizon-veil': {
-          // DREAM (Overworld): Soft lateral twilight mist sweep
-          outEl.style.opacity = (1 - b).toFixed(4);
-          outEl.style.transform = `translate3d(${(dirSign * -b * 22).toFixed(1)}px, 0, 0)`;
-          if (inEl) {
-            inEl.style.opacity = hasIn ? Math.min(1, b * 1.15).toFixed(4) : '0';
-            inEl.style.transform = `translate3d(${(dirSign * (1 - b) * 22).toFixed(1)}px, 0, 0)`;
-          }
-          break;
-        }
-        case 'depth-refocus': {
-          // DEPTH: Gentle Z rack-focus drift
-          outEl.style.opacity = (1 - b).toFixed(4);
-          outEl.style.transform = `scale(${(1 + b * 0.09).toFixed(4)})`;
-          if (inEl) {
-            inEl.style.opacity = hasIn ? Math.pow(b, 0.9).toFixed(4) : '0';
-            inEl.style.transform = `scale(${(0.92 + b * 0.08).toFixed(4)})`;
-          }
-          break;
-        }
-        default: {
-          // UNSENT: Quiet late-night portrait cross-expose
-          outEl.style.opacity = (1 - d * 0.14 - b * 0.88).toFixed(4);
-          outEl.style.transform = `scale(${(1 - b * 0.03).toFixed(4)})`;
-          if (inEl) {
-            inEl.style.opacity = hasIn ? Math.pow(b, 0.85).toFixed(4) : '0';
-            inEl.style.transform = `scale(${(0.97 + b * 0.03).toFixed(4)})`;
-          }
-        }
+        return;
+      }
+
+      // UNSENT: Intimate midnight chapter cross-expose
+      outEl.style.opacity = hasIn ? Math.max(0, 1 - d * 0.14 - Math.min(1, b * 1.05)).toFixed(4) : '1';
+      outEl.style.transform = `scale(${(1 - b * 0.03).toFixed(4)})`;
+      if (inEl) {
+        const expose = frame.phase === 'arriving' ? 1 : Math.max(0, Math.min(1, (b - 0.15) / 0.85));
+        inEl.style.opacity = hasIn ? (expose * expose * (3 - 2 * expose)).toFixed(4) : '0';
+        inEl.style.transform = `scale(${(0.97 + expose * 0.03).toFixed(4)})`;
       }
     });
-  }, [prefersReducedMotion, rawInSrc, styleKind]);
+  }, [isCoreMode, mode, prefersReducedMotion, slotUrls.in]);
 
-  const showFallback = !outSrc || Boolean(failedUrls[outSrc]);
-  const showIncoming = Boolean(rawInSrc) && !failedUrls[rawInSrc];
+  const showFallback = !slotUrls.out || Boolean(failedUrls[slotUrls.out]);
+  const showIncoming = Boolean(slotUrls.in) && !failedUrls[slotUrls.in];
 
   return (
     <div className={`relative overflow-hidden ${className}`}>
@@ -232,11 +192,11 @@ export function FlowArtworkMorph({
           </div>
         ) : (
           <img
-            src={outSrc}
+            src={slotUrls.out}
             alt={alt}
             crossOrigin="anonymous"
             draggable={false}
-            onError={() => setFailedUrls((prev) => ({ ...prev, [outSrc]: true }))}
+            onError={() => setFailedUrls((prev) => ({ ...prev, [slotUrls.out]: true }))}
             className={imgClassName}
             style={imgStyle}
           />
@@ -251,22 +211,22 @@ export function FlowArtworkMorph({
           style={{ opacity: 0 }}
         >
           <img
-            src={rawInSrc}
+            src={slotUrls.in}
             alt=""
             crossOrigin="anonymous"
             draggable={false}
-            onError={() => setFailedUrls((prev) => ({ ...prev, [rawInSrc]: true }))}
+            onError={() => setFailedUrls((prev) => ({ ...prev, [slotUrls.in]: true }))}
             className={imgClassName}
             style={imgStyle}
           />
         </div>
       )}
 
-      {styleKind === 'negative-space-eclipse' && (
+      {mode === 'void' && (
         <div
           ref={fxOverlayRef}
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-6 top-1/2 -translate-y-1/2 h-px bg-gradient-to-r from-transparent via-white/75 to-transparent"
+          className="pointer-events-none absolute inset-x-8 top-1/2 -translate-y-1/2 h-px bg-gradient-to-r from-transparent via-white/70 to-transparent"
           style={{ opacity: 0 }}
         />
       )}

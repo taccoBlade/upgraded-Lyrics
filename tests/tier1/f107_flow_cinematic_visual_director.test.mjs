@@ -153,7 +153,7 @@ suite('Tier 1 (F107): FLOW Cinematic Visual Transition Director (All 11 Themes, 
     expect(silent.primaryLine).toBe(null);
   });
 
-  test('T1.F107.4 Flagship themes, remaining worlds, dual timeline, and orchestrator wire zero-churn visual hooks', () => {
+  test('T1.F107.4 Flagship 4 worlds (STELLAR, FLORA, VOID, UNSENT), pure 2D Flora typing/blooms, zero oval stencils & C1 continuity', () => {
     const orchestratorSrc = fs.readFileSync(
       path.join(ROOT, 'src/components/visualizer/ThemeTransitionOrchestrator.tsx'),
       'utf8'
@@ -161,6 +161,24 @@ suite('Tier 1 (F107): FLOW Cinematic Visual Transition Director (All 11 Themes, 
     expect(orchestratorSrc).toContain('subscribeFlowVisualFrame');
     expect(orchestratorSrc).toContain('--flow-blend');
     expect(orchestratorSrc).toContain('fetchLyrics(');
+
+    const morphSrc = fs.readFileSync(
+      path.join(ROOT, 'src/components/visualizer/flow/FlowArtworkMorph.tsx'),
+      'utf8'
+    );
+    expect(morphSrc.includes('clipPath')).toBe(false);
+    expect(morphSrc).toContain('slotUrls.out');
+    expect(morphSrc).toContain('slotUrls.in');
+
+    const arrEnv = evaluateVisualEnvelope({
+      phase: 'arriving',
+      depart: 0,
+      blend: 1,
+      arrive: 0.2,
+      intensityScalar: 0.9,
+      prefersReducedMotion: false,
+    });
+    expect(arrEnv.blend).toBe(1);
 
     const dockSrc = fs.readFileSync(
       path.join(ROOT, 'src/components/player/PersistentPlaybackDock.tsx'),
@@ -182,14 +200,24 @@ suite('Tier 1 (F107): FLOW Cinematic Visual Transition Director (All 11 Themes, 
       path.join(ROOT, 'src/components/visualizer/themes/VoidTheme.tsx'),
       'utf8'
     );
-    const flirSrc = fs.readFileSync(
-      path.join(ROOT, 'src/components/visualizer/ThermalFlirLyrics.tsx'),
+    const unsentSrc = fs.readFileSync(
+      path.join(ROOT, 'src/components/visualizer/themes/UnsentTheme.tsx'),
+      'utf8'
+    );
+    const terminalSrc = fs.readFileSync(
+      path.join(ROOT, 'src/components/visualizer/themes/JsTerminalLyrics.tsx'),
       'utf8'
     );
 
-    expect(stellarSrc).toContain('getCurrentFlowVisualFrame');
+    expect(stellarSrc).toContain('starMotes');
+    expect(stellarSrc).toContain('spawnStarMote');
     expect(floraSrc).toContain('mode="type-garden"');
+    expect(floraSrc).toContain('Pure 2D flat editorial botanical rose');
+    expect(floraSrc).toContain('charIntervalMs');
     expect(voidSrc).toContain('mode="void"');
-    expect(flirSrc).toContain('getCurrentFlowVisualFrame');
+    expect(unsentSrc).toContain('mode="unsent"');
+    expect(unsentSrc).toContain('effectiveTypingSide');
+    // Other 7 non-core themes remain visually unaltered by FlowArtworkMorph
+    expect(terminalSrc.includes('FlowArtworkMorph')).toBe(false);
   });
 });

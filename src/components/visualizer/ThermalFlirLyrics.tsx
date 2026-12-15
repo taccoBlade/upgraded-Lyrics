@@ -4,8 +4,7 @@ import React, { useEffect, useRef, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { LyricLine } from '@/lib/lrclib';
-import { getCurrentFlowVisualFrame, useThemeTransition } from './ThemeTransitionOrchestrator';
-import { FlowArtworkMorph } from './flow/FlowArtworkMorph';
+import { useThemeTransition } from './ThemeTransitionOrchestrator';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
 import { useVirtualizedLyrics } from '@/hooks/useVirtualizedLyrics';
 import { MultilingualText } from '@/lib/typographyEngine';
@@ -200,14 +199,6 @@ export function ThermalFlirLyrics({
 
   useThemeLifecycle({
     onFrame: (snap) => {
-      const flow = getCurrentFlowVisualFrame();
-      if (flow.isActive && flow.activeThemeId === 'thermal-flir') {
-        const quench = flow.depart * 0.45 + Math.sin(flow.blend * Math.PI) * 0.65;
-        const bloom = flow.arrive * 0.55 + Math.max(0, flow.blend - 0.55) * 0.7;
-        heatIntensityRef.current = Math.max(0.22, Math.min(2.1, 1.0 - quench + bloom * flow.intensityScalar));
-        shockProgressRef.current = Math.max(0, Math.min(1, flow.blend));
-        return;
-      }
       const d = snap.director;
       if (!d) return;
       if (d.outroProgress > 0.01) {
@@ -539,11 +530,11 @@ export function ThermalFlirLyrics({
                 }}
               >
                 {/* Cryogenic Inverted Heat-Sink Filter Bleeding Directly into Background */}
-                <FlowArtworkMorph
-                  mode="thermal-flir"
-                  className="w-full h-full"
-                  imgClassName="w-full h-full object-cover filter invert hue-rotate-[185deg] contrast-[175%] saturate-[150%] brightness-[1.05] mix-blend-screen transition-all duration-700"
+                <img
+                  src={activeTrack.albumArt}
                   alt={activeTrack.album || activeTrack.title}
+                  crossOrigin="anonymous"
+                  className="w-full h-full object-cover filter invert hue-rotate-[185deg] contrast-[175%] saturate-[150%] brightness-[1.05] mix-blend-screen transition-all duration-700"
                 />
 
                 {/* Sub-Zero Cryogenic Core Glow */}
