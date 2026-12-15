@@ -68,6 +68,8 @@ export function AmbientUnderglow({
     });
   }, [subtle, bottomStrip]);
 
+  if (lightGraphics()) return null;
+
   const paletteStyle = (
     crimson
       ? {

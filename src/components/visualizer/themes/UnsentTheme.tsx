@@ -1,5 +1,7 @@
 'use client';
 
+import { lightGraphics } from '@/lib/lightGraphics';
+
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
@@ -93,6 +95,7 @@ export function UnsentTheme({
   const durationMs = usePlayerStore((s) => s.durationMs || s.currentTrack.durationMs || 0);
   const transition = useThemeTransition();
   const activeTrack = transition.displayedTrack || currentTrack;
+  const light = lightGraphics();
   const prefersReducedMotion = useReducedMotion() ?? false;
   const lyrics = propLyrics || storeLyrics;
 
@@ -215,7 +218,7 @@ export function UnsentTheme({
       }
 
       // 4. Restrained atmospheric room glow & ACT I-III thread chapter handoff
-      if (ambientGlowRef.current && !prefersReducedMotion && !nextPaused) {
+      if (!light && ambientGlowRef.current && !prefersReducedMotion && !nextPaused) {
         ambientGlowRef.current.style.opacity = (0.22 + pulse * 0.08).toFixed(3);
       }
       const flowFrame = getCurrentFlowVisualFrame();
@@ -259,11 +262,7 @@ export function UnsentTheme({
           background: `radial-gradient(ellipse 68% 54% at 50% 54%, rgba(18, 42, 92, 0.34) 0%, ${palette[1]}18 46%, transparent 78%)`,
         }}
       />
-      <div
-        aria-hidden="true"
-        className={styles.grain}
-        style={{ backgroundImage: ANALOG_GRAIN_DATA_URI }}
-      />
+      {!light && <div aria-hidden="true" className={styles.grain} style={{ backgroundImage: ANALOG_GRAIN_DATA_URI }} />}
       <div aria-hidden="true" className={styles.vignette} />
 
       {/* Responsive Desktop Column / Dedicated Portrait Stage */}

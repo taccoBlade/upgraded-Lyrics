@@ -233,3 +233,9 @@
     display: none;
   }
 }
+
+:global(main[data-light-graphics]) .frame {
+  background: #080809;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}

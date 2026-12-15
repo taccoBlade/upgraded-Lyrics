@@ -1,5 +1,7 @@
 'use client';
 
+import { lightGraphics } from '@/lib/lightGraphics';
+
 import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Disc3, Search, X } from 'lucide-react';
@@ -17,7 +19,7 @@ interface DialogProps {
 
 function Surface({ title, onClose, children, testId }: Omit<DialogProps, 'open'>) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const reduced = useReducedMotion();
+  const reduced = useReducedMotion() || lightGraphics();
   useLayoutEffect(() => {
     const el = dialog.current!;
     const trigger = document.activeElement;

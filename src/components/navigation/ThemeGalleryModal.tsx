@@ -1,5 +1,7 @@
 'use client';
 
+import { lightGraphics } from '@/lib/lightGraphics';
+
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Check, Shuffle, X } from 'lucide-react';
@@ -32,7 +34,7 @@ const GALLERY_SPRING = {
 export function ThemeGalleryModal({ open, onClose, restoreFocusTo }: ThemeGalleryModalProps) {
   const visualizerMode = usePlayerStore((s) => s.visualizerMode);
   const setVisualizerMode = usePlayerStore((s) => s.setVisualizerMode);
-  const shouldReduceMotion = useReducedMotion();
+  const shouldReduceMotion = useReducedMotion() || lightGraphics();
 
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const gridRef = useRef<HTMLDivElement | null>(null);

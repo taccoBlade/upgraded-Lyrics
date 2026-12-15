@@ -241,3 +241,9 @@
 @media (prefers-reduced-motion: reduce) {
   .stage *, .stage *::after { animation-duration: 0s !important; transition-duration: 0s !important; }
 }
+
+:global(main[data-light-graphics]) .panel {
+  background: #0b0d11;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
