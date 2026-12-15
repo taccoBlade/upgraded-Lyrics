@@ -1,0 +1,181 @@
+name: Build and sign Android APK
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version name (e.g. 0.3.5). Leave blank to use app/build.gradle.'
+        required: false
+        type: string
+      publish_to_main:
+        description: 'Commit signed APK and android-release.ts to main'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk-release
+  cancel-in-progress: false
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve version and update manifests if needed
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          GRADLE_FILE="android-gatekeep/app/build.gradle"
+          TS_FILE="src/components/pwa/android-release.ts"
+
+          CURRENT_NAME=$(sed -n "s/.*versionName '\([^']*\)'.*/\1/p" "$GRADLE_FILE")
+          CURRENT_CODE=$(sed -n "s/.*versionCode \([0-9][0-9]*\).*/\1/p" "$GRADLE_FILE")
+
+          TARGET_NAME="${{ inputs.version }}"
+          if [ -z "$TARGET_NAME" ] && [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TARGET_NAME="${GITHUB_REF#refs/tags/v}"
+          fi
+          if [ -z "$TARGET_NAME" ]; then
+            TARGET_NAME="$CURRENT_NAME"
+          fi
+
+          if ! [[ "$TARGET_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid version '$TARGET_NAME'. Expected X.Y.Z." >&2
+            exit 1
+          fi
+
+          if [ "$TARGET_NAME" != "$CURRENT_NAME" ]; then
+            TARGET_CODE=$((CURRENT_CODE + 1))
+            sed -i "s/versionCode ${CURRENT_CODE}/versionCode ${TARGET_CODE}/" "$GRADLE_FILE"
+            sed -i "s/versionName '${CURRENT_NAME}'/versionName '${TARGET_NAME}'/" "$GRADLE_FILE"
+            echo "Bumped Gradle version from ${CURRENT_NAME} (${CURRENT_CODE}) to ${TARGET_NAME} (${TARGET_CODE})"
+          else
+            TARGET_CODE="$CURRENT_CODE"
+          fi
+
+          printf "export default { version: '%s', code: %s } as const;\n" "$TARGET_NAME" "$TARGET_CODE" > "$TS_FILE"
+
+          echo "name=$TARGET_NAME" >> "$GITHUB_OUTPUT"
+          echo "code=$TARGET_CODE" >> "$GITHUB_OUTPUT"
+          echo "apk_path=public/downloads/Gatekeep-${TARGET_NAME}.apk" >> "$GITHUB_OUTPUT"
+
+      - name: Validate signing secrets
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASS" ]; then
+            echo "::error::Missing ANDROID_KEYSTORE_BASE64 or ANDROID_KEYSTORE_PASS repository secret."
+            exit 1
+          fi
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android Platform 35 and Build Tools 35.0.0
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build and lint release APK
+        working-directory: android-gatekeep
+        run: gradle :app:assembleRelease :app:lintRelease --no-daemon
+
+      - name: Sign and verify APK
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+          APK_OUT: ${{ steps.version.outputs.apk_path }}
+        run: |
+          set -euo pipefail
+          KEYSTORE_FILE="$RUNNER_TEMP/gatekeep-release.p12"
+          printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 -d > "$KEYSTORE_FILE"
+          chmod 600 "$KEYSTORE_FILE"
+
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          UNSIGNED_APK="android-gatekeep/app/build/outputs/apk/release/app-release-unsigned.apk"
+          mkdir -p "$(dirname "$APK_OUT")"
+
+          SIGN_ARGS=(
+            --ks "$KEYSTORE_FILE"
+            --ks-pass env:ANDROID_KEYSTORE_PASS
+            --v4-signing-enabled false
+            --out "$APK_OUT"
+          )
+          if [ -n "${ANDROID_KEY_ALIAS:-}" ]; then
+            SIGN_ARGS+=(--ks-key-alias "$ANDROID_KEY_ALIAS")
+          fi
+          if [ -n "${ANDROID_KEY_PASS:-}" ]; then
+            SIGN_ARGS+=(--key-pass env:ANDROID_KEY_PASS)
+          fi
+
+          "$BUILD_TOOLS/apksigner" sign "${SIGN_ARGS[@]}" "$UNSIGNED_APK"
+          "$BUILD_TOOLS/apksigner" verify --verbose "$APK_OUT"
+          "$BUILD_TOOLS/zipalign" -c 4 "$APK_OUT"
+          rm -f "$KEYSTORE_FILE"
+
+      - name: Upload signed APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Gatekeep-${{ steps.version.outputs.name }}.apk
+          path: ${{ steps.version.outputs.apk_path }}
+          retention-days: 30
+
+      - name: Commit signed APK to main
+        if: ${{ github.event_name == 'push' || inputs.publish_to_main }}
+        env:
+          APK_OUT: ${{ steps.version.outputs.apk_path }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/release-files"
+          cp "$APK_OUT" "$RUNNER_TEMP/release-files/"
+          cp "android-gatekeep/app/build.gradle" "$RUNNER_TEMP/release-files/build.gradle"
+          cp "src/components/pwa/android-release.ts" "$RUNNER_TEMP/release-files/android-release.ts"
+
+          git fetch origin main
+          git checkout -B main origin/main
+          mkdir -p public/downloads
+          cp "$RUNNER_TEMP/release-files/$(basename "$APK_OUT")" "$APK_OUT"
+          cp "$RUNNER_TEMP/release-files/build.gradle" "android-gatekeep/app/build.gradle"
+          cp "$RUNNER_TEMP/release-files/android-release.ts" "src/components/pwa/android-release.ts"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$APK_OUT" "android-gatekeep/app/build.gradle" "src/components/pwa/android-release.ts"
+          if ! git diff --cached --quiet; then
+            git commit -m "release(android): Gatekeep ${VERSION_NAME} (${VERSION_CODE}) [skip ci]"
+            git push origin main
+          fi
+
+      - name: Create GitHub Release
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ steps.version.outputs.apk_path }}
+          name: Gatekeep v${{ steps.version.outputs.name }}
+          generate_release_notes: true

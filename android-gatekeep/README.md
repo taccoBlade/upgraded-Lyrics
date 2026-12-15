@@ -22,3 +22,14 @@ zipalign -c 4 ../public/downloads/Gatekeep-0.3.4.apk
 ```
 
 Reuse the original release key for every upgrade. Its password is stored in a Windows DPAPI-protected sidecar (.p12.dpapi) for the Windows account that created the key. Back up the key and password securely outside Git. The sidecar alone cannot be restored on another computer.
+
+### Automated CI releases
+
+Pushing a version tag (`git tag v0.3.5 && git push origin v0.3.5`) or running the **Build and sign Android APK** GitHub Actions workflow builds, signs, verifies, commits `public/downloads/Gatekeep-<version>.apk` + `src/components/pwa/android-release.ts` to `main`, and creates a GitHub Release.
+
+Required GitHub repository secrets (**Settings → Secrets and variables → Actions**):
+
+- `ANDROID_KEYSTORE_BASE64`: Base64 contents of `~/.android/gatekeep-release.p12` (on PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("$HOME\.android\gatekeep-release.p12")) | Set-Clipboard`).
+- `ANDROID_KEYSTORE_PASS`: Keystore password.
+- `ANDROID_KEY_ALIAS` *(optional)*: Key alias if the keystore contains multiple keys.
+- `ANDROID_KEY_PASS` *(optional)*: Key password if different from the keystore password.
