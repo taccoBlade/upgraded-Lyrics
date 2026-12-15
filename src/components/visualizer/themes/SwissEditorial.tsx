@@ -239,7 +239,7 @@ export function SwissEditorial({
 
                       return (
                         <motion.span
-                          key={w.id}
+                          data-lyric-word={isCurrent} key={w.id}
                           onClick={() => {
                             if (onLineClick && activeLineIndex >= 0) {
                               onLineClick(w.startMs);

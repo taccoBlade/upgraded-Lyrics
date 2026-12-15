@@ -1,5 +1,6 @@
 'use client';
 
+import { LyricEffects } from './LyricEffects';
 import { lightGraphics } from '@/lib/lightGraphics';
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
@@ -111,6 +112,7 @@ export function KineticLyrics({
   const currentTrackTitle = usePlayerStore((s) => s.currentTrack.title);
   const storeVisualizerMode = usePlayerStore((s) => s.visualizerMode);
   const setVisualizerMode = usePlayerStore((s) => s.setVisualizerMode);
+  const vocalStress = useRef(0);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const transition = useThemeTransition();
 
@@ -231,12 +233,15 @@ export function KineticLyrics({
             {activeMode === 'thermal-flir' && <ThermalFlirLyrics customLyrics={lyrics} />}
             {activeMode === 'void' && <VoidTheme lyrics={lyrics} />}
             {activeMode === 'xerox-89' && <Xerox89Lyrics customLyrics={lyrics} />}
-            {activeMode === 'type-garden' && <TypeGardenTheme lyrics={lyrics} />}
+            {activeMode === 'type-garden' && <TypeGardenTheme vocalStress={vocalStress} lyrics={lyrics} />}
             {activeMode === 'depth-flow' && <DepthFlowTheme lyrics={lyrics} />}
             {activeMode === 'unsent' && <UnsentTheme lyrics={lyrics} />}
             </React.Suspense>
           </motion.div>
         </AnimatePresence>
+        {!isPreview && !transition.flowVisual.prefersReducedMotion && !lightGraphics() && (
+          <LyricEffects lyrics={lyrics} vocalStress={vocalStress} stage={stageRef} mode={activeMode} />
+        )}
       </div>
       <VocalAnticipationCue
         mode={activeMode}

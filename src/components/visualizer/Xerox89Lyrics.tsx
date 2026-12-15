@@ -198,7 +198,7 @@ export function Xerox89Lyrics({ className = '', customLyrics }: Xerox89LyricsPro
                     if (/^\s/u.test(text)) return text;
                     const split = Math.max(0, characterCount - start);
                     return (
-                      <span className={styles.printWord} key={start}>
+                      <span className={styles.printWord} data-lyric-word={split > 0 && split <= text.length} key={start}>
                         {text.slice(0, split)}<span className={styles.unprinted}>{text.slice(split)}</span>
                       </span>
                     );

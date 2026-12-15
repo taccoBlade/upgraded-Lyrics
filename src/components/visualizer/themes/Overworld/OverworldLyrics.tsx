@@ -124,7 +124,7 @@ export const OverworldLyrics: React.FC<OverworldLyricsProps> = ({
 
                         return (
                           <span
-                            key={word.id}
+                            data-lyric-word={isWordActive} key={word.id}
                             className="relative inline-block transition-transform duration-150"
                             style={{
                               transform: isWordActive ? 'scale(1.03)' : 'scale(1.0)',

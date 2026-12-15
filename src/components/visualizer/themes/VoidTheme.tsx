@@ -1,5 +1,6 @@
 'use client';
 
+import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
 import React, { useEffect, useMemo, useRef } from 'react';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { VisualizerThemeProps } from './ThemeRegistry';
@@ -49,6 +50,12 @@ export function VoidTheme({
     if (localActiveIndex < 0 || localActiveIndex >= visibleLyrics.length) return null;
     return analyzeLyricLine(visibleLyrics[localActiveIndex].text);
   }, [visibleLyrics, localActiveIndex]);
+
+  const timings = useMemo(() => {
+    const line = visibleLyrics[localActiveIndex];
+    return line ? computeLineWordTimings(line, visibleLyrics[localActiveIndex + 1]?.timeMs, currentTrack.durationMs) : [];
+  }, [visibleLyrics, localActiveIndex, currentTrack.durationMs]);
+  const currentWord = usePlayerStore(s => resolveWordSyncState(timings, s.currentTimeMs + s.syncOffsetMs).activeWordIndex);
 
   // Vanishing-point single minimal geometry / remnant calculations
   const voidRemnant = useMemo(() => {
@@ -179,7 +186,7 @@ export function VoidTheme({
                 : 'gap-x-2.5 sm:gap-x-4 gap-y-2'
             }`}
           >
-            {currentLine.words.map((w: TokenizedWord) => {
+            {currentLine.words.map((w: TokenizedWord, index) => {
               const isPunch = w.isPunch;
               const totalWords = currentLine.words.length;
 
@@ -210,7 +217,7 @@ export function VoidTheme({
 
               return (
                 <span
-                  key={w.id}
+                  data-lyric-word={index === currentWord} key={w.id}
                   className={`uppercase ${trackingClass} transition-all duration-300 ${fontSizeClasses} ${
                     isPunch
                       ? 'text-white drop-shadow-[0_0_14px_rgba(255,255,255,0.45)]'

@@ -189,7 +189,7 @@ export function SpotifyCard3d({ lyrics: supplied, className = '' }: VisualizerTh
             {line && (
               <div key={line.timeMs} className={`${styles.phrase} flex flex-wrap justify-center gap-x-[.22em] gap-y-1 text-balance text-[clamp(1.5rem,4vw,3.8rem)] font-bold leading-[1.18] tracking-tight md:justify-start`}>
                 {words.map((word, i) => (
-                  <span key={word.id} className={styles.word} data-active={i === activeWord}>
+                  <span key={word.id} className={styles.word} data-active={i === activeWord} data-lyric-word={i === activeWord}>
                     <MultilingualText text={word.text} mode="spotify-card-3d" />
                     {i === activeWord && <span aria-hidden="true" className={styles.echo}>{word.text}</span>}
                   </span>

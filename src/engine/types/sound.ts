@@ -157,7 +157,7 @@ export interface ISoundCore {
   /** Enable or disable mono downmix upstream of StereoPannerNode */
   setMono(isMono: boolean): void;
 
-  /** Read raw pre-master-gain 128-bin frequency spectrum data (returns null if unavailable) */
+  /** Read 128-bin (or full resolution with an FFT-sized half-length buffer) frequency spectrum data (returns null if unavailable) */
   getFrequencyData(target?: Uint8Array): Uint8Array | null;
 
   /** Compute live headroom compensation & peak clipping telemetry */

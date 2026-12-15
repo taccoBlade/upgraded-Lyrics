@@ -527,7 +527,8 @@ interface CoverBotanicalSpec {
 export function TypeGardenTheme({
   lyrics: propLyrics,
   className = '',
-}: VisualizerThemeProps) {
+  vocalStress,
+}: VisualizerThemeProps & { vocalStress?: { current: number } }) {
   const storeLyrics = usePlayerStore((s) => s.lyrics);
   const activeLineIndex = usePlayerStore((s) => s.activeLineIndex);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
@@ -1657,6 +1658,7 @@ export function TypeGardenTheme({
 
       drawLayer(0);
 
+      const singing = act[act.length - 1];
       const typeClockNow = snap.isPlaying ? wallNow : clockNow;
       for (const l of L) {
         if (l.ch === ' ' || l.x == null || l.y == null) continue;
@@ -1670,11 +1672,12 @@ export function TypeGardenTheme({
 
         g.save();
         g.globalAlpha = globalAlpha * Math.max(0, alpha);
-        g.font = `700 ${S}px ${FONT_STACK}`;
+        const stress = !reduced && !l.dead && l.ws === singing?.ws ? vocalStress?.current ?? 0 : 0;
+        g.font = stress ? `${Math.round(650 + 240 * stress)} ${S}px "SF Pro", ${FONT_STACK}` : `700 ${S}px ${FONT_STACK}`;
         g.textAlign = 'center';
         g.textBaseline = 'alphabetic';
         g.translate(l.x, l.y + floatUpY + gentleSwayY);
-        g.scale(settleScale, settleScale);
+        g.scale(settleScale * (1 + stress * 0.065), settleScale);
         // Smooth left-to-right calligraphic typewriter wipe for multi-char Indic shaped words
         if (!l.dead && l.ch.length > 1 && /[\u0900-\u0D7F]/.test(l.ch) && l.tw) {
           const wipeDur = Math.min(720, Math.max(380, l.ch.length * 85));

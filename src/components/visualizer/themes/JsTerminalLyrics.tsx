@@ -732,7 +732,7 @@ export function JsTerminalLyrics({
 
                               return (
                                 <span
-                                  key={word.id}
+                                  data-lyric-word={isCurrent} key={word.id}
                                   onClick={() => onLineClick?.(word.startMs)}
                                   className={`cursor-pointer transition-colors duration-100 inline-flex items-center leading-none text-xl sm:text-3xl md:text-4xl ${
                                     isCurrent

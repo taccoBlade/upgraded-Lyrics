@@ -112,7 +112,7 @@ export const ConstellationLyrics: React.FC<ConstellationLyricsProps> = ({
 
                 return (
                   <motion.span
-                    key={w.id || `${wIdx}-${w.text}`}
+                    data-lyric-word={isCurrent} key={w.id || `${wIdx}-${w.text}`}
                     onClick={() => onLineClick?.(w.startMs)}
                     animate={{
                       scale: isCurrent ? 1.06 : 1.0,

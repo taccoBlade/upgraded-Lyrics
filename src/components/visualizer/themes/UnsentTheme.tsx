@@ -213,6 +213,8 @@ export function UnsentTheme({
           const span = activeWordRefs.current[i];
           if (!span) continue;
           const isReached = wordState.activeWordIndex >= i;
+          const current = String(wordState.activeWordIndex === i);
+          if (span.dataset.lyricWord !== current) span.dataset.lyricWord = current;
           span.style.opacity = isReached ? '1' : '0.74';
         }
       }

@@ -85,6 +85,7 @@ export class SoundCore implements ISoundCore {
   private isMono = false;
   private peakCombinedGainDb = 0.0;
   private preAttenuationGainDb = 0.0;
+  private readonly spectrum = new Uint8Array(128);
   private freqDataBuffer: Uint8Array | null = null;
   private timeDomainFloatBuffer: Float32Array | null = null;
   private timeDomainByteBuffer: Uint8Array | null = null;
@@ -472,9 +473,9 @@ export class SoundCore implements ISoundCore {
       this.eqFilters[i].connect(this.eqFilters[i + 1]);
     }
 
-    // 4. Create AnalyserNode (256-bin FFT -> 128 frequency bins)
+    // 4. Create AnalyserNode (2048 samples for sub-bass resolution)
     this.analyserNode = ctx.createAnalyser();
-    this.analyserNode.fftSize = 256;
+    this.analyserNode.fftSize = 2048;
     this.analyserNode.smoothingTimeConstant = 0.8;
     this.analyserNode.minDecibels = -90;
     this.analyserNode.maxDecibels = -10;
@@ -774,7 +775,7 @@ export class SoundCore implements ISoundCore {
         this.degradationReason = undefined;
       }
       this.consecutiveSilentFrames = 0;
-      return calculateAudioEnergy(this.freqDataBuffer, true);
+      return calculateAudioEnergy(this.compressSpectrum(this.freqDataBuffer), true);
     }
 
     // binSum === 0: only degrade to CORS_RESTRICTION after sustained consecutive silent frames
@@ -788,11 +789,22 @@ export class SoundCore implements ISoundCore {
       if (!this.analysisAvailable) {
         return generateProceduralHarmonicPulse(timeMs, isPlaying, this.degradationReason || 'CORS_RESTRICTION');
       }
-      return calculateAudioEnergy(this.freqDataBuffer, true);
+      return calculateAudioEnergy(this.compressSpectrum(this.freqDataBuffer), true);
     }
 
     this.consecutiveSilentFrames = 0;
-    return calculateAudioEnergy(this.freqDataBuffer, true);
+    return calculateAudioEnergy(this.compressSpectrum(this.freqDataBuffer), true);
+  }
+
+  // Keep legacy visualizers on their original frequency scale.
+  private compressSpectrum(raw: Uint8Array) {
+    const stride = raw.length / this.spectrum.length;
+    for (let i = 0; i < this.spectrum.length; i++) {
+      let peak = 0;
+      for (let j = 0; j < stride; j++) peak = Math.max(peak, raw[i * stride + j]);
+      this.spectrum[i] = peak;
+    }
+    return this.spectrum;
   }
 
   public getFrequencyData(target?: Uint8Array): Uint8Array | null {
@@ -809,7 +821,11 @@ export class SoundCore implements ISoundCore {
 
     const buf = target && target.length >= this.freqDataBuffer.length ? target : this.freqDataBuffer;
     this.analyserNode.getByteFrequencyData(buf as any);
-    return buf;
+    if (buf === target) return buf;
+    const spectrum = this.compressSpectrum(buf);
+    if (!target || target.length < spectrum.length) return spectrum;
+    target.set(spectrum);
+    return target;
   }
 
   public getHeadroomTelemetry(): HeadroomTelemetry {

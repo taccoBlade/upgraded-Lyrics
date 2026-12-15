@@ -153,6 +153,7 @@ export function DepthFlowTheme({
         const st = states[sIdx];
         const el = wordRefs.current[sIdx];
         if (!st.wordId) continue;
+        if (el?.dataset.lyricWord === 'true') delete el.dataset.lyricWord;
 
         if (light || shouldSnap || st.opacity < 0.02) {
           st.wordId = '';
@@ -207,6 +208,7 @@ export function DepthFlowTheme({
     }
 
     const isHero = target.role === 'active';
+    if (el.dataset.lyricWord !== String(isHero)) el.dataset.lyricWord = String(isHero);
     const isKeyword = target.word.isKeyword;
     const lenFit = fitWordScale(target.word.text);
     const finalScale = st.scale * lenFit;

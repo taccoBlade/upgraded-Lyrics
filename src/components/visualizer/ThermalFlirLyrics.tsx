@@ -628,7 +628,7 @@ export function ThermalFlirLyrics({
 
                     return (
                       <motion.div
-                        key={w.id}
+                        data-lyric-word={isCurrent} key={w.id}
                         onClick={() => {
                           if (onLineClick && activeLineIndex >= 0) {
                             onLineClick(w.startMs);

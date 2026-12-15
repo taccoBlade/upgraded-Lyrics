@@ -3,6 +3,7 @@
  * Mono Downmix, Headroom Compensation, Pre-Master-Gain Analyser & UI Integration
  */
 
+import { LyricBands, bandLevel } from '@/lib/lyricBands';
 import fs from 'node:fs';
 import path from 'node:path';
 import React from 'react';
@@ -45,6 +46,28 @@ import { SearchDiscoveryDrawer } from '@/components/catalog/SearchDiscoveryDrawe
 import { getDegradationNotice } from '@/components/sound/SpectrumCanvas';
 
 suite('Tier 1 (F75): Sound Lab DSP Graph, Headroom, 4-Band Energy & UI', () => {
+  test('Lyric FFT bands isolate frequencies and smooth at real-time speed', () => {
+    for (const rate of [44100, 48000]) {
+      const bins = new Uint8Array(1024);
+      for (let i = 0; i < bins.length; i++) {
+        const hz = i * rate / 2048;
+        bins[i] = hz >= 20 && hz <= 80 ? 255 : hz >= 300 && hz <= 3000 ? 150 : hz >= 6000 && hz <= 14000 ? 50 : 0;
+      }
+      expect(bandLevel(bins, rate, 20, 80)).toBe(1);
+      expect(bandLevel(bins, rate, 300, 3000)).toBe(150 / 255);
+      expect(bandLevel(bins, rate, 6000, 14000)).toBe(50 / 255);
+      const bands = new LyricBands();
+      expect(bands.update(bins, rate, 1000 / 60).kick).toBe(true);
+      expect(Math.abs(bands.bass - 0.2) < 1e-6).toBe(true);
+      const fast = new LyricBands();
+      fast.update(bins, rate, 1000 / 120);
+      fast.update(bins, rate, 1000 / 120);
+      expect(Math.abs(fast.mids - bands.mids) < 1e-6).toBe(true);
+      for (let i = 0; i < 20; i++) bands.update(bins, rate, 1000 / 60);
+      expect(bands.update(bins, rate, 1000 / 60).kick).toBe(false);
+    }
+  });
+
   test('10-band ISO EQ initializes exact ISO frequencies, filter types, Q, clamping & de-zippering', async () => {
     const { MockAudioContext } = createM8MockWebAudioEnvironment();
     const ctx = new MockAudioContext();
@@ -221,8 +244,8 @@ suite('Tier 1 (F75): Sound Lab DSP Graph, Headroom, 4-Band Energy & UI', () => {
     const lastFilter = filters[filters.length - 1];
     const analyser = core.getAnalyserNode();
 
-    expect(analyser.fftSize).toBe(256);
-    expect(analyser.frequencyBinCount).toBe(128);
+    expect(analyser.fftSize).toBe(2048);
+    expect(analyser.frequencyBinCount).toBe(1024);
     expect(lastFilter.connectedTo.includes(analyser)).toBe(true);
     expect(analyser.connectedTo.includes(ctx.destination)).toBe(false);
 
@@ -232,12 +255,9 @@ suite('Tier 1 (F75): Sound Lab DSP Graph, Headroom, 4-Band Energy & UI', () => {
     expect(nativeAudio.volume).toBe(0.01);
     expect(core.state.masterVolume).toBe(0.01);
 
-    // Simulate sub-bass impulse (bins 0-3)
-    const bins = new Uint8Array(128);
-    bins[0] = 255;
-    bins[1] = 255;
-    bins[2] = 255;
-    bins[3] = 255;
+    // Four legacy bins cover 32 high-resolution bins.
+    const bins = new Uint8Array(1024);
+    bins.fill(255, 0, 32);
     analyser.setSimulatedFrequencyData(bins);
 
     const energy = core.getAudioEnergy();
@@ -410,8 +430,8 @@ suite('Tier 1 (F75): Sound Lab DSP Graph, Headroom, 4-Band Energy & UI', () => {
       const core = new SoundCore();
       await core.initialize(dspAudio, nativeAudio, ctx);
       await core.routeStream('/demo/bridge.mp3', true);
-      const bins = new Uint8Array(128);
-      bins[1] = 255;
+      const bins = new Uint8Array(1024);
+      bins[8] = 255;
       core.getAnalyserNode().setSimulatedFrequencyData(bins);
 
       registerSoundCore(core);

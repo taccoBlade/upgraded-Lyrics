@@ -92,3 +92,8 @@ export function getAudioEnergy(isPlaying = false): AudioEnergy {
   const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
   return generateProceduralHarmonicPulse(now, isPlaying, 'CORS_RESTRICTION');
 }
+
+export function getLyricAnalyser() {
+  if (!registeredSoundCore?.state.isInitialized) return activeAnalyser;
+  return registeredSoundCore.state.analysisAvailable ? registeredSoundCore.getAnalyserNode() : null;
+}
