@@ -92,23 +92,28 @@ export function pitchClassModeToKeyName(pitchClass?: number | null, mode?: numbe
   return undefined;
 }
 
-function normalizeBpmQuery(rawTitle: string, rawArtist: string): { title: string; artist: string } {
+function normalizeBpmQuery(rawTitle: string, rawArtist: string): { title: string; artist: string; matchArtist: string } {
   const withoutViews = rawTitle.replace(YT_VIEWS_NOISE_RE, ' ').replace(/\s+/g, ' ').trim();
   let title = cleanTrackTitle(withoutViews) || withoutViews;
-  const rawArtistClean = cleanArtistName(rawArtist).replace(/\s*-\s*Topic$/i, '').trim();
-  let artist = !rawArtistClean || GENERIC_LABEL_RE.test(rawArtistClean) ? '' : rawArtistClean;
+  const cleanedRawArtist = rawArtist.replace(/\s*-\s*Topic$/i, '').trim();
+  const singleArtist = cleanArtistName(cleanedRawArtist).trim();
+  const isLabel = !singleArtist || GENERIC_LABEL_RE.test(singleArtist) || GENERIC_LABEL_RE.test(cleanedRawArtist);
+  let artist = isLabel ? '' : singleArtist;
+  let matchArtist = isLabel ? '' : cleanedRawArtist;
 
   const segments = withoutViews.split(/\s*[|]\s*|\s+-\s+/).map((s) => s.trim()).filter(Boolean);
   if (segments.length >= 2) {
     title = cleanTrackTitle(segments[0]) || segments[0];
     if (!artist) {
-      const segArtist = cleanArtistName(segments[1]);
-      if (segArtist && !GENERIC_LABEL_RE.test(segArtist) && segArtist.length <= 60) {
+      const segRaw = segments[1].replace(/\s*-\s*Topic$/i, '').trim();
+      const segArtist = cleanArtistName(segRaw).trim();
+      if (segArtist && !GENERIC_LABEL_RE.test(segArtist) && segRaw.length <= 60) {
         artist = segArtist;
+        matchArtist = segRaw;
       }
     }
   }
-  return { title, artist };
+  return { title, artist, matchArtist };
 }
 
 function hasDisallowedModifier(expectedTitle: string, candidateTitle: string): boolean {
@@ -234,22 +239,22 @@ export async function lookupReccoBeatsByIds(
   return out;
 }
 
-export async function searchReccoBeatsTrack(
+async function searchReccoBeatsMatchId(
   rawTitle: string,
   rawArtist: string,
   expectedDurationMs?: number,
   signal?: AbortSignal
-): Promise<OpenBpmResult | null> {
-  const { title, artist } = normalizeBpmQuery(rawTitle, rawArtist);
+): Promise<{ reccoId: string; durationMs?: number } | null> {
+  const { title, matchArtist } = normalizeBpmQuery(rawTitle, rawArtist);
   if (!title || signal?.aborted) return null;
-  const searchText = artist ? `${title} ${artist}` : title;
 
   try {
+    // ReccoBeats /v1/track/search matches trackTitle substring only; combining artist in searchText yields 0 results.
     const res = await fetch(
-      `https://api.reccobeats.com/v1/track/search?searchText=${encodeURIComponent(searchText)}&size=8`,
+      `https://api.reccobeats.com/v1/track/search?searchText=${encodeURIComponent(title)}&size=15`,
       {
         headers: { Accept: 'application/json' },
-        signal: buildTimedSignal(signal, 3500),
+        signal: buildTimedSignal(signal, 3000),
       }
     );
     if (!res.ok) return null;
@@ -261,23 +266,29 @@ export async function searchReccoBeatsTrack(
       durationMs: item.durationMs,
     }));
 
-    const best = pickBestMatchedCandidate(candidates, title, artist, expectedDurationMs);
-    if (!best?.id) return null;
-
-    const featRes = await fetch(
-      `https://api.reccobeats.com/v1/audio-features?ids=${encodeURIComponent(best.id)}`,
-      {
-        headers: { Accept: 'application/json' },
-        signal: buildTimedSignal(signal, 3200),
-      }
-    );
-    if (!featRes.ok) return null;
-    const featJson = (await featRes.json()) as { content?: ReccoAudioFeaturesItem[] };
-    const feature = Array.isArray(featJson.content) ? featJson.content[0] : undefined;
-    return feature ? featureItemToResult(feature, 'reccobeats-search', best.durationMs) : null;
+    const best = pickBestMatchedCandidate(candidates, title, matchArtist, expectedDurationMs);
+    return best?.id ? { reccoId: best.id, durationMs: best.durationMs } : null;
   } catch {
     return null;
   }
+}
+
+export async function searchReccoBeatsTrack(
+  rawTitle: string,
+  rawArtist: string,
+  expectedDurationMs?: number,
+  signal?: AbortSignal
+): Promise<OpenBpmResult | null> {
+  const matched = await searchReccoBeatsMatchId(rawTitle, rawArtist, expectedDurationMs, signal);
+  if (!matched) return null;
+  const byId = await lookupReccoBeatsByIds([matched.reccoId], signal);
+  const feat = byId.get(matched.reccoId);
+  if (!feat) return null;
+  return {
+    ...feat,
+    source: 'reccobeats-search',
+    matchedDurationMs: matched.durationMs ?? feat.matchedDurationMs,
+  };
 }
 
 export async function searchItunesPreviewWithDurationMatch(
@@ -286,16 +297,16 @@ export async function searchItunesPreviewWithDurationMatch(
   expectedDurationMs?: number,
   signal?: AbortSignal
 ): Promise<OpenBpmResult | null> {
-  const { title, artist } = normalizeBpmQuery(rawTitle, rawArtist);
+  const { title, artist, matchArtist } = normalizeBpmQuery(rawTitle, rawArtist);
   if (!title || signal?.aborted) return null;
   const term = artist ? `${title} ${artist}` : title;
 
   try {
     const res = await fetch(
-      `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&entity=song&limit=6`,
+      `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&entity=song&limit=8`,
       {
         headers: { Accept: 'application/json' },
-        signal: buildTimedSignal(signal, 3200),
+        signal: buildTimedSignal(signal, 2800),
       }
     );
     if (!res.ok) return null;
@@ -310,7 +321,7 @@ export async function searchItunesPreviewWithDurationMatch(
     const best = pickBestMatchedCandidate(
       candidates.filter((c) => Boolean(c.previewUrl)),
       title,
-      artist,
+      matchArtist,
       expectedDurationMs
     );
     if (!best?.previewUrl) return null;
@@ -357,45 +368,66 @@ export async function resolveOpenBpmBatch(
     }
   }
 
-  // Batch ReccoBeats lookup for all tracks carrying a Spotify ID in one network call.
-  if (spotifyIdMap.size > 0 && !signal?.aborted) {
-    const byId = await lookupReccoBeatsByIds([...spotifyIdMap.keys()], signal);
-    for (const [spId, spTracks] of spotifyIdMap.entries()) {
-      const hit = byId.get(spId);
-      if (hit) {
-        for (const t of spTracks) {
-          results[t.id] = hit;
-          setServerCache(buildCacheKey(t), hit);
-        }
-      } else {
-        missing.push(...spTracks);
+  // Run Spotify ID batch features + ReccoBeats title search (parallel up to 8) concurrently so server latency stays < 4s.
+  const searchBatch = missing.slice(0, 8);
+  const [byId, searchMatches] = await Promise.all([
+    spotifyIdMap.size > 0 ? lookupReccoBeatsByIds([...spotifyIdMap.keys()], signal) : Promise.resolve(new Map<string, OpenBpmResult>()),
+    Promise.all(
+      searchBatch.map(async (track) => ({
+        track,
+        matched: await searchReccoBeatsMatchId(track.title, track.artist, track.durationMs, signal),
+      }))
+    ),
+  ]);
+
+  const unresolvedAfterSpotify: OpenBpmQueryTrack[] = [];
+  for (const [spId, spTracks] of spotifyIdMap.entries()) {
+    const hit = byId.get(spId);
+    if (hit) {
+      for (const t of spTracks) {
+        results[t.id] = hit;
+        setServerCache(buildCacheKey(t), hit);
       }
+    } else {
+      unresolvedAfterSpotify.push(...spTracks);
     }
   }
 
-  // Bounded concurrency fallback for non-Spotify tracks: ReccoBeats title+duration match -> iTunes CORS preview + duration match.
-  const remaining = missing.slice(0, 12);
-  let cursor = 0;
-  const workerCount = Math.min(4, remaining.length);
+  // Batch fetch audio-features for all matched ReccoBeats search IDs in ONE HTTP call.
+  const matchedReccoEntries = searchMatches.filter((m): m is { track: OpenBpmQueryTrack; matched: { reccoId: string; durationMs?: number } } => Boolean(m.matched));
+  const reccoIdsToFetch = matchedReccoEntries.map((m) => m.matched.reccoId);
+  const searchedFeatures =
+    reccoIdsToFetch.length > 0 && !signal?.aborted
+      ? await lookupReccoBeatsByIds(reccoIdsToFetch, signal)
+      : new Map<string, OpenBpmResult>();
 
+  const needsItunesFallback: OpenBpmQueryTrack[] = [...unresolvedAfterSpotify.slice(0, 4)];
+  for (const item of searchMatches) {
+    const feat = item.matched ? searchedFeatures.get(item.matched.reccoId) : undefined;
+    if (feat) {
+      const resolved: OpenBpmResult = {
+        ...feat,
+        source: 'reccobeats-search',
+        matchedDurationMs: item.matched?.durationMs ?? feat.matchedDurationMs,
+      };
+      results[item.track.id] = resolved;
+      setServerCache(buildCacheKey(item.track), resolved);
+    } else {
+      needsItunesFallback.push(item.track);
+    }
+  }
+
+  // Parallel iTunes duration-matched CORS preview fallback ONLY for remaining unresolved tracks.
   await Promise.all(
-    Array.from({ length: workerCount }, async () => {
-      while (cursor < remaining.length && !signal?.aborted) {
-        const track = remaining[cursor++];
-        const key = buildCacheKey(track);
-        const recco = await searchReccoBeatsTrack(track.title, track.artist, track.durationMs, signal);
-        if (recco) {
-          results[track.id] = recco;
-          setServerCache(key, recco);
-          continue;
-        }
-        const itunes = await searchItunesPreviewWithDurationMatch(track.title, track.artist, track.durationMs, signal);
-        if (itunes) {
-          results[track.id] = itunes;
-          setServerCache(key, itunes);
-        } else {
-          setServerCache(key, null);
-        }
+    needsItunesFallback.slice(0, 8).map(async (track) => {
+      if (signal?.aborted) return;
+      const key = buildCacheKey(track);
+      const itunes = await searchItunesPreviewWithDurationMatch(track.title, track.artist, track.durationMs, signal);
+      if (itunes) {
+        results[track.id] = itunes;
+        setServerCache(key, itunes);
+      } else {
+        setServerCache(key, null);
       }
     })
   );

@@ -1,8 +1,8 @@
-import { requireMusicUser } from '@/lib/account/requireMusicUser';
+import { requireAccount } from '@/lib/account/requireAccount';
 import { resolveOpenBpmBatch, type OpenBpmQueryTrack } from '@/lib/openBpmLookup';
 
 export async function POST(request: Request) {
-  const denied = await requireMusicUser(request);
+  const denied = await requireAccount(request);
   if (denied) return denied;
 
   let body: { tracks?: unknown };

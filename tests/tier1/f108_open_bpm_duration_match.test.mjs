@@ -72,7 +72,7 @@ suite('Tier 1 (F108): Open-Source BPM Lookup, Duration Matching & Playlist Hydra
         );
       }
 
-      if (s.includes('api.reccobeats.com/v1/track/search') && s.includes('Naal%20Nachna%20Manni')) {
+      if (s.includes('api.reccobeats.com/v1/track/search') && s.includes('Naal%20Nachna')) {
         return new Response(
           JSON.stringify({
             content: [

@@ -346,70 +346,84 @@ function triggerPlaylistOpenBpmLookup(
     try {
       const { musicRequestHeaders } = await import('@/lib/account/client');
       const headers = await musicRequestHeaders();
-      const res = await fetch('/api/flow/bpm', {
-        method: 'POST',
-        headers: {
-          ...headers,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          tracks: toFetch.map((t) => ({
-            id: t.id,
-            title: t.title,
-            artist: t.artist,
-            durationMs: t.durationMs,
-            spotifyUri: t.spotifyUri,
-            externalUrl: t.externalUrl,
-          })),
-        }),
-        signal: AbortSignal.timeout(9000),
-        cache: 'no-store',
-      });
-      if (!res.ok) return;
 
-      const json = (await res.json()) as { results?: Record<string, OpenBpmResult> };
-      const results = json.results ?? {};
-      const directPatches: Record<string, NonNullable<GatekeepTrack['flowAnalysis']> & { durationMs?: number }> = {};
-      const previewQueue: Array<{ track: GatekeepTrack; result: OpenBpmResult }> = [];
-
-      for (const track of toFetch) {
-        const hit = results[track.id] ?? null;
-        bpmLookupClientCache.set(track.id, hit);
-        if (!hit) continue;
-        if (hit.bpm) {
-          directPatches[track.id] = {
-            bpm: hit.bpm,
-            musicalKey: hit.musicalKey,
-            energy: hit.energy,
-            durationMs: hit.matchedDurationMs,
-          };
-          queueManager.setEntryAnalysisStatus(track.id, 'ready');
-        } else if (hit.previewUrl && previewQueue.length < 6) {
-          if (hit.matchedDurationMs && !track.durationMs) {
-            directPatches[track.id] = { durationMs: hit.matchedDurationMs };
+      // Chunk into batches of 8 so Vercel serverless calls always finish in ~2-4s without hitting 10s timeouts
+      for (let offset = 0; offset < toFetch.length; offset += 8) {
+        const chunk = toFetch.slice(offset, offset + 8);
+        let results: Record<string, OpenBpmResult> = {};
+        try {
+          const res = await fetch('/api/flow/bpm', {
+            method: 'POST',
+            headers: {
+              ...headers,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              tracks: chunk.map((t) => ({
+                id: t.id,
+                title: t.title,
+                artist: t.artist,
+                durationMs: t.durationMs,
+                spotifyUri: t.spotifyUri,
+                externalUrl: t.externalUrl,
+              })),
+            }),
+            signal: AbortSignal.timeout(9000),
+            cache: 'no-store',
+          });
+          if (res.ok) {
+            const json = (await res.json()) as { results?: Record<string, OpenBpmResult> };
+            results = json.results ?? {};
           }
-          previewQueue.push({ track, result: hit });
+        } catch {
+          // Server unavailable or timed out: continue cleanly with direct client iTunes preview fallback below
         }
-      }
 
-      if (Object.keys(directPatches).length > 0 && queueManager.patchTrackFlowMetadata(directPatches)) {
-        const stNow = usePlayerStore.getState();
-        if (stNow.isFlowEnabled && !queueManager.state.isShuffled) {
-          applyPlaylistFlowOrderSnapshot(syncQueueSnapshot);
-        } else {
-          usePlayerStore.setState(syncQueueSnapshot());
+        const directPatches: Record<string, NonNullable<GatekeepTrack['flowAnalysis']> & { durationMs?: number }> = {};
+        const previewQueue: Array<{ track: GatekeepTrack; result: OpenBpmResult }> = [];
+        const unresolvedForClientItunes: GatekeepTrack[] = [];
+
+        for (const track of chunk) {
+          const hit = results[track.id] ?? null;
+          if (hit) {
+            bpmLookupClientCache.set(track.id, hit);
+            if (hit.bpm) {
+              directPatches[track.id] = {
+                bpm: hit.bpm,
+                musicalKey: hit.musicalKey,
+                energy: hit.energy,
+                durationMs: hit.matchedDurationMs,
+              };
+              queueManager.setEntryAnalysisStatus(track.id, 'ready');
+            } else if (hit.previewUrl && previewQueue.length < 6) {
+              if (hit.matchedDurationMs && !track.durationMs) {
+                directPatches[track.id] = { durationMs: hit.matchedDurationMs };
+              }
+              previewQueue.push({ track, result: hit });
+            }
+          } else {
+            unresolvedForClientItunes.push(track);
+          }
         }
-      }
 
-      // Decode matched iTunes CORS previews sequentially for any unanalyzed new/regional tracks
-      for (const item of previewQueue) {
-        if (!queueManager.state.queue.some((q) => q.id === item.track.id)) continue;
-        const decodedMeta = await decodePreviewUrlBpmMetadata(item.track, item.result.previewUrl!);
-        if (!decodedMeta?.bpm) continue;
+        // Direct browser fallback (CORS: *) when signed out or ReccoBeats missed
+        if (unresolvedForClientItunes.length > 0 && previewQueue.length < 6) {
+          const { searchItunesPreviewWithDurationMatch } = await import('@/lib/openBpmLookup');
+          const clientMatches = await Promise.all(
+            unresolvedForClientItunes.slice(0, 6 - previewQueue.length).map(async (track) => ({
+              track,
+              hit: await searchItunesPreviewWithDurationMatch(track.title, track.artist, track.durationMs),
+            }))
+          );
+          for (const { track, hit } of clientMatches) {
+            bpmLookupClientCache.set(track.id, hit);
+            if (hit?.previewUrl) {
+              previewQueue.push({ track, result: hit });
+            }
+          }
+        }
 
-        bpmLookupClientCache.set(item.track.id, { ...item.result, ...decodedMeta });
-        if (queueManager.patchTrackFlowMetadata({ [item.track.id]: decodedMeta })) {
-          queueManager.setEntryAnalysisStatus(item.track.id, 'ready');
+        if (Object.keys(directPatches).length > 0 && queueManager.patchTrackFlowMetadata(directPatches)) {
           const stNow = usePlayerStore.getState();
           if (stNow.isFlowEnabled && !queueManager.state.isShuffled) {
             applyPlaylistFlowOrderSnapshot(syncQueueSnapshot);
@@ -417,9 +431,26 @@ function triggerPlaylistOpenBpmLookup(
             usePlayerStore.setState(syncQueueSnapshot());
           }
         }
+
+        for (const item of previewQueue) {
+          if (!queueManager.state.queue.some((q) => q.id === item.track.id)) continue;
+          const decodedMeta = await decodePreviewUrlBpmMetadata(item.track, item.result.previewUrl!);
+          if (!decodedMeta?.bpm) continue;
+
+          bpmLookupClientCache.set(item.track.id, { ...item.result, ...decodedMeta });
+          if (queueManager.patchTrackFlowMetadata({ [item.track.id]: decodedMeta })) {
+            queueManager.setEntryAnalysisStatus(item.track.id, 'ready');
+            const stNow = usePlayerStore.getState();
+            if (stNow.isFlowEnabled && !queueManager.state.isShuffled) {
+              applyPlaylistFlowOrderSnapshot(syncQueueSnapshot);
+            } else {
+              usePlayerStore.setState(syncQueueSnapshot());
+            }
+          }
+        }
       }
     } catch {
-      // Non-fatal: fallback heuristics remain active when offline or unavailable
+      // Non-fatal: fallback heuristics remain active when offline
     } finally {
       for (const t of toFetch) inFlightBpmTrackIds.delete(t.id);
     }
