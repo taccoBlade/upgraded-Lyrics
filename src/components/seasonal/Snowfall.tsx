@@ -684,7 +684,7 @@ export function SeasonalSnow({ standalone = false }: { standalone?: boolean }) {
       aria-hidden="true"
       className="fixed inset-0 z-[35] pointer-events-none overflow-hidden"
     >
-      <ParticleField {...config} paused={!isPageVisible || (light && pauseDecorations)} />
+      <ParticleField {...config} paused={!isPageVisible || (light && (pauseDecorations || visualizerMode === 'spotify-card-3d'))} />
     </div>
   );
 }

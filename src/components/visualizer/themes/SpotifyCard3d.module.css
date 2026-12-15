@@ -86,3 +86,11 @@
 :global(main[data-light-graphics]) .pool {
   filter: none;
 }
+
+:global(main[data-light-graphics]) .sleeveHalo,
+:global(main[data-light-graphics]) .glint {
+  display: none;
+}
+:global(main[data-light-graphics]) .grooves {
+  animation-timing-function: steps(288);
+}
