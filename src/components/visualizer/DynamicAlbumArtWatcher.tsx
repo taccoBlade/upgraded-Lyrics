@@ -1,5 +1,6 @@
 'use client';
 
+import { applyCoverPalette } from '@/lib/coverPalette';
 import { useEffect } from 'react';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { getAlbumArtConfig } from '@/lib/albumArtDirectionEngine';
@@ -26,7 +27,7 @@ export function DynamicAlbumArtWatcher() {
 
   useEffect(() => {
     const artUrl = currentTrack?.albumArt;
-    if (!artUrl) return;
+    if (!artUrl) return applyCoverPalette();
 
     let isCancelled = false;
 
@@ -36,6 +37,7 @@ export function DynamicAlbumArtWatcher() {
 
     img.onload = () => {
       if (isCancelled) return;
+      applyCoverPalette(img);
       try {
         // 1. Extract 4-color palette for WebGL shader & store
         const extracted = extractPaletteFromImage(img, currentTrack.palette);
@@ -73,7 +75,7 @@ export function DynamicAlbumArtWatcher() {
     };
 
     img.onerror = () => {
-      // Fallback on error: maintain current palette
+      if (!isCancelled) applyCoverPalette();
     };
 
     img.src = artUrl;

@@ -8,7 +8,6 @@ import { usePlayerStore, VisualizerMode } from '@/stores/usePlayerStore';
 import { VISUALIZER_THEMES, getThemeMeta } from '@/components/visualizer/themes/ThemeRegistry';
 import { triggerHaptic } from '@/lib/haptics';
 import { playMechanicalClick, playModeWhoosh } from '@/lib/soundFx';
-import { useCoverColors } from '@/hooks/useCoverColors';
 import { useAccountFeatureAccess } from '@/lib/account/entitlements';
 import amber from '../AmberLight.module.css';
 import styles from './InteractiveThemeCapsule.module.css';
@@ -58,8 +57,6 @@ export function InteractiveThemeCapsule({ className = '', embedded = false }: In
     };
   }, []);
 
-  const art = usePlayerStore((s) => s.currentTrack.albumArt);
-  const colors = useCoverColors(art);
   const activeMeta = getThemeMeta(visualizerMode);
   const originMeta = auditionOriginMode ? getThemeMeta(auditionOriginMode) : undefined;
   const activeName = activeMeta?.name || 'Themes';
@@ -160,9 +157,9 @@ export function InteractiveThemeCapsule({ className = '', embedded = false }: In
       className={`relative select-none ${className}`}
       style={
         {
-          '--art-base': colors.base,
-          '--art-accent': colors.accent,
-          '--art-light': colors.accent,
+          '--art-base': 'var(--cover-muted)',
+          '--art-accent': 'var(--cover-primary)',
+          '--art-light': 'var(--cover-accent)',
         } as React.CSSProperties
       }
     >

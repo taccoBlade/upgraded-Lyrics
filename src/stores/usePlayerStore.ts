@@ -561,6 +561,8 @@ function syncQueueSnapshot() {
 export const queueManager = new QueueManager([], -1);
 
 export interface PlayerState {
+  sleepTimer: import('@/lib/sleepTimer').SleepTimer | null;
+  sleepGain: number;
   mode: PlaybackMode;
   isPlaying: boolean;
   isBuffering: boolean;
@@ -839,6 +841,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   isBuffering: false,
   currentTimeMs: 0,
   durationMs: 0,
+  sleepTimer: null,
+  sleepGain: 1,
   volume: 0.8,
   isMuted: false,
   syncOffsetMs: getInitialSyncOffset(),

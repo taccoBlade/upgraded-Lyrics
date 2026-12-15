@@ -1,4 +1,5 @@
 import { suite, test, expect } from '../helpers/test-harness.mjs';
+import { startSleepTimer, sleepFrame } from '../../src/lib/sleepTimer.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -60,5 +61,35 @@ suite('Tier 1 (F84): Floating Playback Dock Responsive Layout & Proportion', () 
     expect(floraSrc).toContain('wallClockRef');
     expect(floraSrc).toContain('coverBoxRef');
     expect(floraSrc).toContain('coverSpecRef');
+  });
+});
+
+suite('Sleep timer', () => {
+  const clock = { currentTimeMs: 0, durationMs: 180000, currentTrack: { id: 'one' } };
+  test('All presets use a wall deadline and fade smoothly to silence across songs', () => {
+    for (const minutes of [15, 30, 60]) {
+      const timer = startSleepTimer(minutes, clock, 100);
+      const end = minutes * 60000 + 100;
+      const next = { ...clock, currentTrack: { id: 'two' } };
+      expect(sleepFrame(timer, next, end - 45000).gain).toBe(1);
+      let last = 1;
+      for (let ms = 45000; ms > 0; ms -= 100) {
+        const frame = sleepFrame(timer, next, end - ms);
+        expect(frame.gain <= last && frame.gain >= 0).toBe(true);
+        last = frame.gain;
+      }
+      expect(last).toBe(0);
+      expect(sleepFrame(timer, next, end + 30000).expired).toBe(true);
+    }
+  });
+
+  test('End of track follows seeks, pauses and short remaining durations', () => {
+    const short = { ...clock, currentTimeMs: 170000 };
+    const timer = startSleepTimer('end', short, 0);
+    expect(sleepFrame(timer, short, 100000).gain).toBe(1);
+    expect(sleepFrame(timer, { ...short, currentTimeMs: 176000 }).gain < 0.5).toBe(true);
+    expect(sleepFrame(timer, clock).gain).toBe(1);
+    expect(sleepFrame(timer, { ...short, currentTimeMs: 180000 }).expired).toBe(true);
+    expect(sleepFrame(timer, { ...clock, durationMs: 0 }).expired).toBe(false);
   });
 });

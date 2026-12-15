@@ -244,7 +244,7 @@ export function ControlBar() {
           {/* Desktop unified navigation capsule (~42px) */}
           <nav
             aria-label="Primary navigation"
-            className="hidden sm:inline-flex relative items-center h-[42px] rounded-full bg-[#090B10]/85 backdrop-blur-xl border border-white/15 shadow-[0_10px_32px_rgba(0,0,0,0.55)] p-1 gap-0.5"
+            className="hidden sm:inline-flex relative items-center h-[42px] rounded-full bg-[#090B10]/85 backdrop-blur-xl border cover-pill shadow-[0_10px_32px_rgba(0,0,0,0.55)] p-1 gap-0.5"
           >
             <AmbientUnderglow subtle bottomStrip={false} />
             <button

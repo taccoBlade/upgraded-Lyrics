@@ -63,7 +63,7 @@ export function YouTubeEmbedPlayer({ videoId }: { videoId: string }) {
     }
     function updateVolume() {
       const s = store.getState();
-      player?.setVolume(Math.round(s.volume * 100));
+      player?.setVolume(Math.round(s.volume * s.sleepGain * 100));
       if (s.isMuted) player?.mute(); else player?.unMute();
     }
     function applySeek() {
@@ -95,7 +95,7 @@ export function YouTubeEmbedPlayer({ videoId }: { videoId: string }) {
       if (s.syncOffsetMs !== prev.syncOffsetMs) sync.setSyncOffsetMs(s.syncOffsetMs);
       if (failed && s.isPlaying && !prev.isPlaying) { setAttempt(n => n + 1); return; }
       if (!ready || !player) return;
-      if (s.volume !== prev.volume || s.isMuted !== prev.isMuted) updateVolume();
+      if (s.sleepGain !== prev.sleepGain || s.volume !== prev.volume || s.isMuted !== prev.isMuted) updateVolume();
       if (s.seekTarget !== null && s.seekTarget !== prev.seekTarget) applySeek();
       if (s.isPlaying !== prev.isPlaying) {
         if (s.isPlaying) {
@@ -138,7 +138,9 @@ export function YouTubeEmbedPlayer({ videoId }: { videoId: string }) {
             if (!active() || failed) return;
             if (data === api.PlayerState.ENDED) {
               const s = store.getState();
-              if (s.repeatMode === 'track' || (s.repeatMode === 'queue' && s.queue.length === 1)) {
+              if (s.sleepTimer?.choice === 'end' || (!s.isPlaying && s.sleepGain === 0)) {
+                store.setState({ isPlaying: false, isBuffering: false, sleepTimer: null, sleepGain: 0 });
+              } else if (s.repeatMode === 'track' || (s.repeatMode === 'queue' && s.queue.length === 1)) {
                 player?.seekTo(0, true); player?.playVideo();
               } else if (s.queueIndex + 1 < s.queue.length || s.repeatMode === 'queue') s.nextTrack();
               else store.setState({ isPlaying: false, isBuffering: false });

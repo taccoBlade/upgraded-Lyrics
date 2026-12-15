@@ -295,7 +295,7 @@ export function AudioController() {
 
   const mode = usePlayerStore((s) => s.mode);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
-  const volume = usePlayerStore((s) => s.volume);
+  const volume = usePlayerStore((s) => s.volume * s.sleepGain);
   const isMuted = usePlayerStore((s) => s.isMuted);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const seekTarget = usePlayerStore((s) => s.seekTarget);
@@ -334,7 +334,7 @@ export function AudioController() {
       soundCore.setPreampGain(storeState.preampGainDb);
       soundCore.setStereoBalance(storeState.stereoBalance);
       soundCore.setMono(storeState.isMono);
-      soundCore.setMasterVolume(storeState.isMuted ? 0 : storeState.volume);
+      soundCore.setMasterVolume(storeState.isMuted ? 0 : storeState.volume * storeState.sleepGain);
       setAudioAnalysisStatus(soundCore.state.analysisAvailable, soundCore.state.degradationReason);
     }
     if (usePlayerStore.getState().mode === 'demo') {
@@ -840,7 +840,7 @@ export function AudioController() {
         setAudioAnalysisStatus(soundCore.state.analysisAvailable, soundCore.state.degradationReason);
 
         const storeState = usePlayerStore.getState();
-        soundCore.setMasterVolume(storeState.isMuted ? 0 : storeState.volume);
+        soundCore.setMasterVolume(storeState.isMuted ? 0 : storeState.volume * storeState.sleepGain);
 
         const activeAudio = soundCore.getActiveElement();
         if (!activeAudio) return;
@@ -1166,7 +1166,8 @@ export function AudioController() {
     const keepRunningInBg =
       hasOpenDocPip ||
       playerState.isMiniOpen ||
-      (playerState.isPlaying && playerState.mode === 'demo' && playerState.isFlowEnabled);
+      (playerState.isPlaying && playerState.mode === 'demo' &&
+        (playerState.isFlowEnabled || playerState.sleepTimer?.choice === 'end'));
 
     if (isHidden && !keepRunningInBg) {
       lastRafTimeRef.current = 0;
@@ -1315,7 +1316,7 @@ export function AudioController() {
     const activeCf = crossfadeRef.current;
     if (activeCf) {
       if (
-        !playerState.isFlowEnabled ||
+        playerState.sleepTimer?.choice === 'end' || !playerState.isFlowEnabled ||
         playerState.mode !== 'demo' ||
         playerState.currentTrack.id !== activeCf.outgoingTrackId
       ) {
@@ -1466,7 +1467,7 @@ export function AudioController() {
         }
       }
     } else if (
-      playerState.isFlowEnabled &&
+      playerState.sleepTimer?.choice !== 'end' && playerState.isFlowEnabled &&
       isActivelyAudible &&
       playerState.mode === 'demo' &&
       activeAudio &&
@@ -1844,6 +1845,11 @@ export function AudioController() {
 
       // Only advance when audio actually reached the end of the track
       if (audio.duration && audio.currentTime >= audio.duration - 1.5) {
+        const sleep = usePlayerStore.getState();
+        if (sleep.sleepTimer?.choice === 'end' || (!sleep.isPlaying && sleep.sleepGain === 0)) {
+          usePlayerStore.setState({ isPlaying: false, isBuffering: false, sleepTimer: null, sleepGain: 0 });
+          return;
+        }
         const cf = crossfadeRef.current;
         if (cf && cf.status === 'EXECUTING') {
           const standbyEl = soundCore.getDeckElement(cf.targetSlot);

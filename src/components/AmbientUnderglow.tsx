@@ -3,8 +3,6 @@
 import { lightGraphics } from '@/lib/lightGraphics';
 import { useEffect, useRef, type CSSProperties } from 'react';
 import { getSharedFrameBus } from '@/engine/runtime';
-import { useCoverColors } from '@/hooks/useCoverColors';
-import { usePlayerStore } from '@/stores/usePlayerStore';
 import amber from './AmberLight.module.css';
 
 export function AmbientUnderglow({
@@ -18,8 +16,6 @@ export function AmbientUnderglow({
   crimson?: boolean;
   bottomStrip?: boolean;
 }) {
-  const albumArt = usePlayerStore((s) => s.currentTrack?.albumArt);
-  const colors = useCoverColors(albumArt);
   const haloRef = useRef<HTMLDivElement | null>(null);
   const rimRef = useRef<HTMLDivElement | null>(null);
 
@@ -78,9 +74,9 @@ export function AmbientUnderglow({
           '--art-light': '#FCA5A5',
         }
       : {
-          '--art-base': colors.base !== '#272727' ? colors.base : '#18181B',
-          '--art-accent': colors.accent !== '#a7a7a7' ? colors.accent : '#52525B',
-          '--art-light': colors.light !== '#dedede' ? colors.light : '#D4D4D8',
+          '--art-base': 'var(--cover-muted)',
+          '--art-accent': 'var(--cover-primary)',
+          '--art-light': 'var(--cover-accent)',
         }
   ) as CSSProperties;
 

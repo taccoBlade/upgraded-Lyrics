@@ -30,6 +30,7 @@ import {
   Clock,
   RotateCcw,
 } from 'lucide-react';
+import { SleepButton, SleepController } from './SleepTimer';
 import { VolumeControl } from './VolumeControl';
 import { QueueDrawer } from './QueueDrawer';
 import { SearchDiscoveryDrawer } from '@/components/catalog/SearchDiscoveryDrawer';
@@ -80,8 +81,8 @@ const DockCollapsedProgress = React.memo(function DockCollapsedProgress({ durati
       >
         <defs>
           <linearGradient id="collapsed-loop-grad" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#10B981" />
-            <stop offset="100%" stopColor="#1DB954" />
+            <stop offset="0%" stopColor="var(--cover-start)" />
+            <stop offset="100%" stopColor="var(--cover-end)" />
           </linearGradient>
         </defs>
         <rect
@@ -145,7 +146,7 @@ const DockScrubberFill = React.memo(function DockScrubberFill({
 
   return (
     <div
-      className="h-full bg-gradient-to-r from-emerald-500 to-[#1DB954] shadow-[0_0_12px_#1DB954] rounded-full"
+      className="h-full cover-progress rounded-full"
       style={{
         width: `${progressPct}%`,
         transition: isDraggingScrubber ? 'none' : 'width 80ms linear',
@@ -389,7 +390,7 @@ export function PersistentPlaybackDock() {
     }
   };
 
-  // Narrow-viewport overflow menu & Lyrics Sync popover state
+  // Secondary controls & Lyrics Sync popover state
   const [isOverflowOpen, setIsOverflowOpen] = useState(false);
   const [isSyncOpen, setIsSyncOpen] = useState(false);
   const [syncQuery, setSyncQuery] = useState('');
@@ -493,7 +494,7 @@ export function PersistentPlaybackDock() {
   const mobileNavButtons = (
     <nav
       aria-label="Mobile navigation"
-      className={`sm:hidden inline-flex items-center h-8 rounded-full bg-[#090B10]/85 backdrop-blur-xl border border-white/12 shadow-[0_6px_20px_rgba(0,0,0,0.55)] p-0.5 gap-1 transition-all duration-400 ease-out ${
+      className={`sm:hidden inline-flex items-center h-8 rounded-full bg-[#090B10]/85 backdrop-blur-xl border cover-pill shadow-[0_6px_20px_rgba(0,0,0,0.55)] p-0.5 gap-1 transition-all duration-400 ease-out ${
         isHudDimmed
           ? `opacity-0 scale-95 pointer-events-none ${isUnsentMobileLayout ? '-translate-y-1.5' : 'translate-y-1.5'}`
           : 'opacity-100 scale-100 translate-y-0 pointer-events-auto'
@@ -538,6 +539,7 @@ export function PersistentPlaybackDock() {
 
   return (
     <>
+      <SleepController />
       {isHudVisible && isUnsentMobileLayout && (
         <div className="sm:hidden fixed top-[3.35rem] right-3 z-30 pointer-events-none">
           {mobileNavButtons}
@@ -568,7 +570,7 @@ export function PersistentPlaybackDock() {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.92, y: 6 }}
               transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-              className="pointer-events-auto relative bg-black/75 backdrop-blur-md border rounded-full border-white/15 px-3.5 py-1.5 shadow-[0_16px_50px_rgba(0,0,0,0.85)]"
+              className="pointer-events-auto relative bg-black/75 backdrop-blur-md border rounded-full cover-pill px-3.5 py-1.5 shadow-[0_16px_50px_rgba(0,0,0,0.85)]"
             >
               <AmbientUnderglow
                 subtle
@@ -582,7 +584,7 @@ export function PersistentPlaybackDock() {
                 <button
                   type="button"
                   onClick={handleTogglePlay}
-                  className="w-7 h-7 rounded-full bg-[#1DB954] hover:bg-[#1ed760] text-black flex items-center justify-center transition cursor-pointer shadow-md shadow-[#1DB954]/25 hover:scale-105 active:scale-95"
+                  className="w-7 h-7 rounded-full cover-play text-black flex items-center justify-center transition cursor-pointer hover:scale-105 active:scale-95"
                   title={isBuffering && mode === 'demo' ? 'Loading audio...' : isPlaying ? 'Pause' : 'Play'}
                   aria-label={isBuffering && mode === 'demo' ? 'Loading audio' : isPlaying ? 'Pause' : 'Play'}
                 >
@@ -620,7 +622,7 @@ export function PersistentPlaybackDock() {
               transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
               onClick={handleIdleClick}
               aria-label="Nothing playing. Choose a track to begin."
-              className="pointer-events-auto relative bg-black/75 backdrop-blur-md border rounded-2xl border-white/15 px-4 py-2 shadow-[0_16px_50px_rgba(0,0,0,0.85)] flex items-center gap-3 cursor-pointer group focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+              className="pointer-events-auto relative bg-black/75 backdrop-blur-md border rounded-2xl cover-pill px-4 py-2 shadow-[0_16px_50px_rgba(0,0,0,0.85)] flex items-center gap-3 cursor-pointer group focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
             >
               <AmbientUnderglow
                 subtle={false}
@@ -652,7 +654,7 @@ export function PersistentPlaybackDock() {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.97, y: 6 }}
               transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-              className="pointer-events-auto w-full relative bg-black/75 backdrop-blur-md border rounded-2xl border-white/15 px-3 py-1.5 sm:px-3 sm:py-2 shadow-[0_16px_50px_rgba(0,0,0,0.85)]"
+              className={dockStyles.surface}
             >
               <AmbientUnderglow
                 subtle={false}
@@ -762,13 +764,14 @@ export function PersistentPlaybackDock() {
                       </div>
 
                       {/* Elapsed / Total Time (Row 1 right on Mobile Container) */}
-                      <div className={`${dockStyles.mobileTime} font-mono text-[10px] text-neutral-300 bg-[#14151B]/90 px-2 py-0.5 rounded-full border border-white/5`}>
+                      <div className={`${dockStyles.mobileTime} font-mono text-[10px] text-neutral-400 px-1`}>
                         <DockElapsedTime totalTime={totalTime} />
                       </div>
                     </div>
 
                     {/* Controls Container */}
                     <div className={dockStyles.controlsCluster}>
+                      <SleepButton />
                       {/* Transport Controls (Centered on Mobile / First on Desktop) */}
                       <div className={`${dockStyles.transportGroup} sm:order-1`}>
                         <button
@@ -783,7 +786,7 @@ export function PersistentPlaybackDock() {
                         <button
                           type="button"
                           onClick={handleTogglePlay}
-                          className="w-8 h-8 sm:w-9 sm:h-9 shrink-0 rounded-full bg-[#1DB954] hover:bg-[#1ed760] text-black flex items-center justify-center transition cursor-pointer shadow-lg shadow-[#1DB954]/25 hover:scale-105 active:scale-95"
+                          className="w-8 h-8 sm:w-9 sm:h-9 shrink-0 rounded-full cover-play text-black flex items-center justify-center transition cursor-pointer hover:scale-105 active:scale-95"
                           title={isBuffering && mode === 'demo' ? 'Loading audio...' : isPlaying ? 'Pause' : 'Play'}
                           aria-label={isBuffering && mode === 'demo' ? 'Loading audio' : isPlaying ? 'Pause' : 'Play'}
                         >
@@ -809,7 +812,7 @@ export function PersistentPlaybackDock() {
                       {/* Right Utilities: Time, Volume, Queue, Secondary Utilities / Overflow */}
                       <div className={`${dockStyles.utilityGroup} sm:order-3`}>
                         {/* Desktop Elapsed / Total Time */}
-                        <div className={`${dockStyles.desktopTime} font-mono text-[10px] sm:text-[11px] text-neutral-300 bg-[#14151B]/90 px-2 py-1 rounded-full`}>
+                        <div className={`${dockStyles.desktopTime} font-mono text-[10px] sm:text-[11px] text-neutral-400 px-2`}>
                           <DockElapsedTime totalTime={totalTime} />
                         </div>
 
@@ -823,48 +826,13 @@ export function PersistentPlaybackDock() {
                           />
                         </div>
 
-                        {/* Contextual Queue Trigger on Mobile/Tablet (< lg); desktop uses Up Next card directly */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            triggerHaptic('light');
-                            setIsQueueDrawerOpen(!isQueueDrawerOpen);
-                          }}
-                          className={`lg:hidden w-7 h-7 shrink-0 flex items-center justify-center transition cursor-pointer hover:scale-110 active:scale-95 ${
-                            isQueueDrawerOpen ? 'text-white' : 'text-neutral-400 hover:text-white'
-                          }`}
-                          title="Play Queue"
-                          aria-label="Play Queue"
-                        >
-                          <ListMusic size={13} />
-                        </button>
-
-                        {/* Lyrics Sync Popover Trigger (works on any song with intro/ad offset) */}
                         {lyrics.length > 0 && (
-                          <div ref={syncRef} className="relative shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                triggerHaptic('light');
-                                playMechanicalClick();
-                                setIsSyncOpen((prev) => !prev);
-                              }}
-                              aria-haspopup="dialog"
-                              aria-expanded={isSyncOpen}
-                              aria-label="Sync lyrics timing"
-                              title={`Sync lyrics timing (${shiftLabel})`}
-                              className={`w-7 h-7 flex items-center justify-center transition cursor-pointer hover:scale-110 active:scale-95 ${
-                                isSyncOpen || trackLyricShiftMs !== 0 ? 'text-lime-300' : 'text-neutral-400 hover:text-white'
-                              }`}
-                            >
-                              <Clock size={13} />
-                            </button>
-
+                          <div ref={syncRef} className="absolute right-0 bottom-full">
                             {isSyncOpen && (
                               <div
                                 role="dialog"
                                 aria-label="Sync lyrics timing"
-                                className="absolute bottom-full right-0 mb-2.5 w-[290px] sm:w-[320px] p-3 rounded-2xl bg-[#0C0E14]/95 border border-white/15 shadow-[0_18px_48px_rgba(0,0,0,0.92)] backdrop-blur-2xl winter-frost-subtle z-50 text-left"
+                                className="absolute bottom-full right-0 mb-2.5 w-[min(320px,calc(100vw-3.5rem))] p-3 rounded-2xl bg-[#0C0E14]/95 border border-white/15 shadow-[0_18px_48px_rgba(0,0,0,0.92)] backdrop-blur-2xl winter-frost-subtle z-50 text-left"
                               >
                                 <div className="flex items-center justify-between gap-2 mb-2">
                                   <span className="text-[11px] font-mono uppercase tracking-[0.14em] text-neutral-300">
@@ -949,35 +917,6 @@ export function PersistentPlaybackDock() {
                           </div>
                         )}
 
-                        {/* GATEKEEP MINI Floating Window Button */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            triggerHaptic('light');
-                            playMechanicalClick();
-                            toggleMini();
-                          }}
-                          className={`${dockStyles.secondaryUtil} w-7 h-7 transition cursor-pointer hover:scale-110 active:scale-95 ${
-                            isMiniOpen ? 'text-sky-400' : 'text-neutral-400 hover:text-white'
-                          }`}
-                          title="GATEKEEP MINI — Always-on-top floating lyrics (M)"
-                          aria-label="Toggle floating mini lyrics window"
-                        >
-                          <PictureInPicture2 size={13} />
-                        </button>
-
-                        {/* Fullscreen Button */}
-                        <button
-                          type="button"
-                          onClick={toggleFullscreen}
-                          className={`${dockStyles.secondaryUtil} w-7 h-7 text-neutral-400 hover:text-white transition cursor-pointer hover:scale-110 active:scale-95`}
-                          title={isFullscreen ? 'Exit Fullscreen (F)' : 'Fullscreen (F)'}
-                          aria-label="Toggle Fullscreen"
-                        >
-                          {isFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
-                        </button>
-
-                        {/* Compact Responsive Overflow Menu (shown <= 579px container width) */}
                         <div ref={overflowRef} className={dockStyles.overflowBtnWrap}>
                           <button
                             type="button"
@@ -992,14 +931,27 @@ export function PersistentPlaybackDock() {
                             title="More player controls"
                             className="w-7 h-7 shrink-0 text-neutral-400 hover:text-white flex items-center justify-center transition cursor-pointer"
                           >
-                            <MoreHorizontal size={14} />
+                            <MoreHorizontal size={18} />
                           </button>
 
                           {isOverflowOpen && (
                             <div
                               role="menu"
-                              className="absolute bottom-full right-0 mb-2.5 min-w-[164px] p-1.5 rounded-xl bg-[#0C0E14]/90 border border-white/15 shadow-[0_16px_44px_rgba(0,0,0,0.9)] backdrop-blur-2xl winter-frost-subtle z-50 flex flex-col gap-0.5 text-left"
+                              className={dockStyles.morePanel}
                             >
+                              <button type="button" role="menuitem" onClick={() => {
+                                setIsOverflowOpen(false);
+                                setIsQueueDrawerOpen(!isQueueDrawerOpen);
+                              }}>
+                                <ListMusic size={15} /> Play Queue
+                              </button>
+                              {lyrics.length > 0 && (
+                                <button type="button" role="menuitem" aria-haspopup="dialog" aria-label="Sync lyrics timing"
+                                  onClick={() => { setIsOverflowOpen(false); setIsSyncOpen(true); }}>
+                                  <Clock size={15} /> Sync lyrics
+                                  <span className="ml-auto text-neutral-400 tabular-nums">{shiftLabel}</span>
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 role="menuitem"

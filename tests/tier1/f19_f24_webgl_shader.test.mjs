@@ -5,6 +5,7 @@
 
 import { suite, test, expect } from '../helpers/test-harness.mjs';
 import { createMockWebGLContext } from '../helpers/mocks.mjs';
+import { coverPalette, neutralCover } from '../../src/lib/coverPalette.ts';
 import { hexToRgb } from '../../src/lib/colorExtractor.ts';
 import { liquidLerpStep, simulateLiquidLerp } from '../helpers/test-utils.mjs';
 
@@ -244,5 +245,33 @@ suite('Feature 24: Context Resilience & Fallback', () => {
     gl.simulateContextLoss();
     gl.simulateContextRestored();
     expect(gl.isContextLost()).toBe(false);
+  });
+});
+
+suite('Album cover chrome', () => {
+  test('Skips transparent, muddy and extreme pixels', () => {
+    const pixels = new Uint8ClampedArray([
+      255, 0, 0, 0, 28, 0, 0, 255, 255, 239, 230, 255, 113, 107, 108, 255,
+    ]);
+    expect(coverPalette(pixels)).toBe(neutralCover);
+  });
+
+  test('Groups neighboring reds across the hue boundary and selects distinct artwork samples', () => {
+    const pixels = new Uint8ClampedArray([
+      240, 10, 14, 255, 240, 14, 10, 255, 240, 10, 14, 255, 240, 14, 10, 255,
+      0, 190, 255, 255, 0, 190, 255, 255, 0, 190, 255, 255,
+      130, 150, 90, 255, 130, 150, 90, 255,
+    ]);
+    const palette = coverPalette(pixels);
+    expect(palette.primary).toBe('rgb(240 10 14)');
+    expect(palette.accent).toBe('rgb(0 190 255)');
+    expect(palette.muted).toBe('rgb(130 150 90)');
+  });
+
+  test('Single-color art keeps the original hue without inventing a second accent', () => {
+    const palette = coverPalette(new Uint8ClampedArray([0, 0, 255, 255]));
+    expect(palette.primary).toBe('rgb(0 0 255)');
+    expect(palette.accent).toBe(palette.primary);
+    expect(palette.muted).toContain(palette.primary);
   });
 });

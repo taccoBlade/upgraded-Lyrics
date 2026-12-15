@@ -103,7 +103,7 @@ export function VolumeControl({
             const next = parseFloat(e.target.value);
             onVolumeChange(next);
           }}
-          className="w-20 h-1.5 bg-white/20 rounded-lg appearance-none cursor-pointer accent-[#1DB954] focus:outline-none"
+          className="w-20 h-1.5 bg-white/20 rounded-lg appearance-none cursor-pointer accent-[var(--cover-end)] focus:outline-none"
           title={`Volume: ${Math.round(effectiveVolume * 100)}%`}
           aria-label="Volume slider"
         />

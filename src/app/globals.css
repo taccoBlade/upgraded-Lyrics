@@ -348,3 +348,51 @@ main[data-light-graphics] :is(.winter-frost, .winter-frost-subtle)::after {
 main[data-light-graphics] :is([aria-label="Playback dock"] > *, .winter-frost, .winter-frost-subtle) {
   box-shadow: none !important;
 }
+
+/* Typed colors interpolate even inside SVG stops, gradients and shadow lists. */
+@property --cover-primary { syntax: "<color>"; inherits: true; initial-value: #b4c2cf; }
+@property --cover-accent { syntax: "<color>"; inherits: true; initial-value: #e1e7ef; }
+@property --cover-muted { syntax: "<color>"; inherits: true; initial-value: #667384; }
+
+:root {
+  --cover-primary: #b4c2cf;
+  --cover-accent: #e1e7ef;
+  --cover-muted: #667384;
+  --cover-start: color-mix(in srgb, var(--cover-primary) 72%, white);
+  --cover-end: color-mix(in srgb, var(--cover-accent) 72%, white);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root {
+    transition: --cover-primary 600ms ease, --cover-accent 600ms ease, --cover-muted 600ms ease;
+  }
+}
+
+.cover-progress {
+  background: linear-gradient(90deg, var(--cover-start), var(--cover-end));
+  box-shadow: 0 0 12px var(--cover-primary);
+}
+
+.cover-pill {
+  border-color: color-mix(in srgb, var(--cover-start) 32%, transparent);
+}
+
+.cover-play {
+  /* Even black artwork produces at least #7a7a7a under the black glyph. */
+  background-color: color-mix(in srgb, var(--cover-primary) 52%, white);
+  box-shadow: 0 0 0 2px #08090c, 0 0 0 3px var(--cover-end),
+    0 0 14px color-mix(in srgb, var(--cover-primary) 32%, transparent);
+}
+
+.cover-play:hover { background-color: color-mix(in srgb, var(--cover-primary) 38%, white); }
+
+main:not([data-light-graphics]) #lyrics-viewport::before {
+  content: '';
+  position: absolute;
+  inset: 35% 0 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 100%, var(--cover-muted), transparent 68%),
+    radial-gradient(ellipse at 50% 85%, var(--cover-primary), transparent 56%);
+  opacity: .12;
+}

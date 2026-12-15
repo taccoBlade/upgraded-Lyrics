@@ -310,7 +310,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
       core.setPreampGain(st.preampGainDb);
       core.setStereoBalance(st.stereoBalance);
       core.setMono(st.isMono);
-      core.setMasterVolume(st.isMuted ? 0 : st.volume);
+      core.setMasterVolume(st.isMuted ? 0 : st.volume * st.sleepGain);
     }
     return core;
   }, []);
@@ -318,7 +318,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
   const applyDeckMixFrame = useCallback((slot: DeckSlot, gain: number, bassGainDb = 0, highpassHz = 20) => {
     const deck = decksRef.current[slot];
     const st = usePlayerStore.getState();
-    const masterVol = st.isMuted ? 0 : st.volume;
+    const masterVol = st.isMuted ? 0 : st.volume * st.sleepGain;
     const safeGain = Math.max(0, Math.min(1, Number.isFinite(gain) ? gain : 1));
 
     if (deck.transport === 'yt-embed' && deck.ytPlayer && deck.ytReady) {
@@ -577,6 +577,12 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
 
   const handleForegroundEnded = useCallback((slot: DeckSlot) => {
     if (disposedRef.current || activeSlotRef.current !== slot) return;
+    const sleep = usePlayerStore.getState();
+    if (sleep.sleepTimer?.choice === 'end' || (!sleep.isPlaying && sleep.sleepGain === 0)) {
+      cancelActiveCrossfade();
+      usePlayerStore.setState({ isPlaying: false, isBuffering: false, sleepTimer: null, sleepGain: 0 });
+      return;
+    }
     const cf = crossfadeRef.current;
     if (
       cf &&
@@ -622,7 +628,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
       const st = usePlayerStore.getState();
       if (deck.ytPlayer) {
         try {
-          deck.ytPlayer.setVolume(Math.round(g * (st.isMuted ? 0 : st.volume) * 100));
+          deck.ytPlayer.setVolume(Math.round(g * (st.isMuted ? 0 : st.volume * st.sleepGain) * 100));
           if (st.isMuted) deck.ytPlayer.mute();
           else deck.ytPlayer.unMute();
         } catch {}
@@ -1076,7 +1082,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
       // Autonomous Dual-Deck DJ Mix Automation Engine (works for BOTH <audio> SoundCore DSP & YT Embed!)
       const cf = crossfadeRef.current;
       if (cf) {
-        if (!store.isFlowEnabled || store.mode !== 'demo' || store.currentTrack.id !== cf.outgoingTrackId) {
+        if (store.sleepTimer?.choice === 'end' || !store.isFlowEnabled || store.mode !== 'demo' || store.currentTrack.id !== cf.outgoingTrackId) {
           cancelActiveCrossfade();
         } else if (cf.status === 'ARMED') {
           if (deck.started && store.isPlaying && durMs >= 12_000) {
@@ -1166,7 +1172,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
           }
         }
       } else if (
-        store.isFlowEnabled &&
+        store.sleepTimer?.choice !== 'end' && store.isFlowEnabled &&
         store.mode === 'demo' &&
         deck.started &&
         !deck.failed &&
@@ -1306,9 +1312,9 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
           core.setMono(s.isMono);
         }
       }
-      if (s.volume !== prev.volume || s.isMuted !== prev.isMuted) {
+      if (s.sleepGain !== prev.sleepGain || s.volume !== prev.volume || s.isMuted !== prev.isMuted) {
         const core = getSharedSoundCore();
-        if (core.state.isInitialized) core.setMasterVolume(s.isMuted ? 0 : s.volume);
+        if (core.state.isInitialized) core.setMasterVolume(s.isMuted ? 0 : s.volume * s.sleepGain);
         if (!crossfadeRef.current || crossfadeRef.current.status !== 'EXECUTING') {
           applyDeckMixFrame(slot, 1, 0, 20);
         }

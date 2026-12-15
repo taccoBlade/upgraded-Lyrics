@@ -66,6 +66,14 @@ export function SpotifyWebPlayer() {
   const pollCurrentlyPlaying = useSpotifyStore((s) => s.pollCurrentlyPlaying);
   const playerRef = useRef<SpotifyPlayerInstance | null>(null);
 
+  useEffect(() => usePlayerStore.subscribe((state, previous) => {
+    if (state.mode !== 'spotify' || !playerRef.current) return;
+    if (state.sleepGain !== previous.sleepGain || state.volume !== previous.volume || state.isMuted !== previous.isMuted) {
+      const volume = state.isMuted ? 0 : state.volume * state.sleepGain;
+      void playerRef.current.setVolume(volume).catch(() => {});
+    }
+  }), []);
+
   useEffect(() => {
     if (!isAuthenticated || !accessToken || typeof window === 'undefined') {
       return;
