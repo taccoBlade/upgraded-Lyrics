@@ -18,10 +18,25 @@ interface FsElement extends HTMLElement {
   msRequestFullscreen?: () => Promise<void>;
 }
 
+interface FullscreenBridge extends EventTarget {
+  postMessage(command: 'enter' | 'exit' | 'status'): void;
+}
+
+function nativeFullscreen() {
+  return (window as Window & { GatekeepAndroidFullscreen?: FullscreenBridge }).GatekeepAndroidFullscreen;
+}
+
 export function useFullscreen() {
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   useEffect(() => {
+    const bridge = nativeFullscreen();
+    if (bridge) {
+      const sync = (event: Event) => setIsFullscreen((event as MessageEvent).data === 'entered');
+      bridge.addEventListener('message', sync);
+      bridge.postMessage('status');
+      return () => bridge.removeEventListener('message', sync);
+    }
     const handleFullscreenChange = () => {
       const doc = document as FsDocument;
       const isFs = Boolean(
@@ -48,6 +63,8 @@ export function useFullscreen() {
 
   const enterFullscreen = useCallback(async () => {
     try {
+      const bridge = nativeFullscreen();
+      if (bridge) return bridge.postMessage('enter');
       const elem = document.documentElement as FsElement;
       if (elem.requestFullscreen) {
         await elem.requestFullscreen();
@@ -67,6 +84,8 @@ export function useFullscreen() {
   const exitFullscreen = useCallback(async () => {
     try {
       const doc = document as FsDocument;
+      const bridge = nativeFullscreen();
+      if (bridge) return bridge.postMessage('exit');
       if (doc.exitFullscreen) {
         await doc.exitFullscreen();
       } else if (doc.webkitExitFullscreen) {
@@ -91,12 +110,12 @@ export function useFullscreen() {
       doc.msFullscreenElement
     );
 
-    if (isFs) {
+    if (nativeFullscreen() ? isFullscreen : isFs) {
       exitFullscreen();
     } else {
       enterFullscreen();
     }
-  }, [enterFullscreen, exitFullscreen]);
+  }, [enterFullscreen, exitFullscreen, isFullscreen]);
 
   return { isFullscreen, toggleFullscreen, enterFullscreen, exitFullscreen };
 }

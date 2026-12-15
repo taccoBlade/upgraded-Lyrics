@@ -127,7 +127,7 @@ function PlayerHome({ owner }: { owner: string }) {
 
         {/* Minimal Desktop Footer Info (mobile/landscape accesses legal links cleanly inside Profile -> Support) */}
         <footer
-          className={`hidden lg:flex fixed bottom-3 left-[6.5rem] z-20 pointer-events-auto h-5 items-center gap-2.5 text-[10px] leading-none font-mono tracking-widest uppercase transition-all duration-500 ease-out ${
+          className={`hidden lg:flex fixed bottom-3 left-[6.5rem] max-xl:bottom-10 max-xl:left-6 z-20 pointer-events-auto h-5 items-center gap-2.5 text-[10px] leading-none font-mono tracking-widest uppercase transition-all duration-500 ease-out ${
             isHudVisible
               ? isHudDimmed
                 ? 'opacity-25 hover:opacity-100 focus-within:opacity-100 scale-100'

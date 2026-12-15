@@ -50,9 +50,9 @@ export function AppUpdates() {
   if (!update) return null;
   const action = 'rounded-full bg-white px-4 py-2 text-sm font-medium text-black';
   return (
-    <aside aria-label="App update" className="fixed inset-x-4 top-[max(16px,env(safe-area-inset-top))] z-[1000] mx-auto flex max-w-md items-center gap-3 rounded-2xl border border-white/15 bg-neutral-950/95 p-3 text-sm text-white shadow-2xl">
+    <aside aria-label="App update" className="fixed inset-x-4 top-[calc(4.5rem+env(safe-area-inset-top,0px))] z-[1000] mx-auto flex max-w-md items-center gap-3 rounded-2xl border border-white/15 bg-neutral-950/95 p-3 text-sm text-white shadow-2xl">
       <RefreshCw size={16} aria-hidden className="shrink-0 text-neutral-400" />
-      <span role="status" className="flex-1">{update.href ? 'Gatekeep ' + update.version + ' is ready' : 'Gatekeep has an update. Reloading stops playback.'}</span>
+      <span role="status" className="flex-1">{update.href ? 'Gatekeep ' + update.version + ' is ready' : 'Update ready. Reload stops playback.'}</span>
       <button type="button" className="py-2 text-neutral-300" onClick={() => { dismissed.current = update.id; setUpdate(null); }}>Later</button>
       {update.href ? <a className={action} href={update.href}>Update</a>
         : <button type="button" className={action} onClick={() => location.reload()}>Reload</button>}

@@ -1,5 +1,6 @@
 'use client';
 
+import { lightGraphics } from '@/lib/lightGraphics';
 import { useEffect, useRef, type CSSProperties } from 'react';
 import { getSharedFrameBus } from '@/engine/runtime';
 import { useCoverColors } from '@/hooks/useCoverColors';
@@ -23,6 +24,7 @@ export function AmbientUnderglow({
   const rimRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    if (lightGraphics()) return;
     const reduced = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reduced) return;
 

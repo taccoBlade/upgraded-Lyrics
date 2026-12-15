@@ -36,7 +36,7 @@ export function UpNextBento() {
         <div className="relative w-[calc(50vw-23rem)] min-w-[9rem] max-w-[240px] rounded-2xl bg-black/75 backdrop-blur-md border border-white/15 p-2 shadow-[0_12px_36px_rgba(0,0,0,0.55)] winter-frost-subtle">
           {/* Header row with integrated Queue expansion trigger */}
           <div className="flex items-center justify-between px-1 pb-1.5">
-            <span className="text-[9px] font-mono tracking-[0.2em] uppercase text-neutral-400">
+            <span className="truncate text-[9px] font-mono tracking-[0.2em] uppercase text-neutral-400">
               Up Next{remainingCount > 1 ? ` · ${remainingCount}` : ''}
             </span>
             <button
@@ -49,7 +49,7 @@ export function UpNextBento() {
               title="Open Play Queue"
               aria-label="Open Play Queue"
             >
-              <span>Queue</span>
+              <span className="hidden xl:inline">Queue</span>
               <ChevronUp size={12} />
             </button>
           </div>

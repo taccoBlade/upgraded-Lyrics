@@ -1,5 +1,6 @@
 'use client';
 
+import { lightGraphics } from '@/lib/lightGraphics';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { ChevronDown, Check, RotateCcw, ChevronLeft, ChevronRight } from 'lucide-react';
@@ -88,6 +89,7 @@ export function InteractiveThemeCapsule({ className = '', embedded = false }: In
 
   // Lazy idle warm-up for preview assets
   useEffect(() => {
+    if (!canUseExhibitionGallery || lightGraphics()) return;
     const preload = () => {
       VISUALIZER_THEMES.forEach((theme) => {
         if (theme.previewImage && typeof window !== 'undefined') {
@@ -109,7 +111,7 @@ export function InteractiveThemeCapsule({ className = '', embedded = false }: In
     }
     const timer = setTimeout(preload, 1200);
     return () => clearTimeout(timer);
-  }, []);
+  }, [canUseExhibitionGallery]);
 
   // Escape cancels live audition when the gallery dialog itself is closed
   useEffect(() => {
@@ -153,8 +155,8 @@ export function InteractiveThemeCapsule({ className = '', embedded = false }: In
   return (
     <div
       ref={capsuleContainerRef}
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={handleMouseLeave}
+      onPointerEnter={event => { if (event.pointerType === 'mouse') handleMouseEnter(); }}
+      onPointerLeave={event => { if (event.pointerType === 'mouse') handleMouseLeave(); }}
       className={`relative select-none ${className}`}
       style={
         {

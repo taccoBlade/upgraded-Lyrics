@@ -10,17 +10,17 @@ import { Terminal } from 'lucide-react';
 
 // Remaining registered themes
 import { ConstellationTheme } from './themes/Constellation/ConstellationTheme';
-import { SwissEditorial } from './themes/SwissEditorial';
-import { ThermalFlirLyrics } from './ThermalFlirLyrics';
-import { Xerox89Lyrics } from './Xerox89Lyrics';
-import { JsTerminalLyrics } from './themes/JsTerminalLyrics';
+const SwissEditorial = React.lazy(() => import('./themes/SwissEditorial').then(module => ({ default: module.SwissEditorial })));
+const ThermalFlirLyrics = React.lazy(() => import('./ThermalFlirLyrics').then(module => ({ default: module.ThermalFlirLyrics })));
+const Xerox89Lyrics = React.lazy(() => import('./Xerox89Lyrics').then(module => ({ default: module.Xerox89Lyrics })));
+const JsTerminalLyrics = React.lazy(() => import('./themes/JsTerminalLyrics').then(module => ({ default: module.JsTerminalLyrics })));
 import { SpotifyCard3d } from './themes/SpotifyCard3d';
-import { VoidTheme } from './themes/VoidTheme';
-import { OverworldTheme } from './themes/Overworld/OverworldTheme';
-import { TypeGardenTheme } from './themes/TypeGardenTheme';
+const VoidTheme = React.lazy(() => import('./themes/VoidTheme').then(module => ({ default: module.VoidTheme })));
+const OverworldTheme = React.lazy(() => import('./themes/Overworld/OverworldTheme').then(module => ({ default: module.OverworldTheme })));
+const TypeGardenTheme = React.lazy(() => import('./themes/TypeGardenTheme').then(module => ({ default: module.TypeGardenTheme })));
 import { DepthFlowTheme } from './themes/DepthFlowTheme';
-import { UnsentTheme } from './themes/UnsentTheme';
-import { CinematicOglStage } from './director/CinematicOglStage';
+const UnsentTheme = React.lazy(() => import('./themes/UnsentTheme').then(module => ({ default: module.UnsentTheme })));
+const CinematicOglStage = React.lazy(() => import('./director/CinematicOglStage').then(module => ({ default: module.CinematicOglStage })));
 import { VocalAnticipationCue } from './VocalAnticipationCue';
 import { FlowWorldStageOverlay } from './flow/FlowWorldStageOverlay';
 import { FlowLyricBridge } from './flow/FlowLyricBridge';
@@ -222,6 +222,7 @@ export function KineticLyrics({
             transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
             className="absolute inset-0 w-full h-full flex flex-col items-center justify-center pointer-events-auto"
           >
+            <React.Suspense fallback={null}>
             {activeMode === 'overworld' && <OverworldTheme lyrics={lyrics} />}
             {activeMode === 'constellation' && <ConstellationTheme lyrics={lyrics} />}
             {activeMode === 'spotify-card-3d' && <SpotifyCard3d lyrics={lyrics} />}
@@ -233,6 +234,7 @@ export function KineticLyrics({
             {activeMode === 'type-garden' && <TypeGardenTheme lyrics={lyrics} />}
             {activeMode === 'depth-flow' && <DepthFlowTheme lyrics={lyrics} />}
             {activeMode === 'unsent' && <UnsentTheme lyrics={lyrics} />}
+            </React.Suspense>
           </motion.div>
         </AnimatePresence>
       </div>
@@ -245,7 +247,7 @@ export function KineticLyrics({
       />
       <FlowWorldStageOverlay mode={activeMode} />
       <FlowLyricBridge mode={activeMode} outgoingLyrics={lyrics} />
-      {!lightGraphics() && <CinematicOglStage activeMode={activeMode} stageRef={stageRef} />}
+      {!lightGraphics() && <React.Suspense fallback={null}><CinematicOglStage activeMode={activeMode} stageRef={stageRef} /></React.Suspense>}
     </div>
   );
 }

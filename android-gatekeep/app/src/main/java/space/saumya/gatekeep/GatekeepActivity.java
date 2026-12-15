@@ -13,6 +13,9 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.KeyEvent;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -33,6 +36,7 @@ public final class GatekeepActivity extends Activity {
     private static final long SIGN_IN_WINDOW_MS = 600_000;
 
     private WebView player;
+    private boolean fullscreen = true;
     private final AppUpdate update = new AppUpdate(this);
     private SharedPreferences signIn;
     private boolean controlReceiverRegistered;
@@ -84,6 +88,16 @@ public final class GatekeepActivity extends Activity {
         // Gatekeep only creates a player in response to its own Play controls.
         settings.setMediaPlaybackRequiresUserGesture(false);
 
+        WebViewCompat.addWebMessageListener(player, "GatekeepAndroidFullscreen", Collections.singleton(ORIGIN),
+                (view, message, origin, isMainFrame, reply) -> {
+                    if (!isMainFrame || !isGatekeep(origin)) return;
+                    String command = message.getData();
+                    if ("enter".equals(command) || "exit".equals(command)) {
+                        fullscreen = "enter".equals(command);
+                        applyFullscreen();
+                    }
+                    reply.postMessage(fullscreen ? "entered" : "exited");
+                });
         WebViewCompat.addWebMessageListener(player, "GatekeepAndroidSignIn", Collections.singleton(ORIGIN),
                 (view, message, origin, isMainFrame, reply) -> {
                     if (isMainFrame && isGatekeep(origin)) startSignIn(message.getData());
@@ -229,6 +243,28 @@ public final class GatekeepActivity extends Activity {
         else callback.appendQueryParameter("error", "canceled");
         player.loadUrl(callback.build().toString());
         return true;
+    }
+
+    @SuppressWarnings("deprecation")
+    private void applyFullscreen() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController bars = getWindow().getInsetsController();
+            if (bars == null) return;
+            bars.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            if (fullscreen) bars.hide(WindowInsets.Type.systemBars());
+            else bars.show(WindowInsets.Type.systemBars());
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(fullscreen
+                    ? View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    : View.SYSTEM_UI_FLAG_VISIBLE);
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && player != null) applyFullscreen();
     }
 
     @Override

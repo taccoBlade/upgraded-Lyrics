@@ -1,5 +1,6 @@
 'use client';
 
+import { lightGraphics } from '@/lib/lightGraphics';
 import React, { useMemo, useRef } from 'react';
 import { useReducedMotion } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
@@ -51,6 +52,7 @@ export function DepthFlowTheme({
   lyrics: propLyrics,
   className = '',
 }: VisualizerThemeProps) {
+  const light = lightGraphics();
   const storeLyrics = usePlayerStore((s) => s.lyrics);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const durationMs = usePlayerStore((s) => s.durationMs || s.currentTrack.durationMs || 0);
@@ -77,6 +79,10 @@ export function DepthFlowTheme({
 
   useThemeLifecycle({
     onFrame: (snap) => {
+      if (light) {
+        const state = usePlayerStore.getState();
+        if (document.hidden || state.isQueueDrawerOpen || state.isSearchDrawerOpen) return;
+      }
       const trackChanged = lastTrackKeyRef.current !== trackKey;
       const scrubbed =
         Number.isFinite(lastTimeMsRef.current) &&
@@ -91,13 +97,15 @@ export function DepthFlowTheme({
       const dtSec = Math.min(0.05, Math.max(0.001, (snap.deltaTimeMs || 16.67) / 1000));
       const vh = typeof window !== 'undefined' ? window.innerHeight : 820;
 
-      const targets = computeDepthFlowWordTargets(
+      const allTargets = computeDepthFlowWordTargets(
         timeline,
         snap.timeMs,
         vh,
         prefersReducedMotion
       );
 
+      // Don't stack fading words over a new syllable when the GPU misses frames.
+      const targets = light ? allTargets.filter(t => t.role !== 'despawning').slice(0, 3) : allTargets;
       const states = poolStatesRef.current;
       const usedSlots = new Set<number>();
       const matchedTargetIdx = new Set<number>();
@@ -146,7 +154,7 @@ export function DepthFlowTheme({
         const el = wordRefs.current[sIdx];
         if (!st.wordId) continue;
 
-        if (shouldSnap || st.opacity < 0.02) {
+        if (light || shouldSnap || st.opacity < 0.02) {
           st.wordId = '';
           st.opacity = 0;
           if (el) {
@@ -178,7 +186,7 @@ export function DepthFlowTheme({
     if (!el) return;
 
     const isNewWord = st.wordId !== target.word.id;
-    if (isNewWord || snapNow) {
+    if (isNewWord || snapNow || (light && target.role === 'active' && st.z !== 0)) {
       st.wordId = target.word.id;
       st.x = target.xPx;
       st.y = target.yPx;
@@ -212,13 +220,13 @@ export function DepthFlowTheme({
 
     // Pure luminous white without foreign colored/purple glow highlights
     el.style.color = isHero ? '#FFFFFF' : 'rgba(248, 250, 252, 0.92)';
-    el.style.textShadow = isHero
+    el.style.textShadow = light ? '0 2px 4px #0009' : isHero
       ? isKeyword
         ? '0 2px 26px rgba(255, 255, 255, 0.52), 0 10px 36px rgba(0, 0, 0, 0.45)'
         : '0 2px 18px rgba(255, 255, 255, 0.34), 0 8px 28px rgba(0, 0, 0, 0.44)'
       : '0 4px 16px rgba(0, 0, 0, 0.42)';
 
-    el.style.filter = reduced || st.blur < 0.15 ? 'none' : `blur(${st.blur.toFixed(2)}px)`;
+    el.style.filter = light || reduced || st.blur < 0.15 ? 'none' : `blur(${st.blur.toFixed(2)}px)`;
     el.style.transform = `translate3d(calc(-50% + ${st.x.toFixed(1)}px), calc(-50% + ${st.y.toFixed(1)}px), ${st.z.toFixed(1)}px) scale(${finalScale.toFixed(4)})`;
   }
 
@@ -243,14 +251,15 @@ export function DepthFlowTheme({
             className="w-full h-full"
             imgClassName="w-full h-full object-cover object-[center_26%]"
             imgStyle={{
-              filter: 'blur(44px) saturate(135%) brightness(0.76)',
+              filter: light ? 'none' : 'blur(44px) saturate(135%) brightness(0.76)',
+              opacity: light ? 0.42 : 1,
             }}
           />
         )}
       </div>
 
       {/* Layer 2: Upper-center portrait clarity window fading smoothly into frosted lower depth */}
-      {(coverSrc || transition.flowVisual.incomingAlbumArt) && (
+      {!light && (coverSrc || transition.flowVisual.incomingAlbumArt) && (
         <div
           aria-hidden="true"
           className="absolute inset-0"
@@ -307,7 +316,7 @@ export function DepthFlowTheme({
               className="absolute left-1/2 top-[56%] max-w-[90vw] whitespace-nowrap text-center leading-none tracking-[-0.035em] will-change-transform"
               style={{
                 fontFamily: FONT_STACK,
-                fontSize: 'clamp(3.15rem, 9.6vw, 7.6rem)',
+                fontSize: 'clamp(2.25rem, min(9.6vw, 12vh), 7.6rem)',
                 opacity: 0,
                 visibility: 'hidden',
                 transform: 'translate3d(-50%, -50%, -430px) scale(0.21)',
