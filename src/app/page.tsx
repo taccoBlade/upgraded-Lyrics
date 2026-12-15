@@ -1,6 +1,7 @@
 'use client';
 
 import { lightGraphics } from '@/lib/lightGraphics';
+import { PlayerInstallHint } from '@/components/pwa/InstallPromptButton';
 import { AppUpdates } from '@/components/pwa/AppUpdates';
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
@@ -109,6 +110,7 @@ function PlayerHome({ owner }: { owner: string }) {
 
         {/* Global Clean Top Navigation */}
         <ControlBar />
+        <PlayerInstallHint />
 
         {/* Main Adaptive Workspace Viewport (suspended while Moments Studio holds the single active WebGL renderer) */}
         <section

@@ -182,7 +182,7 @@ public final class GatekeepActivity extends Activity {
     }
 
     private void updatePlayback(String message) {
-        if (message == null || message.length() > 2048) return;
+        if (message == null || message.length() > 4096) return;
         try {
             JSONObject state = new JSONObject(message);
             Intent service = new Intent(this, PlaybackService.class);
@@ -194,6 +194,8 @@ public final class GatekeepActivity extends Activity {
             service.putExtra("playing", playing);
             service.putExtra("title", state.optString("title", "Gatekeep"));
             service.putExtra("artist", state.optString("artist"));
+            service.putExtra("cover", state.optString("cover"));
+            service.putExtra("video", state.optString("video"));
             startForegroundService(service);
         } catch (JSONException | IllegalStateException ignored) {
             // Android may restrict restarting a stopped service after the app goes into the background.

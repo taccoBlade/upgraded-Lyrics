@@ -6,6 +6,11 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import android.media.MediaMetadata;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
@@ -19,6 +24,12 @@ public final class PlaybackService extends Service {
     private final Runnable expire = this::stopSelf;
     private static final String CHANNEL = "gatekeep-playback";
 
+    private final ExecutorService covers = Executors.newSingleThreadExecutor();
+    private Future<?> loading;
+    private Bitmap art, placeholder;
+    private String artworkKey, title, artist;
+    private boolean playing;
+    private int generation;
     private MediaSession session;
     private PendingIntent openPlayer;
 
@@ -29,6 +40,7 @@ public final class PlaybackService extends Service {
         getSystemService(NotificationManager.class).createNotificationChannel(channel);
         openPlayer = PendingIntent.getActivity(this, 0, new Intent(this, GatekeepActivity.class),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        placeholder = BitmapFactory.decodeResource(getResources(), R.drawable.gatekeep);
         session = new MediaSession(this, "Gatekeep");
         session.setSessionActivity(openPlayer);
         session.setCallback(new MediaSession.Callback() {
@@ -52,15 +64,28 @@ public final class PlaybackService extends Service {
             return START_NOT_STICKY;
         }
         running = true;
-        boolean playing = intent.getBooleanExtra("playing", true);
+        playing = intent.getBooleanExtra("playing", true);
         handler.removeCallbacks(expire);
         if (!playing) handler.postDelayed(expire, 300_000);
-        String title = intent.getStringExtra("title");
-        String artist = intent.getStringExtra("artist");
-        session.setMetadata(new MediaMetadata.Builder()
-                .putString(MediaMetadata.METADATA_KEY_TITLE, title)
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, artist)
-                .build());
+        title = intent.getStringExtra("title");
+        artist = intent.getStringExtra("artist");
+        String cover = intent.getStringExtra("cover");
+        String video = intent.getStringExtra("video");
+        String key = video + "|" + cover;
+        if (!key.equals(artworkKey)) {
+            artworkKey = key;
+            art = null;
+            int request = ++generation;
+            if (loading != null) loading.cancel(true);
+            loading = covers.submit(() -> {
+                Bitmap result = CoverArt.load(cover, video);
+                handler.post(() -> {
+                    if (generation != request || result == null) return;
+                    art = result;
+                    publish();
+                });
+            });
+        }
         session.setPlaybackState(new PlaybackState.Builder()
                 .setActions(PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PLAY_PAUSE
                         | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_STOP)
@@ -69,7 +94,20 @@ public final class PlaybackService extends Service {
                 .build());
         session.setActive(true);
 
+        publish();
+        return START_NOT_STICKY;
+    }
+
+    private void publish() {
+        Bitmap image = art != null ? art : placeholder;
+        session.setMetadata(new MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_TITLE, title)
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, artist)
+                .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, image)
+                .putBitmap(MediaMetadata.METADATA_KEY_ART, image)
+                .build());
         Notification notification = new Notification.Builder(this, CHANNEL)
+                .setLargeIcon(image)
                 .setSmallIcon(android.R.drawable.ic_media_play)
                 .setContentTitle(title)
                 .setContentText(artist)
@@ -82,7 +120,6 @@ public final class PlaybackService extends Service {
                 .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0, 1, 2))
                 .build();
         startForeground(1, notification);
-        return START_NOT_STICKY;
     }
 
     private Notification.Action action(int icon, String label, String command, int id) {
@@ -101,6 +138,8 @@ public final class PlaybackService extends Service {
     @Override
     public void onDestroy() {
         running = false;
+        generation++;
+        covers.shutdownNow();
         handler.removeCallbacks(expire);
         session.release();
         super.onDestroy();

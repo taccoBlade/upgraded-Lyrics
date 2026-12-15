@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
+import { youtubeVideoId } from '@/lib/youtubeMusic';
 import { MediaSessionManager } from '@/engine/playback/MediaSessionManager';
 
 export function MediaSessionSync() {
@@ -18,13 +19,18 @@ export function MediaSessionSync() {
   useEffect(() => {
     const bridge = (window as Window & { GatekeepAndroidPlayback?: { postMessage(message: string): void } })
       .GatekeepAndroidPlayback;
-    bridge?.postMessage(JSON.stringify({
+    if (!bridge) return;
+    const video = youtubeVideoId(currentTrack.id);
+    const cover = currentTrack.albumArt || '';
+    bridge.postMessage(JSON.stringify({
       active: mode === 'demo' && Boolean(currentTrack.title),
       playing: mode === 'demo' && isPlaying && Boolean(currentTrack.title),
       title: currentTrack.title,
       artist: currentTrack.artist,
+      cover: cover.startsWith('https://') && cover.length <= 2048 ? cover : '',
+      video,
     }));
-  }, [currentTrack.title, currentTrack.artist, isPlaying, mode]);
+  }, [currentTrack.id, currentTrack.title, currentTrack.artist, currentTrack.albumArt, isPlaying, mode]);
 
   useEffect(() => {
     if (!isPlaying) return;
