@@ -6,6 +6,7 @@ import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useThemeLifecycle } from '@/hooks/useThemeLifecycle';
 import { VisualizerThemeProps } from './ThemeRegistry';
 import { useThemeTransition } from '../ThemeTransitionOrchestrator';
+import { FlowArtworkMorph } from '../flow/FlowArtworkMorph';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
 import { useVirtualizedLyrics } from '@/hooks/useVirtualizedLyrics';
 import { MultilingualText } from '@/lib/typographyEngine';
@@ -296,11 +297,11 @@ export function SwissEditorial({
                 className="w-44 xl:w-52 border-2 border-white/20 p-2 bg-black/95 backdrop-blur-md shadow-2xl relative"
               >
                 <div className="relative w-full aspect-square overflow-hidden bg-neutral-900 border border-white/10">
-                  <img
-                    src={activeTrack.albumArt}
+                  <FlowArtworkMorph
+                    mode="swiss-editorial"
+                    className="w-full h-full"
+                    imgClassName="w-full h-full object-cover filter grayscale contrast-[220%] brightness-90"
                     alt={activeTrack.album || activeTrack.title}
-                    crossOrigin="anonymous"
-                    className="w-full h-full object-cover filter grayscale contrast-[220%] brightness-90"
                   />
                   {/* Vermillion Stamp Flash on Print Impact */}
                   <motion.div

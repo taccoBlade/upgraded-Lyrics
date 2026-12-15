@@ -3,33 +3,29 @@
 import React, { useEffect, useRef } from 'react';
 import { useReducedMotion } from 'framer-motion';
 import type { VisualizerMode } from '@/stores/usePlayerStore';
+import { getThemeFlowDirector } from '@/engine/flow';
 import { subscribeFlowVisualFrame } from '../ThemeTransitionOrchestrator';
 
 export interface FlowWorldStageOverlayProps {
   mode: VisualizerMode;
 }
 
-const CORE_CINEMATIC_MODES = new Set<VisualizerMode>([
-  'constellation',
-  'type-garden',
-  'void',
-  'unsent',
-]);
-
 /**
- * Environmental ACT I–III Transition Layer dedicated to the 4 core cinematic worlds:
- * STELLAR, FLORA, VOID, and UNSENT (leaving remaining themes visually unaltered).
+ * Theme-Native Environmental FLOW Passage Layer across ALL 11 active worlds.
+ * Runs exclusively via GPU opacity/transforms driven by FrameBus CSS updates (zero extra React churn).
  */
 export function FlowWorldStageOverlay({ mode }: FlowWorldStageOverlayProps) {
   const prefersReducedMotion = useReducedMotion() ?? false;
+  const spec = getThemeFlowDirector(mode);
+  const envStyle = spec.environmentStyle;
+
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const accentRef = useRef<HTMLDivElement | null>(null);
+  const sweepRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!CORE_CINEMATIC_MODES.has(mode)) return;
     return subscribeFlowVisualFrame((frame) => {
       const root = containerRef.current;
-      const accent = accentRef.current;
+      const sweep = sweepRef.current;
       if (!root) return;
 
       if (!frame.isActive || prefersReducedMotion) {
@@ -40,37 +36,52 @@ export function FlowWorldStageOverlay({ mode }: FlowWorldStageOverlayProps) {
       const d = frame.depart;
       const b = frame.phase === 'arriving' ? 1 - frame.arrive : frame.blend;
       const peakBell = Math.sin(Math.max(0, Math.min(1, b)) * Math.PI);
+      const variant = frame.variantIndex;
 
-      if (mode === 'void') {
+      if (envStyle === 'hairline-stillness') {
         root.style.opacity = (d * 0.25 + peakBell * 0.78).toFixed(4);
-        if (accent) {
-          accent.style.opacity = peakBell.toFixed(4);
-          accent.style.transform = `scaleX(${(0.15 + peakBell * 0.85).toFixed(3)})`;
+        if (sweep) {
+          sweep.style.opacity = peakBell.toFixed(4);
+          sweep.style.transform = `scaleX(${(0.15 + peakBell * 0.85).toFixed(3)})`;
         }
         return;
       }
 
-      if (mode === 'type-garden') {
-        // Rose Noir velvet shadow warmth without hard stencil edges
-        root.style.opacity = Math.min(0.82, d * 0.34 + peakBell * 0.62).toFixed(4);
-        if (accent) {
-          accent.style.transform = `scale(${(1 + peakBell * 0.08).toFixed(4)})`;
+      if (envStyle === 'nocturnal-canopy' || envStyle === 'starfield-convergence' || envStyle === 'midnight-pulse') {
+        root.style.opacity = Math.min(0.8, d * 0.26 + peakBell * 0.56).toFixed(4);
+        if (sweep) sweep.style.transform = `scale(${(1 + peakBell * 0.06).toFixed(4)})`;
+        return;
+      }
+
+      if (envStyle === 'vermillion-grid') {
+        root.style.opacity = (peakBell * 0.52).toFixed(4);
+        if (sweep) {
+          sweep.style.transform =
+            variant % 2 === 0
+              ? `translate3d(${((b - 0.5) * 180).toFixed(1)}%, 0, 0)`
+              : `translate3d(0, ${((b - 0.5) * 180).toFixed(1)}%, 0)`;
         }
         return;
       }
 
-      if (mode === 'constellation') {
-        // Deep sidereal luminance wash synced cleanly with ConstellationCanvas particle warp
-        root.style.opacity = Math.min(0.68, d * 0.18 + peakBell * 0.56).toFixed(4);
+      if (envStyle === 'phosphor-trace' || envStyle === 'tungsten-sweep') {
+        root.style.opacity = (d * 0.16 + peakBell * 0.78).toFixed(4);
+        if (sweep) {
+          sweep.style.transform = `translate3d(0, ${(b * 100).toFixed(1)}vh, 0)`;
+          sweep.style.opacity = peakBell.toFixed(4);
+        }
         return;
       }
 
-      // unsent: Gentle 2 AM midnight cobalt mood depth
-      root.style.opacity = Math.min(0.62, d * 0.24 + peakBell * 0.45).toFixed(4);
+      root.style.opacity = (d * 0.22 + peakBell * 0.54).toFixed(4);
+      if (sweep) {
+        sweep.style.transform = `translate3d(${(((b - 0.5) * (variant % 2 === 0 ? 1 : -1)) * 22).toFixed(1)}px, 0, 0)`;
+        sweep.style.opacity = peakBell.toFixed(4);
+      }
     });
-  }, [mode, prefersReducedMotion]);
+  }, [envStyle, prefersReducedMotion]);
 
-  if (prefersReducedMotion || !CORE_CINEMATIC_MODES.has(mode)) return null;
+  if (prefersReducedMotion) return null;
 
   return (
     <div
@@ -79,17 +90,17 @@ export function FlowWorldStageOverlay({ mode }: FlowWorldStageOverlayProps) {
       className="pointer-events-none fixed inset-0 z-[15] overflow-hidden"
       style={{ opacity: 0 }}
     >
-      {mode === 'void' && (
+      {envStyle === 'hairline-stillness' && (
         <div
-          ref={accentRef}
+          ref={sweepRef}
           className="absolute inset-x-10 sm:inset-x-24 top-1/2 -translate-y-1/2 h-px bg-gradient-to-r from-transparent via-white/50 to-transparent"
           style={{ opacity: 0 }}
         />
       )}
 
-      {mode === 'type-garden' && (
+      {envStyle === 'nocturnal-canopy' && (
         <div
-          ref={accentRef}
+          ref={sweepRef}
           className="absolute inset-0 will-change-transform"
           style={{
             background:
@@ -98,7 +109,7 @@ export function FlowWorldStageOverlay({ mode }: FlowWorldStageOverlayProps) {
         />
       )}
 
-      {mode === 'constellation' && (
+      {envStyle === 'starfield-convergence' && (
         <div
           className="absolute inset-0"
           style={{
@@ -108,12 +119,53 @@ export function FlowWorldStageOverlay({ mode }: FlowWorldStageOverlayProps) {
         />
       )}
 
-      {mode === 'unsent' && (
+      {envStyle === 'midnight-pulse' && (
         <div
           className="absolute inset-0"
           style={{
             background:
               'radial-gradient(ellipse 68% 52% at 50% 52%, rgba(43,127,255,0.14) 0%, rgba(4,5,10,0.48) 72%, transparent 100%)',
+          }}
+        />
+      )}
+
+      {envStyle === 'vermillion-grid' && (
+        <div
+          ref={sweepRef}
+          className="absolute inset-y-0 left-1/2 w-[36vw] bg-gradient-to-r from-transparent via-[#FF3B30]/30 to-transparent"
+        />
+      )}
+
+      {envStyle === 'phosphor-trace' && (
+        <div
+          ref={sweepRef}
+          className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-transparent via-[#00FF66] to-transparent shadow-[0_0_20px_#00FF66]"
+        />
+      )}
+
+      {envStyle === 'tungsten-sweep' && (
+        <div
+          ref={sweepRef}
+          className="absolute inset-x-0 top-0 h-8 bg-gradient-to-b from-transparent via-white/40 to-transparent"
+        />
+      )}
+
+      {(envStyle === 'dusk-mist' ||
+        envStyle === 'optical-haze' ||
+        envStyle === 'amber-spotlight' ||
+        envStyle === 'ironbow-convection') && (
+        <div
+          ref={sweepRef}
+          className="absolute inset-0"
+          style={{
+            background:
+              envStyle === 'amber-spotlight'
+                ? 'radial-gradient(circle at 50% 42%, rgba(29,185,84,0.12) 0%, rgba(255,190,90,0.08) 45%, transparent 78%)'
+                : envStyle === 'ironbow-convection'
+                  ? 'radial-gradient(circle at 50% 50%, rgba(255,120,0,0.16) 0%, rgba(56,0,76,0.28) 55%, transparent 88%)'
+                  : envStyle === 'dusk-mist'
+                    ? 'linear-gradient(180deg, rgba(8,14,30,0.45) 0%, rgba(85,255,85,0.06) 52%, rgba(6,12,24,0.5) 100%)'
+                    : 'radial-gradient(ellipse 75% 60% at 50% 35%, rgba(226,232,240,0.12) 0%, rgba(5,5,8,0.52) 72%, transparent 100%)',
           }}
         />
       )}

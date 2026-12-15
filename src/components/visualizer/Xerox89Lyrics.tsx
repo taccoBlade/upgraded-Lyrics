@@ -8,6 +8,8 @@ import type { LyricLine } from '@/lib/lrclib';
 import { getDailyVariation } from '@/engine/director';
 import { useHiddenWorld } from '@/hooks/useHiddenWorld';
 import { smoothstep, easeInOutSine } from '@/engine/hiddenWorlds';
+import { FlowArtworkMorph } from './flow/FlowArtworkMorph';
+import { useThemeTransition } from './ThemeTransitionOrchestrator';
 import styles from './Xerox89Lyrics.module.css';
 
 export interface Xerox89LyricsProps {
@@ -21,6 +23,8 @@ export function Xerox89Lyrics({ className = '', customLyrics }: Xerox89LyricsPro
   const index = usePlayerStore((state) => state.activeLineIndex);
   const duration = usePlayerStore((state) => state.currentTrack.durationMs);
   const track = usePlayerStore((state) => state.currentTrack);
+  const transition = useThemeTransition();
+  const displayTrack = transition.displayedTrack || track;
   const playing = usePlayerStore((state) => state.isPlaying);
   const lyrics = customLyrics || storeLyrics;
   const worldRef = useRef<HTMLDivElement | null>(null);
@@ -115,12 +119,17 @@ export function Xerox89Lyrics({ className = '', customLyrics }: Xerox89LyricsPro
           </div>
         )}
       </aside>
-      {track.albumArt && (
+      {(displayTrack.albumArt || transition.flowVisual.incomingAlbumArt) && (
         <figure className={styles.cover}>
           <div className={styles.print}>
-            <img src={track.albumArt} alt={`Album artwork for ${track.album || track.title}`} />
+            <FlowArtworkMorph
+              mode="xerox-89"
+              className="w-full h-full"
+              imgClassName="w-full h-full object-cover"
+              alt={`Album artwork for ${displayTrack.album || displayTrack.title}`}
+            />
           </div>
-          <figcaption><small className={styles.exposure}>35 MM {index >= 0 && ` / FRAME ${String(index + 1).padStart(2, '0')}`}</small>{track.title}<br /><span>{track.artist}</span></figcaption>
+          <figcaption><small className={styles.exposure}>35 MM {index >= 0 && ` / FRAME ${String(index + 1).padStart(2, '0')}`}</small>{displayTrack.title}<br /><span>{displayTrack.artist}</span></figcaption>
         </figure>
       )}
       <div

@@ -3,7 +3,7 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { usePlayerStore, VisualizerMode, THEME_MODES, ALL_THEME_MODES } from '@/stores/usePlayerStore';
-import { useThemeTransition } from './ThemeTransitionOrchestrator';
+import { subscribeFlowVisualFrame, useThemeTransition } from './ThemeTransitionOrchestrator';
 import { LyricLine } from '@/lib/lrclib';
 import { Terminal } from 'lucide-react';
 
@@ -151,6 +151,37 @@ export function KineticLyrics({
       if (onModeChange) onModeChange(activeMode);
     }
   }, [activeMode, onModeChange, isPreview]);
+
+  useEffect(() => {
+    return subscribeFlowVisualFrame((frame) => {
+      const el = stageRef.current;
+      if (!el) return;
+      if (!frame.isActive || transition.flowVisual.prefersReducedMotion) {
+        if (el.style.opacity !== '1') el.style.opacity = '1';
+        if (el.style.transform) el.style.transform = '';
+        if (el.style.filter) el.style.filter = '';
+        return;
+      }
+      if (frame.phase === 'arriving') {
+        const t = Math.min(1, frame.arrive * 1.15);
+        const ease = t * t * (3 - 2 * t);
+        const blur = (1 - ease) * (frame.activeThemeId === 'void' ? 3 : 5);
+        el.style.opacity = Math.max(0.08, ease).toFixed(4);
+        el.style.transform = `scale(${(0.975 + ease * 0.025).toFixed(4)})`;
+        el.style.filter = blur > 0.2 ? `blur(${blur.toFixed(1)}px)` : '';
+      } else if (frame.phase === 'blending') {
+        const b = frame.blend;
+        const fade = Math.max(0.18, 1 - Math.max(0, (b - 0.45) / 0.55) * 0.82);
+        el.style.opacity = fade.toFixed(4);
+        el.style.transform = `scale(${(1 + b * 0.018).toFixed(4)})`;
+        el.style.filter = '';
+      } else {
+        el.style.opacity = '1';
+        el.style.transform = '';
+        el.style.filter = '';
+      }
+    });
+  }, [transition.flowVisual.prefersReducedMotion]);
 
   if (!mounted) {
     return (

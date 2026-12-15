@@ -153,22 +153,32 @@ suite('Tier 1 (F107): FLOW Cinematic Visual Transition Director (All 11 Themes, 
     expect(silent.primaryLine).toBe(null);
   });
 
-  test('T1.F107.4 Flagship 4 worlds (STELLAR, FLORA, VOID, UNSENT), pure 2D Flora typing/blooms, zero oval stencils & C1 continuity', () => {
+  test('T1.F107.4 All 11 worlds use continuous dual-slot transitions, centered lyric dissolve (no bottom preview), pure 2D Flora & STELLAR particles', () => {
     const orchestratorSrc = fs.readFileSync(
       path.join(ROOT, 'src/components/visualizer/ThemeTransitionOrchestrator.tsx'),
       'utf8'
     );
     expect(orchestratorSrc).toContain('subscribeFlowVisualFrame');
     expect(orchestratorSrc).toContain('--flow-blend');
-    expect(orchestratorSrc).toContain('fetchLyrics(');
+    expect(orchestratorSrc).toContain('outgoingLastLyric');
 
     const morphSrc = fs.readFileSync(
       path.join(ROOT, 'src/components/visualizer/flow/FlowArtworkMorph.tsx'),
       'utf8'
     );
-    expect(morphSrc.includes('clipPath')).toBe(false);
+    // Zero ugly circular or oval cutouts anywhere in artwork transitions
+    expect(morphSrc.includes('circle(')).toBe(false);
+    expect(morphSrc.includes('ellipse(')).toBe(false);
     expect(morphSrc).toContain('slotUrls.out');
     expect(morphSrc).toContain('slotUrls.in');
+
+    const lyricBridgeSrc = fs.readFileSync(
+      path.join(ROOT, 'src/components/visualizer/flow/FlowLyricBridge.tsx'),
+      'utf8'
+    );
+    // Never renders an artificial bottom incoming-song preview pill
+    expect(lyricBridgeSrc).toContain('outgoingLastLyric');
+    expect(lyricBridgeSrc.includes('incomingTitle')).toBe(false);
 
     const arrEnv = evaluateVisualEnvelope({
       phase: 'arriving',
@@ -208,6 +218,10 @@ suite('Tier 1 (F107): FLOW Cinematic Visual Transition Director (All 11 Themes, 
       path.join(ROOT, 'src/components/visualizer/themes/JsTerminalLyrics.tsx'),
       'utf8'
     );
+    const swissSrc = fs.readFileSync(
+      path.join(ROOT, 'src/components/visualizer/themes/SwissEditorial.tsx'),
+      'utf8'
+    );
 
     expect(stellarSrc).toContain('starMotes');
     expect(stellarSrc).toContain('spawnStarMote');
@@ -217,7 +231,7 @@ suite('Tier 1 (F107): FLOW Cinematic Visual Transition Director (All 11 Themes, 
     expect(voidSrc).toContain('mode="void"');
     expect(unsentSrc).toContain('mode="unsent"');
     expect(unsentSrc).toContain('effectiveTypingSide');
-    // Other 7 non-core themes remain visually unaltered by FlowArtworkMorph
-    expect(terminalSrc.includes('FlowArtworkMorph')).toBe(false);
+    expect(terminalSrc).toContain('mode="js-terminal"');
+    expect(swissSrc).toContain('mode="swiss-editorial"');
   });
 });

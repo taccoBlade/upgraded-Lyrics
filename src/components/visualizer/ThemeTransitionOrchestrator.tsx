@@ -37,6 +37,7 @@ export interface TransitionContextValue {
   config: ThemeCoverTransitionConfig;
   flowVisual: FlowVisualState;
   incomingLyrics: LyricLine[];
+  outgoingLastLyric: string;
   directorSpec: ThemeFlowDirectorSpec;
 }
 
@@ -143,6 +144,7 @@ const TransitionContext = createContext<TransitionContextValue>({
   config: THEME_COVER_TRANSITIONS[defaultMode] || THEME_COVER_TRANSITIONS['void'],
   flowVisual: INITIAL_FLOW_VISUAL_STATE,
   incomingLyrics: [],
+  outgoingLastLyric: '',
   directorSpec: defaultDirector,
 });
 
@@ -179,7 +181,10 @@ export function ThemeTransitionOrchestrator({ children }: ThemeTransitionOrchest
     id: getThemeFlowDirector(visualizerMode).variants[0].id,
   });
   const [incomingLyrics, setIncomingLyrics] = useState<LyricLine[]>([]);
+  const [outgoingLastLyric, setOutgoingLastLyric] = useState<string>('');
   const [incomingArtReady, setIncomingArtReady] = useState<boolean>(false);
+  const lastSpokenRef = useRef<{ trackId: string; text: string }>({ trackId: '', text: '' });
+  const pinnedOutgoingArtRef = useRef<string>('');
   const [isMobile, setIsMobile] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth < 768 : false
   );
@@ -217,6 +222,17 @@ export function ThemeTransitionOrchestrator({ children }: ThemeTransitionOrchest
     const onResize = () => setIsMobile(window.innerWidth < 768);
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  // Capture closing spoken lyric of the active track so Song A melts seamlessly into Song B
+  useEffect(() => {
+    return usePlayerStore.subscribe((s) => {
+      if (s.flowLiveTelemetry.status === 'EXECUTING') return;
+      const line = s.activeLineIndex >= 0 ? s.lyrics[s.activeLineIndex]?.text?.trim() : '';
+      if (line && s.currentTrack.id) {
+        lastSpokenRef.current = { trackId: s.currentTrack.id, text: line };
+      }
+    });
   }, []);
 
   const directorSpec = useMemo(() => getThemeFlowDirector(displayedMode), [displayedMode]);
@@ -407,7 +423,16 @@ export function ThemeTransitionOrchestrator({ children }: ThemeTransitionOrchest
       const isSeamlessFlow = lastTransitionKind === 'flow_mix' || flowPhase === 'blending';
 
       if (isSeamlessFlow) {
-        // ACT II -> ACT III settle cleanly onto incoming track
+        // ACT II -> ACT III settle cleanly onto incoming track while holding Song A art/lyric memory through settle
+        pinnedOutgoingArtRef.current = prevDisplayed.albumArt || '';
+        const stNow = usePlayerStore.getState();
+        const fallbackPrevText =
+          lastSpokenRef.current.trackId === prevDisplayed.id
+            ? lastSpokenRef.current.text
+            : stNow.activeLineIndex >= 0 && prevDisplayed.id === stNow.currentTrack.id
+              ? stNow.lyrics[stNow.activeLineIndex]?.text || ''
+              : '';
+        setOutgoingLastLyric(fallbackPrevText);
         activeSkipRef.current = null;
         arrivalStateRef.current = {
           active: true,
@@ -426,8 +451,13 @@ export function ThemeTransitionOrchestrator({ children }: ThemeTransitionOrchest
       // Manual Skip or Direct Select -> fluid multi-layer overlap (never an abrupt instant cut)
       const kind: FlowTransitionKind = lastTransitionKind === 'manual_skip' ? 'manual_skip' : 'flow_mix';
       const totalMs = prefersReducedMotion ? 260 : currentSpec.manualSkipMs;
-      const blendDurMs = Math.round(totalMs * 0.62);
-      const arriveDurMs = Math.max(320, totalMs - blendDurMs);
+      const blendDurMs = Math.round(totalMs * 0.56);
+      const arriveDurMs = Math.max(420, totalMs - blendDurMs);
+      const stNow = usePlayerStore.getState();
+      setOutgoingLastLyric(
+        lastSpokenRef.current.trackId === prevDisplayed.id ? lastSpokenRef.current.text : ''
+      );
+      pinnedOutgoingArtRef.current = prevDisplayed.albumArt || '';
 
       pickNextVariant(displayedMode, currentTrack.id);
       activeSkipRef.current = {
@@ -457,6 +487,8 @@ export function ThemeTransitionOrchestrator({ children }: ThemeTransitionOrchest
         }
         activeTimerRef.current = setTimeout(() => {
           activeSkipRef.current = null;
+          pinnedOutgoingArtRef.current = '';
+          setOutgoingLastLyric('');
           setPhase('idle');
           setFlowPhase('idle');
           activeTimerRef.current = null;
@@ -512,9 +544,12 @@ export function ThemeTransitionOrchestrator({ children }: ThemeTransitionOrchest
         if (dtMs > 0) arr.elapsedMs += dtMs;
         rawArrive = clamp01(arr.elapsedMs / Math.max(1, arr.durMs));
         rawBlend = 1;
+        outArt = pinnedOutgoingArtRef.current || outArt;
         outPhase = rawArrive >= 1 ? 'idle' : 'arriving';
         if (rawArrive >= 1) {
           arr.active = false;
+          pinnedOutgoingArtRef.current = '';
+          setOutgoingLastLyric('');
           setPhase('idle');
           setFlowPhase('idle');
         }
@@ -678,6 +713,7 @@ export function ThemeTransitionOrchestrator({ children }: ThemeTransitionOrchest
       config: activeConfig,
       flowVisual,
       incomingLyrics,
+      outgoingLastLyric,
       directorSpec,
     };
   }, [
@@ -691,6 +727,7 @@ export function ThemeTransitionOrchestrator({ children }: ThemeTransitionOrchest
     activeConfig,
     flowVisual,
     incomingLyrics,
+    outgoingLastLyric,
     directorSpec,
   ]);
 

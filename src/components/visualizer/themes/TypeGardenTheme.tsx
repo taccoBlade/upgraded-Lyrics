@@ -635,7 +635,10 @@ export function TypeGardenTheme({
     const trackKey = activeTrack?.id || activeTrack?.title || '';
     if (activeTrackKeyRef.current !== trackKey) {
       activeTrackKeyRef.current = trackKey;
-      lettersRef.current = [];
+      // Softly wither previous song letters into rising petals rather than clearing canvas mid-mix
+      for (const l of lettersRef.current) {
+        if (!l.dead) l.dead = wallClockRef.current || performance.now();
+      }
       retainedAnchorsRef.current = [];
       gardenSpecRef.current = null;
       coverSpecRef.current = null;
@@ -1303,7 +1306,9 @@ export function TypeGardenTheme({
       const trackKey = store.currentTrack.id || store.currentTrack.title || '';
       if (activeTrackKeyRef.current !== trackKey) {
         activeTrackKeyRef.current = trackKey;
-        lettersRef.current = [];
+        for (const l of lettersRef.current) {
+          if (!l.dead) l.dead = wallNow;
+        }
         retainedAnchorsRef.current = [];
         gardenSpecRef.current = null;
         coverSpecRef.current = null;
@@ -1469,7 +1474,7 @@ export function TypeGardenTheme({
           l.y = (l.y ?? l.ty) + (l.ty - (l.y ?? l.ty)) * lerpK;
         }
       }
-      lettersRef.current = lettersRef.current.filter((l) => !(l.dead && wallNow - l.dead > 320));
+      lettersRef.current = lettersRef.current.filter((l) => !(l.dead && wallNow - l.dead > 620));
 
       // 4. Clear transparent overlay canvas (root div holds obsidian #000000 & centered cover sanctuary behind canvas)
       g.setTransform(st.dpr, 0, 0, st.dpr, 0, 0);
