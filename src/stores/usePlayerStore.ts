@@ -24,14 +24,19 @@ import {
   getSharedSoundCore,
 } from '@/engine/sound';
 import {
+  buildTrackAnalysisProfile,
   extractUncommittedAutoplaySuffix,
+  getCachedTrackAudioCues,
+  getSharedAnalysisProfileCache,
   rankAutoplayCandidates,
   recordContextRankingSnapshot,
   registerSessionProfileAnalyzedUpdater,
+  resolveTrackSourceVersion,
   type DjMixPresetId,
   type DjTransitionBars,
   type DjTransitionSummary,
 } from '@/engine/flow';
+import type { OpenBpmResult } from '@/lib/openBpmLookup';
 
 export type PlaybackMode = 'demo' | 'spotify';
 export type PreferredPlaybackSource = 'auto' | 'gatekeep' | 'spotify';
@@ -231,6 +236,192 @@ function triggerOfficialArtworkFetch(trackId: string, title: string, artist: str
       }
     } catch {
       // Retain original cover on abort/network miss
+    }
+  })();
+}
+
+const bpmLookupClientCache = new Map<string, OpenBpmResult | null>();
+const inFlightBpmTrackIds = new Set<string>();
+
+function applyPlaylistFlowOrderSnapshot(syncQueueSnapshot: () => Partial<{ queue: GatekeepTrack[]; queueEntries: QueueEntryMeta[]; queueIndex: number; queueRevision: number; originalQueue: GatekeepTrack[]; history: GatekeepTrack[] }>) {
+  const res = queueManager.optimizePlaylistForDjFlow(queueManager.state.queueRevision);
+  if (res.applied) {
+    usePlayerStore.setState(syncQueueSnapshot());
+  }
+  return res;
+}
+
+async function decodePreviewUrlBpmMetadata(
+  track: GatekeepTrack,
+  previewUrl: string
+): Promise<{ bpm?: number; musicalKey?: string; energy?: number } | null> {
+  if (typeof window === 'undefined' || typeof fetch !== 'function') return null;
+  const AudioCtx =
+    window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtx) return null;
+
+  let ctx: AudioContext | null = null;
+  try {
+    const res = await fetch(previewUrl, {
+      mode: 'cors',
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!res.ok) return null;
+    const buf = await res.arrayBuffer();
+    if (buf.byteLength < 8192) return null;
+
+    ctx = new AudioCtx();
+    const decoded = await ctx.decodeAudioData(buf.slice(0));
+    const ch0 = decoded.getChannelData(0);
+    const profile = buildTrackAnalysisProfile({
+      track,
+      sourceVersion: 'preview',
+      samples: ch0,
+      sampleRate: decoded.sampleRate,
+    });
+    const bpm = profile.globalBpm.value && profile.globalBpm.value >= 45 ? Math.round(profile.globalBpm.value) : undefined;
+    if (!bpm) return null;
+    return {
+      bpm,
+      musicalKey: profile.musicalKey.value ?? undefined,
+      energy: profile.energy.value ?? undefined,
+    };
+  } catch {
+    return null;
+  } finally {
+    if (ctx) {
+      await ctx.close().catch(() => {});
+    }
+  }
+}
+
+function triggerPlaylistOpenBpmLookup(
+  syncQueueSnapshot: () => Partial<{ queue: GatekeepTrack[]; queueEntries: QueueEntryMeta[]; queueIndex: number; queueRevision: number; originalQueue: GatekeepTrack[]; history: GatekeepTrack[] }>
+) {
+  if (typeof window === 'undefined' || typeof fetch !== 'function') return;
+  const state = usePlayerStore.getState();
+  if (!state.isFlowEnabled || queueManager.state.isShuffled) return;
+
+  const startIdx = Math.max(0, queueManager.state.currentIndex);
+  const slice = queueManager.state.queue.slice(startIdx);
+  if (slice.length < 2) return;
+
+  const cache = getSharedAnalysisProfileCache();
+  const cachedPatches: Record<string, NonNullable<GatekeepTrack['flowAnalysis']> & { durationMs?: number }> = {};
+  const toFetch: GatekeepTrack[] = [];
+
+  for (const track of slice) {
+    if (track.flowAnalysis?.bpm) continue;
+    if (getCachedTrackAudioCues(track.id)?.detectedBpm) continue;
+    if (cache.getSync(track.id, resolveTrackSourceVersion(track))?.globalBpm?.value) continue;
+
+    if (bpmLookupClientCache.has(track.id)) {
+      const hit = bpmLookupClientCache.get(track.id);
+      if (hit?.bpm) {
+        cachedPatches[track.id] = {
+          bpm: hit.bpm,
+          musicalKey: hit.musicalKey,
+          energy: hit.energy,
+          durationMs: hit.matchedDurationMs,
+        };
+      }
+      continue;
+    }
+
+    if (!inFlightBpmTrackIds.has(track.id) && toFetch.length < 24) {
+      toFetch.push(track);
+    }
+  }
+
+  if (Object.keys(cachedPatches).length > 0) {
+    if (queueManager.patchTrackFlowMetadata(cachedPatches)) {
+      applyPlaylistFlowOrderSnapshot(syncQueueSnapshot);
+    }
+  }
+
+  if (!toFetch.length) return;
+  for (const t of toFetch) inFlightBpmTrackIds.add(t.id);
+
+  void (async () => {
+    try {
+      const { musicRequestHeaders } = await import('@/lib/account/client');
+      const headers = await musicRequestHeaders();
+      const res = await fetch('/api/flow/bpm', {
+        method: 'POST',
+        headers: {
+          ...headers,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          tracks: toFetch.map((t) => ({
+            id: t.id,
+            title: t.title,
+            artist: t.artist,
+            durationMs: t.durationMs,
+            spotifyUri: t.spotifyUri,
+            externalUrl: t.externalUrl,
+          })),
+        }),
+        signal: AbortSignal.timeout(9000),
+        cache: 'no-store',
+      });
+      if (!res.ok) return;
+
+      const json = (await res.json()) as { results?: Record<string, OpenBpmResult> };
+      const results = json.results ?? {};
+      const directPatches: Record<string, NonNullable<GatekeepTrack['flowAnalysis']> & { durationMs?: number }> = {};
+      const previewQueue: Array<{ track: GatekeepTrack; result: OpenBpmResult }> = [];
+
+      for (const track of toFetch) {
+        const hit = results[track.id] ?? null;
+        bpmLookupClientCache.set(track.id, hit);
+        if (!hit) continue;
+        if (hit.bpm) {
+          directPatches[track.id] = {
+            bpm: hit.bpm,
+            musicalKey: hit.musicalKey,
+            energy: hit.energy,
+            durationMs: hit.matchedDurationMs,
+          };
+          queueManager.setEntryAnalysisStatus(track.id, 'ready');
+        } else if (hit.previewUrl && previewQueue.length < 6) {
+          if (hit.matchedDurationMs && !track.durationMs) {
+            directPatches[track.id] = { durationMs: hit.matchedDurationMs };
+          }
+          previewQueue.push({ track, result: hit });
+        }
+      }
+
+      if (Object.keys(directPatches).length > 0 && queueManager.patchTrackFlowMetadata(directPatches)) {
+        const stNow = usePlayerStore.getState();
+        if (stNow.isFlowEnabled && !queueManager.state.isShuffled) {
+          applyPlaylistFlowOrderSnapshot(syncQueueSnapshot);
+        } else {
+          usePlayerStore.setState(syncQueueSnapshot());
+        }
+      }
+
+      // Decode matched iTunes CORS previews sequentially for any unanalyzed new/regional tracks
+      for (const item of previewQueue) {
+        if (!queueManager.state.queue.some((q) => q.id === item.track.id)) continue;
+        const decodedMeta = await decodePreviewUrlBpmMetadata(item.track, item.result.previewUrl!);
+        if (!decodedMeta?.bpm) continue;
+
+        bpmLookupClientCache.set(item.track.id, { ...item.result, ...decodedMeta });
+        if (queueManager.patchTrackFlowMetadata({ [item.track.id]: decodedMeta })) {
+          queueManager.setEntryAnalysisStatus(item.track.id, 'ready');
+          const stNow = usePlayerStore.getState();
+          if (stNow.isFlowEnabled && !queueManager.state.isShuffled) {
+            applyPlaylistFlowOrderSnapshot(syncQueueSnapshot);
+          } else {
+            usePlayerStore.setState(syncQueueSnapshot());
+          }
+        }
+      }
+    } catch {
+      // Non-fatal: fallback heuristics remain active when offline or unavailable
+    } finally {
+      for (const t of toFetch) inFlightBpmTrackIds.delete(t.id);
     }
   })();
 }
@@ -979,6 +1170,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     if (res.applied) {
       set(syncQueueSnapshot());
     }
+    triggerPlaylistOpenBpmLookup(syncQueueSnapshot);
     return res;
   },
 

@@ -418,6 +418,45 @@ export class QueueManager implements IQueueManager {
     this.emit();
   }
 
+  /** Merges external/decoded BPM, key, or energy metadata into matching queue tracks without disturbing playback. */
+  public patchTrackFlowMetadata(
+    patches: Readonly<Record<string, NonNullable<GatekeepTrack['flowAnalysis']> & { durationMs?: number }>>
+  ): boolean {
+    const mergeTrack = (track: GatekeepTrack): GatekeepTrack => {
+      const patch = patches[track.id];
+      if (!patch) return track;
+      const { durationMs, ...flowFields } = patch;
+      const nextDuration = !track.durationMs && durationMs && durationMs > 0 ? durationMs : track.durationMs;
+      return {
+        ...track,
+        durationMs: nextDuration,
+        flowAnalysis: {
+          ...track.flowAnalysis,
+          ...Object.fromEntries(Object.entries(flowFields).filter(([, v]) => v !== undefined)),
+        },
+      };
+    };
+
+    let changed = false;
+    const queue = this._state.queue.map((t) => {
+      const next = mergeTrack(t);
+      if (next !== t) changed = true;
+      return next;
+    });
+    if (!changed) return false;
+
+    const originalOrder = this._state.originalOrder.map(mergeTrack);
+    const currentIndex = this._state.currentIndex;
+    this._state = {
+      ...this._state,
+      queue,
+      originalOrder,
+      currentTrack: currentIndex >= 0 && currentIndex < queue.length ? queue[currentIndex] : this._state.currentTrack,
+    };
+    this.emit();
+    return true;
+  }
+
   public dequeue(index: number): boolean {
     if (index < 0 || index >= this._state.queue.length) return false;
     const removedTrack = this._state.queue[index];
