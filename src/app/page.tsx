@@ -1,5 +1,7 @@
 'use client';
 
+import { lightGraphics } from '@/lib/lightGraphics';
+import { AppUpdates } from '@/components/pwa/AppUpdates';
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { listenForAccount, useIdentity } from '@/lib/account/session';
@@ -35,7 +37,11 @@ export default function HomePage() {
   const ready = useIdentity(s => s.ready);
   useEffect(listenForAccount, []);
   if (!ready) return <main className="min-h-dvh grid place-items-center bg-[#080808]" aria-busy="true">GATEKEEP.</main>;
-  return user ? <PlayerHome key={user.id} owner={user.id} /> : !accountsEnabled ? <PlayerHome key="guest" owner="guest" /> : <SignInGate />;
+  return <>
+    <AppUpdates />
+    {user ? <PlayerHome key={user.id} owner={user.id} />
+      : !accountsEnabled ? <PlayerHome key="guest" owner="guest" /> : <SignInGate />}
+  </>;
 }
 
 function PlayerHome({ owner }: { owner: string }) {
@@ -94,7 +100,7 @@ function PlayerHome({ owner }: { owner: string }) {
 
   return (
     <ThemeTransitionOrchestrator>
-      <main data-visualizer={visualizerMode} className="relative min-h-screen w-full overflow-hidden bg-[#050608] text-white selection:bg-white/20">
+      <main data-light-graphics={lightGraphics() || undefined} data-visualizer={visualizerMode} className="relative min-h-screen w-full overflow-hidden bg-[#050608] text-white selection:bg-white/20">
         {/* Dynamic Background System with bespoke per-theme cover transitions */}
         <ThemeBackgroundCover />
 
@@ -121,7 +127,7 @@ function PlayerHome({ owner }: { owner: string }) {
 
         {/* Minimal Desktop Footer Info (mobile/landscape accesses legal links cleanly inside Profile -> Support) */}
         <footer
-          className={`hidden lg:flex fixed bottom-3 left-[5.25rem] z-20 pointer-events-auto h-5 items-center gap-2.5 text-[10px] leading-none font-mono tracking-widest uppercase transition-all duration-500 ease-out ${
+          className={`hidden lg:flex fixed bottom-3 left-[6.5rem] z-20 pointer-events-auto h-5 items-center gap-2.5 text-[10px] leading-none font-mono tracking-widest uppercase transition-all duration-500 ease-out ${
             isHudVisible
               ? isHudDimmed
                 ? 'opacity-25 hover:opacity-100 focus-within:opacity-100 scale-100'

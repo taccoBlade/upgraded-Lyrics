@@ -33,6 +33,7 @@ public final class GatekeepActivity extends Activity {
     private static final long SIGN_IN_WINDOW_MS = 600_000;
 
     private WebView player;
+    private final AppUpdate update = new AppUpdate(this);
     private SharedPreferences signIn;
     private boolean controlReceiverRegistered;
     private final BroadcastReceiver controlReceiver = new BroadcastReceiver() {
@@ -86,8 +87,39 @@ public final class GatekeepActivity extends Activity {
                 });
         WebViewCompat.addDocumentStartJavaScript(player, EmbedVisibility.SCRIPT,
                 Collections.singleton("https://www.youtube.com"));
+        android.app.ActivityManager manager = getSystemService(android.app.ActivityManager.class);
+        android.app.ActivityManager.MemoryInfo memory = new android.app.ActivityManager.MemoryInfo();
+        manager.getMemoryInfo(memory);
+        boolean lightGraphics = manager.isLowRamDevice() || memory.totalMem <= 2560L * 1024 * 1024;
+        WebViewCompat.addDocumentStartJavaScript(player,
+                "window.gatekeepVersionCode=" + BuildConfig.VERSION_CODE
+                        + ";window.gatekeepLightGraphics=" + lightGraphics, Collections.singleton(ORIGIN));
         player.setAlpha(0f);
         player.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
+                // A terminated renderer cannot be reused, even for saveState().
+                if (view != player) return true;
+                player = null;
+                setContentView(new android.widget.FrameLayout(GatekeepActivity.this));
+                view.destroy();
+                stopService(new Intent(GatekeepActivity.this, PlaybackService.class));
+                if (isFinishing() || isDestroyed()) return true;
+                long now = android.os.SystemClock.elapsedRealtime();
+                long previous = getIntent().getLongExtra("rendererRestart", -60000);
+                getIntent().putExtra("rendererRestart", now);
+                if (now - previous >= 60000) {
+                    recreate();
+                } else {
+                    new AlertDialog.Builder(GatekeepActivity.this)
+                            .setMessage("The player stopped responding.")
+                            .setPositiveButton("Reload", (dialog, which) -> recreate())
+                            .setNegativeButton("Close", (dialog, which) -> finish())
+                            .setCancelable(false).show();
+                }
+                return true;
+            }
+
             @Override
             public void onPageCommitVisible(WebView view, String url) {
                 view.animate().alpha(1f).setDuration(280).start();
@@ -100,7 +132,14 @@ public final class GatekeepActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
-                if (!request.isForMainFrame() || isGatekeep(uri)) return false;
+                if (!request.isForMainFrame()) return false;
+                if (isGatekeep(uri)) {
+                    if (!AppUpdate.matches(uri)) return false;
+                    if (request.hasGesture() && view.getUrl() != null && isGatekeep(Uri.parse(view.getUrl()))) {
+                        update.begin(uri);
+                    }
+                    return true;
+                }
                 if ("https".equals(uri.getScheme()) && request.hasGesture()) openBrowser(uri);
                 return true;
             }
@@ -183,6 +222,18 @@ public final class GatekeepActivity extends Activity {
         else callback.appendQueryParameter("error", "canceled");
         player.loadUrl(callback.build().toString());
         return true;
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        update.resume();
+    }
+
+    @Override
+    protected void onPause() {
+        update.visible = false;
+        super.onPause();
     }
 
     @Override

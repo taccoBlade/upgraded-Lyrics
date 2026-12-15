@@ -4,6 +4,7 @@ import path from 'node:path';
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  env: { NEXT_PUBLIC_GATEKEEP_BUILD: process.env.VERCEL_GIT_COMMIT_SHA || 'local' },
   async headers() {
     const security = [
       {key:'X-Content-Type-Options',value:'nosniff'},

@@ -1,5 +1,6 @@
 'use client';
 
+import { InstallPromptButton, useInstallPlatform } from '../pwa/InstallPromptButton';
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -126,10 +127,7 @@ export function LoginGateModal() {
   const { user, status } = useIdentity();
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<ProfileView>('profile');
-  const [showAndroidDownload, setShowAndroidDownload] = useState(false);
-  useEffect(() => {
-    setShowAndroidDownload(!('GatekeepAndroidPlayback' in window) && !/iPhone|iPad|iPod/.test(navigator.userAgent));
-  }, []);
+  const installPlatform = useInstallPlatform();
   const [searchQuery, setSearchQuery] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -700,7 +698,7 @@ export function LoginGateModal() {
               )}
 
               {/* SUPPORT & SHORTCUTS */}
-              {(matchesFilter('keyboard shortcuts hotkeys help privacy terms support legal about') || (showAndroidDownload && matchesFilter('gatekeep for android download install apk'))) && (
+              {(matchesFilter('keyboard shortcuts hotkeys help privacy terms support legal about') || (installPlatform && matchesFilter('gatekeep for android download install apk desktop computer home screen shortcut'))) && (
                 <>
                   <span className={styles.groupLabel} aria-hidden="true">SUPPORT</span>
                   <div className={styles.cardGroup}>
@@ -723,18 +721,8 @@ export function LoginGateModal() {
                       </button>
                     )}
 
-                    {showAndroidDownload && matchesFilter('gatekeep for android download install apk') && (
-                      <a
-                        className={styles.listRow}
-                        href="/downloads/Gatekeep-0.2.0.apk"
-                        download="Gatekeep-0.2.0.apk"
-                      >
-                        <span className={styles.rowLeft}>
-                          <span className={styles.rowIcon}><Download size={17} /></span>
-                          <span className={styles.rowTitle}>Gatekeep for Android</span>
-                        </span>
-                        <span className={styles.actionMeta}>Download APK</span>
-                      </a>
+                    {installPlatform && matchesFilter('gatekeep for android download install apk desktop computer home screen shortcut') && (
+                      <InstallPromptButton profile />
                     )}
 
                     {matchesFilter('privacy terms support legal about') && (

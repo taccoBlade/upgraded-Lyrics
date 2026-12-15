@@ -1,5 +1,6 @@
 'use client';
 
+import { lightGraphics } from '@/lib/lightGraphics';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 
@@ -398,7 +399,7 @@ export function ParticleField({
     if (!canvas) return;
     const width = Math.max(1, canvas.clientWidth);
     const height = Math.max(1, canvas.clientHeight);
-    const dpr = Math.min(1.5, typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1);
+    const dpr = Math.min(lightGraphics() ? 0.65 : 1.5, typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1);
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
 
@@ -438,6 +439,10 @@ export function ParticleField({
     }
     const { width, height } = sizeRef.current;
     if (width <= 0 || height <= 0) {
+      frameRef.current = requestAnimationFrame(step);
+      return;
+    }
+    if (lightGraphics() && time - lastTimeRef.current < 80) {
       frameRef.current = requestAnimationFrame(step);
       return;
     }
@@ -599,6 +604,8 @@ export function ParticleField({
  * Automatically respects Overworld's native pixel-snow style and Moments Studio.
  */
 export function SeasonalSnow({ standalone = false }: { standalone?: boolean }) {
+  const light = lightGraphics();
+  const pauseDecorations = usePlayerStore(s => !s.isPlaying || s.isSearchDrawerOpen || s.isQueueDrawerOpen || s.isFlowDrawerOpen);
   const isSnowVisible = usePlayerStore((s) => s.isSnowVisible);
   const visualizerMode = usePlayerStore((s) => s.visualizerMode);
   const isMomentsDrawerOpen = usePlayerStore((s) => s.isMomentsDrawerOpen);
@@ -644,13 +651,13 @@ export function SeasonalSnow({ standalone = false }: { standalone?: boolean }) {
             accentColor: '#FFE4A3',
             accentRatio: 0.16,
             shape: 'circle',
-            snowflakeCount: isCompactViewport ? 42 : 76,
+            snowflakeCount: light ? 16 : isCompactViewport ? 42 : 76,
             speed: [0.42, 1.05],
             wind: [-0.22, 0.34],
             radius: [0.9, 2.55],
             opacity: [0.22, 0.72],
             transitionTime: 400,
-            accumulateOnUi: !standalone,
+            accumulateOnUi: !standalone && !light,
             cozy: true,
           }
         : {
@@ -658,16 +665,16 @@ export function SeasonalSnow({ standalone = false }: { standalone?: boolean }) {
             accentColor: '#FDE68A',
             accentRatio: 0.18,
             shape: 'square',
-            snowflakeCount: isCompactViewport ? 18 : 34,
+            snowflakeCount: light ? 12 : isCompactViewport ? 18 : 34,
             speed: [1.05, 2.2],
             wind: [-0.25, 0.55],
             radius: [1.3, 2.6],
             opacity: [0.55, 0.9],
             transitionTime: 400,
-            accumulateOnUi: true,
+            accumulateOnUi: !light,
             cozy: true,
           },
-    [isCompactViewport, isAmbientMode, standalone]
+    [isCompactViewport, isAmbientMode, standalone, light]
   );
 
   if (!enabled) return null;
@@ -677,7 +684,7 @@ export function SeasonalSnow({ standalone = false }: { standalone?: boolean }) {
       aria-hidden="true"
       className="fixed inset-0 z-[35] pointer-events-none overflow-hidden"
     >
-      <ParticleField {...config} paused={!isPageVisible} />
+      <ParticleField {...config} paused={!isPageVisible || (light && pauseDecorations)} />
     </div>
   );
 }

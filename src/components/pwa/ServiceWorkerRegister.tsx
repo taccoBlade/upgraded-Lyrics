@@ -28,13 +28,16 @@ export function ServiceWorkerRegister() {
     }
 
     if (window.location.protocol.startsWith('http')) {
-      window.addEventListener('load', () => {
+      const register = () => {
         navigator.serviceWorker
           .register('/sw.js')
           .catch((error) => {
             console.warn('[VibeSync PWA] ServiceWorker registration failed:', error);
           });
-      });
+      };
+      if (document.readyState === 'complete') register();
+      else window.addEventListener('load', register, { once: true });
+      return () => window.removeEventListener('load', register);
     }
   }, []);
 

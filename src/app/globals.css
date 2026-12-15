@@ -335,3 +335,16 @@ body {
 html:has(main[data-visualizer='void']) {
   filter: grayscale(1);
 }
+
+/* Older Android GPUs re-composite the full player behind each frosted control. */
+main[data-light-graphics] :is([class*="backdrop-blur"], .winter-frost, .winter-frost-subtle, .glass-panel) {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+main[data-light-graphics] :is(.winter-frost, .winter-frost-subtle)::after {
+  display: none;
+}
+
+main[data-light-graphics] :is([aria-label="Playback dock"] > *, .winter-frost, .winter-frost-subtle) {
+  box-shadow: none !important;
+}

@@ -1,140 +1,77 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { Download, Check, Share, X } from 'lucide-react';
-import { triggerHaptic } from '@/lib/haptics';
+import { useEffect, useState } from 'react';
+import { Download } from 'lucide-react';
+import styles from '../modals/Profile.module.css';
+import release from './android-release';
 
-interface BeforeInstallPromptEvent extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
-}
+type InstallPrompt = Event & { prompt(): Promise<void> };
+type Platform = 'android' | 'ios' | 'desktop' | null;
 
-interface InstallPromptButtonProps {
-  className?: string;
-  variant?: 'footer' | 'pill';
-}
+let prompt: InstallPrompt | null = null;
 
-export function InstallPromptButton({ className = '', variant = 'footer' }: InstallPromptButtonProps) {
-  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [isInstalled, setIsInstalled] = useState(false);
-  const [showIosModal, setShowIosModal] = useState(false);
-  const [isIos, setIsIos] = useState(false);
-
+export function useInstallPlatform() {
+  const [platform, setPlatform] = useState<Platform>(null);
   useEffect(() => {
-    // Check if already in standalone mode
-    if (typeof window !== 'undefined') {
-      const isStandalone =
-        window.matchMedia('(display-mode: standalone)').matches ||
-        (window.navigator as any).standalone === true;
-      if (isStandalone) {
-        setIsInstalled(true);
-      }
-
-      // Detect iOS
-      const ua = window.navigator.userAgent.toLowerCase();
-      const isAppleMobile = /iphone|ipad|ipod/.test(ua);
-      setIsIos(isAppleMobile);
-
-      // Listen for Chrome / Android beforeinstallprompt
-      const handleBeforeInstall = (e: Event) => {
-        e.preventDefault();
-        setDeferredPrompt(e as BeforeInstallPromptEvent);
-      };
-
-      const handleAppInstalled = () => {
-        setIsInstalled(true);
-        setDeferredPrompt(null);
-      };
-
-      window.addEventListener('beforeinstallprompt', handleBeforeInstall);
-      window.addEventListener('appinstalled', handleAppInstalled);
-
-      return () => {
-        window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
-        window.removeEventListener('appinstalled', handleAppInstalled);
-      };
-    }
+    const standalone = matchMedia('(display-mode: standalone)');
+    const hide = () => { prompt = null; setPlatform(null); };
+    const capture = (event: Event) => {
+      event.preventDefault();
+      prompt = event as InstallPrompt;
+    };
+    window.addEventListener('beforeinstallprompt', capture);
+    const detect = () => {
+      const ios = /iPhone|iPad|iPod/.test(navigator.userAgent)
+        || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      if ('GatekeepAndroidPlayback' in window || standalone.matches ||
+          (navigator as Navigator & { standalone?: boolean }).standalone) return hide();
+      setPlatform(/Android/i.test(navigator.userAgent) ? 'android' : ios ? 'ios' : 'desktop');
+    };
+    detect();
+    standalone.addEventListener?.('change', detect);
+    window.addEventListener('appinstalled', hide);
+    return () => {
+      standalone.removeEventListener?.('change', detect);
+      window.removeEventListener('appinstalled', hide);
+      window.removeEventListener('beforeinstallprompt', capture);
+    };
   }, []);
-
-  const handleInstallClick = async () => {
-    triggerHaptic('light');
-
-    if (deferredPrompt) {
-      await deferredPrompt.prompt();
-      const choice = await deferredPrompt.userChoice;
-      if (choice.outcome === 'accepted') {
-        setIsInstalled(true);
-      }
-      setDeferredPrompt(null);
-      return;
-    }
-
-    if (isIos) {
-      setShowIosModal(true);
-      return;
-    }
-
-    // Fallback: If desktop browser or already installed
-    if (isInstalled) {
-      alert('GATEKEEP is already installed as an app on your device!');
-    } else {
-      alert('To install on Desktop: click the Install icon (⤓) in the right side of your browser address bar.');
-    }
-  };
-
-  if (isInstalled) return null;
-
-  return (
-    <>
-      <button
-        type="button"
-        onClick={handleInstallClick}
-        className={`group inline-flex items-center gap-1.5 transition-all cursor-pointer ${
-          variant === 'pill'
-            ? 'px-2.5 py-1 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 hover:border-white/20 text-neutral-300 hover:text-white text-[10px] font-mono tracking-wider'
-            : 'text-neutral-400 hover:text-white text-[9px] font-mono tracking-widest uppercase transition-all drop-shadow-[0_0_8px_rgba(255,255,255,0.22)] hover:drop-shadow-[0_0_14px_rgba(255,255,255,0.6)]'
-        } ${className}`}
-        title="Install GATEKEEP on your device"
-        aria-label="Install GATEKEEP on your device"
-      >
-        <Download size={variant === 'pill' ? 11 : 10} className="text-neutral-400 group-hover:text-white transition-colors" />
-        <span>Install App</span>
-      </button>
-
-      {/* iOS Install Instruction Modal */}
-      {showIosModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
-          <div className="relative w-full max-w-xs bg-[#0F0F12] border border-white/15 rounded-2xl p-5 text-neutral-200 shadow-2xl text-center">
-            <button
-              onClick={() => setShowIosModal(false)}
-              className="absolute top-3 right-3 p-1 rounded-full text-neutral-400 hover:text-white bg-white/5 hover:bg-white/10"
-              aria-label="Close"
-            >
-              <X size={14} />
-            </button>
-
-            <div className="w-10 h-10 rounded-full bg-white/10 border border-white/20 flex items-center justify-center mx-auto mb-3">
-              <Share size={18} className="text-white" />
-            </div>
-
-            <h3 className="text-sm font-bold text-white mb-2 font-mono">INSTALL ON IPHONE / IPAD</h3>
-            <p className="text-xs text-neutral-400 leading-relaxed mb-4">
-              1. Tap the <span className="text-white font-semibold">Share button ( <Share size={11} className="inline mb-0.5" /> )</span> in Safari’s bottom bar.
-              <br />
-              2. Scroll down and tap <span className="text-white font-semibold">“Add to Home Screen”</span>.
-            </p>
-
-            <button
-              onClick={() => setShowIosModal(false)}
-              className="w-full py-2 rounded-xl bg-white text-black font-semibold text-xs cursor-pointer hover:bg-neutral-200 transition"
-            >
-              GOT IT
-            </button>
-          </div>
-        </div>
-      )}
-    </>
-  );
+  return platform;
 }
 
-export default InstallPromptButton;
+export function InstallPromptButton({ profile = false }: { profile?: boolean }) {
+  const platform = useInstallPlatform();
+  const [help, setHelp] = useState(false);
+
+  if (!platform) return null;
+  const label = platform === 'android' ? 'Download for Android'
+    : platform === 'ios' ? 'Add to Home Screen' : 'Install on this computer';
+  const className = profile ? styles.listRow
+    : 'mt-5 flex min-h-11 w-full items-center justify-center gap-2 text-sm text-neutral-400 transition-colors hover:text-white';
+  const content = profile ? (
+    <span className={styles.rowLeft}>
+      <span className={styles.rowIcon}><Download size={17} /></span>
+      <span className={styles.rowTitle}>{label}</span>
+    </span>
+  ) : <><Download size={15} />{label}</>;
+
+  if (platform === 'android') {
+    return <a className={className} href={`/downloads/Gatekeep-${release.version}.apk`} download>{content}</a>;
+  }
+  async function install() {
+    if (platform === 'desktop' && prompt) {
+      const event = prompt;
+      prompt = null;
+      try { await event.prompt(); return; } catch { /* show manual steps */ }
+    }
+    setHelp(value => !value);
+  }
+  return <>
+    <button type="button" className={className} aria-expanded={help} onClick={install}>{content}</button>
+    {help && <p role="status" className="px-4 pb-4 text-sm leading-relaxed text-neutral-400">
+      {platform === 'ios'
+        ? 'In Safari, tap Share, then Add to Home Screen. Tap Add to confirm.'
+        : 'Open the browser menu and choose Install Gatekeep or Create shortcut. In Safari on Mac, use File → Add to Dock. You can also drag the address bar icon to your desktop.'}
+    </p>}
+  </>;
+}

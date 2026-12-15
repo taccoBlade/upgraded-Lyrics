@@ -1,5 +1,6 @@
 'use client';
 
+import { lightGraphics } from '@/lib/lightGraphics';
 import React, { useEffect, useMemo, useRef } from 'react';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useThemeLifecycle } from '@/hooks/useThemeLifecycle';
@@ -158,7 +159,8 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
     let isTabVisible = !document.hidden;
 
     // Ambient deep cosmos starfield with slow organic drift & gentle twinkling
-    const starCount = typeof window !== 'undefined' && window.innerWidth < 768 ? 60 : 130;
+    const light = lightGraphics();
+    const starCount = light ? 36 : typeof window !== 'undefined' && window.innerWidth < 768 ? 60 : 130;
     const stars: BackgroundStar[] = Array.from({ length: starCount }, () => ({
       x: Math.random(),
       y: Math.random(),
@@ -238,7 +240,7 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
     const handleResize = () => {
       if (!canvas) return;
       const rect = canvas.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const dpr = Math.min(window.devicePixelRatio || 1, light ? 1 : 1.5);
       canvas.width = Math.floor(rect.width * dpr);
       canvas.height = Math.floor(rect.height * dpr);
       lastStaticPaintKey = '';
@@ -565,7 +567,7 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
 
     // 60fps Authoritative Celestial Render Loop
     const render = (now: number) => {
-      if (!isTabVisible) {
+      if (!isTabVisible || (light && now - lastTime < 40)) {
         animationFrameId = requestAnimationFrame(render);
         return;
       }
@@ -579,7 +581,7 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
       const rawTimeMs = snap ? snap.timeMs : store.currentTimeMs;
       const effectiveTimeMs = rawTimeMs + store.syncOffsetMs;
 
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const dpr = Math.min(window.devicePixelRatio || 1, light ? 1 : 1.5);
       const width = canvas.width / dpr;
       const height = canvas.height / dpr;
       const director = snap?.director;

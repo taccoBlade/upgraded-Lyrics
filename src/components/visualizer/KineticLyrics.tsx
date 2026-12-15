@@ -1,5 +1,6 @@
 'use client';
 
+import { lightGraphics } from '@/lib/lightGraphics';
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { usePlayerStore, VisualizerMode, THEME_MODES, ALL_THEME_MODES } from '@/stores/usePlayerStore';
@@ -244,7 +245,7 @@ export function KineticLyrics({
       />
       <FlowWorldStageOverlay mode={activeMode} />
       <FlowLyricBridge mode={activeMode} outgoingLyrics={lyrics} />
-      <CinematicOglStage activeMode={activeMode} stageRef={stageRef} />
+      {!lightGraphics() && <CinematicOglStage activeMode={activeMode} stageRef={stageRef} />}
     </div>
   );
 }
