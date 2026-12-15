@@ -6,6 +6,7 @@ import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useThemeLifecycle } from '@/hooks/useThemeLifecycle';
 import { VisualizerThemeProps } from './ThemeRegistry';
 import { useThemeTransition } from '../ThemeTransitionOrchestrator';
+import { FlowArtworkMorph } from '../flow/FlowArtworkMorph';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
 import { useVirtualizedLyrics } from '@/hooks/useVirtualizedLyrics';
 import { MultilingualText } from '@/lib/typographyEngine';
@@ -279,43 +280,23 @@ export function SwissEditorial({
           )}
         </div>
 
-        {/* Right Architectural Asymmetric Photo Column: High-contrast B&W Print with Figure Caption */}
-        {Boolean(activeTrack?.albumArt) && (
+        {/* Right Architectural Asymmetric Photo Column: High-contrast B&W Print with Editorial Shutter FLOW */}
+        {(Boolean(activeTrack?.albumArt) || Boolean(transition.flowVisual.incomingAlbumArt)) && (
           <div className="hidden lg:flex lg:col-span-3 flex-col items-end justify-center pointer-events-none select-none">
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={activeTrack.albumArt}
-                initial={{ x: 60, opacity: 0, scale: 0.96 }}
-                animate={{ x: 0, opacity: 1, scale: 1 }}
-                exit={{
-                  x: -50,
-                  opacity: 0,
-                  transition: { duration: 0.24, ease: 'easeIn' },
-                }}
-                transition={{ duration: 0.38, ease: [0.16, 1, 0.3, 1] }}
-                className="w-44 xl:w-52 border-2 border-white/20 p-2 bg-black/95 backdrop-blur-md shadow-2xl relative"
-              >
-                <div className="relative w-full aspect-square overflow-hidden bg-neutral-900 border border-white/10">
-                  <img
-                    src={activeTrack.albumArt}
-                    alt={activeTrack.album || activeTrack.title}
-                    crossOrigin="anonymous"
-                    className="w-full h-full object-cover filter grayscale contrast-[220%] brightness-90"
-                  />
-                  {/* Vermillion Stamp Flash on Print Impact */}
-                  <motion.div
-                    initial={{ opacity: 1 }}
-                    animate={{ opacity: 0 }}
-                    transition={{ duration: 0.28, ease: 'easeOut' }}
-                    className="absolute inset-0 bg-[#FF3B30] mix-blend-color pointer-events-none"
-                  />
-                </div>
-                <div className="mt-2 text-[9px] font-mono uppercase tracking-wider text-neutral-400 flex items-center justify-between">
-                  <span>FIG. {sectionNumber}</span>
-                  <span className="text-[#FF3B30] font-bold">ED. PRINT</span>
-                </div>
-              </motion.div>
-            </AnimatePresence>
+            <div className="w-44 xl:w-52 border-2 border-white/20 p-2 bg-black/95 backdrop-blur-md shadow-2xl relative">
+              <div className="relative w-full aspect-square overflow-hidden bg-neutral-900 border border-white/10">
+                <FlowArtworkMorph
+                  mode="swiss-editorial"
+                  className="w-full h-full"
+                  imgClassName="w-full h-full object-cover filter grayscale contrast-[220%] brightness-90"
+                  alt={activeTrack.album || activeTrack.title}
+                />
+              </div>
+              <div className="mt-2 text-[9px] font-mono uppercase tracking-wider text-neutral-400 flex items-center justify-between">
+                <span>FIG. {sectionNumber}</span>
+                <span className="text-[#FF3B30] font-bold">ED. PRINT</span>
+              </div>
+            </div>
           </div>
         )}
       </main>

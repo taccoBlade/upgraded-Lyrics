@@ -115,16 +115,16 @@ suite('Tier 1: Per-Theme Song Cover Transitions Engine', () => {
 
   test('JsTerminalLyrics implements ASCII matrix decode and CRT scanline sweep', () => {
     expect(terminalSrc.includes('useThemeTransition')).toBe(true);
-    expect(terminalSrc.includes('clipPath')).toBe(true);
-    expect(terminalSrc.includes('inset(0 100% 0 0)')).toBe(true);
-    expect(terminalSrc.includes('shadow-[0_0_8px_#00FF66]')).toBe(true);
+    expect(terminalSrc.includes('FlowArtworkMorph')).toBe(true);
+    expect(terminalSrc.includes('mode="js-terminal"')).toBe(true);
+    expect(terminalSrc.includes('repeating-linear-gradient(0deg')).toBe(true);
   });
 
   test('SwissEditorial implements vermillion stamp impact on letterpress photo column', () => {
     expect(swissSrc.includes('useThemeTransition')).toBe(true);
     expect(swissSrc.includes('#FF3B30')).toBe(true);
-    expect(swissSrc.includes('mix-blend-color')).toBe(true);
-    expect(swissSrc.includes('AnimatePresence')).toBe(true);
+    expect(swissSrc.includes('FlowArtworkMorph')).toBe(true);
+    expect(swissSrc.includes('mode="swiss-editorial"')).toBe(true);
   });
 
   test('ThermalFlirLyrics integrates dynamic sensor heat bloom and cooldown', () => {
@@ -140,11 +140,11 @@ suite('Tier 1: Per-Theme Song Cover Transitions Engine', () => {
     expect(xeroxSrc.includes('state.currentTimeMs + state.syncOffsetMs')).toBe(true);
   });
 
-  test('VoidTheme implements gravitational singularity collapse and star birth shockwave', () => {
+  test('VoidTheme implements restrained negative-space eclipse and typographic stillness', () => {
     expect(voidSrc.includes('useThemeTransition')).toBe(true);
-    expect(voidSrc.includes('scale: 0.02')).toBe(true);
-    expect(voidSrc.includes('scale: [0, 4.5]')).toBe(true);
-    expect(voidSrc.includes('border border-white/60 shadow-[0_0_80px_rgba(255,255,255,0.7)]')).toBe(true);
+    expect(voidSrc.includes('FlowArtworkMorph')).toBe(true);
+    expect(voidSrc.includes('mode="void"')).toBe(true);
+    expect(voidSrc.includes('subscribeFlowVisualFrame')).toBe(true);
   });
 
   test('ThemeTransitionOrchestrator and DockThumbnailCover are valid React components', () => {

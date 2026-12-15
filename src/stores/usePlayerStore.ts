@@ -425,6 +425,8 @@ export interface PlayerState {
     progress: number;
     plan: DjTransitionSummary | null;
   };
+  lastTransitionKind: 'flow_mix' | 'manual_skip' | 'direct';
+  lastTransitionSeq: number;
   isVaultLibraryEnabled: boolean;
   isMomentsDrawerOpen: boolean;
   activeMomentLoop: { id: string; startMs: number; endMs: number } | null;
@@ -667,6 +669,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   flowSmartSkip: true,
   isFlowDrawerOpen: false,
   flowLiveTelemetry: { status: 'IDLE', progress: 0, plan: null },
+  lastTransitionKind: 'direct',
+  lastTransitionSeq: 0,
   isVaultLibraryEnabled: false,
   isMomentsDrawerOpen: false,
   activeMomentLoop: null,
@@ -883,6 +887,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     set((state) => ({
       currentTrack: track,
       playbackError: null,
+      lastTransitionKind: trackChanged ? 'direct' : state.lastTransitionKind,
+      lastTransitionSeq: trackChanged ? state.lastTransitionSeq + 1 : state.lastTransitionSeq,
       durationMs: track.durationMs || 0,
       currentTimeMs: 0,
       lyrics: trackChanged ? [] : state.lyrics,
@@ -1240,6 +1246,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       options?.seamlessHandover && typeof options.incomingTimeMs === 'number' && Number.isFinite(options.incomingTimeMs)
         ? Math.max(0, options.incomingTimeMs)
         : null;
+    const transitionKind: 'flow_mix' | 'manual_skip' = options?.seamlessHandover ? 'flow_mix' : 'manual_skip';
+    const nextTransitionSeq = get().lastTransitionSeq + 1;
     const qTrack = queueManager.next();
     if (qTrack) {
       const current = mapGatekeepTrackToCurrentTrack(qTrack);
@@ -1262,6 +1270,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         isPlaying: true,
         isBuffering: seamlessMs !== null ? false : true,
         seekTarget: seamlessMs !== null ? null : 0,
+        lastTransitionKind: transitionKind,
+        lastTransitionSeq: nextTransitionSeq,
         ...syncQueueSnapshot(),
       });
       if (initialLyrics.length === 0 && qTrack.title) {
@@ -1284,7 +1294,11 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         activeLineIndex: findActiveLineIndex(state.lyrics, seamlessMs + state.syncOffsetMs),
         isBuffering: false,
         seekTarget: null,
+        lastTransitionKind: transitionKind,
+        lastTransitionSeq: nextTransitionSeq,
       }));
+    } else {
+      set({ lastTransitionKind: transitionKind, lastTransitionSeq: nextTransitionSeq });
     }
   },
 
@@ -1293,6 +1307,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       get().seekTo(0);
       return;
     }
+    const nextTransitionSeq = get().lastTransitionSeq + 1;
     const qTrack = queueManager.prev();
     if (qTrack) {
       const current = mapGatekeepTrackToCurrentTrack(qTrack);
@@ -1314,6 +1329,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         isPlaying: true,
         isBuffering: true,
         seekTarget: 0,
+        lastTransitionKind: 'manual_skip',
+        lastTransitionSeq: nextTransitionSeq,
         ...syncQueueSnapshot(),
       });
       if (initialLyrics.length === 0 && qTrack.title) {

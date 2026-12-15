@@ -5,7 +5,8 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useThemeLifecycle } from '@/hooks/useThemeLifecycle';
 import type { VisualizerThemeProps } from './ThemeRegistry';
-import { useThemeTransition } from '../ThemeTransitionOrchestrator';
+import { getCurrentFlowVisualFrame, useThemeTransition } from '../ThemeTransitionOrchestrator';
+import { FlowArtworkMorph } from '../flow/FlowArtworkMorph';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
 import { getDailyVariation } from '@/engine/director';
 import { isFeatureEntitledForCurrentIdentity } from '@/lib/account/entitlements';
@@ -1573,13 +1574,15 @@ export function TypeGardenTheme({
       const outro = snap.director?.outroProgress ?? 0;
       const clockSec = (inHiddenWorld && hwScene ? hwScene.effectiveTimeMs : clockNow) / 1000;
 
-      // Director cinematic outro calm settle + gentle release pulse
-      const globalAlpha = Math.max(0.08, 1 - outro * 0.85);
+      // Director cinematic outro calm settle + FLOW botanical canopy dimming during ACT II
+      const flowFrame = getCurrentFlowVisualFrame();
+      const flowGardenFade = flowFrame.isActive ? Math.max(0.32, 1 - Math.sin(flowFrame.blend * Math.PI) * 0.58) : 1;
+      const globalAlpha = Math.max(0.08, (1 - outro * 0.85) * flowGardenFade);
       g.globalAlpha = globalAlpha;
 
       // Fade album artwork smoothly between veiled Constellation-style backdrop (lyrics) and clearer sanctuary (Instrumental/Intro)
       const coverBox = coverBoxRef.current;
-      const hasCover = Boolean(activeTrackRef.current?.albumArt);
+      const hasCover = Boolean(activeTrackRef.current?.albumArt || flowFrame.incomingAlbumArt);
       const targetCoverOpacity = hasCover ? floraProfileRef.current.coverTargetOpacity : 0;
       const opacityK = 1 - Math.exp(-dt / 260);
       coverOpacityRef.current += (targetCoverOpacity - coverOpacityRef.current) * opacityK;
@@ -2046,8 +2049,8 @@ export function TypeGardenTheme({
           ].join(', '),
         }}
       />
-      {/* Dim Void-meets-Constellation Centered Edge-Feathered Album Artwork */}
-      {activeTrack?.albumArt && (
+      {/* Dim Rose Noir Centered Edge-Feathered Album Artwork with Botanical Reclaim FLOW */}
+      {(activeTrack?.albumArt || transition.flowVisual.incomingAlbumArt) && (
         <div
           ref={coverWrapRef}
           aria-hidden="true"
@@ -2059,29 +2062,17 @@ export function TypeGardenTheme({
             style={{ willChange: 'transform' }}
             className="relative flex items-center justify-center w-[min(86vw,78dvh)] h-[min(86vw,78dvh)] max-h-[80%] max-w-[86%] overflow-visible"
           >
-            <AnimatePresence mode="wait">
-              <motion.img
-                key={activeTrack.albumArt}
-                src={activeTrack.albumArt}
-                alt=""
-                draggable={false}
-                initial={{ opacity: 0, scale: reducedMotion ? 1 : 0.96 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: reducedMotion ? 1 : 1.02 }}
-                transition={{ duration: reducedMotion ? 0.12 : 0.55, ease: [0.22, 1, 0.36, 1] }}
-                className="relative z-10 block h-auto w-auto max-h-full max-w-full object-contain filter brightness-[0.76] contrast-[1.12] saturate-[0.78]"
-                style={{
-                  width: 'min(86vw, 78dvh)',
-                  maskImage:
-                    'radial-gradient(ellipse 68% 68% at 50% 48%, black 14%, rgba(0, 0, 0, 0.45) 48%, transparent 80%)',
-                  WebkitMaskImage:
-                    'radial-gradient(ellipse 68% 68% at 50% 48%, black 14%, rgba(0, 0, 0, 0.45) 48%, transparent 80%)',
-                }}
-                onError={(e) => {
-                  (e.currentTarget as HTMLElement).style.display = 'none';
-                }}
-              />
-            </AnimatePresence>
+            <FlowArtworkMorph
+              mode="type-garden"
+              className="w-[min(86vw,78dvh)] h-[min(86vw,78dvh)] max-h-full max-w-full"
+              imgClassName="relative z-10 block w-full h-full object-contain filter brightness-[0.76] contrast-[1.12] saturate-[0.78]"
+              imgStyle={{
+                maskImage:
+                  'radial-gradient(ellipse 68% 68% at 50% 48%, black 14%, rgba(0, 0, 0, 0.45) 48%, transparent 80%)',
+                WebkitMaskImage:
+                  'radial-gradient(ellipse 68% 68% at 50% 48%, black 14%, rgba(0, 0, 0, 0.45) 48%, transparent 80%)',
+              }}
+            />
           </div>
         </div>
       )}

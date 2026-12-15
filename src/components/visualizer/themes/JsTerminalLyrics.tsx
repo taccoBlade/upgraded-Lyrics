@@ -6,6 +6,7 @@ import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useThemeLifecycle } from '@/hooks/useThemeLifecycle';
 import { VisualizerThemeProps } from './ThemeRegistry';
 import { useThemeTransition } from '../ThemeTransitionOrchestrator';
+import { FlowArtworkMorph } from '../flow/FlowArtworkMorph';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
 import { getAlbumArtConfig } from '@/lib/albumArtDirectionEngine';
 import { useVirtualizedLyrics } from '@/hooks/useVirtualizedLyrics';
@@ -469,43 +470,22 @@ export function JsTerminalLyrics({
                     boxShadow: `0 0 20px ${accentColor}15, inset 0 0 15px rgba(0,0,0,0.8)`,
                   }}
                 >
-                  {/* Clean Cover Art Layer with Terminal ASCII Decode Transition */}
-                  <AnimatePresence mode="wait">
-                    {activeTrack.albumArt ? (
-                      <motion.div
-                        key={activeTrack.albumArt}
-                        initial={{ opacity: 0, clipPath: 'inset(0 100% 0 0)', filter: 'contrast(300%) brightness(0.2)' }}
-                        animate={{ opacity: 0.85, clipPath: 'inset(0 0% 0 0)', filter: 'contrast(125%) brightness(1)' }}
-                        exit={{
-                          opacity: [0.85, 0.9, 0],
-                          clipPath: 'inset(0 0 100% 0)',
-                          filter: 'contrast(400%) hue-rotate(90deg)',
-                          transition: { duration: 0.35, ease: 'easeIn' },
-                        }}
-                        transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-                        className="absolute inset-0 w-full h-full"
-                      >
-                        <img
-                          src={activeTrack.albumArt}
-                          alt={activeTrack.album || activeTrack.title}
-                          crossOrigin="anonymous"
-                          className="w-full h-full object-cover grayscale contrast-150 saturate-0 transition-transform duration-700 group-hover:scale-105"
-                          style={{ imageRendering: 'pixelated' }}
-                        />
-                        {/* Terminal Micro Scan Beam on Enter */}
-                        <motion.div
-                          initial={{ top: '0%' }}
-                          animate={{ top: '100%' }}
-                          transition={{ duration: 0.5, ease: 'linear' }}
-                          className="absolute inset-x-0 h-1 bg-[#00FF66] shadow-[0_0_8px_#00FF66] pointer-events-none"
-                        />
-                      </motion.div>
-                    ) : (
-                      <div className="absolute inset-0 flex items-center justify-center text-neutral-700">
-                        <Disc3 size={44} className="animate-spin opacity-20" />
-                      </div>
-                    )}
-                  </AnimatePresence>
+                  {/* Clean Cover Art Layer with CRT Raster FLOW Decode Transition */}
+                  {activeTrack.albumArt || transition.flowVisual.incomingAlbumArt ? (
+                    <div className="absolute inset-0 w-full h-full">
+                      <FlowArtworkMorph
+                        mode="js-terminal"
+                        className="w-full h-full"
+                        imgClassName="w-full h-full object-cover grayscale contrast-150 saturate-0 opacity-85"
+                        imgStyle={{ imageRendering: 'pixelated' }}
+                        alt={activeTrack.album || activeTrack.title}
+                      />
+                    </div>
+                  ) : (
+                    <div className="absolute inset-0 flex items-center justify-center text-neutral-700">
+                      <Disc3 size={44} className="animate-spin opacity-20" />
+                    </div>
+                  )}
 
                   {/* Cyberpunk Phosphor Color Wash Reactive to Song Accent */}
                   <div

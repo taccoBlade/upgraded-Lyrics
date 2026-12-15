@@ -5,6 +5,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useThemeLifecycle } from '@/hooks/useThemeLifecycle';
 import { useThemeTransition } from '../ThemeTransitionOrchestrator';
+import { FlowArtworkMorph } from '../flow/FlowArtworkMorph';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
 import { MultilingualText } from '@/lib/typographyEngine';
 import type { VisualizerThemeProps } from './ThemeRegistry';
@@ -252,13 +253,13 @@ export function UnsentTheme({
         {/* Pinned Conversational Track Identity Header */}
         {(Boolean(activeTrack?.albumArt) || Boolean(activeTrack?.title)) && (
           <div className={styles.headerCard} style={{ fontFamily: BUBBLE_FONT }}>
-            {Boolean(activeTrack?.albumArt) && (
+            {(Boolean(activeTrack?.albumArt) || Boolean(transition.flowVisual.incomingAlbumArt)) && (
               <div className={styles.avatarWrap}>
-                <img
-                  src={activeTrack.albumArt}
+                <FlowArtworkMorph
+                  mode="unsent"
+                  className="w-full h-full"
+                  imgClassName={styles.avatarImg}
                   alt={activeTrack.title || 'Album cover'}
-                  draggable={false}
-                  className={styles.avatarImg}
                 />
               </div>
             )}
@@ -272,7 +273,11 @@ export function UnsentTheme({
                 <MultilingualText text={activeTrack.artist} />
               </div>
             )}
-            <div className={styles.songSubtitle}>A conversation through music</div>
+            <div className={styles.songSubtitle}>
+              {transition.flowVisual.phase === 'departing' || transition.flowVisual.phase === 'blending'
+                ? 'Next chapter arriving'
+                : 'A conversation through music'}
+            </div>
           </div>
         )}
 

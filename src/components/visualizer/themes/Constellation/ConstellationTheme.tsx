@@ -10,6 +10,8 @@ import { resolvePaletteFromTrack, ConstellationPalette } from './paletteExtracto
 import { ConstellationCanvas } from './ConstellationCanvas';
 import { useVirtualizedLyrics } from '@/hooks/useVirtualizedLyrics';
 import { getDailyVariation } from '@/engine/director';
+import { useThemeTransition } from '../../ThemeTransitionOrchestrator';
+import { FlowArtworkMorph } from '../../flow/FlowArtworkMorph';
 
 export const ConstellationTheme: React.FC<VisualizerThemeProps> = ({
   lyrics = [],
@@ -19,6 +21,8 @@ export const ConstellationTheme: React.FC<VisualizerThemeProps> = ({
 }) => {
   const activeLineIndex = usePlayerStore((s) => s.activeLineIndex);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const transition = useThemeTransition();
+  const activeTrack = transition.displayedTrack || currentTrack;
   const prefersReducedMotion = useReducedMotion() ?? false;
   const { visibleLyrics, localActiveIndex } = useVirtualizedLyrics(lyrics, 2);
 
@@ -40,10 +44,9 @@ export const ConstellationTheme: React.FC<VisualizerThemeProps> = ({
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // Track-adaptive palette resolution
   const palette: ConstellationPalette = useMemo(() => {
-    return resolvePaletteFromTrack(currentTrack.palette);
-  }, [currentTrack.palette]);
+    return resolvePaletteFromTrack(activeTrack.palette);
+  }, [activeTrack.palette]);
 
   // Fallback single line if verseSection not found
   const fallbackLine = localActiveIndex >= 0 && localActiveIndex < visibleLyrics.length ? visibleLyrics[localActiveIndex] : null;
@@ -52,16 +55,16 @@ export const ConstellationTheme: React.FC<VisualizerThemeProps> = ({
   // Dynamic N-Star Word Mapping: Constellation stars map directly to active line's words
   const lineWords: LyricWord[] = useMemo(() => {
     if (!fallbackLine) return [];
-    return estimateWordTimings(fallbackLine, nextLine ? nextLine.timeMs : undefined, currentTrack.durationMs, activeLineIndex);
-  }, [fallbackLine, nextLine, currentTrack.durationMs, activeLineIndex]);
+    return estimateWordTimings(fallbackLine, nextLine ? nextLine.timeMs : undefined, activeTrack.durationMs || currentTrack.durationMs, activeLineIndex);
+  }, [fallbackLine, nextLine, activeTrack.durationMs, currentTrack.durationMs, activeLineIndex]);
 
   const words: LyricWord[] = lineWords;
   const currentSeed = useMemo(() => {
-    const daily = getDailyVariation('constellation', currentTrack.id || 'default');
+    const daily = getDailyVariation('constellation', activeTrack.id || 'default');
     let seed = (activeLineIndex + 1 + daily.constellationSeedOffset) | 0;
-    for (const char of currentTrack.id) seed = (Math.imul(seed, 31) + char.charCodeAt(0)) | 0;
+    for (const char of activeTrack.id) seed = (Math.imul(seed, 31) + char.charCodeAt(0)) | 0;
     return seed;
-  }, [currentTrack.id, activeLineIndex]);
+  }, [activeTrack.id, activeLineIndex]);
 
   // Spatial node coordinates distributed across usable visual stage: exactly 1 star per word
   const nodes = useMemo(() => {
@@ -76,21 +79,19 @@ export const ConstellationTheme: React.FC<VisualizerThemeProps> = ({
         backgroundColor: '#000000',
       }}
     >
-      {currentTrack.albumArt && (
+      {(activeTrack.albumArt || transition.flowVisual.incomingAlbumArt) && (
         <div
           aria-hidden="true"
           className="absolute inset-0 grid place-items-center"
           style={{
-            background: `radial-gradient(ellipse at center, color-mix(in srgb, ${currentTrack.palette[1]} 50%, #090b11), #06080d 72%, #020305)`,
+            background: `radial-gradient(ellipse at center, color-mix(in srgb, ${activeTrack.palette[1]} 50%, #090b11), #06080d 72%, #020305)`,
           }}
         >
-          <img
-            src={currentTrack.albumArt}
-            alt=""
-            draggable={false}
-            className="block h-auto w-auto max-h-[86%] max-w-[92%] object-contain opacity-[.35]"
-            style={{
-              width: 'min(92vw, 86dvh)',
+          <FlowArtworkMorph
+            mode="constellation"
+            className="w-[min(92vw,86dvh)] h-[min(92vw,86dvh)] max-h-[86%] max-w-[92%]"
+            imgClassName="block w-full h-full object-contain opacity-[.35]"
+            imgStyle={{
               maskImage: 'radial-gradient(ellipse 72% 72% at 50% 50%, #000 38%, transparent 88%)',
               WebkitMaskImage: 'radial-gradient(ellipse 72% 72% at 50% 50%, #000 38%, transparent 88%)',
             }}

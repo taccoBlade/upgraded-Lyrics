@@ -21,6 +21,8 @@ import { DepthFlowTheme } from './themes/DepthFlowTheme';
 import { UnsentTheme } from './themes/UnsentTheme';
 import { CinematicOglStage } from './director/CinematicOglStage';
 import { VocalAnticipationCue } from './VocalAnticipationCue';
+import { FlowWorldStageOverlay } from './flow/FlowWorldStageOverlay';
+import { FlowLyricBridge } from './flow/FlowLyricBridge';
 
 export const LYRIC_SPRING_CONFIG = {
   type: 'spring' as const,
@@ -209,6 +211,8 @@ export function KineticLyrics({
         firstLineTimeMs={lyrics[0]?.timeMs}
         trackTitle={currentTrackTitle}
       />
+      <FlowWorldStageOverlay mode={activeMode} />
+      <FlowLyricBridge mode={activeMode} outgoingLyrics={lyrics} />
       <CinematicOglStage activeMode={activeMode} stageRef={stageRef} />
     </div>
   );

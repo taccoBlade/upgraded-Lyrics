@@ -5,6 +5,7 @@ import { useReducedMotion } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useThemeLifecycle } from '@/hooks/useThemeLifecycle';
 import { useThemeTransition } from '../ThemeTransitionOrchestrator';
+import { FlowArtworkMorph } from '../flow/FlowArtworkMorph';
 import type { VisualizerThemeProps } from './ThemeRegistry';
 import {
   buildDepthFlowWordTimeline,
@@ -236,13 +237,12 @@ export function DepthFlowTheme({
             : `radial-gradient(ellipse at 40% 34%, ${palette[1]} 0%, ${palette[2]} 45%, #050508 100%)`,
         }}
       >
-        {coverSrc && (
-          <img
-            src={coverSrc}
-            alt=""
-            draggable={false}
-            className="w-full h-full object-cover object-[center_26%]"
-            style={{
+        {(coverSrc || transition.flowVisual.incomingAlbumArt) && (
+          <FlowArtworkMorph
+            mode="depth-flow"
+            className="w-full h-full"
+            imgClassName="w-full h-full object-cover object-[center_26%]"
+            imgStyle={{
               filter: 'blur(44px) saturate(135%) brightness(0.76)',
             }}
           />
@@ -250,7 +250,7 @@ export function DepthFlowTheme({
       </div>
 
       {/* Layer 2: Upper-center portrait clarity window fading smoothly into frosted lower depth */}
-      {coverSrc && (
+      {(coverSrc || transition.flowVisual.incomingAlbumArt) && (
         <div
           aria-hidden="true"
           className="absolute inset-0"
@@ -262,12 +262,11 @@ export function DepthFlowTheme({
               'radial-gradient(ellipse 72% 56% at 50% 24%, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.5) 44%, rgba(0,0,0,0) 76%)',
           }}
         >
-          <img
-            src={coverSrc}
-            alt=""
-            draggable={false}
-            className="w-full h-full object-cover object-[center_24%]"
-            style={{
+          <FlowArtworkMorph
+            mode="depth-flow"
+            className="w-full h-full"
+            imgClassName="w-full h-full object-cover object-[center_24%]"
+            imgStyle={{
               filter: 'blur(2.5px) saturate(128%) contrast(1.04) brightness(0.9)',
             }}
           />

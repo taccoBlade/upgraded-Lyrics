@@ -15,4 +15,7 @@ export * from './strategies/StrategyLibrary';
 export * from './strategies/GenreTransitionPolicy';
 export * from './planning/TransitionPlanner';
 export * from './diagnostics/FlowLabDiagnostics';
+export * from './visual/FlowVisualTypes';
+export * from './visual/ThemeFlowDirectorRegistry';
+export * from './visual/FlowVisualDirector';
 export * from './djMixEngine';

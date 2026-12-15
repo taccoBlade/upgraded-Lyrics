@@ -10,6 +10,7 @@ import { triggerHaptic } from '@/lib/haptics';
 import { AmbientUnderglow } from '@/components/AmbientUnderglow';
 import { playMechanicalClick } from '@/lib/soundFx';
 import { DockThumbnailCover } from './DockThumbnailCover';
+import { FlowTimelineLayer } from './FlowTimelineLayer';
 import { SpotifyBrandIcon } from '@/components/auth/SpotifyLoginButton';
 import {
   Archive,
@@ -670,7 +671,7 @@ export function PersistentPlaybackDock() {
                   title="Click or drag to seek"
                   data-testid="interactive-seek-scrubber"
                 >
-                  <div className="w-full h-[3px] group-hover/scrubber:h-[5px] bg-white/[0.14] group-hover/scrubber:bg-white/[0.24] rounded-full overflow-hidden transition-all duration-150 shadow-[0_1px_4px_rgba(0,0,0,0.7)]">
+                  <div className="relative w-full h-[3px] group-hover/scrubber:h-[5px] bg-white/[0.14] group-hover/scrubber:bg-white/[0.24] rounded-full overflow-hidden transition-all duration-150 shadow-[0_1px_4px_rgba(0,0,0,0.7)]">
                     {isBuffering && mode === 'demo' ? (
                         <div className="h-full w-full bg-neutral-500 rounded-full" />
                     ) : (
@@ -680,6 +681,7 @@ export function PersistentPlaybackDock() {
                         hoverTimeMs={hoverTimeMs}
                       />
                     )}
+                    <FlowTimelineLayer durationMs={durationMs} />
                   </div>
 
                   {/* Time Preview Tooltip */}

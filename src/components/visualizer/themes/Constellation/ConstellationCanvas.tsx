@@ -14,6 +14,7 @@ import {
 } from './constellationGeometry';
 import { ConstellationPalette } from './paletteExtractor';
 import { isFeatureEntitledForCurrentIdentity } from '@/lib/account/entitlements';
+import { getCurrentFlowVisualFrame } from '../../ThemeTransitionOrchestrator';
 import {
   resolveHiddenWorldScene,
   createSeededRng,
@@ -570,7 +571,8 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
         : null;
 
       const currentMode = hwScene ? hwScene.mode : 'LYRICS_ACTIVE';
-      const staticPaintKey = `${Math.round(effectiveTimeMs)}|${width}x${height}|${nodeCount}|${currentMode}|${currentPalette.starActive}`;
+      const flowFrame = getCurrentFlowVisualFrame();
+      const staticPaintKey = `${Math.round(effectiveTimeMs)}|${width}x${height}|${nodeCount}|${currentMode}|${currentPalette.starActive}|${flowFrame.phase}:${flowFrame.progress.toFixed(3)}`;
       if (
         !isPlayingNow &&
         !activeMeteor &&
@@ -578,6 +580,7 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
         dropTension === 0 &&
         dropRelease === 0 &&
         outroProgress === 0 &&
+        !flowFrame.isActive &&
         lastStaticPaintKey === staticPaintKey &&
         now - enterStartTimeRef.current > 350
       ) {
@@ -602,9 +605,11 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
       ctx.scale(dpr, dpr);
       ctx.clearRect(0, 0, width, height);
 
-      // Subtle inward pull on drop tension / collapse during track ending outro
-      if (dropTension > 0.01 || dropRelease > 0.01 || outroProgress > 0.01) {
-        const zoom = 1 - outroProgress * 0.36 - dropTension * 0.04 + dropRelease * 0.035;
+      // Subtle inward pull on drop tension / FLOW vanishing convergence
+      const flowWarp = flowFrame.isActive && !isReduced ? Math.sin(flowFrame.blend * Math.PI) * 0.14 * flowFrame.intensityScalar : 0;
+      const flowConverge = flowFrame.isActive && !isReduced ? flowFrame.depart * 0.035 : 0;
+      if (dropTension > 0.01 || dropRelease > 0.01 || outroProgress > 0.01 || flowWarp > 0.005 || flowConverge > 0.002) {
+        const zoom = 1 - outroProgress * 0.36 - dropTension * 0.04 + dropRelease * 0.035 - flowConverge + flowWarp;
         ctx.translate(width * 0.5, height * 0.5);
         ctx.scale(Math.max(0.4, zoom), Math.max(0.4, zoom));
         ctx.translate(-width * 0.5, -height * 0.5);
@@ -612,18 +617,27 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
 
       // 1. Ambient Deep Space Twinkling Starfield (fast fillRect sprites, pauses drift when paused)
       ctx.fillStyle = currentPalette.starInactive;
+      const radialDrift = flowFrame.isActive && !isReduced && isPlayingNow ? flowFrame.depart * 0.0005 + Math.sin(flowFrame.blend * Math.PI) * 0.0024 : 0;
       for (let i = 0; i < stars.length; i++) {
         const s = stars[i];
         if (!isReduced && isPlayingNow) {
-          s.x = (s.x + s.vx * dt * 1000 + 1) % 1;
-          s.y = (s.y + s.vy * dt * 1000 + 1) % 1;
+          if (radialDrift > 0.0001) {
+            const sign = flowFrame.variantIndex === 2 ? -1 : 1;
+            const dx = s.x - 0.5;
+            const dy = s.y - 0.5;
+            s.x = (s.x + (s.vx * dt * 1000) + dx * radialDrift * sign * (flowFrame.phase === 'departing' ? -0.45 : 1) + 1) % 1;
+            s.y = (s.y + (s.vy * dt * 1000) + dy * radialDrift * sign * (flowFrame.phase === 'departing' ? -0.45 : 1) + 1) % 1;
+          } else {
+            s.x = (s.x + s.vx * dt * 1000 + 1) % 1;
+            s.y = (s.y + s.vy * dt * 1000 + 1) % 1;
+          }
         }
         const px = s.x * width;
         const py = s.y * height;
         const twinkle = isReduced || !isPlayingNow ? 0.85 : 0.6 + 0.4 * Math.sin(now * 0.0012 * s.twinkleSpeed + s.phase);
-        const d = s.size * 1.8;
-        ctx.globalAlpha = s.baseOpacity * twinkle;
-        ctx.fillRect(px - s.size * 0.9, py - s.size * 0.9, d, d);
+        const d = s.size * 1.8 * (1 + Math.sin(flowFrame.blend * Math.PI) * 0.25);
+        ctx.globalAlpha = Math.min(1, s.baseOpacity * twinkle * (1 - flowFrame.depart * 0.1 + Math.sin(flowFrame.blend * Math.PI) * 0.28));
+        ctx.fillRect(px - d * 0.5, py - d * 0.5, d, d);
       }
 
       // STELLAR Hidden World Cartography during gaps / instrumental / no timed lyrics
