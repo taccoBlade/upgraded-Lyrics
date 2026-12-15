@@ -21,6 +21,9 @@ import {
   RotateCcw,
   Search,
   Shield,
+  Feather,
+  Clapperboard,
+  Wallpaper,
   SlidersHorizontal,
   Snowflake,
   Sparkles,
@@ -37,6 +40,9 @@ import {
 } from '@/lib/account/session';
 import { mergeGuestLibrary, exportAccountData } from '@/lib/account/librarySync';
 import { useLibraryStore } from '@/stores/useLibraryStore';
+import { useLiteMode, setLiteMode } from '@/lib/lightGraphics';
+import { useCreative } from '@/components/owner/creativeAccess';
+import { useRemixStore } from '@/lib/useRemix';
 import { saveTheme } from '@/lib/account/themes';
 import { getThemeMeta } from '@/components/visualizer/themes/ThemeRegistry';
 import {
@@ -140,6 +146,9 @@ export function LoginGateModal() {
   const setVisualizerMode = usePlayerStore((s) => s.setVisualizerMode);
   const preferredPlaybackSource = usePlayerStore((s) => s.preferredPlaybackSource);
   const setPreferredPlaybackSource = usePlayerStore((s) => s.setPreferredPlaybackSource);
+  const creative = useCreative(state => !!user && state.owner === user.id);
+  const lite = useLiteMode();
+  const canRemix = useAccountFeatureAccess('themeRemix');
   const isSnowVisible = usePlayerStore((s) => s.isSnowVisible);
   const toggleSnow = usePlayerStore((s) => s.toggleSnow);
 
@@ -533,7 +542,7 @@ export function LoginGateModal() {
               )}
 
               {/* VISUALIZER & EXPERIENCE */}
-              {matchesFilter('visuals playback source visualizer default theme moment snow frost') && (
+              {matchesFilter('visuals playback source visualizer default theme moment snow frost lite mode motion graphics remix studio cinema lock screen wallpaper') && (
                 <>
                   <span className={styles.groupLabel} aria-hidden="true">EXPERIENCE &amp; VISUALS</span>
                   <div className={styles.cardGroup}>
@@ -577,7 +586,50 @@ export function LoginGateModal() {
                       </button>
                     )}
 
-                    {matchesFilter('seasonal snow frost winter') && (
+                    {creative && matchesFilter('gatekeep cinema video capture lock screen wallpaper') && (
+                      <>
+                        {(['cinema', 'wallpaper'] as const).map(panel => (
+                          <button key={panel} type="button" className={styles.listRow} onClick={() => {
+                            setOpen(false);
+                            useCreative.setState({ panel });
+                          }}>
+                            <span className={styles.rowLeft}>
+                              <span className={styles.rowIcon}>{panel === 'cinema' ? <Clapperboard size={17} /> : <Wallpaper size={17} />}</span>
+                              <span className={styles.rowTitle}>{panel === 'cinema' ? 'Gatekeep Cinema' : 'Living Lock Screen'}</span>
+                            </span>
+                            <ChevronRight size={15} />
+                          </button>
+                        ))}
+                      </>
+                    )}
+                    {canRemix && matchesFilter('remix theme studio') && (
+                      <button type="button" className={styles.listRow} onClick={() => {
+                        setOpen(false);
+                        useRemixStore.setState({ open: true });
+                      }}>
+                        <span className={styles.rowLeft}>
+                          <span className={styles.rowIcon}><SlidersHorizontal size={17} /></span>
+                          <span className={styles.rowTitle}>Theme Remix Studio</span>
+                        </span>
+                        <ChevronRight size={15} />
+                      </button>
+                    )}
+                    {matchesFilter('lite mode motion graphics') && (
+                      <button type="button" className={styles.actionRow} aria-pressed={lite}
+                        onClick={() => setLiteMode(!lite)}>
+                        <span className={styles.rowLeft}>
+                          <span className={styles.rowIcon}><Feather size={17} /></span>
+                          <span className={styles.rowTextWrap}>
+                            <span className={styles.rowTitle}>Lite Mode</span>
+                            <span className={styles.actionMeta}>Reduce app motion and keep lyrics moving in sync</span>
+                          </span>
+                        </span>
+                        <span className={`${styles.pillToggle} ${lite ? styles.pillToggleOn : ''}`} aria-hidden="true">
+                          <span className={styles.pillKnob} />
+                        </span>
+                      </button>
+                    )}
+                    {!lite && matchesFilter('seasonal snow frost winter') && (
                       <button
                         type="button"
                         className={styles.actionRow}

@@ -46,10 +46,34 @@
 
 @keyframes ink-soak {
   from { -webkit-text-stroke: 0 transparent; }
-  to { -webkit-text-stroke: .026em #27150e80; filter: drop-shadow(0 0 1.6px #20140daf); }
+  to { -webkit-text-stroke: calc(.026em * var(--remix-ink, 1)) #27150e80; filter: drop-shadow(0 0 calc(1.6px * var(--remix-ink, 1)) #20140daf); }
 }
 
 @keyframes dust-wipe {
   from { mask-position: 100% 0; }
   to { mask-position: 0 0; }
+}
+
+[data-remix-grade] [data-remix-theme] > :first-child { filter: var(--remix-grade); }
+[data-remix-scale] [data-lyric-word] { scale: var(--remix-scale); }
+[data-remix-tint] [data-lyric-word="true"] { color: var(--remix-tint) !important; }
+[data-remix-bloom] [data-lyric-word="true"]:not([data-stress]) {
+  text-shadow: 0 0 calc(12px * var(--remix-bloom)) var(--remix-tint) !important;
+}
+.remix-grain, .remix-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 35;
+}
+.remix-grain {
+  opacity: calc(var(--remix-grain) * .38);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath filter='url(%23n)' d='M0 0h128v128H0z'/%3E%3C/svg%3E");
+}
+.remix-vignette { background: radial-gradient(ellipse, transparent 30%, black 100%); }
+
+[data-remix-tint] [data-remix-theme="swiss-editorial"] [data-lyric-word="true"] {
+  background-color: var(--remix-tint);
+  color: var(--remix-contrast) !important;
+  --tw-ring-color: color-mix(in srgb, var(--remix-tint) 30%, transparent);
 }

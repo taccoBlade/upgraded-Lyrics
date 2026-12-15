@@ -1,3 +1,4 @@
+import { linkedTheme } from '@/lib/remix';
 import { liveQuery } from 'dexie';
 import { getLibraryDb, type GatekeepDatabase } from '@/engine/library/db';
 import { usePlayerStore, ALL_THEME_MODES, type VisualizerMode } from '@/stores/usePlayerStore';
@@ -28,7 +29,7 @@ export function observePreferences(db: GatekeepDatabase) {
     ready = false;
   function apply() {
     const s = usePlayerStore.getState();
-    if (s.auditionOriginMode !== null) return;
+    if (s.auditionOriginMode !== null || s.visualizerMode === linkedTheme()) return;
     const mode =
         overrides['song/' + s.currentTrack.id] ||
         (s.playingPlaylistId && overrides['playlist/' + s.playingPlaylistId]) ||
@@ -39,20 +40,21 @@ export function observePreferences(db: GatekeepDatabase) {
       applying = false;
     }
   }
+  // Restore once. Cloud sync and other devices must never change live output gain.
+  const initialVolume = usePlayerStore.getState().volume;
+  void db.preferences.bulkGet(['deviceVolume', 'volume']).then(([local, legacy]) => {
+    if (db !== getLibraryDb() || usePlayerStore.getState().volume !== initialVolume) return;
+    const value = local?.value ?? legacy?.value;
+    if (typeof value === 'number' && Number.isFinite(value)) usePlayerStore.getState().setVolume(value);
+  }).catch(() => {});
   const watcher = liveQuery(() =>
-    db.preferences.bulkGet(['visualizer', 'themeOverrides', 'volume']),
-  ).subscribe(([v, o, vol]) => {
+    db.preferences.bulkGet(['visualizer', 'themeOverrides']),
+  ).subscribe(([v, o]) => {
     if (db !== getLibraryDb()) return;
     global = ALL_THEME_MODES.includes(v?.value) ? v!.value : 'constellation';
     overrides = o?.value || {};
     ready = true;
     apply();
-    if (
-      typeof vol?.value === 'number' &&
-      Number.isFinite(vol.value) &&
-      usePlayerStore.getState().volume !== vol.value
-    )
-      usePlayerStore.getState().setVolume(vol.value);
   });
   const unsub = usePlayerStore.subscribe((s, prev) => {
     if (!ready || applying || s.auditionOriginMode !== null) return;
@@ -65,6 +67,7 @@ export function observePreferences(db: GatekeepDatabase) {
       s.auditionOriginMode === null &&
       s.visualizerMode !== prev.auditionOriginMode;
     if (s.visualizerMode !== prev.visualizerMode || auditionCommitted) {
+      if (s.visualizerMode === linkedTheme()) return;
       const scope = overrides['song/' + s.currentTrack.id]
         ? 'song'
         : s.playingPlaylistId && overrides['playlist/' + s.playingPlaylistId]

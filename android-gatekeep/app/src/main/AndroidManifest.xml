@@ -16,6 +16,16 @@
             android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_paths" />
         </provider>
+        <service android:name=".LivingWallpaperService"
+            android:enabled="false"
+            android:exported="true"
+            android:label="Gatekeep"
+            android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter>
+                <action android:name="android.service.wallpaper.WallpaperService" />
+            </intent-filter>
+            <meta-data android:name="android.service.wallpaper" android:resource="@xml/living_wallpaper" />
+        </service>
         <service android:name=".PlaybackService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback"

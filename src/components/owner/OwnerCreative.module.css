@@ -1,0 +1,61 @@
+.panel {
+  margin: auto;
+  width: min(410px, calc(100vw - 24px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0;
+  color: #faf9f6;
+  background: linear-gradient(155deg, #1b1c21, #0a0b10 72%);
+  border: 1px solid #ffffff21;
+  border-radius: 26px;
+  box-shadow: 0 25px 100px #000b;
+}
+.panel::backdrop { background: #030409cb; backdrop-filter: blur(10px); }
+.panel section { padding: 20px; display: grid; gap: 14px; }
+.panel header, .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.panel small { font: 600 10px/1.4 system-ui; letter-spacing: .19em; color: #c5bbaa; }
+.panel h2 { font-size: clamp(19px, 5vw, 24px); font-weight: 600; letter-spacing: -.045em; }
+.panel button {
+  min-height: 44px;
+  padding-inline: 14px;
+  border: 1px solid #ffffff20;
+  border-radius: 24px;
+  background: #ffffff08;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.panel header button { padding: 0; width: 44px; }
+.panel .primary { color: #101116; background: #f3ede3; flex: 1; }
+.panel button:disabled { opacity: .48; cursor: default; }
+.panel button:enabled:hover { filter: brightness(.88); }
+.panel p, .panel label { color: #c0c0ca; font-size: 13px; line-height: 1.5; text-align: center; }
+.panel label { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 36px; }
+.panel input { width: 18px; height: 18px; accent-color: #eedfc4; }
+.frame, .sleeve {
+  margin-inline: auto;
+  overflow: hidden;
+  border-radius: 18px;
+  background: #090a0e;
+  border: 1px solid #ffffff20;
+}
+.frame { height: clamp(225px, 49dvh, 490px); aspect-ratio: 9/16; max-width: 100%; }
+.frame canvas, .frame video { width: 100%; height: 100%; object-fit: contain; }
+.sleeve {
+  width: 100%;
+  height: clamp(160px, 32dvh, 310px);
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 6px;
+  text-shadow: 0 2px 6px black;
+  text-align: center;
+}
+.sleeve img { width: min(16dvh, 150px); aspect-ratio: 1; object-fit: cover; border-radius: 50%; box-shadow: 0 6px 36px #0007; margin-bottom: 8px; }
+.sleeve strong, .sleeve span { max-width: 84%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sleeve span { font-size: 13px; }

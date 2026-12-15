@@ -4,6 +4,7 @@
  */
 
 import { suite, test, expect } from '../helpers/test-harness.mjs';
+import { portableTrack, describeDevice, isDevice, validLevel } from '../../src/lib/devicePlayback.ts';
 import { DEMO_TRACKS } from '../../src/data/demoTracks.ts';
 import { createMockAudioElement, createMockLocalStorage, generateTestPkceVerifier, generateTestPkceChallenge } from '../helpers/mocks.mjs';
 import { extractSpotifyTrackId } from '../helpers/test-utils.mjs';
@@ -445,5 +446,31 @@ suite('Feature 10: Autoplay Resilience Pill', () => {
     audio.addEventListener('play', () => { played = true; });
     audio.play();
     expect(played).toBe(true);
+  });
+});
+
+suite('Account playback devices', () => {
+  const track = { id: 'ytmusic:AbCdEf12345', title: 'Night', artist: 'Studio', durationMs: 184000,
+    audioSrc: 'https://example.org/temporary?signature=private', albumArt: 'https://i.ytimg.com/art.jpg?token=private' };
+  test('Handoff reconstructs a catalog entry without signed URLs or device paths', () => {
+    const wire = portableTrack(track);
+    expect(wire.id).toBe(track.id);
+    expect(JSON.stringify(wire)).not.toContain('private');
+    expect(portableTrack({ ...track, id: 'file', audioSrc: 'blob:abc' })).toBe(null);
+    expect(portableTrack({ ...track, id: 'file', audioSrc: '/demo/../bad.mp3' })).toBe(null);
+    expect(portableTrack({ ...track, id: 'vault:123' }).audioSrc).toBe('/api/vault/stream/123');
+  });
+  test('Device status carries position and gain without broadcasting track URLs', () => {
+    const device = describeDevice('11111111-1111-4111-8111-111111111111', 'Phone', {
+      currentTrack: track, durationMs: 184000, currentTimeMs: 900, isPlaying: true, volume: 0.45, isMuted: false, mode: 'demo'
+    });
+    expect(isDevice(device)).toBe(true);
+    expect(device.position).toBe(900);
+    expect(device.volume).toBe(0.45);
+    expect(JSON.stringify(device)).not.toContain('https');
+    expect(isDevice({ ...device, muted: 'false' })).toBe(false);
+    for (const bad of [NaN, Infinity, -1, 1.01, '1', null]) expect(validLevel(bad)).toBe(false);
+    expect(validLevel(0)).toBe(true);
+    expect(validLevel(1)).toBe(true);
   });
 });

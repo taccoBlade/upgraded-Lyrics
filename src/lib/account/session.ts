@@ -123,7 +123,7 @@ function observePlayback(owner: string) {
   }
   const unsub = usePlayerStore.subscribe((s, prev) => {
     if (s.volume !== prev.volume)
-      void db.preferences.put({ key: 'volume', value: s.volume }).catch(() => {});
+      void db.preferences.put({ key: 'deviceVolume', value: s.volume }).catch(() => {});
     if (
       s.queue !== prev.queue ||
       s.currentTrack.id !== prev.currentTrack.id ||

@@ -10,13 +10,11 @@ export interface OwnerAuthResult {
   readonly reason?: string;
 }
 
-/**
- * Pure fail-closed verifier authorizing `saumyaparekh937@gmail.com` only when
- * authenticated session claims come from the configured identity verifier.
- */
+/** Only verified authenticated accounts qualify. Creative tools require the primary owner. */
 export async function verifyOwnerRequestWithVerifier(
   req: Request,
   options: {
+    primaryOnly?: boolean;
     accountsEnabled: boolean;
     supabaseUrl?: string;
     supabasePublishableKey?: string;
@@ -49,7 +47,7 @@ export async function verifyOwnerRequestWithVerifier(
   }
 
   const normalized = (claims.email || '').trim().toLowerCase();
-  if (!OWNER_EMAILS.has(normalized)) {
+  if (options.primaryOnly ? normalized !== OWNER_EMAIL : !OWNER_EMAILS.has(normalized)) {
     return { authorized: false, status: 403, reason: 'Owner access restricted' };
   }
 

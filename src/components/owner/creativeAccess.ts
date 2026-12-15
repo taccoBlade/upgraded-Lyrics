@@ -1,0 +1,47 @@
+'use client';
+
+import { create } from 'zustand';
+import { accountClient } from '@/lib/account/client';
+import { useIdentity } from '@/lib/account/session';
+import { OWNER_EMAIL } from '@/lib/account/ownerAuth';
+
+type CreativeState = {
+  owner: string | null;
+  panel: 'cinema' | 'wallpaper' | null;
+};
+
+export const useCreative = create<CreativeState>(() => ({ owner: null, panel: null }));
+
+export async function creativeToken(id: string) {
+  const { data, error } = await accountClient().auth.getSession();
+  const session = data.session;
+  if (error || !session || session.user.id !== id || useIdentity.getState().user?.id !== id ||
+      session.user.email?.trim().toLowerCase() !== OWNER_EMAIL) throw new Error('Owner sign-in required.');
+  return session.access_token;
+}
+
+export async function checkCreative(id: string, method: 'GET' | 'POST', signal?: AbortSignal) {
+  const token = await creativeToken(id);
+  const response = await fetch('/api/owner/creative', {
+    method, signal, cache: 'no-store', redirect: 'error', headers: { Authorization: 'Bearer ' + token },
+  });
+  if (!response.ok || useIdentity.getState().user?.id !== id ||
+      (method === 'GET' && response.headers.get('X-Gatekeep-Creative') !== 'v1') ||
+      (method === 'POST' && !response.headers.get('content-type')?.startsWith('text/javascript'))) {
+    throw new Error('Owner verification failed.');
+  }
+  return response;
+}
+
+type NativeBridge = {
+  postMessage: (data: string) => void;
+  onmessage: ((event: MessageEvent<string>) => void) | null;
+};
+
+export function nativeCreative() {
+  return (window as Window & { GatekeepCreative?: NativeBridge }).GatekeepCreative;
+}
+
+export function postNative(action: string, data: Record<string, unknown> = {}) {
+  nativeCreative()?.postMessage(JSON.stringify({ action, ...data }));
+}

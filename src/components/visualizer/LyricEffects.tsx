@@ -10,7 +10,7 @@ import './lyricEffects.css';
 type Dust = { x: number; y: number; vx: number; vy: number; life: number; color: string };
 
 // Sample the actual letter shapes once per word, before the line unmounts.
-function capture(word: HTMLElement, stage: HTMLElement, pen: CanvasRenderingContext2D) {
+function capture(word: HTMLElement, stage: HTMLElement, pen: CanvasRenderingContext2D, density: number) {
   const rect = word.getBoundingClientRect();
   const base = stage.getBoundingClientRect();
   const style = getComputedStyle(word);
@@ -25,7 +25,7 @@ function capture(word: HTMLElement, stage: HTMLElement, pen: CanvasRenderingCont
   pen.fillText(style.textTransform === 'uppercase' ? text.toUpperCase() : text, width / 2, height / 2, width);
   const pixels = pen.getImageData(0, 0, width, height).data;
   const dots: Dust[] = [];
-  for (let i = 0; i < 600 && dots.length < 96; i++) {
+  for (let i = 0; i < 600 && dots.length < 0.96 * density; i++) {
     const x = Math.floor(Math.random() * width);
     const y = Math.floor(Math.random() * height);
     if (pixels[(y * width + x) * 4 + 3] < 100) continue;
@@ -39,7 +39,8 @@ function capture(word: HTMLElement, stage: HTMLElement, pen: CanvasRenderingCont
   return dots;
 }
 
-export function LyricEffects({ stage, mode, lyrics, vocalStress }: {
+export function LyricEffects({ stage, mode, lyrics, vocalStress, remixConfig }: {
+  remixConfig: import('@/lib/remix').Remix;
   stage: RefObject<HTMLDivElement | null>;
   mode: string;
   lyrics: LyricLine[];
@@ -62,9 +63,11 @@ export function LyricEffects({ stage, mode, lyrics, vocalStress }: {
       layer.height = root.clientHeight;
     });
     resize.observe(root);
-    const tape = mode === 'thermal-flir' || mode === 'js-terminal';
-    const ink = mode === 'xerox-89' || mode === 'unsent';
-    const chrome = mode === 'void' || mode === 'depth-flow';
+    const intensity = remixConfig.motion / 100;
+    const bloom = remixConfig.bloom / 100;
+    const tape = remixConfig.tape > 0 && intensity > 0 && (mode === 'thermal-flir' || mode === 'js-terminal');
+    const ink = remixConfig.ink > 0 && (mode === 'xerox-89' || mode === 'unsent');
+    const chrome = remixConfig.mercury > 0 && (mode === 'void' || mode === 'depth-flow');
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const lineWords = new Set<HTMLElement>();
     function restoreLine() {
@@ -153,20 +156,20 @@ export function LyricEffects({ stage, mode, lyrics, vocalStress }: {
         restoreLine();
         released = false;
       }
-      if (kick && now - hit > 210) {
+      if (remixConfig.impact > 0 && intensity > 0 && kick && now - hit > 210) {
         hit = now;
-        const px = 2 + 2 * bass;
+        const px = Math.min(4, (2 + 2 * bass) * intensity * remixConfig.impact / 100);
         punch = root.animate([{ translate: '0 ' + px + 'px' }, { translate: '0 -1px' }, { translate: '0 0' }],
           { duration: 145, easing: 'ease-out' });
       }
-      const current = released || mode === 'type-garden' ? null : root.querySelector<HTMLElement>('[data-lyric-word="true"]');
+      const current = released || mode === 'type-garden' || mode === 'constellation' ? null : root.querySelector<HTMLElement>('[data-lyric-word="true"]');
       if (current !== word) {
         clearWord();
         word = current;
         if (word) {
           word.dataset.stress = ink ? 'ink' : tape ? 'tape' : 'voice';
           lineWords.add(word);
-          pending.push(...capture(word, root, pen));
+          if (remixConfig.dissolve) pending.push(...capture(word, root, pen, remixConfig.dissolve));
           if (pending.length > 700) pending.splice(0, pending.length - 700);
         }
       }
@@ -175,7 +178,7 @@ export function LyricEffects({ stage, mode, lyrics, vocalStress }: {
         const split = Math.max(0, 1 - (now - hit) / 115);
         word.style.setProperty('--weight', String(Math.round(480 + stress * 410)));
         word.style.setProperty('--width', String(Math.round(99 + stress * 10)));
-        word.style.setProperty('--shine', (mids * 12 + highs * 9 + split * 12).toFixed(1) + 'px');
+        word.style.setProperty('--shine', ((mids * 12 + highs * 9 + split * 12) * bloom).toFixed(1) + 'px');
         word.style.setProperty('--split', (split * 2).toFixed(1) + 'px');
         if (tape) word.style.setProperty('--grain', (highs * 0.5).toFixed(2));
         if (chrome) {
@@ -183,14 +186,14 @@ export function LyricEffects({ stage, mode, lyrics, vocalStress }: {
           if (sustained > 340) {
             word.dataset.liquid = '';
             word.style.setProperty('--warp', 'url(#' + id + ')');
-            displacement.current?.setAttribute('scale', String(stress * (6 + 3 * Math.sin(now / 160))));
+            displacement.current?.setAttribute('scale', String(remixConfig.mercury / 100 * intensity * stress * (6 + 3 * Math.sin(now / 160))));
           } else word.removeAttribute('data-liquid');
         }
         if (tape && attack > 0.19 && now - tear > 320) {
           tear = now;
           glitch = word.animate([
-            { clipPath: 'inset(15% 0 45%)', translate: '5px 0' },
-            { clipPath: 'inset(55% 0 12%)', translate: '-4px 0' },
+            { clipPath: 'inset(15% 0 45%)', translate: remixConfig.tape / 20 + 'px 0' },
+            { clipPath: 'inset(55% 0 12%)', translate: -remixConfig.tape / 25 + 'px 0' },
             { clipPath: 'inset(0)', translate: '0 0' },
           ], { duration: 88, easing: 'steps(3)' });
         }
@@ -201,8 +204,8 @@ export function LyricEffects({ stage, mode, lyrics, vocalStress }: {
           const p = dust[i];
           p.life -= dt / 900;
           if (p.life <= 0) { dust.splice(i, 1); continue; }
-          p.x += p.vx * dt * (1 + highs * 2) / 1000;
-          p.y += p.vy * dt * (1 + highs * 2) / 1000;
+          p.x += p.vx * dt * intensity * (1 + highs * 2) / 1000;
+          p.y += p.vy * dt * intensity * (1 + highs * 2) / 1000;
           ctx.globalAlpha = p.life;
           ctx.fillStyle = p.color;
           ctx.fillRect(p.x, p.y, 1.6 + highs, 1.6 + highs);
@@ -215,7 +218,7 @@ export function LyricEffects({ stage, mode, lyrics, vocalStress }: {
       resize.disconnect();
       reset();
     };
-  }, [stage, mode, playing, reduced, id, lyrics, vocalStress]);
+  }, [stage, mode, playing, reduced, id, lyrics, vocalStress, remixConfig]);
 
   return <>
     <canvas aria-hidden ref={canvas} className="absolute inset-0 w-full h-full pointer-events-none z-30" />

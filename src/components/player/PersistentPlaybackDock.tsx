@@ -30,7 +30,12 @@ import {
   Clock,
   RotateCcw,
 } from 'lucide-react';
+import { useLiteMode, setLiteMode } from '@/lib/lightGraphics';
+import { useAccountFeatureAccess } from '@/lib/account/entitlements';
+import { useRemixStore } from '@/lib/useRemix';
+import { Feather, SlidersHorizontal } from 'lucide-react';
 import { SleepButton, SleepController } from './SleepTimer';
+import { DevicePlayback } from './DevicePlayback';
 import { VolumeControl } from './VolumeControl';
 import { QueueDrawer } from './QueueDrawer';
 import { SearchDiscoveryDrawer } from '@/components/catalog/SearchDiscoveryDrawer';
@@ -293,6 +298,8 @@ const StreamFormat = React.memo(function StreamFormat({ src }: { src?: string })
 });
 
 export function PersistentPlaybackDock() {
+  const lite = useLiteMode();
+  const canRemix = useAccountFeatureAccess('themeRemix');
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const durationMs = usePlayerStore((s) => s.durationMs || s.currentTrack.durationMs || 1000);
   const durationSec = Math.floor(durationMs / 1000);
@@ -309,10 +316,6 @@ export function PersistentPlaybackDock() {
   const togglePlay = usePlayerStore((s) => s.togglePlay);
   const nextTrack = usePlayerStore((s) => s.nextTrack);
   const prevTrack = usePlayerStore((s) => s.prevTrack);
-  const volume = usePlayerStore((s) => s.volume);
-  const isMuted = usePlayerStore((s) => s.isMuted);
-  const setVolume = usePlayerStore((s) => s.setVolume);
-  const toggleMute = usePlayerStore((s) => s.toggleMute);
   const isSearchDrawerOpen = usePlayerStore((s) => s.isSearchDrawerOpen);
   const closeDiscovery = React.useCallback(() => usePlayerStore.getState().setIsSearchDrawerOpen(false), []);
   const isQueueDrawerOpen = usePlayerStore((s) => s.isQueueDrawerOpen);
@@ -540,6 +543,7 @@ export function PersistentPlaybackDock() {
   return (
     <>
       <SleepController />
+      <DevicePlayback />
       {isHudVisible && isUnsentMobileLayout && (
         <div className="sm:hidden fixed top-[3.35rem] right-3 z-30 pointer-events-none">
           {mobileNavButtons}
@@ -612,17 +616,14 @@ export function PersistentPlaybackDock() {
             </motion.div>
           ) : !hasSelectedTrack ? (
             /* Centered Source-Neutral Idle State */
-            <motion.button
+            <motion.div
               key="idle-prompt"
-              type="button"
               data-flora-hud="dock"
               initial={{ opacity: 0, scale: 0.96, y: 6 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.96, y: 6 }}
               transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-              onClick={handleIdleClick}
-              aria-label="Nothing playing. Choose a track to begin."
-              className="pointer-events-auto relative bg-black/75 backdrop-blur-md border rounded-2xl cover-pill px-4 py-2 shadow-[0_16px_50px_rgba(0,0,0,0.85)] flex items-center gap-3 cursor-pointer group focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+              className="pointer-events-auto relative bg-black/75 backdrop-blur-md border rounded-2xl cover-pill px-4 py-2 shadow-[0_16px_50px_rgba(0,0,0,0.85)] flex items-center gap-2"
             >
               <AmbientUnderglow
                 subtle={false}
@@ -630,6 +631,8 @@ export function PersistentPlaybackDock() {
                 insetClass="inset-x-6 sm:inset-x-10"
                 lineInsetClass="inset-x-10 sm:inset-x-14"
               />
+              <button type="button" className="relative group flex items-center gap-3 min-h-11"
+                onClick={handleIdleClick} aria-label="Nothing playing. Choose a track to begin.">
                 {/* Source-neutral disc emblem */}
                 <div className="relative w-9 h-9 rounded-xl bg-white/[0.06] border border-white/15 flex items-center justify-center shrink-0 group-hover:scale-105 group-hover:border-white/30 transition-all">
                   <Disc3 className="w-4 h-4 text-neutral-200 relative z-10" />
@@ -644,7 +647,9 @@ export function PersistentPlaybackDock() {
                     Choose a track to begin.
                   </span>
                 </div>
-            </motion.button>
+              </button>
+              <VolumeControl idle />
+            </motion.div>
           ) : (
             /* Active Playback Dock State */
             <motion.div
@@ -818,12 +823,7 @@ export function PersistentPlaybackDock() {
 
                         {/* Volume Slider & Mute Toggle */}
                         <div className="shrink-0">
-                          <VolumeControl
-                            volume={volume}
-                            isMuted={isMuted}
-                            onVolumeChange={setVolume}
-                            onToggleMute={toggleMute}
-                          />
+                          <VolumeControl />
                         </div>
 
                         {lyrics.length > 0 && (
@@ -939,6 +939,17 @@ export function PersistentPlaybackDock() {
                               role="menu"
                               className={dockStyles.morePanel}
                             >
+                              <button type="button" role="menuitemcheckbox" aria-checked={lite}
+                                onClick={() => setLiteMode(!lite)}>
+                                <Feather size={15} /> Lite Mode
+                                <span className={lite ? 'text-emerald-300' : 'text-neutral-400'}>{lite ? 'On' : 'Off'}</span>
+                              </button>
+                              {canRemix && <button type="button" role="menuitem" onClick={() => {
+                                setIsOverflowOpen(false);
+                                useRemixStore.setState({ open: true });
+                              }}>
+                                <SlidersHorizontal size={15} /> Remix Studio
+                              </button>}
                               <button type="button" role="menuitem" onClick={() => {
                                 setIsOverflowOpen(false);
                                 setIsQueueDrawerOpen(!isQueueDrawerOpen);

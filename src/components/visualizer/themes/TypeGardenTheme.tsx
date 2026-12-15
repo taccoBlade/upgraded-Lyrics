@@ -1,5 +1,8 @@
 'use client';
 
+import { useLiteMode } from '@/lib/lightGraphics';
+import { useRemix } from '@/lib/useRemix';
+
 import React, { useEffect, useMemo, useRef } from 'react';
 import { useReducedMotion } from 'framer-motion';
 import { usePlayerStore } from '@/stores/usePlayerStore';
@@ -400,8 +403,11 @@ function drawRose(
   rot: number,
   e: RoseEl,
   age: number,
-  _tl: [number, number] | null
+  _tl: [number, number] | null,
+  tint: string,
+  lite: boolean
 ): void {
+  if (R < 0.1) return;
   // Pure 2D flat editorial botanical rose (no 3D perspective skew or bitmap engravings)
   const cr = Math.cos(rot);
   const sr = Math.sin(rot);
@@ -442,8 +448,9 @@ function drawRose(
       return T(px * s * R, (0.5 + (py - 0.5) * s) * R);
     };
     const pts: [number, number][] = [];
-    for (let k = 0; k < 20; k++) pts.push(pt((k / 20) * Math.PI * 2));
-    fillPts(g, pts, petalShades[i] ?? '#850910');
+    const steps = lite ? 10 : 20;
+    for (let k = 0; k < steps; k++) pts.push(pt((k / steps) * Math.PI * 2));
+    fillPts(g, pts, tint || petalShades[i] || '#850910');
     strokePts(g, [...pts, pts[0]], 'rgba(18, 0, 2, 0.68)', Math.max(0.7, lw * 0.75));
     if (q[6] && R >= 9 && s > 0.4) {
       const arc: [number, number][] = [];
@@ -551,6 +558,8 @@ export function TypeGardenTheme({
   );
 
   const reducedMotion = useReducedMotion() ?? false;
+  const lite = useLiteMode();
+  const remix = useRemix('type-garden');
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const coverWrapRef = useRef<HTMLDivElement | null>(null);
   const coverBoxRef = useRef<HTMLDivElement | null>(null);
@@ -777,7 +786,7 @@ export function TypeGardenTheme({
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
       if (!rect.width) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const dpr = Math.min(window.devicePixelRatio || 1, lite ? 1 : 1.5);
       stateRef.current.W = rect.width;
       stateRef.current.H = rect.height;
       stateRef.current.dpr = dpr;
@@ -826,7 +835,7 @@ export function TypeGardenTheme({
       window.removeEventListener('pointermove', onMove);
       document.removeEventListener('pointerleave', onLeave);
     };
-  }, []);
+  }, [lite]);
 
   const reducedMotionRef = useRef(false);
   const segmentedUnitsCacheRef = useRef<{ key: string; units: string[] }>({ key: '', units: [] });
@@ -849,6 +858,9 @@ export function TypeGardenTheme({
       st.lastClock = clockNow;
 
       const reduced = reducedMotionRef.current;
+      const swayScale = remix.motion * remix.sway / 10000;
+      const petalRate = remix.petals * remix.motion / 10000;
+      const maxPetals = lite ? 8 : 32;
 
       const curLine = activeLineRef.current;
       const words = lineWordsRef.current;
@@ -1151,7 +1163,7 @@ export function TypeGardenTheme({
         if (!st.W || units.length === 0) return { S: 64, slots: [] as Array<{ tx: number; ty: number; tw: number }> };
         const maxW = st.W * 0.82;
         const isCompact = st.W < 640;
-        const S0 = Math.max(26, Math.min(92, st.H * 0.135, st.W * 0.135));
+        const S0 = Math.max(26, Math.min(92, st.H * 0.135, st.W * 0.135)) * remix.scale / 100;
         const LH = isCompact ? 1.72 : 1.95;
         const ws = units.map((ch) => measureChar(ch));
         const wordsList: { sp?: boolean; idx: number[] }[] = [];
@@ -1280,11 +1292,12 @@ export function TypeGardenTheme({
         populateLetter(letter, wordIdx);
         lettersRef.current.push(letter);
 
-        if (!reduced && slot?.tx != null && slot?.ty != null && petalsRef.current.length < 32) {
+        if (!reduced && slot?.tx != null && slot?.ty != null && petalsRef.current.length < maxPetals) {
           const isDecorated = decoratedWordsRef.current.set.has(wordIdx);
           if (isDecorated || Math.random() < 0.3) {
-            const count = isDecorated ? 2 : 1;
-            for (let pi = 0; pi < count && petalsRef.current.length < 32; pi++) {
+            const expected = (isDecorated ? 2 : 1) * petalRate;
+            const count = Math.floor(expected) + (Math.random() < expected % 1 ? 1 : 0);
+            for (let pi = 0; pi < count && petalsRef.current.length < maxPetals; pi++) {
               petalsRef.current.push({
                 x: slot.tx + (Math.random() - 0.5) * 18,
                 y: slot.ty - st.Sd * (0.4 + Math.random() * 0.45),
@@ -1432,9 +1445,16 @@ export function TypeGardenTheme({
           }
 
           // Ensure full-line positions are precomputed so typed characters never slide sideways
-          if (precomputedSlotsRef.current.lineKey !== lineKey) {
+          const layoutKey = lineKey + '|' + remix.scale;
+          if (precomputedSlotsRef.current.lineKey !== layoutKey) {
             const layout = precomputeLineSlots(units);
-            precomputedSlotsRef.current = { lineKey, S: layout.S, slots: layout.slots };
+            precomputedSlotsRef.current = { lineKey: layoutKey, S: layout.S, slots: layout.slots };
+            let index = 0;
+            for (const letter of lettersRef.current) {
+              if (letter.dead) continue;
+              const slot = layout.slots[index++];
+              if (slot) Object.assign(letter, slot);
+            }
           }
           const slots = precomputedSlotsRef.current.slots;
 
@@ -1557,7 +1577,7 @@ export function TypeGardenTheme({
             y += S * 0.03 * hh * dmp * Math.sin(t * 10.5 + 1.2);
           }
           // Gentle continuous botanical breeze (restrained during drop tension, swells softly on release)
-          const breezeAmp = (0.018 + release * 0.025) * (1 - tension * 0.65);
+          const breezeAmp = swayScale * (0.018 + release * 0.025) * (1 - tension * 0.65);
           x += Math.sin(clockSec * 1.15 + l.x * 0.004 + hh * 1.1) * S * breezeAmp * hh;
           y += Math.cos(clockSec * 0.9 + l.x * 0.003) * S * 0.005 * hh;
         }
@@ -1606,7 +1626,7 @@ export function TypeGardenTheme({
 
       const drawEl = (e: GardenEl, l: GardenLetter, age: number, kk: number) => {
         if (l.x == null || l.y == null) return;
-        const sway = reduced ? 0 : Math.sin(clockSec * 1.4 + e.id * 0.7) * (0.09 + release * 0.14);
+        const sway = reduced ? 0 : swayScale * Math.sin(clockSec * 1.4 + e.id * 0.7) * (0.09 + release * 0.14);
         if (e.t === 'leaf') {
           const sc = spr((age - e.d0) / 1000, 7, 15) * kk;
           if (sc <= 0) return;
@@ -1620,11 +1640,11 @@ export function TypeGardenTheme({
             g,
             p[0],
             p[1],
-            e.R * S * kk * (1 + release * 0.08),
+            e.R * S * kk * (1 + release * 0.08) * remix.flowers / 100,
             e.rot + sway,
             e,
             a,
-            null
+            null, remix.tint, lite
           );
         }
       };
@@ -1691,6 +1711,10 @@ export function TypeGardenTheme({
         g.lineWidth = Math.max(2, S * 0.075);
         g.strokeStyle = 'rgba(2, 2, 5, 0.9)';
         g.strokeText(l.ch, 0, 0);
+        if (!lite && remix.bloom !== 100) {
+          g.shadowColor = remix.tint || ROSE_NOIR.red;
+          g.shadowBlur = Math.max(0, (remix.bloom - 100) * 0.4);
+        }
         g.fillStyle = ROSE_NOIR.text;
         g.fillText(l.ch, 0, 0);
         g.restore();
@@ -1751,7 +1775,7 @@ export function TypeGardenTheme({
       drawLayer(1);
 
       // Shed gentle 2D crimson rose petals upward off living typography during FLOW Act I-II transition
-      if (!reduced && snap.isPlaying && flowFrame.isActive && (flowFrame.phase === 'departing' || flowFrame.phase === 'blending') && petalsRef.current.length < 44 && Math.random() < (flowFrame.phase === 'blending' ? 0.45 : 0.2)) {
+      if (!reduced && snap.isPlaying && flowFrame.isActive && (flowFrame.phase === 'departing' || flowFrame.phase === 'blending') && petalsRef.current.length < (lite ? 8 : 44) && Math.random() < petalRate * (flowFrame.phase === 'blending' ? 0.45 : 0.2)) {
         const srcLetter = act.length > 0 ? act[Math.floor(Math.random() * act.length)] : null;
         const px = srcLetter?.x ?? st.W * (0.3 + Math.random() * 0.4);
         const py = srcLetter?.y ?? st.H * (0.42 + Math.random() * 0.2);
@@ -1770,6 +1794,7 @@ export function TypeGardenTheme({
       }
 
       // Floating rose petals & luminescent botanical spores drifting upward around blooming words
+      if (petalRate === 0) petalsRef.current.length = 0;
       if (!reduced && petalsRef.current.length > 0) {
         const nextPetals = [];
         for (const pt of petalsRef.current) {
@@ -1900,7 +1925,7 @@ export function TypeGardenTheme({
             ? smoothstep(0.8, 0.96, hwScene.trackProgress)
             : 0;
         const openingFade = 1 - handoff * 0.92;
-        const breeze = reduced ? 0 : Math.sin(clockSec * 1.05) * 4.5 * (1 - tension * 0.65);
+        const breeze = reduced ? 0 : swayScale * Math.sin(clockSec * 1.05) * 4.5 * (1 - tension * 0.65);
 
         // Draw delicate cobalt stems using deterministic path length progression
         spec.stems.forEach((stItem, idx) => {
@@ -1938,15 +1963,15 @@ export function TypeGardenTheme({
               g,
               rItem.el.x + breeze,
               rItem.el.y,
-              rItem.el.R * roseScale,
+              rItem.el.R * roseScale * remix.flowers / 100,
               rItem.el.rot + breeze * 0.015,
               rItem.el,
               ageMs,
-              null
+              null, remix.tint, lite
             );
 
             // Sparse single detached crimson petal drifting softly into black space
-            if (sec > rItem.shedAt && !reduced && dormancyPrune < 0.8) {
+            if (petalRate > 0 && sec > rItem.shedAt && !reduced && dormancyPrune < 0.8) {
               const shedT = clamp01((sec - rItem.shedAt) / 4.2);
               const petalAlpha = Math.sin(shedT * Math.PI) * 0.88 * openingFade;
               if (petalAlpha > 0.02) {

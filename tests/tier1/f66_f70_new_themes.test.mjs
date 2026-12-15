@@ -314,3 +314,27 @@ suite('Theme: The Overworld (Minecraft Visualizer)', () => {
     expect(landscapeSrc).toContain('LOG CABIN ON THE RIGHT CLIFF');
   });
 });
+
+const { authentic, controls, encodeRemix, decodeRemix, parseRemix, isTheme } = await import('../../src/lib/remix.ts');
+suite('Theme Remix Studio', () => {
+  test('All visualizers support short, URL-safe, non-default-only previews', () => {
+    expect(THEME_MODES.every(isTheme)).toBe(true);
+    expect(isTheme('__proto__')).toBe(false);
+    expect(encodeRemix(authentic)).toBe('e30');
+    const sample = { ...authentic, scale: 130, flowers: 0, tint: '#ff00bb', motion: 150 };
+    const code = encodeRemix(sample);
+    expect(/^[a-zA-Z0-9_-]+$/.test(code)).toBe(true);
+    expect(JSON.stringify(decodeRemix(code))).toBe(JSON.stringify(sample));
+  });
+  test('Invalid colors, fields, payloads and ranges fail closed', () => {
+    expect(decodeRemix('invalid&')).toBe(null);
+    expect(decodeRemix('x'.repeat(513))).toBe(null);
+    expect(parseRemix({ tint: 'url(example)' })).toBe(null);
+    expect(parseRemix({ hidden: 1 })).toBe(null);
+    for (const [key, [, min, max]] of Object.entries(controls)) {
+      expect(parseRemix({ [key]: max + 1 })).toBe(null);
+      expect(parseRemix({ [key]: min - 1 })).toBe(null);
+      expect(parseRemix({ [key]: max })[key]).toBe(max);
+    }
+  });
+});

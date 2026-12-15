@@ -1,6 +1,6 @@
 'use client';
 
-import { lightGraphics } from '@/lib/lightGraphics';
+import { useLiteMode } from '@/lib/lightGraphics';
 import { useEffect, useRef, type CSSProperties } from 'react';
 import { getSharedFrameBus } from '@/engine/runtime';
 import amber from './AmberLight.module.css';
@@ -16,11 +16,12 @@ export function AmbientUnderglow({
   crimson?: boolean;
   bottomStrip?: boolean;
 }) {
+  const lite = useLiteMode();
   const haloRef = useRef<HTMLDivElement | null>(null);
   const rimRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (lightGraphics()) return;
+    if (lite) return;
     const reduced = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reduced) return;
 
@@ -62,9 +63,9 @@ export function AmbientUnderglow({
         }
       }
     });
-  }, [subtle, bottomStrip]);
+  }, [subtle, bottomStrip, lite]);
 
-  if (lightGraphics()) return null;
+  if (lite) return null;
 
   const paletteStyle = (
     crimson

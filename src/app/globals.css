@@ -396,3 +396,15 @@ main:not([data-light-graphics]) #lyrics-viewport::before {
     radial-gradient(ellipse at 50% 85%, var(--cover-primary), transparent 56%);
   opacity: .12;
 }
+
+/* Limit ambient UI movement independently of the lyric stage and media clock. */
+main[data-light-graphics] :is(header, nav, aside, footer, [role="dialog"], [role="menu"], [data-flora-hud]) :not(#lyrics-viewport *) {
+  transition-duration: 80ms !important;
+  animation-iteration-count: 1 !important;
+  animation-duration: 1ms !important;
+  scroll-behavior: auto;
+}
+main[data-light-graphics] :is([role="dialog"], [role="menu"], [data-flora-hud]) {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}

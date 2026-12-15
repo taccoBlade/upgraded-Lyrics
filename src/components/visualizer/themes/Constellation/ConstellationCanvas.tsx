@@ -1,6 +1,7 @@
 'use client';
 
-import { lightGraphics } from '@/lib/lightGraphics';
+import { useRemix } from '@/lib/useRemix';
+import { useLiteMode } from '@/lib/lightGraphics';
 import React, { useEffect, useMemo, useRef } from 'react';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useThemeLifecycle } from '@/hooks/useThemeLifecycle';
@@ -85,6 +86,10 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
   prefersReducedMotion = false,
   onWordClick,
 }) => {
+  const light = useLiteMode();
+  const remix = useRemix('constellation');
+  const remixRef = useRef(remix);
+  remixRef.current = remix;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const latestSnapshotRef = useThemeLifecycle();
 
@@ -97,7 +102,7 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
 
   nodesRef.current = nodes;
   wordsRef.current = words;
-  paletteRef.current = palette;
+  paletteRef.current = remix.tint ? { ...palette, starActive: remix.tint } : palette;
   edgesRef.current = edges;
   reducedMotionRef.current = prefersReducedMotion;
 
@@ -159,9 +164,9 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
     let isTabVisible = !document.hidden;
 
     // Ambient deep cosmos starfield with slow organic drift & gentle twinkling
-    const light = lightGraphics();
+
     const starCount = light ? 36 : typeof window !== 'undefined' && window.innerWidth < 768 ? 60 : 130;
-    const stars: BackgroundStar[] = Array.from({ length: starCount }, () => ({
+    const stars: BackgroundStar[] = Array.from({ length: Math.ceil(starCount * 1.75) }, () => ({
       x: Math.random(),
       y: Math.random(),
       vx: (Math.random() - 0.5) * 0.000035,
@@ -173,7 +178,7 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
     }));
 
     // Pre-allocated zero-GC star-dissolution particle pool (lyric dispersion + FLOW cover dissolve)
-    const starMotes: StarMote[] = Array.from({ length: 220 }, () => ({
+    const starMotes: StarMote[] = Array.from({ length: light ? 48 : 220 }, () => ({
       active: false,
       x: 0,
       y: 0,
@@ -203,6 +208,9 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
     let activeMeteor: BackgroundMeteor | null = null;
     let nextMeteorTime = performance.now() + 3500 + Math.random() * 4500;
     let lastTime = performance.now();
+    let lastConfig = remixRef.current;
+    let previousSample = -1;
+    let sampleAt = lastTime;
     let lastStaticPaintKey = '';
     const fontMeasureCache = new Map<string, string>();
     const textWidthCache = new Map<string, number>();
@@ -567,7 +575,7 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
 
     // 60fps Authoritative Celestial Render Loop
     const render = (now: number) => {
-      if (!isTabVisible || (light && now - lastTime < 40)) {
+      if (!isTabVisible) {
         animationFrameId = requestAnimationFrame(render);
         return;
       }
@@ -579,7 +587,21 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
       const snap = latestSnapshotRef.current;
       const store = usePlayerStore.getState();
       const rawTimeMs = snap ? snap.timeMs : store.currentTimeMs;
-      const effectiveTimeMs = rawTimeMs + store.syncOffsetMs;
+      const config = remixRef.current;
+      if (config !== lastConfig) {
+        lastStaticPaintKey = '';
+        lastConfig = config;
+      }
+      const motion = config.motion / 100;
+      const drift = motion * config.drift / 100;
+      const trail = config.trails / 100;
+      const scale = config.scale / 100;
+      // Fill gaps between coarse media samples without accumulating time across seeks.
+      if (rawTimeMs !== previousSample || !snap?.isPlaying || store.isBuffering) {
+        previousSample = rawTimeMs;
+        sampleAt = now;
+      }
+      const effectiveTimeMs = rawTimeMs + store.syncOffsetMs + Math.min(100, now - sampleAt);
 
       const dpr = Math.min(window.devicePixelRatio || 1, light ? 1 : 1.5);
       const width = canvas.width / dpr;
@@ -661,7 +683,8 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
       const blendCurve = flowFrame.isActive && !isReduced && flowFrame.phase === 'blending' ? Math.sin(flowFrame.blend * Math.PI) : 0;
       const radialDrift = flowFrame.isActive && !isReduced && isPlayingNow ? flowFrame.depart * 0.0005 + blendCurve * 0.0026 : 0;
       ctx.fillStyle = currentPalette.starInactive;
-      for (let i = 0; i < stars.length; i++) {
+      const visibleStars = Math.round(starCount * config.stars / 100);
+      for (let i = 0; i < visibleStars; i++) {
         const s = stars[i];
         const dx = s.x - 0.5;
         const dy = s.y - 0.5;
@@ -669,11 +692,11 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
           if (radialDrift > 0.0001) {
             const sign = flowFrame.variantIndex === 2 ? -1 : 1;
             const mul = flowFrame.phase === 'departing' ? -0.45 : 1;
-            s.x = (s.x + (s.vx * dt * 1000) + dx * radialDrift * sign * mul + 1) % 1;
-            s.y = (s.y + (s.vy * dt * 1000) + dy * radialDrift * sign * mul + 1) % 1;
+            s.x = (s.x + (s.vx * dt * 1000 * drift) + dx * radialDrift * sign * mul + 1) % 1;
+            s.y = (s.y + (s.vy * dt * 1000 * drift) + dy * radialDrift * sign * mul + 1) % 1;
           } else {
-            s.x = (s.x + s.vx * dt * 1000 + 1) % 1;
-            s.y = (s.y + s.vy * dt * 1000 + 1) % 1;
+            s.x = (s.x + s.vx * dt * 1000 * drift + 1) % 1;
+            s.y = (s.y + s.vy * dt * 1000 * drift + 1) % 1;
           }
         }
         const px = s.x * width;
@@ -747,7 +770,7 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
 
       // Background Meteors
       if (!isReduced) {
-        if (!activeMeteor && isPlayingNow && now > nextMeteorTime) {
+        if (!light && motion > 0 && !activeMeteor && isPlayingNow && now > nextMeteorTime) {
           const angle = Math.PI * 0.25 + (Math.random() - 0.5) * (Math.PI * 0.35);
           const speed = 360 + Math.random() * 240;
           activeMeteor = {
@@ -878,7 +901,7 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
 
             if (ew && ew.text) {
               const ewText = cleanWordPunctuation(ew.text);
-              ctx.font = getCachedFont(ewText, isMobile ? 14 : 18, 500);
+              ctx.font = getCachedFont(ewText, (isMobile ? 14 : 18) * scale, 500);
               ctx.fillStyle = '#FFFFFF';
               ctx.globalAlpha = 0.34 * exitAlpha;
               ctx.textAlign = 'center';
@@ -930,7 +953,7 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
       }
 
       // 5. Draw Illuminated Continuous Constellation Laser Lines
-      if (nodeCount > 0 && activeIdx >= 0) {
+      if (trail > 0 && nodeCount > 0 && activeIdx >= 0) {
         ctx.save();
 
         // 5a. Fully Traversed Completed Segments (0 to activeIdx - 1)
@@ -941,7 +964,7 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
 
           // Outer Glow
           ctx.strokeStyle = currentPalette.starActive;
-          ctx.lineWidth = isMobile ? 3.0 : 4.0;
+          ctx.lineWidth = (isMobile ? 3.0 : 4.0) * trail;
           ctx.lineCap = 'round';
           ctx.globalAlpha = 0.85 * enterAlpha * dissolveAlpha;
           ctx.beginPath();
@@ -951,7 +974,7 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
 
           // Intense Core
           ctx.strokeStyle = '#FFFFFF';
-          ctx.lineWidth = 1.6;
+          ctx.lineWidth = 1.6 * trail;
           ctx.globalAlpha = 1.0 * enterAlpha * dissolveAlpha;
           ctx.beginPath();
           ctx.moveTo(n1.x, n1.y);
@@ -965,7 +988,7 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
           if (n1) {
             // Outer Starlight Halo
             ctx.strokeStyle = currentPalette.starActive;
-            ctx.lineWidth = isMobile ? 3.2 : 4.2;
+            ctx.lineWidth = (isMobile ? 3.2 : 4.2) * trail;
             ctx.lineCap = 'round';
             ctx.globalAlpha = 0.9 * enterAlpha * dissolveAlpha;
             ctx.beginPath();
@@ -975,7 +998,7 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
 
             // Pure White Laser Core
             ctx.strokeStyle = '#FFFFFF';
-            ctx.lineWidth = 1.8;
+            ctx.lineWidth = 1.8 * trail;
             ctx.globalAlpha = 1.0 * enterAlpha * dissolveAlpha;
             ctx.beginPath();
             ctx.moveTo(n1.x, n1.y);
@@ -1012,12 +1035,12 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
             : 1.0;
           // Smooth bell curve expansion: 1.0 -> 1.42 -> 1.12 smoothly without sharp peaks
           const popExpansion = 0.42 * Math.sin(popProgress * Math.PI) * Math.exp(-popProgress * 1.6);
-          const popScale = 1.0 + popExpansion;
+          const popScale = 1.0 + (isReduced ? 0 : motion * popExpansion);
 
           // Expanding Luminous Shockwave Ripple Ring on POP (double-pass halo without shadowBlur)
-          if (popProgress < 1.0) {
-            const shockRadius = 6 + 28 * Math.sin(popProgress * Math.PI * 0.5);
-            const shockAlpha = (1 - popProgress * popProgress) * 0.85 * enterAlpha * dissolveAlpha;
+          if (popProgress < 1.0 && !isReduced && motion > 0) {
+            const shockRadius = 6 + 28 * motion * Math.sin(popProgress * Math.PI * 0.5);
+            const shockAlpha = (1 - popProgress * popProgress) * Math.min(1, 0.85 * config.bloom / 100) * enterAlpha * dissolveAlpha;
             ctx.strokeStyle = currentPalette.starActive;
             ctx.lineWidth = 4.2 * (1 - popProgress);
             ctx.globalAlpha = shockAlpha * 0.32;
@@ -1036,7 +1059,7 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
             ctx.fillStyle = '#FFFFFF';
             ctx.globalAlpha = (1 - popProgress) * 0.8 * enterAlpha * dissolveAlpha;
             const sparkSize = 2.4 * (1 - popProgress * 0.4);
-            for (let s = 0; s < 6; s++) {
+            for (let s = 0; s < (light ? 2 : 6); s++) {
               const sAngle = (s / 6) * Math.PI * 2 + (node.x % 10);
               const sDist = 10 + 22 * popProgress;
               const sx = node.x + Math.cos(sAngle) * sDist;
@@ -1076,7 +1099,12 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
           const crystalRay = node.size * 2.2;
           const currentRayLen = activeRay + (crystalRay - activeRay) * settleT;
 
-          const currentRotation = (now * 0.0008) * (1 - settleT) + (Math.PI * 0.25) * settleT;
+          // Interpolate a short arc. Multiplying unbounded page uptime by the
+          // easing factor made retiring stars spin faster the longer playback ran.
+          const angle = now * 0.0008;
+          const difference = Math.PI / 4 - (angle - timeSinceActive * 0.0008);
+          const currentRotation = angle + Math.atan2(Math.sin(difference), Math.cos(difference)) * settleT
+            - timeSinceActive * 0.0008 * settleT;
           const currentBrightness = (1.35 - 0.3 * settleT) * enterAlpha * dissolveAlpha;
           const coreRadius = 3.8 - 1.0 * settleT;
 
@@ -1107,7 +1135,7 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
             const isElevated = node.isElevated ?? (node.y < height * 0.45);
 
             if (isActive) {
-              const baseFontSize = isMobile ? 32 : 44;
+              const baseFontSize = (isMobile ? 32 : 44) * scale;
               const activeFont = getCachedFont(cleanText, baseFontSize, 700);
               ctx.font = activeFont;
               ctx.textAlign = 'center';
@@ -1120,14 +1148,16 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
               ctx.strokeStyle = currentPalette.starActive;
               ctx.lineWidth = isMobile ? 5 : 7;
               ctx.lineJoin = 'round';
-              ctx.globalAlpha = 0.24 * enterAlpha * dissolveAlpha;
+              ctx.globalAlpha = 0.24 * config.bloom / 100 * enterAlpha * dissolveAlpha;
               ctx.strokeText(cleanText, labelX, node.y + textOffsetY, width * 0.88);
 
               ctx.fillStyle = '#FFFFFF';
               ctx.globalAlpha = 1.0 * enterAlpha * dissolveAlpha;
               ctx.fillText(cleanText, labelX, node.y + textOffsetY, width * 0.88);
             } else if (isVisited) {
-              const fontSize = isMobile ? 13 : 15;
+              const settle = isReduced ? 1 : Math.min(1, Math.max(0, (effectiveTimeMs - (currentWords[i + 1]?.startMs ?? wordEnd)) / 200));
+              const finalSize = isMobile ? 13 : 15;
+              const fontSize = Math.round((finalSize + ((isMobile ? 32 : 44) - finalSize) * (1 - settle) ** 3) * scale);
               ctx.font = getCachedFont(cleanText, fontSize, 500);
               ctx.textAlign = 'center';
               ctx.textBaseline = isElevated ? 'bottom' : 'top';
@@ -1172,7 +1202,7 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
           const n1 = currentNodes[activeIdx];
           const n2 = currentNodes[activeIdx + 1];
           if (n1 && n2) {
-            for (let t = 1; t <= 3; t++) {
+            for (let t = 1; trail > 0 && t <= (light ? 1 : 3); t++) {
               const trailP = Math.max(0, travelProgress - t * 0.04);
               const tx = n1.x + (n2.x - n1.x) * trailP;
               const ty = n1.y + (n2.y - n1.y) * trailP;
@@ -1200,7 +1230,7 @@ export const ConstellationCanvas: React.FC<ConstellationCanvasProps> = ({
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       resizeObserver.disconnect();
     };
-  }, []);
+  }, [light]);
 
   const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;

@@ -31,11 +31,12 @@ import java.util.Collections;
 import java.util.UUID;
 
 public final class GatekeepActivity extends Activity {
-    private static final String ORIGIN = "https://gatekeep.saumya.space";
+    static final String ORIGIN = "https://gatekeep.saumya.space";
     private static final Uri SITE = Uri.parse(ORIGIN);
     private static final long SIGN_IN_WINDOW_MS = 600_000;
 
     private WebView player;
+    private final CreativeBridge creative = new CreativeBridge(this);
     private boolean fullscreen = true;
     private final AppUpdate update = new AppUpdate(this);
     private SharedPreferences signIn;
@@ -102,6 +103,10 @@ public final class GatekeepActivity extends Activity {
                 (view, message, origin, isMainFrame, reply) -> {
                     if (isMainFrame && isGatekeep(origin)) startSignIn(message.getData());
                 });
+        WebViewCompat.addWebMessageListener(player, "GatekeepCreative", Collections.singleton(ORIGIN),
+                (view, message, origin, isMainFrame, reply) -> {
+                    if (isMainFrame && isGatekeep(origin)) creative.handle(message.getData(), reply);
+                });
         WebViewCompat.addWebMessageListener(player, "GatekeepAndroidPlayback", Collections.singleton(ORIGIN),
                 (view, message, origin, isMainFrame, reply) -> {
                     if (isMainFrame && isGatekeep(origin)) updatePlayback(message.getData());
@@ -121,6 +126,7 @@ public final class GatekeepActivity extends Activity {
             public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
                 // A terminated renderer cannot be reused, even for saveState().
                 if (view != player) return true;
+                creative.close();
                 player = null;
                 setContentView(new android.widget.FrameLayout(GatekeepActivity.this));
                 view.destroy();
@@ -141,6 +147,10 @@ public final class GatekeepActivity extends Activity {
                 return true;
             }
 
+            @Override
+            public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
+                creative.lock();
+            }
             @Override
             public void onPageCommitVisible(WebView view, String url) {
                 view.animate().alpha(1f).setDuration(280).start();
@@ -303,7 +313,14 @@ public final class GatekeepActivity extends Activity {
     }
 
     @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == CreativeBridge.SAVE) creative.saved(result, data);
+    }
+
+    @Override
     protected void onDestroy() {
+        creative.close();
         if (controlReceiverRegistered) unregisterReceiver(controlReceiver);
         stopService(new Intent(this, PlaybackService.class));
         if (player != null) {

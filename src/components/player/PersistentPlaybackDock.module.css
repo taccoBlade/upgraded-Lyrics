@@ -294,10 +294,11 @@
   .controlsCluster { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
 }
 @container dock (max-width: 460px) {
-  .utilityGroup { gap: 8px; }
+  .utilityGroup { gap: 2px; }
   .trackSection { padding-bottom: 4px; border-bottom: 1px solid #ffffff0d; }
 }
 @container dock (max-width: 310px) {
   .moon span { display: none; }
   .transportGroup { gap: 3px; }
+  .controlsCluster { gap: 2px; }
 }

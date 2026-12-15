@@ -187,7 +187,7 @@ export function DepthFlowTheme({
     if (!el) return;
 
     const isNewWord = st.wordId !== target.word.id;
-    if (isNewWord || snapNow || (light && target.role === 'active' && st.z !== 0)) {
+    if (isNewWord || snapNow) {
       st.wordId = target.word.id;
       st.x = target.xPx;
       st.y = target.yPx;

@@ -1,6 +1,9 @@
 'use client';
 
-import { lightGraphics } from '@/lib/lightGraphics';
+import { OwnerCreative } from '@/components/owner/OwnerCreative';
+import { RemixStudio } from '@/components/visualizer/RemixStudio';
+import { MotionConfig } from 'framer-motion';
+import { useLiteMode } from '@/lib/lightGraphics';
 import { PlayerInstallHint } from '@/components/pwa/InstallPromptButton';
 import { AppUpdates } from '@/components/pwa/AppUpdates';
 import React, { useState, useEffect } from 'react';
@@ -58,6 +61,7 @@ function PlayerHome({ owner }: { owner: string }) {
   const isHudDimmed = usePlayerStore((s) => s.isHudDimmed);
   const isMomentsDrawerOpen = usePlayerStore((s) => s.isMomentsDrawerOpen);
   const setIsMomentsDrawerOpen = usePlayerStore((s) => s.setIsMomentsDrawerOpen);
+  const lite = useLiteMode();
   const canUseTheMoment = useAccountFeatureAccess('theMoment');
   const canUseVaultLibrary = useAccountFeatureAccess('vaultLibrary');
 
@@ -101,15 +105,17 @@ function PlayerHome({ owner }: { owner: string }) {
 
   return (
     <ThemeTransitionOrchestrator>
-      <main data-light-graphics={lightGraphics() || undefined} data-visualizer={visualizerMode} className="relative min-h-screen w-full overflow-hidden bg-[#050608] text-white selection:bg-white/20">
+      <main data-light-graphics={lite || undefined} data-visualizer={visualizerMode} className="relative min-h-screen w-full overflow-hidden bg-[#050608] text-white selection:bg-white/20">
         {/* Dynamic Background System with bespoke per-theme cover transitions */}
         <ThemeBackgroundCover />
 
         {/* Subtle Seasonal Winter Snowfall */}
-        <SeasonalSnow />
+        {!lite && <SeasonalSnow />}
 
         {/* Global Clean Top Navigation */}
-        <ControlBar />
+        <MotionConfig reducedMotion={lite ? 'always' : 'user'}>
+          <ControlBar />
+        </MotionConfig>
         <PlayerInstallHint />
 
         {/* Main Adaptive Workspace Viewport (suspended while Moments Studio holds the single active WebGL renderer) */}
@@ -125,7 +131,11 @@ function PlayerHome({ owner }: { owner: string }) {
         </section>
 
         {/* Redesigned Compact Persistent Playback Dock */}
-        <PersistentPlaybackDock />
+        <MotionConfig reducedMotion={lite ? 'always' : 'user'}>
+          <PersistentPlaybackDock />
+          <RemixStudio />
+          <OwnerCreative />
+        </MotionConfig>
 
         {/* Minimal Desktop Footer Info (mobile/landscape accesses legal links cleanly inside Profile -> Support) */}
         <footer

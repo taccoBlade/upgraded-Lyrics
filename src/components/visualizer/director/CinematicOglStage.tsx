@@ -15,6 +15,8 @@ uniform float uTension;
 uniform float uRelease;
 uniform float uOutro;
 uniform float uDpr;
+uniform float uMotion;
+uniform float uBloom;
 varying float vAlpha;
 
 void main() {
@@ -28,13 +30,13 @@ void main() {
   float burst = 1.0 + uRelease * 0.48;
   pos.xy = pos.xy * pull * burst;
 
-  float drift = 1.0 - uTension * 0.72 - uOutro * 0.65;
+  float drift = uMotion * (1.0 - uTension * 0.72 - uOutro * 0.65);
   pos.x += sin(uTime * 0.45 + aSeed * 12.0) * 0.03 * drift;
   pos.y += cos(uTime * 0.38 + aSeed * 9.0) * 0.03 * drift;
 
   gl_Position = vec4(pos.xy, 0.0, 1.0);
   gl_PointSize = (1.8 + aSeed * 2.4 + uRelease * 2.0) * uDpr;
-  vAlpha = (0.14 + uTension * 0.28 + uRelease * 0.38) * (1.0 - uOutro * 0.85);
+  vAlpha = uBloom * (0.14 + uTension * 0.28 + uRelease * 0.38) * (1.0 - uOutro * 0.85);
 }
 `;
 
@@ -83,8 +85,10 @@ void main() {
 export function CinematicOglStage({
   activeMode,
   stageRef,
+  remixConfig,
 }: {
   activeMode: VisualizerMode;
+  remixConfig: import('@/lib/remix').Remix;
   stageRef: React.RefObject<HTMLDivElement | null>;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -154,6 +158,8 @@ export function CinematicOglStage({
       depthTest: false,
       uniforms: {
         uTime: { value: 0 },
+        uBloom: { value: 1 },
+        uMotion: { value: 1 },
         uTension: { value: 0 },
         uRelease: { value: 0 },
         uOutro: { value: 0 },
@@ -244,7 +250,9 @@ export function CinematicOglStage({
         });
       }
 
-      const accent = track.palette?.[3] ? hexToRgb(track.palette[3]) : [0.9, 0.94, 1.0];
+      ctx.particleProg.uniforms.uBloom.value = remixConfig.bloom / 100;
+      ctx.particleProg.uniforms.uMotion.value = remixConfig.motion / 100;
+      const accent = remixConfig.tint ? hexToRgb(remixConfig.tint) : track.palette?.[3] ? hexToRgb(track.palette[3]) : [0.9, 0.94, 1.0];
       ctx.particleProg.uniforms.uTime.value = (snap.clockTimeMs / 1000) * variation.particleDriftBias;
       ctx.particleProg.uniforms.uTension.value = tension;
       ctx.particleProg.uniforms.uRelease.value = release;
@@ -260,7 +268,7 @@ export function CinematicOglStage({
         ? (0.045 + tension * 0.08 + release * 0.14) * (1 - outro)
         : 0;
 
-      const pausedPaintKey = `${varKey}|${showWireframe}|${Math.round(snap.timeMs)}`;
+      const pausedPaintKey = `${remixConfig.tint}|${remixConfig.bloom}|${remixConfig.motion}|${varKey}|${showWireframe}|${Math.round(snap.timeMs)}`;
       if (!snap.isPlaying && tension === 0 && release === 0 && outro === 0) {
         if (ctx.lastPausedPaintKey === pausedPaintKey) return;
         ctx.lastPausedPaintKey = pausedPaintKey;

@@ -113,6 +113,25 @@ suite('Tier 1 (F97): UI Refinement, Zero-Control DJ Engine, Adaptive HUD & Owner
     expect(owner.status).toBe(200);
   });
 
+  test('Creative tools exclude every account except the primary authenticated owner', async () => {
+    const request = new Request('https://gatekeep.saumya.space/api/owner/creative', {
+      headers: { Authorization: 'Bearer test_token_with_enough_characters' },
+    });
+    const verify = (email, overrides = {}, primaryOnly = true) => verifyOwnerRequestWithVerifier(request, {
+      accountsEnabled: true, primaryOnly, supabaseUrl: 'https://demo.supabase.co',
+      supabasePublishableKey: 'anon-key',
+      verifyToken: async () => ({ email, role: 'authenticated', ...overrides }),
+    });
+    const primary = 'saumyaparekh937@gmail.com';
+    const secondary = 'techsam927@gmail.com';
+    expect((await verify(primary)).authorized).toBe(true);
+    expect((await verify(primary, { isAnonymous: true })).authorized).toBe(false);
+    expect((await verify(primary, { role: 'anon' })).authorized).toBe(false);
+    expect((await verify('listener@example.com')).status).toBe(403);
+    expect((await verify(secondary)).status).toBe(403);
+    expect((await verify(secondary, {}, false)).authorized).toBe(true);
+  });
+
   test('Autonomous proprietary DJ engine runs full auto mode for all users with zero public dock controls', () => {
     expect(audioCtrlSrc).toContain('resolveAutonomousDjSettings');
     expect(audioCtrlSrc).toContain("isOwnerStudio ? state.flowPreset : 'auto'");
