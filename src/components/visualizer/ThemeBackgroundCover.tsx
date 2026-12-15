@@ -1,5 +1,6 @@
 'use client';
 
+import { lightGraphics } from '@/lib/lightGraphics';
 import React, { useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useThemeTransition } from './ThemeTransitionOrchestrator';
@@ -36,6 +37,7 @@ export function ThemeBackgroundCover() {
     ) {
       return 0; // Handled exclusively by bespoke environment canvas / shaders
     }
+    if (displayedMode === 'spotify-card-3d' && lightGraphics()) return 0;
     if (displayedMode === 'void') return 0.20; // Crisp, bright ethereal ambient void artwork (+15%)
     if (displayedMode === 'swiss-editorial') return 0.06;
     if (displayedMode === 'xerox-89') return 0.12;

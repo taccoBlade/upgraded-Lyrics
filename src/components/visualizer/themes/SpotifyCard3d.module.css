@@ -75,3 +75,14 @@
 
 .sleeveHalo, .sleeveRim { position: absolute; inset: -2px; border-radius: 8px; pointer-events: none; }
 .sleeveHalo { filter: blur(12px); opacity: .74; }
+
+/* Preserve the rotating record without blurring a moving screen-sized texture. */
+:global(main[data-light-graphics]) .spotlight {
+  animation: none;
+  filter: none;
+  mask-image: none;
+  opacity: .45;
+}
+:global(main[data-light-graphics]) .pool {
+  filter: none;
+}

@@ -54,6 +54,13 @@ public final class GatekeepActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Older Adreno WebViews can leave stale GPU tiles under app-drawn system bars.
+        // Let the system own those surfaces and keep the WebView inside the content area.
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
+            getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS
+                    | android.view.WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS
+                    | android.view.WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
+        }
         signIn = getSharedPreferences("sign-in", MODE_PRIVATE);
 
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)

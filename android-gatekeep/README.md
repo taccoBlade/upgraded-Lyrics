@@ -16,9 +16,9 @@ For native changes, increment versionCode and versionName in app/build.gradle, t
 
 ```sh
 gradle :app:assembleRelease :app:lintRelease
-apksigner sign --ks ~/.android/gatekeep-release.p12 --v4-signing-enabled false --out ../public/downloads/Gatekeep-0.3.1.apk app/build/outputs/apk/release/app-release-unsigned.apk
-apksigner verify --verbose ../public/downloads/Gatekeep-0.3.1.apk
-zipalign -c 4 ../public/downloads/Gatekeep-0.3.1.apk
+apksigner sign --ks ~/.android/gatekeep-release.p12 --v4-signing-enabled false --out ../public/downloads/Gatekeep-0.3.2.apk app/build/outputs/apk/release/app-release-unsigned.apk
+apksigner verify --verbose ../public/downloads/Gatekeep-0.3.2.apk
+zipalign -c 4 ../public/downloads/Gatekeep-0.3.2.apk
 ```
 
 Reuse the original release key for every upgrade. Its password is stored in a Windows DPAPI-protected sidecar (.p12.dpapi) for the Windows account that created the key. Back up the key and password securely outside Git. The sidecar alone cannot be restored on another computer.
