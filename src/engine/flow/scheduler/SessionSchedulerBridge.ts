@@ -9,11 +9,18 @@ const resolvedStreamUrlMap = new Map<string, string>();
 let sharedScheduler: SequentialLookaheadScheduler | null = null;
 let pressureListenerBound = false;
 let statusUpdater: ((trackId: string, status: QueueEntryAnalysisStatus) => void) | null = null;
+let profileAnalyzedUpdater: ((trackId: string) => void) | null = null;
 
 export function registerSessionAnalysisStatusUpdater(
   fn: ((trackId: string, status: QueueEntryAnalysisStatus) => void) | null
 ): void {
   statusUpdater = fn;
+}
+
+export function registerSessionProfileAnalyzedUpdater(
+  fn: ((trackId: string) => void) | null
+): void {
+  profileAnalyzedUpdater = fn;
 }
 
 export function registerSessionStreamUrl(trackId: string, streamUrl?: string): void {
@@ -64,7 +71,11 @@ async function analyzeTaskSequentially(item: SchedulerTaskItem, signal: AbortSig
           samples,
           sampleRate,
         });
-        void cache.set(profile);
+        void cache.set(profile).then(() => {
+          if (!signal.aborted) {
+            profileAnalyzedUpdater?.(item.track.id);
+          }
+        });
       }
     );
   }

@@ -1,7 +1,26 @@
 import type { GatekeepTrack, QueueEntryMeta } from '../../types';
+import { getSharedAnalysisProfileCache, resolveTrackSourceVersion } from '../cache/AnalysisProfileCache';
 import { extractTrackContextProfile } from '../context/ContextRanker';
-import { computeBeatmatchRate, computeCamelotCompatibility, musicalKeyToCamelot, resolveTrackBpm } from '../djMixEngine';
+import {
+  computeBeatmatchRate,
+  computeCamelotCompatibility,
+  getCachedTrackAudioCues,
+  musicalKeyToCamelot,
+  resolveTrackBpm,
+} from '../djMixEngine';
 import { classifyGenreMixFamily } from '../strategies/GenreTransitionPolicy';
+
+function resolveLiveSequencerBpm(track: GatekeepTrack): number {
+  const decodedCues = getCachedTrackAudioCues(track.id);
+  if (decodedCues?.detectedBpm && Number.isFinite(decodedCues.detectedBpm) && decodedCues.detectedBpm >= 45) {
+    return decodedCues.detectedBpm;
+  }
+  const cachedProfile = getSharedAnalysisProfileCache().getSync(track.id, resolveTrackSourceVersion(track));
+  if (cachedProfile?.globalBpm?.value && Number.isFinite(cachedProfile.globalBpm.value) && cachedProfile.globalBpm.value >= 45) {
+    return cachedProfile.globalBpm.value;
+  }
+  return resolveTrackBpm(track);
+}
 
 /**
  * Resolves the trailing contiguous slice `[suffixStart, entries.length)` eligible for
@@ -60,7 +79,7 @@ export function sequencePlaylistForDjFlow(
     meta: suffixEntries[idx],
     genre: classifyGenreMixFamily(track),
     context: extractTrackContextProfile(track),
-    bpm: resolveTrackBpm(track),
+    bpm: resolveLiveSequencerBpm(track),
     camelot: musicalKeyToCamelot(track.flowAnalysis?.musicalKey),
     energy: track.flowAnalysis?.energy ?? 0.55,
   }));
@@ -68,7 +87,7 @@ export function sequencePlaylistForDjFlow(
   let anchorTrack = queue[suffixStart - 1];
   let anchorGenre = classifyGenreMixFamily(anchorTrack);
   let anchorContext = extractTrackContextProfile(anchorTrack);
-  let anchorBpm = resolveTrackBpm(anchorTrack);
+  let anchorBpm = resolveLiveSequencerBpm(anchorTrack);
   let anchorCamelot = musicalKeyToCamelot(anchorTrack.flowAnalysis?.musicalKey);
   let anchorEnergy = anchorTrack.flowAnalysis?.energy ?? 0.55;
 
@@ -89,22 +108,28 @@ export function sequencePlaylistForDjFlow(
             ? 1.0
             : 0.15;
 
-      const { bpmDeltaPct, tempoLocked } = computeBeatmatchRate(anchorBpm, cand.bpm);
-      const tempoScore = tempoLocked
-        ? bpmDeltaPct <= 5
-          ? 1.0
-          : 0.82
-        : Math.max(0.15, 1 - Math.min(30, bpmDeltaPct) / 30);
+      const { bpmDeltaPct } = computeBeatmatchRate(anchorBpm, cand.bpm);
+      const halfOrDoubleDeltaPct = Math.min(
+        (Math.abs(cand.bpm * 2 - anchorBpm) / Math.max(1, anchorBpm)) * 100,
+        (Math.abs(cand.bpm * 0.5 - anchorBpm) / Math.max(1, anchorBpm)) * 100
+      );
+      const effectiveDeltaPct = Math.min(bpmDeltaPct, halfOrDoubleDeltaPct + 4);
+      const tempoScore =
+        effectiveDeltaPct <= 2
+          ? 1.0 - effectiveDeltaPct * 0.03
+          : effectiveDeltaPct <= 6
+            ? 0.94 - (effectiveDeltaPct - 2) * 0.055
+            : Math.max(0.04, 0.72 * Math.exp(-(effectiveDeltaPct - 6) / 6.5));
 
       const harmonyScore = computeCamelotCompatibility(anchorCamelot, cand.camelot);
       const energyScore = 1 - Math.min(1, Math.abs(anchorEnergy - cand.energy));
 
       const pairScore =
-        0.32 * genreScore +
-        0.22 * langScore +
-        0.22 * tempoScore +
-        0.14 * harmonyScore +
-        0.10 * energyScore;
+        0.54 * tempoScore +
+        0.2 * genreScore +
+        0.1 * harmonyScore +
+        0.1 * langScore +
+        0.06 * energyScore;
 
       if (pairScore > bestScore) {
         bestScore = pairScore;

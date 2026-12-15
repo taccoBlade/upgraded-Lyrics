@@ -108,10 +108,16 @@ export function MediaSessionSync() {
       registerActionHandlers(manager);
       syncMetadataAndState(manager);
     };
+    window.addEventListener('gatekeep-mediasession-reclaim', onVisibility);
+    window.addEventListener('focus', onVisibility);
+    window.addEventListener('pageshow', onVisibility);
     document.addEventListener('visibilitychange', onVisibility);
 
     return () => {
       window.removeEventListener('gatekeep-android-pause', pause);
+      window.removeEventListener('gatekeep-mediasession-reclaim', onVisibility);
+      window.removeEventListener('focus', onVisibility);
+      window.removeEventListener('pageshow', onVisibility);
       document.removeEventListener('visibilitychange', onVisibility);
       manager.dispose();
     };
@@ -126,12 +132,19 @@ export function MediaSessionSync() {
     syncMetadataAndState(manager);
 
     if (!youtubeFallbackTrackId && !isPlaying) return;
-    // Cross-origin YT embed overrides child-frame mediaSession briefly on startup; reclaim parent session after settle.
-    const reclaimTimer = window.setTimeout(() => {
-      registerActionHandlers(manager);
-      syncMetadataAndState(manager);
-    }, 400);
-    return () => window.clearTimeout(reclaimTimer);
+    // Cross-origin YT embed overrides child-frame mediaSession on buffer/play; reclaim parent session repeatedly after settle.
+    const reclaimDelays = youtubeFallbackTrackId ? [160, 650, 1400, 2800] : [350];
+    const reclaimTimers = reclaimDelays.map((delayMs) =>
+      window.setTimeout(() => {
+        registerActionHandlers(manager);
+        syncMetadataAndState(manager);
+      }, delayMs)
+    );
+    return () => {
+      for (const tid of reclaimTimers) {
+        window.clearTimeout(tid);
+      }
+    };
   }, [
     currentTrack?.id,
     currentTrack?.title,

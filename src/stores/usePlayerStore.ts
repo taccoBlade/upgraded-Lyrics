@@ -27,6 +27,7 @@ import {
   extractUncommittedAutoplaySuffix,
   rankAutoplayCandidates,
   recordContextRankingSnapshot,
+  registerSessionProfileAnalyzedUpdater,
   type DjMixPresetId,
   type DjTransitionBars,
   type DjTransitionSummary,
@@ -1476,3 +1477,10 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   setActiveMomentLoop: (activeMomentLoop) => set({ activeMomentLoop }),
   setIsMiniOpen: (isMiniOpen) => set({ isMiniOpen }),
 }));
+
+registerSessionProfileAnalyzedUpdater(() => {
+  const state = usePlayerStore.getState();
+  if (state.isFlowEnabled && !queueManager.state.isShuffled) {
+    state.optimizePlaylistQueueForFlow();
+  }
+});

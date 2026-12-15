@@ -203,6 +203,84 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
 
   const rafRef = useRef<number | null>(null);
   const bgTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mediaReclaimTimersRef = useRef<number[]>([]);
+
+  const clearMediaReclaimTimers = useCallback(() => {
+    for (const tid of mediaReclaimTimersRef.current) {
+      window.clearTimeout(tid);
+    }
+    mediaReclaimTimersRef.current = [];
+  }, []);
+
+  const ensureSubAudibleKeepaliveSrc = useCallback((keepalive: HTMLAudioElement) => {
+    if (keepalive.dataset.subAudibleReady === '1' && keepalive.src) return;
+    if (typeof URL === 'undefined' || typeof Blob === 'undefined') return;
+    const sampleRate = 8000;
+    const numSamples = 8000;
+    const buf = new ArrayBuffer(44 + numSamples * 2);
+    const view = new DataView(buf);
+    const writeStr = (offset: number, s: string) => {
+      for (let i = 0; i < s.length; i++) view.setUint8(offset + i, s.charCodeAt(i));
+    };
+    writeStr(0, 'RIFF');
+    view.setUint32(4, 36 + numSamples * 2, true);
+    writeStr(8, 'WAVE');
+    writeStr(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeStr(36, 'data');
+    view.setUint32(40, numSamples * 2, true);
+    // Physically inaudible 22 Hz non-zero signal so Chromium keeps parent MediaSession alive over child YT iframes.
+    for (let i = 0; i < numSamples; i++) {
+      view.setInt16(44 + i * 2, Math.round(Math.sin((2 * Math.PI * 22 * i) / sampleRate) * 6), true);
+    }
+    if (keepaliveUrlRef.current) {
+      URL.revokeObjectURL(keepaliveUrlRef.current);
+    }
+    keepaliveUrlRef.current = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+    keepalive.src = keepaliveUrlRef.current;
+    keepalive.dataset.subAudibleReady = '1';
+  }, []);
+
+  const reclaimParentMediaSession = useCallback(() => {
+    clearMediaReclaimTimers();
+    const keepalive = keepaliveAudioRef.current;
+    if (!keepalive || typeof window === 'undefined') return;
+    ensureSubAudibleKeepaliveSrc(keepalive);
+    keepalive.loop = true;
+    keepalive.volume = 0.025;
+    keepalive.muted = false;
+
+    const dispatchReclaim = () => {
+      window.dispatchEvent(new CustomEvent('gatekeep-mediasession-reclaim'));
+    };
+    dispatchReclaim();
+
+    // Bounce parent keepalive shortly after YT iframe starts playing so Android Brave hands lock-screen focus back to GATEKEEP.
+    const bounceAt = (delayMs: number) => {
+      const tid = window.setTimeout(() => {
+        const deck = decksRef.current[activeSlotRef.current];
+        const ka = keepaliveAudioRef.current;
+        if (!ka || !usePlayerStore.getState().isPlaying || deck.transport !== 'yt-embed') return;
+        if (!ka.paused) ka.pause();
+        const resumeTid = window.setTimeout(() => {
+          if (!usePlayerStore.getState().isPlaying || decksRef.current[activeSlotRef.current].transport !== 'yt-embed') return;
+          void ka.play().catch(() => {});
+          dispatchReclaim();
+        }, 45);
+        mediaReclaimTimersRef.current.push(resumeTid);
+      }, delayMs);
+      mediaReclaimTimersRef.current.push(tid);
+    };
+
+    bounceAt(140);
+    bounceAt(950);
+  }, [clearMediaReclaimTimers, ensureSubAudibleKeepaliveSrc]);
   const syncCoreRef = useRef(new SyncCore());
   const bridgeRef = useRef(new ThrottledReactBridge(RUNTIME_CONSTANTS.REACT_BRIDGE_INTERVAL_MS));
   const frameIndexRef = useRef(0);
@@ -304,6 +382,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
   }, [getDeckAudio]);
 
   const syncKeepaliveAudio = useCallback((shouldRun: boolean) => {
+    if (!shouldRun) clearMediaReclaimTimers();
     const keepalive = keepaliveAudioRef.current;
     if (!keepalive) return;
     if (!shouldRun) {
@@ -335,13 +414,14 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
       keepaliveUrlRef.current = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
       keepalive.src = keepaliveUrlRef.current;
     }
+    ensureSubAudibleKeepaliveSrc(keepalive);
     keepalive.loop = true;
-    keepalive.volume = 0.01;
+    keepalive.volume = 0.025;
     keepalive.muted = false;
     if (keepalive.paused && keepalive.src) {
       void keepalive.play().catch(() => {});
     }
-  }, []);
+  }, [clearMediaReclaimTimers, ensureSubAudibleKeepaliveSrc]);
 
   const syncDeckOwnershipToStore = useCallback((slot: DeckSlot) => {
     const deck = decksRef.current[slot];
@@ -648,12 +728,16 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
             if (data === api.PlayerState.ENDED) {
               handleForegroundEnded(slot);
             } else if (data === api.PlayerState.PLAYING || data === api.PlayerState.PAUSED) {
+              const nowPlaying = data === api.PlayerState.PLAYING;
               usePlayerStore.setState({
-                isPlaying: data === api.PlayerState.PLAYING,
+                isPlaying: nowPlaying,
                 isBuffering: false,
                 isAutoplayBlocked: false,
                 playbackError: null,
               });
+              if (nowPlaying && deck.transport === 'yt-embed') {
+                reclaimParentMediaSession();
+              }
             } else if (data === api.PlayerState.BUFFERING) {
               usePlayerStore.setState({ isBuffering: true });
             }

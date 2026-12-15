@@ -269,4 +269,30 @@ suite('Tier 1 (F106): Genre-Aware DJ Policies, Climax Preservation, Echo-Out Bus
       usePlayerStore.getState().setIsPlaying(false);
     }
   });
+
+  test('T1.F106.5 Sequence playlist prioritizes closest BPM match over large tempo mismatches', () => {
+    const anchor = makeTrack('bpm-anchor', {
+      title: 'Steady Anchor',
+      flowAnalysis: { bpm: 100, musicalKey: '5A', energy: 0.65, genre: 'pop', language: 'english' },
+    });
+    const farBpmSameGenre = makeTrack('bpm-far', {
+      title: 'Speedy Pop',
+      flowAnalysis: { bpm: 138, musicalKey: '5A', energy: 0.65, genre: 'pop', language: 'english' },
+    });
+    const closeBpmTrack = makeTrack('bpm-close', {
+      title: 'Matched Pocket',
+      flowAnalysis: { bpm: 101, musicalKey: '6A', energy: 0.6, genre: 'rnb indie', language: 'english' },
+    });
+    const midBpmTrack = makeTrack('bpm-mid', {
+      title: 'Medium Step',
+      flowAnalysis: { bpm: 112, musicalKey: '5B', energy: 0.64, genre: 'pop', language: 'english' },
+    });
+
+    const qm = new QueueManager([anchor, farBpmSameGenre, midBpmTrack, closeBpmTrack], 0, {
+      origin: 'saved_playlist',
+    });
+    const res = qm.optimizePlaylistForDjFlow();
+    expect(res.applied).toBe(true);
+    expect(qm.state.queue[1].id).toBe('bpm-close');
+  });
 });
