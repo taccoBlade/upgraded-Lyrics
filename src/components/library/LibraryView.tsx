@@ -172,9 +172,12 @@ export function LibraryView() {
 
     const toPlay = shuffle ? [...valid].sort(() => Math.random() - 0.5) : valid;
     usePlayerStore.getState().clearQueue();
-    playGatekeepTrack(toPlay[0], playlistId);
+    playGatekeepTrack(toPlay[0], playlistId, playlistId || toPlay.length > 1 ? 'saved_playlist' : 'user_queue');
     for (let i = 1; i < toPlay.length; i++) {
-      addToQueue(toPlay[i]);
+      addToQueue(toPlay[i], playlistId || toPlay.length > 1 ? 'saved_playlist' : 'user_queue');
+    }
+    if (!shuffle && usePlayerStore.getState().isFlowEnabled) {
+      usePlayerStore.getState().optimizePlaylistQueueForFlow();
     }
   };
 

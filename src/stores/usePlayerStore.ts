@@ -3,7 +3,7 @@ import { DEMO_TRACKS, ALL_DEMO_TRACKS, DemoTrack } from '@/data/demoTracks';
 import { LyricLine, cleanLyricText, parseEnhancedWordTimings, isCreditOrMetadataLine, fetchLyrics } from '@/lib/lrclib';
 import { isOfficialCoverUrl, queryItunesCover } from '@/lib/officialArtwork';
 import type { LyricsStatus } from '@/engine/hiddenWorlds';
-import { QueueManager, type QueueEntryAnalysisStatus, type QueueEntryMeta, type QueueOrigin } from '@/engine/queue';
+import { QueueManager, type AutoplayRerankResult, type QueueEntryAnalysisStatus, type QueueEntryMeta, type QueueOrigin } from '@/engine/queue';
 import { LyricsService } from '@/engine/sync';
 import type { GatekeepTrack, RepeatMode, DegradationReason, EqualizerPreset } from '@/engine/types';
 import { mapGatekeepTrackToCurrentTrack, mapCurrentTrackToGatekeepTrack } from '@/engine/adapters';
@@ -447,6 +447,7 @@ export interface PlayerState {
   playGatekeepTrack: (track: GatekeepTrack, playlistId?: string, origin?: QueueOrigin) => void;
   addToQueue: (track: GatekeepTrack | CurrentTrack, origin?: QueueOrigin) => void;
   enqueueAutoplayTail: (tracks: readonly GatekeepTrack[], seedTrack?: GatekeepTrack) => void;
+  optimizePlaylistQueueForFlow: () => AutoplayRerankResult;
   commitNextQueueTrack: (expectedRevision?: number) => boolean;
   setQueueEntryAnalysisStatus: (trackId: string, status: QueueEntryAnalysisStatus) => void;
   playNext: (track: GatekeepTrack | CurrentTrack) => void;
@@ -966,6 +967,14 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     set(syncQueueSnapshot());
   },
 
+  optimizePlaylistQueueForFlow: () => {
+    const res = queueManager.optimizePlaylistForDjFlow(queueManager.state.queueRevision);
+    if (res.applied) {
+      set(syncQueueSnapshot());
+    }
+    return res;
+  },
+
   commitNextQueueTrack: (expectedRevision) => {
     const ok = queueManager.commitNextTrack(expectedRevision);
     if (ok) set(syncQueueSnapshot());
@@ -1408,8 +1417,19 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       }
       return { isSnowVisible: next };
     }),
-  setIsFlowEnabled: (isFlowEnabled) => set({ isFlowEnabled }),
-  toggleFlow: () => set((state) => ({ isFlowEnabled: !state.isFlowEnabled })),
+  setIsFlowEnabled: (isFlowEnabled) => {
+    set({ isFlowEnabled });
+    if (isFlowEnabled && !queueManager.state.isShuffled) {
+      get().optimizePlaylistQueueForFlow();
+    }
+  },
+  toggleFlow: () => {
+    const nextEnabled = !get().isFlowEnabled;
+    set({ isFlowEnabled: nextEnabled });
+    if (nextEnabled && !queueManager.state.isShuffled) {
+      get().optimizePlaylistQueueForFlow();
+    }
+  },
   setFlowPreset: (flowPreset) => set({ flowPreset }),
   setFlowBars: (flowBars) => set({ flowBars }),
   setFlowSmartSkip: (flowSmartSkip) => set({ flowSmartSkip }),

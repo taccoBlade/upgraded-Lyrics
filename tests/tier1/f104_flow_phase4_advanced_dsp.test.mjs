@@ -79,9 +79,9 @@ function createDeckAdapter(id) {
 }
 
 suite('Tier 1 (F104): FLOW Phase 4 Advanced DSP, Strategy Curves, Limiter & Rate Slew', () => {
-  test('T1.F104.1 evaluateStrategyDspFrame drives all 11 strategies with unity edges & smooth midpoint headroom', () => {
+  test('T1.F104.1 evaluateStrategyDspFrame drives all 12 strategies with unity edges & smooth midpoint headroom', () => {
     const strategies = Object.keys(FLOW_STRATEGY_LIBRARY);
-    expect(strategies.length).toBe(11);
+    expect(strategies.length).toBe(12);
 
     for (const s of strategies) {
       const start = evaluateStrategyDspFrame(s, 0, { initialRateIncoming: 1.03, headroomDb: -1.8 });

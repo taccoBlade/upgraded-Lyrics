@@ -13,7 +13,8 @@ export type FlowStrategyId =
   | 'atmospheric_passage'
   | 'energy_reset'
   | 'half_double_time'
-  | 'percussive_handoff';
+  | 'percussive_handoff'
+  | 'echo_out';
 
 export type TransitionLifecycleState =
   | 'IDLE'

@@ -1440,6 +1440,7 @@ export function AudioController() {
           const djFrame = evaluateStrategyDspFrame(activeCf.plan.strategy, progress, {
             initialRateIncoming: activeCf.rateIncoming,
             headroomDb: activeCf.plan.headroomDb,
+            outgoingBpm: activeCf.summary.outgoingBpm,
           });
           const outgoingSlot: 'A' | 'B' = activeCf.targetSlot === 'B' ? 'A' : 'B';
           soundCore.setDeckDjState(outgoingSlot, djFrame.outgoing);
@@ -1564,7 +1565,13 @@ export function AudioController() {
             incomingDeckId,
             outgoingTrackId,
             incomingTrackId: next.id,
-            strategy: initialSummary.effectivePreset === 'filter_sweep' ? 'dissolve' : 'continuity',
+            strategy:
+              effPreset === 'auto'
+                ? ((initialSummary.strategy as TransitionPlan['strategy']) ||
+                  (initialSummary.effectivePreset === 'filter_sweep' ? 'dissolve' : 'continuity'))
+                : initialSummary.effectivePreset === 'filter_sweep'
+                  ? 'dissolve'
+                  : 'continuity',
             cueOutMs: initialSummary.cueOutMs,
             cueInMs: initialSummary.cueInMs,
             durationMs: fadeMs,
@@ -1671,6 +1678,16 @@ export function AudioController() {
                 cf.durationMs = resolveLiveCrossfadeDurationMs(trackDurMs, refined.durationMs);
                 cf.effectivePreset = refined.effectivePreset;
                 cf.summary = refined;
+                if (latestPreset === 'auto' && refined.strategy) {
+                  cf.plan = {
+                    ...cf.plan,
+                    strategy: refined.strategy as TransitionPlan['strategy'],
+                    cueOutMs: refined.cueOutMs,
+                    cueInMs: refined.cueInMs,
+                    durationMs: cf.durationMs,
+                    rateIncoming: refined.rateIncoming,
+                  };
+                }
 
                 // Elevate to full 12-candidate Phase 3 TransitionPlanner when both analyzed profiles exist in cache
                 if (latestPreset === 'auto' && latestBars === 'auto') {

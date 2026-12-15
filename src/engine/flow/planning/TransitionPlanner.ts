@@ -9,6 +9,7 @@ import {
   isTierSufficient,
   type CapabilityTierRequirement,
 } from '../strategies/StrategyLibrary';
+import { resolvePairGenreMixPolicy } from '../strategies/GenreTransitionPolicy';
 
 export const MAX_CANDIDATE_PLANS = 12;
 export const SIMULATION_SHORTLIST_COUNT = 3;
@@ -290,25 +291,34 @@ export function simulateTransitionOverlap(params: {
     bassMixSq += lowMix * lowMix;
   }
 
-  // Compute short-window (200ms) loudness excursion relative to pre/post single-track reference level
+  // Compare overlap short-window (200ms) peaks against same-scale 200ms peaks over a 2s solo bar of each track
   const winLen = Math.max(64, Math.floor(0.2 * sampleRate));
   const step = Math.max(32, Math.floor(winLen / 2));
-  const refOutSq = (() => {
-    const start = Math.max(0, outStartSample - Math.min(outStartSample, sampleRate));
-    const end = Math.min(outBuf.length, start + sampleRate);
-    if (end <= start) return 1e-6;
-    let s = 0;
-    for (let i = start; i < end; i++) s += outBuf[i] * outBuf[i];
-    return Math.max(1e-8, s / (end - start));
-  })();
-  const refInSq = (() => {
-    const start = Math.min(inBuf.length, inStartSample + overlapSamples);
-    const end = Math.min(inBuf.length, start + Math.round(incomingPcm.sampleRate));
-    if (end <= start) return refOutSq;
-    let s = 0;
-    for (let i = start; i < end; i++) s += inBuf[i] * inBuf[i];
-    return Math.max(1e-8, s / (end - start));
-  })();
+  const measureRefPeakWinSq = (buf: Float32Array, fromSample: number, spanSamples: number, fallback: number): number => {
+    const start = Math.max(0, fromSample);
+    const end = Math.min(buf.length, start + spanSamples);
+    if (end <= start) return fallback;
+    if (end - start < winLen) {
+      let s = 0;
+      for (let i = start; i < end; i++) s += buf[i] * buf[i];
+      return Math.max(1e-8, s / (end - start));
+    }
+    let peakWinSq = 1e-8;
+    for (let sIdx = start; sIdx + winLen <= end; sIdx += step) {
+      let s = 0;
+      for (let i = 0; i < winLen; i++) {
+        const v = buf[sIdx + i];
+        s += v * v;
+      }
+      const meanSq = s / winLen;
+      if (meanSq > peakWinSq) peakWinSq = meanSq;
+    }
+    return peakWinSq;
+  };
+  const barSpanOut = Math.round(2 * sampleRate);
+  const barSpanIn = Math.round(2 * incomingPcm.sampleRate);
+  const refOutSq = measureRefPeakWinSq(outBuf, outStartSample - Math.min(outStartSample, barSpanOut), barSpanOut, 1e-6);
+  const refInSq = measureRefPeakWinSq(inBuf, inStartSample + overlapSamples, barSpanIn, refOutSq);
 
   const refLufs = -0.691 + 10 * Math.log10((refOutSq + refInSq) * 0.5);
   let maxJumpLu = 0;
@@ -422,46 +432,98 @@ export function planTransition(input: PlanTransitionInput): TransitionPlanningRe
   const avgBpm = outBpm ?? inBpm ?? 116;
   const barMs = (60_000 / clamp(avgBpm, 60, 180)) * 4;
 
-  // Build structural anchor pools (capped so total candidates <= 12)
+  const { policy: genrePolicy, crossGenreJump } = resolvePairGenreMixPolicy(
+    input.outgoingTrack,
+    input.incomingTrack,
+    input.outgoingProfile,
+    input.incomingProfile
+  );
+
+  // Build structural anchor pools while preserving iconic early hooks & ending climaxes snapped to real downbeats
   const rawOutAnchors: number[] = [];
+  const lastOutVoc = input.outgoingProfile.vocalSegmentsMs[input.outgoingProfile.vocalSegmentsMs.length - 1];
+  const outTailWave = input.outgoingProfile.midWave.slice(-8);
+  const outTailAvg =
+    outTailWave.length > 0 ? outTailWave.reduce((a, b) => a + b, 0) / outTailWave.length : 0;
+  const hasEndingClimax =
+    Boolean(lastOutVoc && lastOutVoc.endMs >= outDurMs - 9_500) || outTailAvg >= 0.56;
+
   for (const pb of input.outgoingProfile.phraseBoundariesMs) {
-    if (pb >= outDurMs * 0.5 && pb <= outDurMs - 4000) rawOutAnchors.push(pb);
+    const minExitMs = hasEndingClimax ? outDurMs * 0.65 : outDurMs * 0.5;
+    if (pb >= minExitMs && pb <= outDurMs - 4000) rawOutAnchors.push(pb);
   }
-  const outroSeg = input.outgoingProfile.segments.find((s) => s.kind === 'outro' || s.kind === 'breakdown');
-  if (outroSeg) rawOutAnchors.push(outroSeg.startMs);
-  if (input.outgoingProfile.vocalSegmentsMs.length > 0) {
-    const lastVoc = input.outgoingProfile.vocalSegmentsMs[input.outgoingProfile.vocalSegmentsMs.length - 1];
-    rawOutAnchors.push(Math.min(Math.max(outDurMs * 0.5, outDurMs - 6000), lastVoc.endMs + 400));
+  if (hasEndingClimax) {
+    // Snap climax exit anchor to the latest known downbeat inside the tail when available
+    const tailDownbeats = input.outgoingProfile.downbeatTimestampsMs.filter(
+      (d) => d >= outDurMs * 0.65 && d <= outDurMs - 3_500
+    );
+    const snappedEnd = tailDownbeats.length > 0 ? tailDownbeats[tailDownbeats.length - 1] : Math.max(0, outDurMs - 4_500);
+    rawOutAnchors.push(snappedEnd);
+  } else {
+    const outroSeg = input.outgoingProfile.segments.find((s) => s.kind === 'outro' || s.kind === 'breakdown');
+    if (outroSeg) rawOutAnchors.push(outroSeg.startMs);
+    if (lastOutVoc) {
+      rawOutAnchors.push(Math.min(Math.max(outDurMs * 0.5, outDurMs - 6000), lastOutVoc.endMs + 400));
+    }
+    rawOutAnchors.push(Math.max(0, outDurMs - 8_000));
   }
-  rawOutAnchors.push(Math.max(0, outDurMs - 8_000));
   const outAnchors = dedupeSortedAnchors(rawOutAnchors, 3_000).slice(-2);
 
+  const firstInVoc = input.incomingProfile.vocalSegmentsMs[0];
+  const inHeadWave = input.incomingProfile.midWave.slice(0, 6);
+  const inHeadAvg =
+    inHeadWave.length > 0 ? inHeadWave.reduce((a, b) => a + b, 0) / inHeadWave.length : 0;
+  const hasOpeningHook =
+    Boolean(firstInVoc && firstInVoc.startMs <= genrePolicy.preserveHookIntroWindowMs) || inHeadAvg >= 0.52;
+
   const rawInAnchors: number[] = [0];
-  for (const pb of input.incomingProfile.phraseBoundariesMs) {
-    if (pb > 500 && pb <= Math.min(28_000, inDurMs * 0.25)) rawInAnchors.push(pb);
+  if (!hasOpeningHook) {
+    for (const pb of input.incomingProfile.phraseBoundariesMs) {
+      if (pb > 500 && pb <= Math.min(28_000, inDurMs * 0.25)) rawInAnchors.push(pb);
+    }
+    const dropSeg = input.incomingProfile.segments.find((s) => s.kind === 'drop' || s.kind === 'chorus');
+    if (dropSeg && dropSeg.startMs <= Math.min(36_000, inDurMs * 0.35)) rawInAnchors.push(dropSeg.startMs);
   }
-  const dropSeg = input.incomingProfile.segments.find((s) => s.kind === 'drop' || s.kind === 'chorus');
-  if (dropSeg && dropSeg.startMs <= Math.min(36_000, inDurMs * 0.35)) rawInAnchors.push(dropSeg.startMs);
   const inAnchors = dedupeSortedAnchors(rawInAnchors, 2_500).slice(0, 2);
+
+  const isHalfDoubleBpm = Boolean(
+    outBpm &&
+    inBpm &&
+    (Math.abs(outBpm * 2 - inBpm) / Math.max(1, outBpm * 2, inBpm) <= 0.09 ||
+      Math.abs(inBpm * 2 - outBpm) / Math.max(1, inBpm * 2, outBpm) <= 0.09)
+  );
+
+  const baseT2Strategies: FlowStrategyId[] = [
+    ...(isHalfDoubleBpm ? (['half_double_time'] as FlowStrategyId[]) : []),
+    ...genrePolicy.preferredStrategies,
+    'harmonic_bridge',
+    'bass_exchange',
+    'rhythm_lock',
+    'vocal_relay',
+    'echo_out',
+    'drop_handover',
+    'half_double_time',
+    'percussive_handoff',
+    'continuity',
+    'dissolve',
+    'atmospheric_passage',
+    'energy_reset',
+  ];
+  const seenStrat = new Set<FlowStrategyId>();
+  const orderedT2 = baseT2Strategies.filter((s) => {
+    if (seenStrat.has(s)) return false;
+    seenStrat.add(s);
+    return true;
+  });
 
   const strategyPriority: FlowStrategyId[] =
     capabilityTier === 'T0'
       ? ['energy_reset']
       : capabilityTier === 'T1'
-        ? ['continuity', 'percussive_handoff', 'drop_handover', 'energy_reset']
-        : [
-            'harmonic_bridge',
-            'bass_exchange',
-            'rhythm_lock',
-            'vocal_relay',
-            'drop_handover',
-            'half_double_time',
-            'percussive_handoff',
-            'continuity',
-            'dissolve',
-            'atmospheric_passage',
-            'energy_reset',
-          ];
+        ? genrePolicy.family === 'rap_hiphop' || crossGenreJump
+          ? ['drop_handover', 'percussive_handoff', 'continuity', 'energy_reset']
+          : ['continuity', 'percussive_handoff', 'drop_handover', 'energy_reset']
+        : orderedT2;
 
   const generated: EvaluatedTransitionCandidate[] = [];
   let seq = 0;
@@ -471,10 +533,10 @@ export function planTransition(input: PlanTransitionInput): TransitionPlanningRe
     const def = FLOW_STRATEGY_LIBRARY[strategy];
     if (!isTierSufficient(capabilityTier, def.minTierRequired)) continue;
 
-    // Pair strategies with up to 2 best anchor variants without exceeding MAX_CANDIDATE_PLANS
+    // Pair strategies with up to 2 best anchor variants without starving strategy diversity in 12 slots
     for (let a = 0; a < outAnchors.length && generated.length < MAX_CANDIDATE_PLANS; a++) {
-      // Only take 1 anchor pair for lower-priority fallbacks so rich strategies get anchor search
-      if (a > 0 && generated.length >= MAX_CANDIDATE_PLANS - 3) break;
+      // Reserve tail budget for remaining distinct strategies (single best anchor each)
+      if (a > 0 && generated.length >= MAX_CANDIDATE_PLANS - 5) break;
 
       const cueOutRaw = outAnchors[a];
       const cueInRaw = strategy === 'drop_handover' && inAnchors.length > 1 ? inAnchors[inAnchors.length - 1] : inAnchors[0];

@@ -21,6 +21,7 @@ import {
   createQueueEntryMeta,
   resolveEligibleAutoplaySuffixStart,
 } from '../flow/queue/QueueContract';
+import { sequencePlaylistForDjFlow } from '../flow/queue/PlaylistFlowSequencer';
 
 export type {
   AutoplayRerankResult,
@@ -288,6 +289,71 @@ export class QueueManager implements IQueueManager {
         protectedPrefixCount: res.suffixStart,
         rerankedSuffixCount: suffixCount,
       };
+    }
+
+    const nextRevision = this._state.queueRevision + 1;
+    this._state = {
+      ...this._state,
+      queue: res.nextQueue,
+      entries: res.nextEntries,
+      originalOrder: updatedOriginalOrder,
+      queueRevision: nextRevision,
+    };
+    this.emit();
+
+    return {
+      applied: true,
+      queueRevision: nextRevision,
+      protectedPrefixCount: res.suffixStart,
+      rerankedSuffixCount: suffixCount,
+    };
+  }
+
+  /**
+   * Sequences upcoming uncommitted `saved_playlist` tracks by genre, language, tempo,
+   * Camelot key, and energy continuity without adding external tracks or overriding Play Next / commitLocked items.
+   */
+  public optimizePlaylistForDjFlow(expectedRevision?: number): AutoplayRerankResult {
+    if (expectedRevision !== undefined && expectedRevision !== this._state.queueRevision) {
+      return {
+        applied: false,
+        reason: 'stale_revision',
+        queueRevision: this._state.queueRevision,
+        protectedPrefixCount: this._state.entries.length,
+        rerankedSuffixCount: 0,
+      };
+    }
+
+    const res = sequencePlaylistForDjFlow(
+      this._state.queue,
+      this._state.entries,
+      this._state.currentIndex
+    );
+    const suffixCount = res.nextQueue.length - res.suffixStart;
+
+    if (suffixCount <= 1) {
+      return {
+        applied: false,
+        reason: 'no_eligible_suffix',
+        queueRevision: this._state.queueRevision,
+        protectedPrefixCount: res.suffixStart,
+        rerankedSuffixCount: 0,
+      };
+    }
+
+    if (!res.changed) {
+      return {
+        applied: false,
+        reason: 'unchanged',
+        queueRevision: this._state.queueRevision,
+        protectedPrefixCount: res.suffixStart,
+        rerankedSuffixCount: suffixCount,
+      };
+    }
+
+    const updatedOriginalOrder = !this._state.isShuffled ? [...res.nextQueue] : this._state.originalOrder;
+    if (!this._state.isShuffled) {
+      this._originalEntries = [...res.nextEntries];
     }
 
     const nextRevision = this._state.queueRevision + 1;

@@ -53,6 +53,11 @@ export class SoundCore implements ISoundCore {
   private deckFilterB: BiquadFilterNode | null = null;
   private deckLowpassA: BiquadFilterNode | null = null;
   private deckLowpassB: BiquadFilterNode | null = null;
+  private deckEchoSendA: GainNode | null = null;
+  private deckEchoSendB: GainNode | null = null;
+  private echoDelayNode: DelayNode | null = null;
+  private echoLpFilter: BiquadFilterNode | null = null;
+  private echoFeedbackGain: GainNode | null = null;
   private preampGainNode: GainNode | null = null;
   private eqFilters: BiquadFilterNode[] = [];
   private analyserNode: AnalyserNode | null = null;
@@ -140,6 +145,9 @@ export class SoundCore implements ISoundCore {
       midGainDb?: number;
       highpassHz?: number;
       lowpassHz?: number;
+      echoSend?: number;
+      echoDelaySec?: number;
+      echoFeedback?: number;
     }
   ): void {
     const safeGain = Number.isFinite(state.gain) ? Math.max(0, Math.min(1, state.gain)) : 1;
@@ -159,6 +167,19 @@ export class SoundCore implements ISoundCore {
       typeof state.lowpassHz === 'number' && Number.isFinite(state.lowpassHz)
         ? Math.max(250, Math.min(22_000, state.lowpassHz))
         : 22_000;
+    const safeEchoSend =
+      typeof state.echoSend === 'number' && Number.isFinite(state.echoSend)
+        ? Math.max(0, Math.min(0.65, state.echoSend))
+        : 0;
+    const safeEchoDelay =
+      typeof state.echoDelaySec === 'number' && Number.isFinite(state.echoDelaySec)
+        ? Math.max(0.08, Math.min(1.4, state.echoDelaySec))
+        : 0.375;
+    // Clamp feedback strictly <= 0.50 so delayed tails always converge smoothly without feedback runaway
+    const safeEchoFeedback =
+      typeof state.echoFeedback === 'number' && Number.isFinite(state.echoFeedback)
+        ? Math.max(0, Math.min(0.50, state.echoFeedback))
+        : 0.40;
 
     this.ensureDeckDjFilters(slot);
     const gainNode = slot === 'A' ? this.deckGainA : this.deckGainB;
@@ -166,12 +187,18 @@ export class SoundCore implements ISoundCore {
     const midNode = slot === 'A' ? this.deckMidA : this.deckMidB;
     const filterNode = slot === 'A' ? this.deckFilterA : this.deckFilterB;
     const lowpassNode = slot === 'A' ? this.deckLowpassA : this.deckLowpassB;
+    const echoSendNode = slot === 'A' ? this.deckEchoSendA : this.deckEchoSendB;
 
     this.setAudioParamSmooth(gainNode?.gain, safeGain);
     this.setAudioParamSmooth(bassNode?.gain, safeBass);
     this.setAudioParamSmooth(midNode?.gain, safeMid);
     this.setAudioParamSmooth(filterNode?.frequency, safeHpf);
     this.setAudioParamSmooth(lowpassNode?.frequency, safeLpf);
+    this.setAudioParamSmooth(echoSendNode?.gain, safeEchoSend);
+    if (safeEchoSend > 0.001) {
+      this.setAudioParamSmooth(this.echoDelayNode?.delayTime, safeEchoDelay);
+      this.setAudioParamSmooth(this.echoFeedbackGain?.gain, safeEchoFeedback);
+    }
   }
 
   private ensureDeckDjFilters(slot: 'A' | 'B'): void {
@@ -222,6 +249,37 @@ export class SoundCore implements ISoundCore {
       this.deckFilterB = hpf;
       this.deckLowpassB = lpf;
     }
+
+    if (typeof ctx.createDelay === 'function') {
+      if (!this.echoDelayNode) {
+        const delay = ctx.createDelay(1.5);
+        delay.delayTime.value = 0.375;
+
+        const echoLp = ctx.createBiquadFilter();
+        echoLp.type = 'lowpass';
+        echoLp.frequency.value = 1850;
+        echoLp.Q.value = 0.707;
+
+        const fb = ctx.createGain();
+        fb.gain.value = 0;
+
+        delay.connect(echoLp);
+        echoLp.connect(fb);
+        fb.connect(delay);
+        echoLp.connect(preamp);
+
+        this.echoDelayNode = delay;
+        this.echoLpFilter = echoLp;
+        this.echoFeedbackGain = fb;
+      }
+
+      const send = ctx.createGain();
+      send.gain.value = 0;
+      lpf.connect(send);
+      send.connect(this.echoDelayNode);
+      if (slot === 'A') this.deckEchoSendA = send;
+      else this.deckEchoSendB = send;
+    }
   }
 
   public resetDeckDjFilters(options?: { preservePlaybackRate?: boolean }): void {
@@ -233,6 +291,9 @@ export class SoundCore implements ISoundCore {
     this.setAudioParamSmooth(this.deckFilterB?.frequency, 20);
     this.setAudioParamSmooth(this.deckLowpassA?.frequency, 22_000);
     this.setAudioParamSmooth(this.deckLowpassB?.frequency, 22_000);
+    this.setAudioParamSmooth(this.deckEchoSendA?.gain, 0);
+    this.setAudioParamSmooth(this.deckEchoSendB?.gain, 0);
+    this.setAudioParamSmooth(this.echoFeedbackGain?.gain, 0);
     if (this.deckBassA) this.deckBassA.gain.value = 0;
     if (this.deckBassB) this.deckBassB.gain.value = 0;
     if (this.deckMidA) this.deckMidA.gain.value = 0;
@@ -241,6 +302,9 @@ export class SoundCore implements ISoundCore {
     if (this.deckFilterB) this.deckFilterB.frequency.value = 20;
     if (this.deckLowpassA) this.deckLowpassA.frequency.value = 22_000;
     if (this.deckLowpassB) this.deckLowpassB.frequency.value = 22_000;
+    if (this.deckEchoSendA) this.deckEchoSendA.gain.value = 0;
+    if (this.deckEchoSendB) this.deckEchoSendB.gain.value = 0;
+    if (this.echoFeedbackGain) this.echoFeedbackGain.gain.value = 0;
     if (!options?.preservePlaybackRate) {
       if (this.dspAudio) this.dspAudio.playbackRate = 1;
       if (this.deck2Audio) this.deck2Audio.playbackRate = 1;
@@ -954,6 +1018,11 @@ export class SoundCore implements ISoundCore {
       this.deckFilterB,
       this.deckLowpassA,
       this.deckLowpassB,
+      this.deckEchoSendA,
+      this.deckEchoSendB,
+      this.echoDelayNode,
+      this.echoLpFilter,
+      this.echoFeedbackGain,
       this.deckGainA,
       this.deckGainB,
     ]) {
@@ -969,6 +1038,11 @@ export class SoundCore implements ISoundCore {
     this.deckFilterB = null;
     this.deckLowpassA = null;
     this.deckLowpassB = null;
+    this.deckEchoSendA = null;
+    this.deckEchoSendB = null;
+    this.echoDelayNode = null;
+    this.echoLpFilter = null;
+    this.echoFeedbackGain = null;
     this.deckGainA = null;
     this.deckGainB = null;
 

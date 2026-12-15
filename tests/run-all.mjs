@@ -82,7 +82,8 @@ async function loadSuites() {
       import('./tier1/f102_flow_phase2_queue_context_scheduler.test.mjs'),
       import('./tier1/f103_flow_phase3_analysis_cache_planner.test.mjs'),
       import('./tier1/f104_flow_phase4_advanced_dsp.test.mjs'),
-      import('./tier1/f105_flow_phase5_reliability_lyrics_lab_security.test.mjs')
+      import('./tier1/f105_flow_phase5_reliability_lyrics_lab_security.test.mjs'),
+      import('./tier1/f106_flow_dj_genre_echo_set_ordering.test.mjs')
     );
   }
 

@@ -12,6 +12,9 @@ export interface DeckDspFrame {
   readonly midGainDb: number;
   readonly highpassHz: number;
   readonly lowpassHz: number;
+  readonly echoSend?: number;
+  readonly echoDelaySec?: number;
+  readonly echoFeedback?: number;
 }
 
 export interface StrategyDspEvaluation {
@@ -27,6 +30,7 @@ export interface StrategyDspEvaluation {
 export interface StrategyDspOptions {
   readonly initialRateIncoming?: number;
   readonly headroomDb?: number;
+  readonly outgoingBpm?: number;
 }
 
 function lerp(a: number, b: number, t: number): number {
@@ -61,6 +65,9 @@ export function evaluateStrategyDspFrame(
   const headroomDbApplied = Number((headroomDb * Math.sin(Math.PI * t)).toFixed(3));
   const headroomScale = dbToLinear(headroomDbApplied);
   const rateIncoming = computeSlewedTransitionRate(options.initialRateIncoming ?? 1, t);
+  const safeBpm = Math.max(60, Math.min(180, options.outgoingBpm ?? 116));
+  // 3/4-beat sync creates crisp open-format DJ echo-out trails across rap, pop & ballads
+  const echoDelaySec = Number(Math.max(0.14, Math.min(0.85, (60 / safeBpm) * 0.75)).toFixed(4));
 
   let outGain = eq.outgoingGain;
   let inGain = eq.incomingGain;
@@ -72,6 +79,8 @@ export function evaluateStrategyDspFrame(
   let inHpf = 20;
   let outLpf = 22_000;
   let inLpf = 22_000;
+  let outEchoSend = 0;
+  let outEchoFeedback = 0.42;
 
   switch (strategy) {
     case 'energy_reset': {
@@ -93,11 +102,24 @@ export function evaluateStrategyDspFrame(
     }
 
     case 'percussive_handoff': {
-      // Punchy front-loaded attack with short low-shelf tuck
+      // Punchy front-loaded attack with short low-shelf tuck + subtle tail echo
       inGain = Math.pow(t, 0.72);
       outGain = Math.sqrt(Math.max(0, 1 - inGain * inGain));
       outBass = -14 * Math.max(0, (t - 0.25) / 0.75);
       inBass = -10 * Math.max(0, 1 - t / 0.3);
+      outEchoSend = t >= 0.25 && t <= 0.75 ? 0.24 * Math.sin(((t - 0.25) / 0.5) * Math.PI) : 0;
+      break;
+    }
+
+    case 'echo_out': {
+      // Pro open-format Echo-Out: warm outgoing delay throws across phrase cut while Track B drops cleanly on Beat 1
+      outGain = t < 0.38 ? 1 - t * 0.25 : t < 0.68 ? 0.905 * (1 - (t - 0.38) / 0.3) : 0;
+      inGain = t < 0.36 ? 0.14 * (t / 0.36) : Math.min(1, 0.14 + Math.pow((t - 0.36) / 0.36, 0.75) * 0.86);
+      outHpf = Math.round(20 + clampUnit(t * 1.4) * 280);
+      outBass = -16 * clampUnit((t - 0.25) * 2.2);
+      inBass = -12 * Math.max(0, 1 - (t - 0.36) / 0.22);
+      outEchoSend = t < 0.52 ? (t / 0.52) * 0.56 : Math.max(0, 0.56 * (1 - (t - 0.52) / 0.32));
+      outEchoFeedback = 0.44;
       break;
     }
 
@@ -132,7 +154,7 @@ export function evaluateStrategyDspFrame(
     }
 
     case 'drop_handover': {
-      // Outgoing high-pass riser tension sweep to 72%, followed by snappy incoming impact
+      // Outgoing high-pass riser tension sweep to 72% with light echo throw, followed by snappy incoming impact
       if (t < 0.72) {
         const u = t / 0.72;
         outHpf = Math.round(20 + Math.pow(u, 1.8) * 380);
@@ -140,6 +162,7 @@ export function evaluateStrategyDspFrame(
         inGain = Math.sin((u * Math.PI) / 4) * 0.45;
         inBass = -14;
         inHpf = 220;
+        outEchoSend = u > 0.35 ? ((u - 0.35) / 0.65) * 0.38 : 0;
       } else {
         const u = (t - 0.72) / 0.28;
         outHpf = 400 + u * 500;
@@ -147,6 +170,7 @@ export function evaluateStrategyDspFrame(
         inGain = lerp(0.45, 1, Math.min(1, u * 1.5));
         inBass = lerp(-10, 0, Math.min(1, u * 2.2));
         inHpf = lerp(160, 20, Math.min(1, u * 2.2));
+        outEchoSend = Math.max(0, 0.38 * (1 - u * 1.6));
       }
       break;
     }
@@ -161,6 +185,8 @@ export function evaluateStrategyDspFrame(
       inLpf = Math.round(lerp(strategy === 'atmospheric_passage' ? 1800 : 3200, 22_000, clampUnit(t * 1.35)));
       inHpf = Math.round(lerp(180, 20, clampUnit(t * 1.5)));
       inBass = -8 * (1 - clampUnit(t * 1.4));
+      outEchoSend = strategy === 'atmospheric_passage' ? 0.32 * Math.sin(Math.PI * t) : 0.16 * Math.sin(Math.PI * t);
+      outEchoFeedback = 0.38;
       break;
     }
   }
@@ -174,6 +200,9 @@ export function evaluateStrategyDspFrame(
       midGainDb: Number(outMid.toFixed(2)),
       highpassHz: Math.round(outHpf),
       lowpassHz: Math.round(outLpf),
+      echoSend: Number(clampUnit(outEchoSend).toFixed(4)),
+      echoDelaySec,
+      echoFeedback: outEchoFeedback,
     },
     incoming: {
       gain: Number((clampUnit(inGain) * headroomScale).toFixed(5)),
@@ -181,6 +210,9 @@ export function evaluateStrategyDspFrame(
       midGainDb: Number(inMid.toFixed(2)),
       highpassHz: Math.round(inHpf),
       lowpassHz: Math.round(inLpf),
+      echoSend: 0,
+      echoDelaySec,
+      echoFeedback: 0,
     },
     rateIncoming,
     headroomScale: Number(headroomScale.toFixed(5)),

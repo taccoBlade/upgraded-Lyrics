@@ -149,6 +149,9 @@ export const SearchDiscoveryDrawer = memo(function SearchDiscoveryDrawer({ isOpe
     for (let i = 1; i < items.length; i++) {
       player.addToQueue(items[i], 'saved_playlist');
     }
+    if (player.isFlowEnabled) {
+      player.optimizePlaylistQueueForFlow();
+    }
     onClose();
   }, [onClose]);
 
