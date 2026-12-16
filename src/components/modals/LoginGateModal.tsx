@@ -148,14 +148,13 @@ export function LoginGateModal() {
   const preferredPlaybackSource = usePlayerStore((s) => s.preferredPlaybackSource);
   const setPreferredPlaybackSource = usePlayerStore((s) => s.setPreferredPlaybackSource);
   const creative = useCreative(state => !!user && state.owner === user.id);
+  const canUseWallpaper = Boolean(user || !accountsEnabled);
   const lite = useLiteMode();
   const isSnowVisible = usePlayerStore((s) => s.isSnowVisible);
   const toggleSnow = usePlayerStore((s) => s.toggleSnow);
 
   const syncOffsetMs = usePlayerStore((s) => s.syncOffsetMs);
   const setSyncOffsetMs = usePlayerStore((s) => s.setSyncOffsetMs);
-  const isFlowEnabled = usePlayerStore((s) => s.isFlowEnabled);
-  const setIsFlowEnabled = usePlayerStore((s) => s.setIsFlowEnabled);
   const flowPreset = usePlayerStore((s) => s.flowPreset);
   const setFlowPreset = usePlayerStore((s) => s.setFlowPreset);
   const flowBars = usePlayerStore((s) => s.flowBars);
@@ -228,7 +227,6 @@ export function LoginGateModal() {
         const cfg = json?.config;
         if (!cfg || cancelled) return;
         setSyncOffsetMs(cfg.syncOffsetMs);
-        setIsFlowEnabled(cfg.flowEnabled);
         setFlowPreset(cfg.flowPreset);
         setFlowBars(cfg.flowBars);
         setFlowSmartSkip(cfg.flowSmartSkip);
@@ -239,21 +237,20 @@ export function LoginGateModal() {
     return () => {
       cancelled = true;
     };
-  }, [hasOwnerStudio, setFlowBars, setIsFlowEnabled, setFlowPreset, setFlowSmartSkip, setSyncOffsetMs]);
+  }, [hasOwnerStudio, setFlowBars, setFlowPreset, setFlowSmartSkip, setSyncOffsetMs]);
 
   async function persistStudioPatch(patch: Partial<OwnerStudioConfig>) {
     if (!hasOwnerStudio) return;
     const state = usePlayerStore.getState();
     const nextConfig: OwnerStudioConfig = {
       syncOffsetMs: patch.syncOffsetMs ?? state.syncOffsetMs,
-      flowEnabled: patch.flowEnabled ?? state.isFlowEnabled,
+      flowEnabled: true,
       flowPreset: patch.flowPreset ?? state.flowPreset,
       flowBars: patch.flowBars ?? state.flowBars,
       flowSmartSkip: patch.flowSmartSkip ?? state.flowSmartSkip,
     };
 
     if (patch.syncOffsetMs !== undefined) setSyncOffsetMs(patch.syncOffsetMs);
-    if (patch.flowEnabled !== undefined) setIsFlowEnabled(patch.flowEnabled);
     if (patch.flowPreset !== undefined) setFlowPreset(patch.flowPreset);
     if (patch.flowBars !== undefined) setFlowBars(patch.flowBars);
     if (patch.flowSmartSkip !== undefined) setFlowSmartSkip(patch.flowSmartSkip);
@@ -586,21 +583,29 @@ export function LoginGateModal() {
                       </button>
                     )}
 
-                    {creative && matchesFilter('gatekeep cinema video capture lock screen wallpaper') && (
-                      <>
-                        {(['cinema', 'wallpaper'] as const).map(panel => (
-                          <button key={panel} type="button" className={styles.listRow} onClick={() => {
-                            setOpen(false);
-                            useCreative.setState({ panel });
-                          }}>
-                            <span className={styles.rowLeft}>
-                              <span className={styles.rowIcon}>{panel === 'cinema' ? <Clapperboard size={17} /> : <Wallpaper size={17} />}</span>
-                              <span className={styles.rowTitle}>{panel === 'cinema' ? 'Gatekeep Cinema' : 'Living Lock Screen'}</span>
-                            </span>
-                            <ChevronRight size={15} />
-                          </button>
-                        ))}
-                      </>
+                    {creative && matchesFilter('gatekeep cinema video capture') && (
+                      <button type="button" className={styles.listRow} onClick={() => {
+                        setOpen(false);
+                        useCreative.setState({ panel: 'cinema' });
+                      }}>
+                        <span className={styles.rowLeft}>
+                          <span className={styles.rowIcon}><Clapperboard size={17} /></span>
+                          <span className={styles.rowTitle}>Gatekeep Cinema</span>
+                        </span>
+                        <ChevronRight size={15} />
+                      </button>
+                    )}
+                    {canUseWallpaper && matchesFilter('living lock screen wallpaper home beat lyrics') && (
+                      <button type="button" className={styles.listRow} onClick={() => {
+                        setOpen(false);
+                        useCreative.setState({ panel: 'wallpaper' });
+                      }}>
+                        <span className={styles.rowLeft}>
+                          <span className={styles.rowIcon}><Wallpaper size={17} /></span>
+                          <span className={styles.rowTitle}>Living Lock Screen</span>
+                        </span>
+                        <ChevronRight size={15} />
+                      </button>
                     )}
                     {matchesFilter('lite mode motion graphics') && (
                       <button type="button" className={styles.actionRow} aria-pressed={lite}
@@ -1188,23 +1193,8 @@ export function LoginGateModal() {
                 </div>
               </div>
 
-              <span className={styles.groupLabel}>AUTONOMOUS DJ FLOW ENGINE</span>
+              <span className={styles.groupLabel}>DJ FLOW · ALWAYS ON</span>
               <div className={styles.cardGroup}>
-                <button
-                  type="button"
-                  className={styles.actionRow}
-                  aria-pressed={isFlowEnabled}
-                  onClick={() => void persistStudioPatch({ flowEnabled: !isFlowEnabled })}
-                >
-                  <span className={styles.rowTextWrap}>
-                    <span className={styles.rowTitle}>Autonomous FLOW mixing</span>
-                    <span className={styles.actionMeta}>Automated DJ transitions across GATEKEEP playback</span>
-                  </span>
-                  <span className={`${styles.pillToggle} ${isFlowEnabled ? styles.pillToggleOn : ''}`} aria-hidden="true">
-                    <span className={styles.pillKnob} />
-                  </span>
-                </button>
-
                 <div className={styles.fieldCard}>
                   <span className={styles.fieldLabel}>Owner transition curve override</span>
                   <div className={styles.studioPresetRow}>

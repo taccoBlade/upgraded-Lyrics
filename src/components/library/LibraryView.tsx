@@ -176,7 +176,7 @@ export function LibraryView() {
     for (let i = 1; i < toPlay.length; i++) {
       addToQueue(toPlay[i], playlistId || toPlay.length > 1 ? 'saved_playlist' : 'user_queue');
     }
-    if (!shuffle && usePlayerStore.getState().isFlowEnabled) {
+    if (!shuffle) {
       usePlayerStore.getState().optimizePlaylistQueueForFlow();
     }
   };

@@ -245,7 +245,9 @@ suite('Tier 1 - F99: YouTube Lyric Alignment, Artist Dock Label & Permanent OLED
     expect(pageSrc).toContain('<YouTubeMusicPlayer videoId={videoId} />');
     expect(pageSrc.includes('<YouTubeMusicPlayer key={videoId}')).toBe(false);
     expect(ytPlayerSrc).toContain('computeSmartDjTransition');
-    expect(ytPlayerSrc).toContain('evaluateDjAutomation');
+    expect(ytPlayerSrc).toContain('evaluateStrategyDspFrame(cf.plan.strategy');
+    expect(ytPlayerSrc).toContain('applyDeckMixFrame(cf.outgoingSlot, djFrame.outgoing)');
+    expect(ytPlayerSrc).toContain('applyDeckMixFrame(cf.incomingSlot, djFrame.incoming)');
     expect(ytPlayerSrc).toContain('getSharedSoundCore');
   });
 });

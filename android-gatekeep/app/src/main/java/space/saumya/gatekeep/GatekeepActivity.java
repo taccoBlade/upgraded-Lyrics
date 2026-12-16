@@ -51,7 +51,7 @@ public final class GatekeepActivity extends Activity {
                     long position = intent.getLongExtra("position", -1);
                     if (position >= 0) player.evaluateJavascript(
                             "window.dispatchEvent(new CustomEvent('gatekeep-android-seek',{detail:" + position + "}))", null);
-                } else if (action != null && action.matches("play|pause|next|previous")) {
+                } else if (action != null && action.matches("play|pause|next|previous|favorite")) {
                     player.evaluateJavascript("window.dispatchEvent(new Event('gatekeep-android-" + action + "'))", null);
                 }
             }
@@ -212,6 +212,7 @@ public final class GatekeepActivity extends Activity {
                 stopService(service);
                 return;
             }
+            service.putExtra("active", state.optBoolean("active", true));
             service.putExtra("playing", playing);
             service.putExtra("position", state.optLong("position", 0));
             service.putExtra("duration", state.optLong("duration", 0));
@@ -219,6 +220,7 @@ public final class GatekeepActivity extends Activity {
             service.putExtra("artist", state.optString("artist"));
             service.putExtra("cover", state.optString("cover"));
             service.putExtra("video", state.optString("video"));
+            service.putExtra("seqTimeMs", android.os.SystemClock.elapsedRealtime());
             if (PlaybackService.running) startService(service);
             else startForegroundService(service);
         } catch (JSONException | IllegalStateException ignored) {
@@ -343,6 +345,12 @@ public final class GatekeepActivity extends Activity {
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (request == CreativeBridge.SAVE) creative.saved(result, data);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        creative.onPermissionResult(requestCode, grantResults);
     }
 
     @Override

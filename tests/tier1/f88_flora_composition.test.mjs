@@ -17,6 +17,7 @@ import {
   FLORA_LEAF_SPRITES,
   FLORA_ROSE_SPRITES,
   FLORA_THORNY_STEMS,
+  floraSpriteBox,
   pickFloraLeafSprite,
   pickFloraRoseSprite,
 } from '@/components/visualizer/themes/floraAssets';
@@ -135,6 +136,47 @@ suite('Tier 1 (F88): Flora Composition Controller', () => {
       99
     );
     expect(mobileVines.length).toBeLessThan(desktopVines.length);
+  });
+
+  test('HUD vines stay on existing controls and each rose opens at the exact tip after growth', () => {
+    expect(buildSvgTakeoverScene(1366, 768, {}, 3).length).toBe(0);
+    for (const width of [320, 390, 768, 824, 840, 1366]) {
+      const w = Math.min(width - 24, 640);
+      const left = (width - w) / 2;
+      const dock = { left, right: left + w, top: 600, bottom: 686, width: w, height: 86 };
+      const vines = buildSvgTakeoverScene(width, 720, { dock }, 3);
+      expect(vines.length).toBeGreaterThan(0);
+      for (const v of vines) {
+        const [x, y, , , , , endX, endY] = v.d.match(/-?[\d.]+/g).map(Number);
+        expect(v.root[0]).toBe(x);
+        expect(v.root[1]).toBe(y);
+        expect(x >= dock.left && x <= dock.right && y >= dock.top && y <= dock.bottom).toBe(true);
+        expect(v.rose.x).toBe(endX);
+        expect(v.rose.y).toBe(endY);
+        expect(v.rose.delayMs).toBe(v.delayMs + v.durMs);
+        expect(endX - v.rose.radius >= 0 && endX + v.rose.radius <= width).toBe(true);
+        expect(endY + v.rose.radius < dock.top || endX + v.rose.radius < dock.left || endX - v.rose.radius > dock.right).toBe(true);
+      }
+    }
+  });
+
+  test('vines leave room for the expanded Account button and Up Next card', () => {
+    const topPill = { left: 149, top: 12, right: 491, bottom: 54, width: 342, height: 42 };
+    expect(buildSvgTakeoverScene(640, 780, { topPill }, 3).length).toBe(0);
+    const dock = { left: 192, right: 832, top: 668, bottom: 736, width: 640, height: 68 };
+    const sprig = buildSvgTakeoverScene(1024, 760, { dock }, 3).find(v => v.id === 'dock-sprig');
+    expect(sprig.rose.x + sprig.rose.radius < dock.right).toBe(true);
+  });
+
+  test('engraved buds, flowers and leaves stay attached at every scale', () => {
+    for (const sprite of [...Object.values(FLORA_ROSE_SPRITES).flat(), ...FLORA_LEAF_SPRITES]) {
+      for (const size of [4, 18, 32, 55]) {
+        const box = floraSpriteBox(sprite, size);
+        expect(box.x + sprite.anchorX * box.width).toBe(0);
+        expect(box.y + sprite.anchorY * box.height).toBe(0);
+        expect(Math.abs(Math.max(box.width, box.height) - size) < 0.01).toBe(true);
+      }
+    }
   });
 
   test('separated botanical WebP assets and SOURCES.json provenance exist on disk', () => {

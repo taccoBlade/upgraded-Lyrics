@@ -45,7 +45,7 @@ suite('Tier 1 (F97): UI Refinement, Zero-Control DJ Engine, Adaptive HUD & Owner
       flowSmartSkip: false,
     });
     expect(clean.syncOffsetMs).toBe(330);
-    expect(clean.flowEnabled).toBe(false);
+    expect(clean.flowEnabled).toBe(true);
     expect(clean.flowPreset).toBe('cut_in_fade_out');
     expect(clean.flowBars).toBe(8);
     expect(clean.flowSmartSkip).toBe(false);

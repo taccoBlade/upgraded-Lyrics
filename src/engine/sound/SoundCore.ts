@@ -58,6 +58,7 @@ export class SoundCore implements ISoundCore {
   private echoDelayNode: DelayNode | null = null;
   private echoLpFilter: BiquadFilterNode | null = null;
   private echoFeedbackGain: GainNode | null = null;
+  private echoReturn: GainNode | null = null;
   private preampGainNode: GainNode | null = null;
   private eqFilters: BiquadFilterNode[] = [];
   private analyserNode: AnalyserNode | null = null;
@@ -197,6 +198,7 @@ export class SoundCore implements ISoundCore {
     this.setAudioParamSmooth(lowpassNode?.frequency, safeLpf);
     this.setAudioParamSmooth(echoSendNode?.gain, safeEchoSend);
     if (safeEchoSend > 0.001) {
+      this.setAudioParamSmooth(this.echoReturn?.gain, 1);
       this.setAudioParamSmooth(this.echoDelayNode?.delayTime, safeEchoDelay);
       this.setAudioParamSmooth(this.echoFeedbackGain?.gain, safeEchoFeedback);
     }
@@ -267,7 +269,11 @@ export class SoundCore implements ISoundCore {
         delay.connect(echoLp);
         echoLp.connect(fb);
         fb.connect(delay);
-        echoLp.connect(preamp);
+        const wet = ctx.createGain();
+        wet.gain.value = 0;
+        echoLp.connect(wet);
+        wet.connect(preamp);
+        this.echoReturn = wet;
 
         this.echoDelayNode = delay;
         this.echoLpFilter = echoLp;
@@ -284,6 +290,11 @@ export class SoundCore implements ISoundCore {
   }
 
   public resetDeckDjFilters(options?: { preservePlaybackRate?: boolean }): void {
+    // Stopping the send alone leaves up to one delay buffer audible after a call or pause.
+    if (this.echoReturn) {
+      this.echoReturn.gain.cancelScheduledValues?.(this.audioCtx?.currentTime ?? 0);
+      this.echoReturn.gain.value = 0;
+    }
     this.setAudioParamSmooth(this.deckBassA?.gain, 0);
     this.setAudioParamSmooth(this.deckBassB?.gain, 0);
     this.setAudioParamSmooth(this.deckMidA?.gain, 0);
@@ -564,22 +575,13 @@ export class SoundCore implements ISoundCore {
       void ctx.resume().catch(() => {});
     }
 
-    // Auto-resume AudioContext on suspension or browser interruption (e.g. alt-tab)
-    if (this.audioCtx) {
-      this.audioCtx.onstatechange = () => {
-        if (this.audioCtx && (this.audioCtx.state === 'suspended' || this.audioCtx.state === 'interrupted')) {
-          void this.audioCtx.resume().catch(() => {});
-        }
-      };
-    }
-
-    if (typeof document !== 'undefined') {
-      document.addEventListener('visibilitychange', () => {
-        if (!document.hidden && this.audioCtx && this.audioCtx.state === 'suspended') {
-          void this.audioCtx.resume().catch(() => {});
-        }
-      });
-    }
+    // An OS interruption (for example a phone call) is a transport pause.
+    // A plain suspension can still be recovered on explicit play.
+    ctx.onstatechange = () => {
+      if (ctx.state === 'interrupted' && this.audioCtx === ctx && typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('gatekeep-audio-interrupted'));
+      }
+    };
 
     this.isInitialized = true;
   }
@@ -1039,6 +1041,7 @@ export class SoundCore implements ISoundCore {
       this.echoDelayNode,
       this.echoLpFilter,
       this.echoFeedbackGain,
+      this.echoReturn,
       this.deckGainA,
       this.deckGainB,
     ]) {
@@ -1059,6 +1062,7 @@ export class SoundCore implements ISoundCore {
     this.echoDelayNode = null;
     this.echoLpFilter = null;
     this.echoFeedbackGain = null;
+    this.echoReturn = null;
     this.deckGainA = null;
     this.deckGainB = null;
 
@@ -1101,6 +1105,7 @@ export class SoundCore implements ISoundCore {
     }
     const cachedEntry = this.dspAudio ? mediaElementSourceCache.get(this.dspAudio) : undefined;
     const isCachedContext = Boolean(cachedEntry && cachedEntry.ctx === this.audioCtx);
+    if (this.audioCtx) this.audioCtx.onstatechange = null;
     if (this.audioCtx && this.audioCtx.state !== 'closed') {
       if (isCachedContext) {
         // W3C single-attachment: suspend instead of closing so cached { ctx, source } stays reusable across StrictMode remounts

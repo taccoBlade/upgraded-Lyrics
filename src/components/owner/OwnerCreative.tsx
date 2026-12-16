@@ -2,51 +2,85 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Download, Share2, X } from 'lucide-react';
+import { accountsEnabled } from '@/lib/account/client';
 import { useIdentity } from '@/lib/account/session';
 import { OWNER_EMAIL } from '@/lib/account/ownerAuth';
-import { useLiteMode } from '@/lib/lightGraphics';
-import { youtubeVideoId } from '@/lib/youtubeMusic';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { computeLineWordTimings } from '@/lib/wordSyncEngine';
 import { getLyricAnalyser } from '@/lib/audioAnalysis';
+import { youtubeVideoId } from '@/lib/youtubeMusic';
 import { checkCreative, creativeToken, nativeCreative, postNative, useCreative } from './creativeAccess';
 import styles from './OwnerCreative.module.css';
 
 function close() { useCreative.setState({ panel: null }); }
 
+type DoubleTapAction = 'play_pause' | 'next' | 'off';
+
 export function OwnerCreative() {
   const user = useIdentity(s => s.user);
   const ready = useIdentity(s => s.ready);
   const id = user?.email?.trim().toLowerCase() === OWNER_EMAIL ? user.id : null;
+  const isSignedIn = Boolean(user);
+  const canUseWallpaper = Boolean(isSignedIn || !accountsEnabled);
   const { owner, panel } = useCreative();
   const [native, setNative] = useState(false);
   const [message, setMessage] = useState('');
+  const [doubleTapAction, setDoubleTapAction] = useState<DoubleTapAction>('play_pause');
+  const [proFft, setProFft] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
-  const lite = useLiteMode();
   const track = usePlayerStore(s => s.currentTrack);
-  const playing = usePlayerStore(s => s.isPlaying);
 
+  // Listen to Android native bridge replies for both Cinema authorization and Wallpaper prefs.
   useEffect(() => {
     if (!ready) return;
     const bridge = nativeCreative();
-    function lock() {
-      useCreative.setState({ owner: null, panel: null });
+    if (!bridge) return;
+    bridge.onmessage = event => {
+      const payload = typeof event.data === 'string' ? event.data : '';
+      if (payload === 'verified') {
+        if (id && useCreative.getState().owner === id) setNative(true);
+      } else if (payload === 'locked') {
+        setNative(false);
+      } else if (payload === 'fft:enabled') {
+        setProFft(true);
+        setMessage('Live Sub-Bass FFT enabled.');
+      } else if (payload === 'fft:disabled') {
+        setProFft(false);
+        setMessage('');
+      } else if (payload === 'fft:denied') {
+        setProFft(false);
+        setMessage('Microphone permission denied — using Beat-Grid sync.');
+      } else if (payload.startsWith('prefs:')) {
+        const [, tap, fft] = payload.split(':');
+        if (tap === 'play_pause' || tap === 'next' || tap === 'off') {
+          setDoubleTapAction(tap);
+        }
+        setProFft(fft === '1');
+      } else if (payload) {
+        setMessage(payload);
+      }
+    };
+    return () => {
+      if (bridge) bridge.onmessage = null;
+    };
+  }, [id, ready]);
+
+  // Primary owner verification strictly for Gatekeep Cinema.
+  useEffect(() => {
+    if (!ready) return;
+    const bridge = nativeCreative();
+    function lockCinema() {
+      const currPanel = useCreative.getState().panel;
+      useCreative.setState({ owner: null, panel: currPanel === 'cinema' ? null : currPanel });
       setNative(false);
-      setMessage('');
     }
     if (!id) {
-      lock();
-      postNative('logout');
+      lockCinema();
+      postNative(!isSignedIn && accountsEnabled ? 'logout' : 'lock');
       return;
     }
     const controller = new AbortController();
     const { signal } = controller;
-    if (bridge) bridge.onmessage = event => {
-      if (signal.aborted || useCreative.getState().owner !== id) return;
-      if (event.data === 'verified') setNative(true);
-      else if (event.data === 'locked') setNative(false);
-      else setMessage(event.data);
-    };
     let pending = false;
     let expiry: ReturnType<typeof setTimeout>;
     async function verify() {
@@ -57,11 +91,11 @@ export function OwnerCreative() {
         const token = bridge && await creativeToken(id);
         if (signal.aborted) return;
         clearTimeout(expiry);
-        expiry = setTimeout(() => { lock(); postNative('lock'); }, 180_000);
+        expiry = setTimeout(() => { lockCinema(); postNative('lock'); }, 180_000);
         useCreative.setState({ owner: id });
         if (token) postNative('authorize', { token });
       } catch {
-        if (!signal.aborted) { lock(); postNative('lock'); }
+        if (!signal.aborted) { lockCinema(); postNative('lock'); }
       } finally { pending = false; }
     }
     const resume = () => { if (!document.hidden) void verify(); };
@@ -73,51 +107,82 @@ export function OwnerCreative() {
       clearInterval(interval);
       clearTimeout(expiry);
       document.removeEventListener('visibilitychange', resume);
-      if (bridge) bridge.onmessage = null;
-      lock();
-      postNative(useIdentity.getState().user?.id === id ? 'lock' : 'logout');
+      lockCinema();
+      postNative(useIdentity.getState().user ? 'lock' : accountsEnabled ? 'logout' : 'lock');
     };
-  }, [id, ready]);
-
-  useEffect(() => {
-    if (native && id && owner === id) postNative('track', {
-      title: track.title, artist: track.artist, cover: track.albumArt || '',
-      video: youtubeVideoId(track.id) || '', playing, lite,
-      accent: track.palette[3], base: track.palette[2],
-    });
-  }, [id, owner, native, track, playing, lite]);
+  }, [id, ready, isSignedIn]);
 
   useEffect(() => {
     setMessage('');
+    if (panel === 'wallpaper' && nativeCreative()) {
+      postNative('prefs', { query: true });
+    }
     if (panel && dialog.current && !dialog.current.open) dialog.current.showModal();
   }, [panel]);
 
-  if (!id || owner !== id || !panel) return null;
+  if (!panel) return null;
   const cinema = panel === 'cinema';
+  if (cinema && (!id || owner !== id)) return null;
+  if (!cinema && !canUseWallpaper) return null;
+
+  const hasAndroidBridge = Boolean(nativeCreative());
+
   return (
     <dialog className={styles.panel} ref={dialog} aria-labelledby="creative-heading"
       onCancel={close} onClick={e => { if (e.target === e.currentTarget) close(); }}>
       <section>
         <header>
           <div>
-            <small>GATEKEEP &nbsp; / &nbsp; PRIVATE</small>
+            <small>{cinema ? 'GATEKEEP  /  PRIVATE' : 'GATEKEEP  /  ANDROID'}</small>
             <h2 id="creative-heading">{cinema ? 'Gatekeep Cinema' : 'Living Lock Screen'}</h2>
           </div>
           <button aria-label="Close" onClick={close}><X size={18} /></button>
         </header>
-        {cinema ? <Cinema key={track.id} id={id} native={native} /> : <>
+        {cinema ? <Cinema key={track.id} id={id!} native={native} /> : <>
           <div className={styles.sleeve} style={{ background: 'radial-gradient(ellipse at center, ' + track.palette[2] + ', #090a10 78%)' }}>
             {track.albumArt && <img src={track.albumArt} alt="" />}
             <strong>{track.title || 'Gatekeep'}</strong>
             <span>{track.artist}</span>
           </div>
-          {nativeCreative() ? <>
-            <p>Artwork, color and motion follow your song while Gatekeep is connected. Anyone who sees your screen can see the track.</p>
-            <p>Android shows the available home and lock screen options before you apply the wallpaper.</p>
-            <button className={styles.primary} disabled={!native} onClick={() => postNative('preview')}>
-              {native ? 'Preview wallpaper' : 'Waiting for Android verification'}
+          {hasAndroidBridge ? <>
+            <p>Beat-synced artwork, theme palette and live lyrics follow your playback across home and lock screens while music is active.</p>
+            <p>Swipe home screens for 3D parallax · Single-tap empty space for lyrics or cover for Up Next.</p>
+            <div className={styles.prefs}>
+              <span className={styles.prefsLabel}>Double-tap gesture</span>
+              <div className={styles.segmented} role="group" aria-label="Double-tap wallpaper action">
+                {([
+                  ['play_pause', 'Play / Pause'],
+                  ['next', 'Next track'],
+                  ['off', 'Off'],
+                ] as const).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={doubleTapAction === value}
+                    className={doubleTapAction === value ? styles.activeChoice : undefined}
+                    onClick={() => {
+                      setDoubleTapAction(value);
+                      postNative('prefs', { doubleTapAction: value });
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <label className={styles.fftToggle}>
+                <span>Live Sub-Bass FFT (Pro)</span>
+                <input
+                  type="checkbox"
+                  checked={proFft}
+                  onChange={e => postNative('prefs', { proFft: e.target.checked })}
+                />
+              </label>
+              <p className={styles.prefsHint}>Optional: requests microphone access for Android Visualizer FFT bars; falls back to Beat-Grid if denied.</p>
+            </div>
+            <button className={styles.primary} onClick={() => postNative('preview')}>
+              Preview wallpaper
             </button>
-            <button disabled={!native} onClick={() => postNative('disable')}>Turn off live wallpaper</button>
+            <button onClick={() => postNative('disable')}>Turn off live wallpaper</button>
           </> : <p>Open Gatekeep in the updated Android app to preview and apply the live wallpaper.</p>}
         </>}
         {message && <p role="status">{message}</p>}

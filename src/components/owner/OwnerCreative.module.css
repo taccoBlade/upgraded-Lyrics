@@ -59,3 +59,10 @@
 .sleeve img { width: min(16dvh, 150px); aspect-ratio: 1; object-fit: cover; border-radius: 50%; box-shadow: 0 6px 36px #0007; margin-bottom: 8px; }
 .sleeve strong, .sleeve span { max-width: 84%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sleeve span { font-size: 13px; }
+.prefs { display: grid; gap: 10px; padding: 12px; border-radius: 16px; background: #ffffff06; border: 1px solid #ffffff16; }
+.prefsLabel { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: #b9b9c6; text-align: left; }
+.segmented { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.panel .segmented button { min-height: 36px; padding-inline: 8px; font-size: 12px; border-radius: 12px; }
+.panel .segmented .activeChoice { background: #f3ede3; color: #101116; border-color: #f3ede3; }
+.prefs label.fftToggle { justify-content: space-between; text-align: left; font-size: 12px; color: #e4e4ec; gap: 12px; cursor: pointer; }
+.prefsHint { font-size: 11px !important; color: #9c9caa !important; text-align: left !important; }

@@ -31,6 +31,55 @@ function makeTrack(id, overrides = {}) {
 }
 
 suite('Tier 1 (F106): Genre-Aware DJ Policies, Climax Preservation, Echo-Out Bus & Playlist Sequencing', () => {
+  test('Detects the beat independently of display bins and aligns the mix without cutting the opening hook', () => {
+    const sr = 8000;
+    const pcm = new Float32Array(sr * 13);
+    for (let start = 800; start < pcm.length - 400; start += sr / 2) {
+      for (let j = 0; j < 400; j++) pcm[start + j] = Math.sin(2 * Math.PI * 100 * j / sr) * (1 - j / 400);
+    }
+    const grid = analyzeDecodedPcmCues('kicks', pcm, sr, 13, 'intro');
+    expect(grid.detectedBpm).toBeCloseTo(120, 0.1);
+    expect(Math.abs(grid.beatMs % 500 - 100)).toBeLessThan(15);
+    const plan = computeSmartDjTransition(makeTrack('A'), { ...makeTrack('B'), firstLyricMs: 20 }, {
+      outgoingCues: { outroBpm: 120, outroBeatFromEndMs: 150, outroTrimMs: 4000, source: 'decoded' },
+      incomingCues: { detectedBpm: 120, introBeatMs: 100, introCueMs: 3000, source: 'decoded' },
+    });
+    expect(plan.cueInMs).toBe(0);
+    expect(plan.beatOffsetMs).toBe(100);
+    expect(plan.durationMs % 2000).toBe(0);
+    expect(plan.cueOutMs + plan.durationMs).toBeLessThanOrEqual(190000);
+  });
+
+  test('The fill doubles its pulse before impact, swaps bass, and leaves a clean incoming deck', () => {
+    const opts = { durationMs: 4000, outgoingBpm: 120, beatOffsetMs: 100 };
+    // The closest kick to 70% of 4000 ms is 100 + 5 × 500 ms.
+    const atBeat = b => evaluateStrategyDspFrame('drop_handover', (2600 + b * 500) / 4000, opts);
+    expect(atBeat(-0.125).outgoing.gain).toBeLessThan(atBeat(-0.25).outgoing.gain * 0.8);
+    expect(atBeat(-0.25).outgoing.echoSend).toBeGreaterThan(0.3);
+    expect(atBeat(-0.25).incoming.bassGainDb).toBeLessThan(-12);
+    expect(atBeat(0.25).incoming.bassGainDb).toBe(0);
+    expect(atBeat(0.25).incoming.gain).toBeGreaterThan(0.8);
+    for (const strategy of ['drop_handover', 'bass_exchange', 'harmonic_bridge', 'rhythm_lock', 'percussive_handoff']) {
+      const end = evaluateStrategyDspFrame(strategy, 1, opts);
+      expect(end.outgoing.gain).toBe(0);
+      expect(end.outgoing.echoSend).toBe(0);
+      expect(end.incoming.gain).toBe(1);
+      expect(end.incoming.highpassHz).toBe(20);
+      expect(end.incoming.lowpassHz).toBe(22000);
+    }
+  });
+
+  test('Manual mix choices reach the corresponding DSP and title estimates cannot change speed', () => {
+    for (const [preset, strategy] of Object.entries({
+      bass_swap: 'bass_exchange', filter_sweep: 'dissolve', cut_in_fade_out: 'percussive_handoff', fade: 'continuity',
+    })) {
+      const plan = computeSmartDjTransition(makeTrack('a'), makeTrack('b'), { preset });
+      expect(plan.strategy).toBe(strategy);
+      expect(plan.rateIncoming).toBe(1);
+      expect(plan.tempoLocked).toBe(false);
+    }
+  });
+
   test('T1.F106.1 Preserves best starting hooks and ending climaxes while trimming dead ambient tails', () => {
     const sr = 8000;
     const durSec = 24;
@@ -201,7 +250,10 @@ suite('Tier 1 (F106): Genre-Aware DJ Policies, Climax Preservation, Echo-Out Bus
     expect(feedbackGains.length).toBe(1);
     expect(feedbackGains[0].gain.value).toBeLessThanOrEqual(0.5);
 
+    const wet = gains.find(g => echoLpFilters[0].connectedTo.includes(g) && g !== feedbackGains[0]);
+    expect(wet.gain.value).toBe(1);
     core.resetDeckDjFilters();
+    expect(wet.gain.value).toBe(0);
     core.dispose();
   });
 
@@ -251,10 +303,8 @@ suite('Tier 1 (F106): Genre-Aware DJ Policies, Climax Preservation, Echo-Out Bus
     // Also test store action cleanly inside try/finally
     const store = usePlayerStore.getState();
     const prevMode = store.mode;
-    const prevFlow = store.isFlowEnabled;
     try {
       store.clearQueue();
-      store.setIsFlowEnabled(true);
       store.playGatekeepTrack(seedRap, 'pl-1', 'saved_playlist');
       store.addToQueue(clashEdm, 'saved_playlist');
       store.addToQueue(matchRap1, 'saved_playlist');
@@ -265,7 +315,6 @@ suite('Tier 1 (F106): Genre-Aware DJ Policies, Climax Preservation, Echo-Out Bus
     } finally {
       usePlayerStore.getState().clearQueue();
       usePlayerStore.getState().setMode(prevMode);
-      usePlayerStore.getState().setIsFlowEnabled(prevFlow);
       usePlayerStore.getState().setIsPlaying(false);
     }
   });

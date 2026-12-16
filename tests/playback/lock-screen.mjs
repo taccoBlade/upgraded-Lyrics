@@ -87,6 +87,36 @@ try {
   assert.equal((await read()).id, 'ytmusic:' + second, 'No demo after the last track');
   assert.deepEqual(errors, []);
   console.log('PASS Gatekeep background audio, pause/resume, seek, timeline and queue boundaries');
+
+  await page.reload();
+  await page.addScriptTag({ content: bundle.outputFiles[0].text });
+  await advancing(first);
+  const endMs = Math.floor((await read()).duration * 1000);
+  await send('seek', endMs - 6000);
+  try {
+    await page.waitForFunction(() => {
+      const s = window.snapshot();
+      return s.mix === 'EXECUTING' && s.activeStreams === 2 && s.effects.echo > 0.06;
+    });
+    const mix = await read();
+    assert.ok(['drop_handover', 'echo_out'].includes(mix.strategy));
+    assert.ok(mix.effects.bassCut <= -10 && mix.effects.highpass > 120);
+    await send('pause');
+    await page.waitForFunction(() => window.snapshot().activeStreams === 0 && window.snapshot().mix === 'IDLE');
+    await page.waitForTimeout(500);
+    assert.equal((await read()).activeStreams, 0, 'An interruption must stop both decks');
+    await send('seek', endMs - 6000);
+    await send('play');
+    await advancing(second);
+    const handoff = await read();
+    assert.equal(handoff.transition, 'flow_mix');
+    assert.equal(handoff.activeStreams, 1);
+    assert.deepEqual(errors, []);
+    console.log('PASS Gatekeep live two-deck DSP, interruption and seamless queue handoff');
+  } catch (error) {
+    console.error(await read(), errors);
+    throw error;
+  }
 } finally {
   await browser.close();
 }

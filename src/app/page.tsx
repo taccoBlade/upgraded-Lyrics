@@ -112,7 +112,7 @@ function PlayerHome({ owner }: { owner: string }) {
         {!privateStage && <ThemeBackgroundCover />}
 
         {/* Subtle Seasonal Winter Snowfall */}
-        {!lite && !privateStage && <SeasonalSnow />}
+        {!lite && !privateStage && visualizerMode !== 'type-garden' && <SeasonalSnow />}
 
         {/* Global Clean Top Navigation */}
         <MotionConfig reducedMotion={lite ? 'always' : 'user'}>

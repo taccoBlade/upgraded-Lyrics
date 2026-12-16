@@ -3,7 +3,15 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
+import { useLibraryStore } from '@/stores/useLibraryStore';
+import { mapCurrentTrackToGatekeepTrack } from '@/engine/adapters';
 import { youtubeVideoId } from '@/lib/youtubeMusic';
+import { useLiteMode } from '@/lib/lightGraphics';
+import { nativeCreative } from '@/components/owner/creativeAccess';
+import {
+  buildAndroidClockUpdate,
+  serializeAndroidVisualSnapshot,
+} from '@/lib/androidVisualBridge';
 import { MediaSessionManager } from '@/engine/playback/MediaSessionManager';
 
 function play() {
@@ -37,6 +45,23 @@ export function MediaSessionSync() {
   const seekTarget = usePlayerStore((s) => s.seekTarget);
   const durationMs = usePlayerStore((s) => s.durationMs);
   const youtubeFallbackTrackId = usePlayerStore((s) => s.youtubeFallbackTrackId);
+  const syncOffsetMs = usePlayerStore((s) => s.syncOffsetMs);
+  const isBuffering = usePlayerStore((s) => s.isBuffering);
+  const lyrics = usePlayerStore((s) => s.lyrics);
+  const visualizerMode = usePlayerStore((s) => s.visualizerMode);
+  const queue = usePlayerStore((s) => s.queue);
+  const queueIndex = usePlayerStore((s) => s.queueIndex);
+  const queueRevision = usePlayerStore((s) => s.queueRevision);
+  const repeatMode = usePlayerStore((s) => s.repeatMode);
+  const currentAnalysisStatus = usePlayerStore(
+    (s) => s.queueEntries[s.queueIndex]?.analysisStatus ?? 'pending'
+  );
+  const liteMode = useLiteMode();
+  const isFavourite = useLibraryStore((s) =>
+    Boolean(currentTrack.id && s.favourites.some((f) => f.id === currentTrack.id))
+  );
+  const lastClockKeyRef = useRef('');
+  const lastSeekTargetRef = useRef<number | null>(null);
 
   useEffect(() => {
     const bridge = (window as Window & { GatekeepAndroidPlayback?: { postMessage(message: string): void } })
@@ -56,6 +81,97 @@ export function MediaSessionSync() {
     }));
   }, [currentTrack.id, currentTrack.title, currentTrack.artist, currentTrack.albumArt, currentTrack.durationMs, isPlaying, mode, durationMs, seekTarget, syncPeriod]);
 
+  // Push full deterministic visual snapshot (palette, theme, beatGrid, lyrics, nextTrack) on track/play/pause/lyrics/theme/analysis updates.
+  useEffect(() => {
+    const creative = nativeCreative();
+    if (!creative) return;
+    const state = usePlayerStore.getState();
+    const resolvedDuration = durationMs || currentTrack.durationMs || 0;
+    const resolvedPos = state.seekTarget ?? state.currentTimeMs;
+    const syncSecBucket = Math.floor(Math.max(0, Math.floor(resolvedPos / 1000)) / 15);
+    lastClockKeyRef.current = [
+      currentTrack.id,
+      currentTrack.title,
+      mode,
+      isPlaying ? 1 : 0,
+      state.isBuffering ? 1 : 0,
+      Math.round(resolvedDuration),
+      Math.round(syncOffsetMs),
+      syncSecBucket,
+    ].join('|');
+    lastSeekTargetRef.current = state.seekTarget;
+    creative.postMessage(
+      serializeAndroidVisualSnapshot({
+        currentTrack,
+        mode,
+        isPlaying,
+        isBuffering: state.isBuffering,
+        positionMs: resolvedPos,
+        durationMs: resolvedDuration,
+        syncOffsetMs,
+        visualizerMode,
+        liteMode,
+        isFavourite,
+        lyrics,
+        videoId: youtubeVideoId(currentTrack.id) || '',
+        queue,
+        queueIndex,
+        repeatMode,
+      })
+    );
+  }, [
+    currentTrack,
+    isPlaying,
+    mode,
+    durationMs,
+    syncOffsetMs,
+    lyrics,
+    visualizerMode,
+    liteMode,
+    isFavourite,
+    queue,
+    queueRevision,
+    queueIndex,
+    repeatMode,
+    currentAnalysisStatus,
+  ]);
+
+  // Lightweight clock re-anchor on seek, buffering state changes, or 15s sync boundaries.
+  useEffect(() => {
+    const creative = nativeCreative();
+    if (!creative) return;
+    const state = usePlayerStore.getState();
+    const resolvedDuration = durationMs || currentTrack.durationMs || 0;
+    const resolvedPos = seekTarget ?? state.currentTimeMs;
+    const clockKey = [
+      currentTrack.id,
+      currentTrack.title,
+      mode,
+      isPlaying ? 1 : 0,
+      isBuffering ? 1 : 0,
+      Math.round(resolvedDuration),
+      Math.round(syncOffsetMs),
+      syncPeriod,
+    ].join('|');
+    if (clockKey === lastClockKeyRef.current && (seekTarget === null || seekTarget === lastSeekTargetRef.current)) {
+      return;
+    }
+    lastClockKeyRef.current = clockKey;
+    lastSeekTargetRef.current = seekTarget;
+    creative.postMessage(
+      buildAndroidClockUpdate({
+        trackId: currentTrack.id,
+        mode,
+        title: currentTrack.title,
+        isPlaying,
+        isBuffering,
+        positionMs: resolvedPos,
+        durationMs: resolvedDuration,
+        syncOffsetMs,
+      })
+    );
+  }, [syncPeriod, seekTarget, isBuffering, currentTrack.id, currentTrack.title, currentTrack.durationMs, mode, isPlaying, durationMs, syncOffsetMs]);
+
   useEffect(() => {
     if (!isPlaying) return;
     const { audioSession } = navigator as Navigator & { audioSession?: { type: string } };
@@ -71,7 +187,7 @@ export function MediaSessionSync() {
       if (state.mode === 'spotify') {
         useSpotifyStore.getState().executePlaybackCommand('pause');
       } else {
-        state.setIsPlaying(false);
+        usePlayerStore.setState({ isPlaying: false, isBuffering: false });
       }
     };
 
@@ -133,11 +249,30 @@ export function MediaSessionSync() {
       const position = (event as CustomEvent<number>).detail;
       if (state.mode === 'demo' && Number.isFinite(position)) state.seekTo(position);
     };
+    const favorite = () => {
+      const state = usePlayerStore.getState();
+      if (!state.currentTrack.id || !state.currentTrack.title) return;
+      const gkTrack =
+        state.queue.find((t) => t.id === state.currentTrack.id) ??
+        mapCurrentTrackToGatekeepTrack(state.currentTrack);
+      void useLibraryStore.getState().toggleFavourite(gkTrack);
+    };
     window.addEventListener('gatekeep-android-seek', seek);
     window.addEventListener('gatekeep-android-play', play);
     window.addEventListener('gatekeep-android-next', next);
     window.addEventListener('gatekeep-android-previous', previous);
     window.addEventListener('gatekeep-android-pause', pause);
+    window.addEventListener('gatekeep-android-favorite', favorite);
+    const interrupt = () => {
+      const state = usePlayerStore.getState();
+      if (state.mode === 'demo' && state.isPlaying) pause();
+    };
+    window.addEventListener('gatekeep-audio-interrupted', interrupt);
+    const audioSession = (navigator as Navigator & { audioSession?: EventTarget & { state?: string } }).audioSession;
+    const onSessionChange = () => {
+      if (audioSession?.state === 'interrupted') interrupt();
+    };
+    audioSession?.addEventListener('statechange', onSessionChange);
 
     const onVisibility = () => {
       registerActionHandlers(manager);
@@ -154,6 +289,9 @@ export function MediaSessionSync() {
       window.removeEventListener('gatekeep-android-next', next);
       window.removeEventListener('gatekeep-android-previous', previous);
       window.removeEventListener('gatekeep-android-pause', pause);
+      window.removeEventListener('gatekeep-android-favorite', favorite);
+      window.removeEventListener('gatekeep-audio-interrupted', interrupt);
+      audioSession?.removeEventListener('statechange', onSessionChange);
       window.removeEventListener('gatekeep-mediasession-reclaim', onVisibility);
       window.removeEventListener('focus', onVisibility);
       window.removeEventListener('pageshow', onVisibility);

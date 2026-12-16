@@ -1,9 +1,8 @@
 /**
  * Registry of separated, recolored, WebP-optimized botanical sprites stored in
  * `public/assets/flora/` (see `public/assets/flora/SOURCES.json` for URLs & licenses).
- * Used jointly by the SVG vine-growth engine (`FloraTakeoverOverlay`) and
- * the Type Garden lyric canvas (`TypeGardenTheme`) so every bloom and leaf belongs
- * to one cohesive velvet-crimson + cobalt-blue ecosystem.
+ * Used on Gatekeep's controls and in instrumental scenes. The typography has
+ * its own ink illustrations in floraMotifs.ts.
  */
 
 export type FloraRoseVariant = 'full' | 'half' | 'bud';
@@ -179,6 +178,15 @@ export function pickFloraRoseSprite(variant: FloraRoseVariant, keyIndex: number)
 
 export function pickFloraLeafSprite(keyIndex: number): FloraSpriteSpec {
   return FLORA_LEAF_SPRITES[Math.abs(keyIndex) % FLORA_LEAF_SPRITES.length];
+}
+
+// Position an engraving by its attachment point, even when the base of the
+// bud is far from the center of its image. Both SVG and canvas use this box.
+export function floraSpriteBox(sprite: FloraSpriteSpec, size: number) {
+  const scale = size / Math.max(sprite.w, sprite.h);
+  const width = sprite.w * scale;
+  const height = sprite.h * scale;
+  return { x: -sprite.anchorX * width, y: -sprite.anchorY * height, width, height };
 }
 
 const loadedCache = new Map<string, HTMLImageElement>();

@@ -2,7 +2,7 @@ import type { DjMixPresetId, DjTransitionBars } from '@/engine/flow/djMixEngine'
 
 export interface OwnerStudioConfig {
   syncOffsetMs: number;
-  flowEnabled: boolean;
+  flowEnabled: true;
   flowPreset: DjMixPresetId;
   flowBars: DjTransitionBars;
   flowSmartSkip: boolean;
@@ -34,9 +34,6 @@ export function sanitizeOwnerStudioConfig(
     ? Math.max(-2000, Math.min(2000, Math.round(rawOffset / 10) * 10))
     : fallback.syncOffsetMs;
 
-  const flowEnabled =
-    typeof input.flowEnabled === 'boolean' ? input.flowEnabled : fallback.flowEnabled;
-
   const rawPreset = input.flowPreset as DjMixPresetId;
   const flowPreset = VALID_PRESETS.has(rawPreset) ? rawPreset : fallback.flowPreset;
 
@@ -51,7 +48,8 @@ export function sanitizeOwnerStudioConfig(
 
   return {
     syncOffsetMs,
-    flowEnabled,
+    // Older Studio clients still read this field. Ignore saved opt-outs.
+    flowEnabled: true,
     flowPreset,
     flowBars,
     flowSmartSkip,

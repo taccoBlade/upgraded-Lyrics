@@ -40,6 +40,7 @@ export class SyncCore implements ISyncCore {
 
   public setSyncOffsetMs(offsetMs: number): void {
     const clamped = Math.max(-2000, Math.min(2000, Number.isFinite(offsetMs) ? offsetMs : 0));
+    if (clamped === this._config.syncOffsetMs) return;
     this._config = {
       ...this._config,
       syncOffsetMs: clamped,

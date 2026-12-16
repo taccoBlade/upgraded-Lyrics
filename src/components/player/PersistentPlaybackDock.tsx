@@ -1,5 +1,7 @@
 'use client';
 
+import { FloraTrim } from '@/components/visualizer/themes/FloraTakeoverOverlay';
+
 import { youtubeVideoId } from '@/lib/youtubeMusic';
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -149,10 +151,10 @@ const DockScrubberFill = React.memo(function DockScrubberFill({
 
   return (
     <div
-      className="h-full cover-progress rounded-full"
+      className="h-full w-full origin-left cover-progress rounded-full motion-reduce:!transition-none"
       style={{
-        width: `${progressPct}%`,
-        transition: isDraggingScrubber ? 'none' : 'width 80ms linear',
+        transform: `scaleX(${progressPct / 100})`,
+        transition: isDraggingScrubber ? 'none' : 'transform 105ms linear',
       }}
     />
   );
@@ -622,6 +624,7 @@ export function PersistentPlaybackDock() {
               transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
               className="pointer-events-auto relative bg-black/75 backdrop-blur-md border rounded-2xl cover-pill px-4 py-2 shadow-[0_16px_50px_rgba(0,0,0,0.85)] flex items-center gap-2"
             >
+              <FloraTrim part="dock" />
               <AmbientUnderglow
                 subtle={false}
                 bottomStrip
@@ -658,6 +661,7 @@ export function PersistentPlaybackDock() {
               transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
               className={dockStyles.surface}
             >
+              <FloraTrim part="dock" />
               <AmbientUnderglow
                 subtle={false}
                 bottomStrip

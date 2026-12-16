@@ -299,8 +299,7 @@ function triggerPlaylistOpenBpmLookup(
   syncQueueSnapshot: () => Partial<{ queue: GatekeepTrack[]; queueEntries: QueueEntryMeta[]; queueIndex: number; queueRevision: number; originalQueue: GatekeepTrack[]; history: GatekeepTrack[] }>
 ) {
   if (typeof window === 'undefined' || typeof fetch !== 'function') return;
-  const state = usePlayerStore.getState();
-  if (!state.isFlowEnabled || queueManager.state.isShuffled) return;
+  if (queueManager.state.isShuffled) return;
 
   const startIdx = Math.max(0, queueManager.state.currentIndex);
   const slice = queueManager.state.queue.slice(startIdx);
@@ -424,8 +423,7 @@ function triggerPlaylistOpenBpmLookup(
         }
 
         if (Object.keys(directPatches).length > 0 && queueManager.patchTrackFlowMetadata(directPatches)) {
-          const stNow = usePlayerStore.getState();
-          if (stNow.isFlowEnabled && !queueManager.state.isShuffled) {
+          if (!queueManager.state.isShuffled) {
             applyPlaylistFlowOrderSnapshot(syncQueueSnapshot);
           } else {
             usePlayerStore.setState(syncQueueSnapshot());
@@ -440,8 +438,7 @@ function triggerPlaylistOpenBpmLookup(
           bpmLookupClientCache.set(item.track.id, { ...item.result, ...decodedMeta });
           if (queueManager.patchTrackFlowMetadata({ [item.track.id]: decodedMeta })) {
             queueManager.setEntryAnalysisStatus(item.track.id, 'ready');
-            const stNow = usePlayerStore.getState();
-            if (stNow.isFlowEnabled && !queueManager.state.isShuffled) {
+            if (!queueManager.state.isShuffled) {
               applyPlaylistFlowOrderSnapshot(syncQueueSnapshot);
             } else {
               usePlayerStore.setState(syncQueueSnapshot());
@@ -640,7 +637,6 @@ export interface PlayerState {
   visualIntensity: 'low' | 'medium' | 'high';
   isThermalAlbumArtMode: boolean;
   isSnowVisible: boolean;
-  isFlowEnabled: boolean;
   flowPreset: DjMixPresetId;
   flowBars: DjTransitionBars;
   flowSmartSkip: boolean;
@@ -711,8 +707,6 @@ export interface PlayerState {
   toggleThermalAlbumArt: () => void;
   setIsSnowVisible: (visible: boolean) => void;
   toggleSnow: () => void;
-  setIsFlowEnabled: (enabled: boolean) => void;
-  toggleFlow: () => void;
   setFlowPreset: (preset: DjMixPresetId) => void;
   setFlowBars: (bars: DjTransitionBars) => void;
   setFlowSmartSkip: (enabled: boolean) => void;
@@ -890,7 +884,6 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   visualIntensity: 'medium',
   isThermalAlbumArtMode: true,
   isSnowVisible: true,
-  isFlowEnabled: true,
   flowPreset: 'auto',
   flowBars: 'auto',
   flowSmartSkip: true,
@@ -1664,19 +1657,6 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       }
       return { isSnowVisible: next };
     }),
-  setIsFlowEnabled: (isFlowEnabled) => {
-    set({ isFlowEnabled });
-    if (isFlowEnabled && !queueManager.state.isShuffled) {
-      get().optimizePlaylistQueueForFlow();
-    }
-  },
-  toggleFlow: () => {
-    const nextEnabled = !get().isFlowEnabled;
-    set({ isFlowEnabled: nextEnabled });
-    if (nextEnabled && !queueManager.state.isShuffled) {
-      get().optimizePlaylistQueueForFlow();
-    }
-  },
   setFlowPreset: (flowPreset) => set({ flowPreset }),
   setFlowBars: (flowBars) => set({ flowBars }),
   setFlowSmartSkip: (flowSmartSkip) => set({ flowSmartSkip }),
@@ -1709,7 +1689,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
 
 registerSessionProfileAnalyzedUpdater(() => {
   const state = usePlayerStore.getState();
-  if (state.isFlowEnabled && !queueManager.state.isShuffled) {
+  if (!queueManager.state.isShuffled) {
     state.optimizePlaylistQueueForFlow();
   }
 });

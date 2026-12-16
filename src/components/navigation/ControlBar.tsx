@@ -1,6 +1,7 @@
 'use client';
 
 import { selectOwnerTheme } from '@/components/owner/OwnerThemes';
+import { FloraTrim } from '@/components/visualizer/themes/FloraTakeoverOverlay';
 
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -229,7 +230,7 @@ export function ControlBar() {
         {/* TOP LEFT: Brand — always visible */}
         <div className="pointer-events-auto flex items-center gap-2 sm:gap-3">
           <div data-flora-hud="logo" className="h-9 flex items-center gap-1.5 sm:gap-2">
-            <span className="winter-frost-logo text-[11px] sm:text-xs font-mono font-bold tracking-[0.25em] text-white leading-none">GATEKEEP.</span>
+            <span className="relative winter-frost-logo text-[11px] sm:text-xs font-mono font-bold tracking-[0.25em] text-white leading-none">GATEKEEP.<FloraTrim part="logo" /></span>
           </div>
         </div>
 
@@ -244,6 +245,7 @@ export function ControlBar() {
               : 'opacity-0 scale-95 pointer-events-none'
           }`}
         >
+          <FloraTrim part="topPill" />
           {/* Desktop unified navigation capsule (~42px) */}
           <nav
             aria-label="Primary navigation"
