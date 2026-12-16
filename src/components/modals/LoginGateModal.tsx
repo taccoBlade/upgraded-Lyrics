@@ -147,6 +147,7 @@ export function LoginGateModal() {
   const preferredPlaybackSource = usePlayerStore((s) => s.preferredPlaybackSource);
   const setPreferredPlaybackSource = usePlayerStore((s) => s.setPreferredPlaybackSource);
   const creative = useCreative(state => !!user && state.owner === user.id);
+  const canUseWallpaper = Boolean(user || !accountsEnabled);
   const lite = useLiteMode();
   const canRemix = useAccountFeatureAccess('themeRemix');
   const isSnowVisible = usePlayerStore((s) => s.isSnowVisible);
@@ -582,21 +583,29 @@ export function LoginGateModal() {
                       </button>
                     )}
 
-                    {creative && matchesFilter('gatekeep cinema video capture lock screen wallpaper') && (
-                      <>
-                        {(['cinema', 'wallpaper'] as const).map(panel => (
-                          <button key={panel} type="button" className={styles.listRow} onClick={() => {
-                            setOpen(false);
-                            useCreative.setState({ panel });
-                          }}>
-                            <span className={styles.rowLeft}>
-                              <span className={styles.rowIcon}>{panel === 'cinema' ? <Clapperboard size={17} /> : <Wallpaper size={17} />}</span>
-                              <span className={styles.rowTitle}>{panel === 'cinema' ? 'Gatekeep Cinema' : 'Living Lock Screen'}</span>
-                            </span>
-                            <ChevronRight size={15} />
-                          </button>
-                        ))}
-                      </>
+                    {creative && matchesFilter('gatekeep cinema video capture') && (
+                      <button type="button" className={styles.listRow} onClick={() => {
+                        setOpen(false);
+                        useCreative.setState({ panel: 'cinema' });
+                      }}>
+                        <span className={styles.rowLeft}>
+                          <span className={styles.rowIcon}><Clapperboard size={17} /></span>
+                          <span className={styles.rowTitle}>Gatekeep Cinema</span>
+                        </span>
+                        <ChevronRight size={15} />
+                      </button>
+                    )}
+                    {canUseWallpaper && matchesFilter('living lock screen wallpaper home beat lyrics') && (
+                      <button type="button" className={styles.listRow} onClick={() => {
+                        setOpen(false);
+                        useCreative.setState({ panel: 'wallpaper' });
+                      }}>
+                        <span className={styles.rowLeft}>
+                          <span className={styles.rowIcon}><Wallpaper size={17} /></span>
+                          <span className={styles.rowTitle}>Living Lock Screen</span>
+                        </span>
+                        <ChevronRight size={15} />
+                      </button>
                     )}
                     {canRemix && matchesFilter('remix theme studio') && (
                       <button type="button" className={styles.listRow} onClick={() => {

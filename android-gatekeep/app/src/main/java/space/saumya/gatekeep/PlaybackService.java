@@ -1,11 +1,15 @@
 package space.saumya.gatekeep;
 
+import android.annotation.SuppressLint;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import java.util.concurrent.ExecutorService;
@@ -17,13 +21,22 @@ import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.PowerManager;
 
 public final class PlaybackService extends Service {
     static final String ACTION_CONTROL = "space.saumya.gatekeep.CONTROL";
     static final String CONTROL_PERMISSION = "space.saumya.gatekeep.CONTROL_PLAYBACK";
     static boolean running;
+    private static PlaybackService activeInstance;
     private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable expire = this::stopSelf;
+    private final Runnable widgetLyricTick = () -> {
+        if (!running) return;
+        if (GatekeepWidgetProvider.hasAnyWidgets(this)) {
+            GatekeepWidgetProvider.sync(this);
+        }
+        scheduleNextWidgetLyricTick();
+    };
     private static final String CHANNEL = "gatekeep-playback";
 
     private final ExecutorService covers = Executors.newSingleThreadExecutor();
@@ -36,6 +49,22 @@ public final class PlaybackService extends Service {
     private MediaSession session;
     private PendingIntent openPlayer;
     private AudioManager audio;
+    private PowerManager powerManager;
+    private boolean screenReceiverRegistered;
+    private final BroadcastReceiver screenReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            String action = intent == null ? null : intent.getAction();
+            if (Intent.ACTION_SCREEN_OFF.equals(action)) {
+                handler.removeCallbacks(widgetLyricTick);
+            } else if (Intent.ACTION_SCREEN_ON.equals(action)
+                    || PowerManager.ACTION_POWER_SAVE_MODE_CHANGED.equals(action)) {
+                if (running && GatekeepWidgetProvider.hasAnyWidgets(PlaybackService.this)) {
+                    GatekeepWidgetProvider.sync(PlaybackService.this);
+                }
+                scheduleNextWidgetLyricTick();
+            }
+        }
+    };
     private Runnable removeModeListener;
     private final Runnable checkCall = new Runnable() {
         @Override public void run() {
@@ -64,11 +93,21 @@ public final class PlaybackService extends Service {
         return () -> audio.removeOnModeChangedListener(listener);
     }
 
+    @SuppressLint("UnspecifiedRegisterReceiverFlag")
     @Override
     public void onCreate() {
         super.onCreate();
+        activeInstance = this;
         audio = getSystemService(AudioManager.class);
+        powerManager = getSystemService(PowerManager.class);
         if (Build.VERSION.SDK_INT >= 31) removeModeListener = listenForCalls();
+        IntentFilter powerFilter = new IntentFilter();
+        powerFilter.addAction(Intent.ACTION_SCREEN_ON);
+        powerFilter.addAction(Intent.ACTION_SCREEN_OFF);
+        powerFilter.addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenReceiver, powerFilter, Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(screenReceiver, powerFilter);
+        screenReceiverRegistered = true;
         NotificationChannel channel = new NotificationChannel(CHANNEL, "Playback", NotificationManager.IMPORTANCE_LOW);
         getSystemService(NotificationManager.class).createNotificationChannel(channel);
         openPlayer = PendingIntent.getActivity(this, 0, new Intent(this, GatekeepActivity.class),
@@ -128,12 +167,29 @@ public final class PlaybackService extends Service {
                 handler.post(() -> {
                     if (generation != request || result == null) return;
                     art = result;
+                    LivingState.setArtwork(key, result);
                     publish();
+                    LivingWallpaperService.refreshAll();
+                    if (GatekeepWidgetProvider.hasAnyWidgets(PlaybackService.this)) {
+                        GatekeepWidgetProvider.syncIfInteractive(PlaybackService.this);
+                    }
                 });
             });
         }
         duration = Math.max(0L, intent.getLongExtra("duration", 0));
         long position = Math.max(0L, intent.getLongExtra("position", 0));
+        long seqTimeMs = intent.getLongExtra("seqTimeMs", 0L);
+        LivingState.updateFromPlayback(
+                this,
+                intent.getBooleanExtra("active", true),
+                playing,
+                position,
+                duration,
+                title,
+                artist,
+                cover,
+                video,
+                seqTimeMs);
         session.setPlaybackState(new PlaybackState.Builder()
                 .setActions(PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PLAY_PAUSE
                         | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_STOP
@@ -144,6 +200,11 @@ public final class PlaybackService extends Service {
         session.setActive(true);
 
         publish();
+        LivingWallpaperService.refreshAll();
+        if (GatekeepWidgetProvider.hasAnyWidgets(this)) {
+            GatekeepWidgetProvider.syncIfInteractive(this);
+        }
+        scheduleNextWidgetLyricTick();
         return START_NOT_STICKY;
     }
 
@@ -179,8 +240,28 @@ public final class PlaybackService extends Service {
                 PendingIntent.getService(this, id, intent, PendingIntent.FLAG_IMMUTABLE)).build();
     }
 
+    static void rescheduleWidgetLyrics() {
+        PlaybackService instance = activeInstance;
+        if (instance != null) {
+            instance.handler.post(instance::scheduleNextWidgetLyricTick);
+        }
+    }
+
+    private void scheduleNextWidgetLyricTick() {
+        handler.removeCallbacks(widgetLyricTick);
+        if (!running || !LivingState.playing || LivingState.buffering || powerManager == null
+                || !powerManager.isInteractive() || powerManager.isPowerSaveMode()
+                || !GatekeepWidgetProvider.hasAnyWidgets(this) || !LivingState.hasLyrics()) {
+            return;
+        }
+        long delay = LivingState.nextLyricTransitionDelayMs(LivingState.currentLyricPositionMs());
+        if (delay > 0L) {
+            handler.postDelayed(widgetLyricTick, delay);
+        }
+    }
+
     private void control(String command) {
-        if (!"pause".equals(command) && inCall(audio.getMode())) return;
+        if (!"pause".equals(command) && !"favorite".equals(command) && inCall(audio.getMode())) return;
         sendBroadcast(new Intent(ACTION_CONTROL).setPackage(getPackageName())
                 .putExtra("control", command), CONTROL_PERMISSION);
     }
@@ -189,14 +270,18 @@ public final class PlaybackService extends Service {
 
     @Override
     public void onDestroy() {
+        activeInstance = null;
         running = false;
         playing = false;
+        handler.removeCallbacks(widgetLyricTick);
+        if (screenReceiverRegistered) unregisterReceiver(screenReceiver);
         handler.removeCallbacks(checkCall);
         if (removeModeListener != null) removeModeListener.run();
         generation++;
         covers.shutdownNow();
         handler.removeCallbacks(expire);
         session.release();
+        LivingState.clearSession(this, false);
         super.onDestroy();
     }
 }

@@ -85,7 +85,8 @@ async function loadSuites() {
       import('./tier1/f105_flow_phase5_reliability_lyrics_lab_security.test.mjs'),
       import('./tier1/f106_flow_dj_genre_echo_set_ordering.test.mjs'),
       import('./tier1/f107_flow_cinematic_visual_director.test.mjs'),
-      import('./tier1/f108_open_bpm_duration_match.test.mjs')
+      import('./tier1/f108_open_bpm_duration_match.test.mjs'),
+      import('./tier1/f109_android_living_wallpaper_widget.test.mjs')
     );
   }
 
