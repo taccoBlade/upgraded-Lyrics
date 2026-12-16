@@ -10,7 +10,6 @@ export function MediaSessionSync() {
   const managerRef = useRef<MediaSessionManager | null>(null);
 
   const currentTrack = usePlayerStore((s) => s.currentTrack);
-  const mode = usePlayerStore((s) => s.mode);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const currentSec = usePlayerStore((s) => Math.floor(s.currentTimeMs / 1000));
   const durationMs = usePlayerStore((s) => s.durationMs);
@@ -20,17 +19,30 @@ export function MediaSessionSync() {
     const bridge = (window as Window & { GatekeepAndroidPlayback?: { postMessage(message: string): void } })
       .GatekeepAndroidPlayback;
     if (!bridge) return;
-    const video = youtubeVideoId(currentTrack.id);
-    const cover = currentTrack.albumArt || '';
-    bridge.postMessage(JSON.stringify({
-      active: mode === 'demo' && Boolean(currentTrack.title),
-      playing: mode === 'demo' && isPlaying && Boolean(currentTrack.title),
-      title: currentTrack.title,
-      artist: currentTrack.artist,
-      cover: cover.startsWith('https://') && cover.length <= 2048 ? cover : '',
-      video,
-    }));
-  }, [currentTrack.id, currentTrack.title, currentTrack.artist, currentTrack.albumArt, isPlaying, mode]);
+    // Publish before WebView can suspend React commits during screen lock.
+    const publish = () => {
+      const { currentTrack: track, mode, isPlaying } = usePlayerStore.getState();
+      const cover = track.albumArt || '';
+      const active = mode === 'demo' && Boolean(track.title);
+      bridge.postMessage(JSON.stringify({
+        active, playing: active && isPlaying,
+        title: track.title.slice(0, 256), artist: (track.artist || '').slice(0, 256),
+        cover: cover.startsWith('https://') && cover.length <= 2048 ? cover : '',
+        video: youtubeVideoId(track.id),
+      }));
+    };
+    publish();
+    const stop = usePlayerStore.subscribe((s, prev) => {
+      if (s.isPlaying !== prev.isPlaying || s.mode !== prev.mode || s.currentTrack !== prev.currentTrack) publish();
+    });
+    document.addEventListener('visibilitychange', publish);
+    window.addEventListener('gatekeep-screen-off', publish);
+    return () => {
+      stop();
+      document.removeEventListener('visibilitychange', publish);
+      window.removeEventListener('gatekeep-screen-off', publish);
+    };
+  }, []);
 
   useEffect(() => {
     if (!isPlaying) return;

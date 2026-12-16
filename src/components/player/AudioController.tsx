@@ -1097,7 +1097,7 @@ export function AudioController() {
 
       const activeAudio = soundCore.getActiveElement() ?? dspAudioRef.current;
       if (document.hidden) {
-        if (state.isMiniOpen) {
+        if (state.isMiniOpen || 'GatekeepAndroidPlayback' in window) {
           void soundCore.resumeContext().catch(() => {});
         }
         // Device locked or tab backgrounded: prevent suspension and ensure continuous playback
@@ -1803,7 +1803,8 @@ export function AudioController() {
     document.addEventListener('visibilitychange', wakeLoop);
     let prevMiniOpen = usePlayerStore.getState().isMiniOpen;
     let prevQueueRev = usePlayerStore.getState().queueRevision;
-    const unsubStore = usePlayerStore.subscribe((state) => {
+    const unsubStore = usePlayerStore.subscribe((state, prev) => {
+      if (state.isPlaying && !prev.isPlaying && document.hidden) wakeLoop();
       if (state.isMiniOpen !== prevMiniOpen) {
         prevMiniOpen = state.isMiniOpen;
         wakeLoop();

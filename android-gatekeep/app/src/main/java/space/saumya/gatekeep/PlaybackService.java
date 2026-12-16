@@ -106,7 +106,7 @@ public final class PlaybackService extends Service {
                 .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, image)
                 .putBitmap(MediaMetadata.METADATA_KEY_ART, image)
                 .build());
-        Notification notification = new Notification.Builder(this, CHANNEL)
+        Notification.Builder notification = new Notification.Builder(this, CHANNEL)
                 .setLargeIcon(image)
                 .setSmallIcon(android.R.drawable.ic_media_play)
                 .setContentTitle(title)
@@ -118,8 +118,12 @@ public final class PlaybackService extends Service {
                         : action(android.R.drawable.ic_media_play, "Play", "play", 3))
                 .addAction(action(android.R.drawable.ic_media_next, "Next", "next", 4))
                 .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0, 1, 2))
-                .build();
-        startForeground(1, notification);
+                .setOnlyAlertOnce(true)
+                .setOngoing(playing);
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            notification.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
+        }
+        startForeground(1, notification.build());
     }
 
     private Notification.Action action(int icon, String label, String command, int id) {

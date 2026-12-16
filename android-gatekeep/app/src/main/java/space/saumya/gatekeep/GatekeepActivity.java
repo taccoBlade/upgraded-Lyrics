@@ -206,7 +206,8 @@ public final class GatekeepActivity extends Activity {
             service.putExtra("artist", state.optString("artist"));
             service.putExtra("cover", state.optString("cover"));
             service.putExtra("video", state.optString("video"));
-            startForegroundService(service);
+            if (PlaybackService.running) startService(service);
+            else startForegroundService(service);
         } catch (JSONException | IllegalStateException ignored) {
             // Android may restrict restarting a stopped service after the app goes into the background.
         }
@@ -283,6 +284,18 @@ public final class GatekeepActivity extends Activity {
     protected void onResume() {
         super.onResume();
         update.resume();
+    }
+
+    @Override
+    protected void onStop() {
+        // The WebView may receive a media pause before its visibilitychange event.
+        if (player != null && PlaybackService.running && !getSystemService(android.os.PowerManager.class).isInteractive()) {
+            String url = player.getUrl();
+            if (url != null && isGatekeep(Uri.parse(url))) {
+                player.evaluateJavascript("window.dispatchEvent(new Event('gatekeep-screen-off'))", null);
+            }
+        }
+        super.onStop();
     }
 
     @Override
