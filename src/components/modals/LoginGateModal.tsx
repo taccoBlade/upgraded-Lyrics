@@ -1,5 +1,7 @@
 'use client';
 
+import { selectOwnerTheme } from '@/components/owner/OwnerThemes';
+
 import { InstallPromptButton, useInstallPlatform } from '../pwa/InstallPromptButton';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -42,7 +44,6 @@ import { mergeGuestLibrary, exportAccountData } from '@/lib/account/librarySync'
 import { useLibraryStore } from '@/stores/useLibraryStore';
 import { useLiteMode, setLiteMode } from '@/lib/lightGraphics';
 import { useCreative } from '@/components/owner/creativeAccess';
-import { useRemixStore } from '@/lib/useRemix';
 import { saveTheme } from '@/lib/account/themes';
 import { getThemeMeta } from '@/components/visualizer/themes/ThemeRegistry';
 import {
@@ -148,7 +149,6 @@ export function LoginGateModal() {
   const setPreferredPlaybackSource = usePlayerStore((s) => s.setPreferredPlaybackSource);
   const creative = useCreative(state => !!user && state.owner === user.id);
   const lite = useLiteMode();
-  const canRemix = useAccountFeatureAccess('themeRemix');
   const isSnowVisible = usePlayerStore((s) => s.isSnowVisible);
   const toggleSnow = usePlayerStore((s) => s.toggleSnow);
 
@@ -542,7 +542,7 @@ export function LoginGateModal() {
               )}
 
               {/* VISUALIZER & EXPERIENCE */}
-              {matchesFilter('visuals playback source visualizer default theme moment snow frost lite mode motion graphics remix studio cinema lock screen wallpaper') && (
+              {matchesFilter('visuals playback source visualizer default theme moment snow frost lite mode motion graphics cinema lock screen wallpaper') && (
                 <>
                   <span className={styles.groupLabel} aria-hidden="true">EXPERIENCE &amp; VISUALS</span>
                   <div className={styles.cardGroup}>
@@ -601,18 +601,6 @@ export function LoginGateModal() {
                           </button>
                         ))}
                       </>
-                    )}
-                    {canRemix && matchesFilter('remix theme studio') && (
-                      <button type="button" className={styles.listRow} onClick={() => {
-                        setOpen(false);
-                        useRemixStore.setState({ open: true });
-                      }}>
-                        <span className={styles.rowLeft}>
-                          <span className={styles.rowIcon}><SlidersHorizontal size={17} /></span>
-                          <span className={styles.rowTitle}>Theme Remix Studio</span>
-                        </span>
-                        <ChevronRight size={15} />
-                      </button>
                     )}
                     {matchesFilter('lite mode motion graphics') && (
                       <button type="button" className={styles.actionRow} aria-pressed={lite}
@@ -960,6 +948,7 @@ export function LoginGateModal() {
                       onChange={(e) => {
                         const choice = e.target.value;
                         if (!choice) return;
+                        if (scope === 'global') selectOwnerTheme(null);
                         if (user) {
                           void run(async () => {
                             await saveTheme(scope, choice === 'inherit' ? '' : choice);

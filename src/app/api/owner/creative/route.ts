@@ -16,6 +16,8 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const denied = await requireOwner(request, true);
   if (denied) return denied;
-  const renderer = await readFile(path.join(process.cwd(), 'src/owner/cinema.mjs'), 'utf8');
+  const asset = new URL(request.url).searchParams.get('asset');
+  const file = asset === 'themes' ? 'reading-room.mjs' : 'cinema.mjs';
+  const renderer = await readFile(path.join(process.cwd(), 'src/owner', file), 'utf8');
   return new Response(renderer, { headers: { ...headers, 'Content-Type': 'text/javascript; charset=utf-8' } });
 }

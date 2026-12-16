@@ -1,8 +1,6 @@
 'use client';
 
 import { LyricEffects } from './LyricEffects';
-import { linkedTheme } from '@/lib/remix';
-import { useRemix } from '@/lib/useRemix';
 import { useLiteMode } from '@/lib/lightGraphics';
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
@@ -123,25 +121,7 @@ export function KineticLyrics({
   const activeMode: VisualizerMode = ALL_THEME_MODES.includes(rawMode as VisualizerMode)
     ? (rawMode as VisualizerMode)
     : 'constellation';
-  const remix = useRemix(activeMode);
   const lite = useLiteMode();
-  const tint = parseInt(remix.tint.slice(1), 16);
-  const luminance = [16, 8, 0].reduce((sum, shift, index) => {
-    const channel = ((tint >> shift) & 255) / 255;
-    const linear = channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-    return sum + linear * [0.2126, 0.7152, 0.0722][index];
-  }, 0);
-  const remixStyle = {
-    '--remix-contrast': luminance > 0.179 ? '#000' : '#fff',
-    '--remix-ink': remix.ink / 100,
-    '--remix-scale': remix.scale / 100,
-    '--remix-bloom': remix.bloom / 100,
-    '--remix-motion': remix.motion / 100,
-    '--remix-grain': remix.grain / 100,
-    '--remix-tint': remix.tint || 'currentColor',
-    '--remix-grade': remix.contrast === 100 && remix.saturation === 100 ? 'none'
-      : 'contrast(' + remix.contrast + '%) saturate(' + remix.saturation + '%)',
-  } as React.CSSProperties;
   const lyrics = customLyrics || storeLyrics;
 
   const [mounted, setMounted] = useState(false);
@@ -165,7 +145,7 @@ export function KineticLyrics({
   useEffect(() => {
     if (prevModeRef.current !== activeMode) {
       prevModeRef.current = activeMode;
-      if (!isPreview && typeof window !== 'undefined' && activeMode !== linkedTheme()) {
+      if (!isPreview && typeof window !== 'undefined') {
         try {
           localStorage.setItem('vibesync_visualizer_mode', activeMode);
         } catch {
@@ -235,13 +215,10 @@ export function KineticLyrics({
       )}
 
       {/* Seamless Cinematic Crossfade (Zero Snapping, Overlapping Dissolve) */}
-      <div ref={stageRef} style={remixStyle} data-remix-tint={remix.tint || undefined}
-        data-remix-grade={remix.contrast !== 100 || remix.saturation !== 100 || undefined}
-        data-remix-scale={remix.scale !== 100 || undefined} data-remix-bloom={remix.bloom !== 100 || undefined} className="relative w-full h-full flex items-center justify-center">
+      <div ref={stageRef} className="relative w-full h-full flex items-center justify-center">
         <AnimatePresence>
           <motion.div
             key={activeMode}
-            data-remix-theme={activeMode}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -263,10 +240,8 @@ export function KineticLyrics({
             </React.Suspense>
           </motion.div>
         </AnimatePresence>
-        {remix.grain > 0 && <div className="remix-grain" aria-hidden />}
-        {remix.vignette > 0 && <div className="remix-vignette" style={{ opacity: remix.vignette / 100 }} aria-hidden />}
         {!isPreview && !transition.flowVisual.prefersReducedMotion && !lite && (
-          <LyricEffects remixConfig={remix} lyrics={lyrics} vocalStress={vocalStress} stage={stageRef} mode={activeMode} />
+          <LyricEffects lyrics={lyrics} vocalStress={vocalStress} stage={stageRef} mode={activeMode} />
         )}
       </div>
       <VocalAnticipationCue
@@ -278,7 +253,7 @@ export function KineticLyrics({
       />
       <FlowWorldStageOverlay mode={activeMode} />
       <FlowLyricBridge mode={activeMode} outgoingLyrics={lyrics} />
-      {!lite && <React.Suspense fallback={null}><CinematicOglStage remixConfig={remix} activeMode={activeMode} stageRef={stageRef} /></React.Suspense>}
+      {!lite && <React.Suspense fallback={null}><CinematicOglStage activeMode={activeMode} stageRef={stageRef} /></React.Suspense>}
     </div>
   );
 }

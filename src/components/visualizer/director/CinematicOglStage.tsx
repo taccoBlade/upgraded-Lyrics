@@ -85,10 +85,8 @@ void main() {
 export function CinematicOglStage({
   activeMode,
   stageRef,
-  remixConfig,
 }: {
   activeMode: VisualizerMode;
-  remixConfig: import('@/lib/remix').Remix;
   stageRef: React.RefObject<HTMLDivElement | null>;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -250,9 +248,7 @@ export function CinematicOglStage({
         });
       }
 
-      ctx.particleProg.uniforms.uBloom.value = remixConfig.bloom / 100;
-      ctx.particleProg.uniforms.uMotion.value = remixConfig.motion / 100;
-      const accent = remixConfig.tint ? hexToRgb(remixConfig.tint) : track.palette?.[3] ? hexToRgb(track.palette[3]) : [0.9, 0.94, 1.0];
+      const accent = track.palette?.[3] ? hexToRgb(track.palette[3]) : [0.9, 0.94, 1.0];
       ctx.particleProg.uniforms.uTime.value = (snap.clockTimeMs / 1000) * variation.particleDriftBias;
       ctx.particleProg.uniforms.uTension.value = tension;
       ctx.particleProg.uniforms.uRelease.value = release;
@@ -268,7 +264,7 @@ export function CinematicOglStage({
         ? (0.045 + tension * 0.08 + release * 0.14) * (1 - outro)
         : 0;
 
-      const pausedPaintKey = `${remixConfig.tint}|${remixConfig.bloom}|${remixConfig.motion}|${varKey}|${showWireframe}|${Math.round(snap.timeMs)}`;
+      const pausedPaintKey = `${varKey}|${showWireframe}|${Math.round(snap.timeMs)}`;
       if (!snap.isPlaying && tension === 0 && release === 0 && outro === 0) {
         if (ctx.lastPausedPaintKey === pausedPaintKey) return;
         ctx.lastPausedPaintKey = pausedPaintKey;

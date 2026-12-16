@@ -1,5 +1,7 @@
 'use client';
 
+import { selectOwnerTheme } from '@/components/owner/OwnerThemes';
+
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -319,6 +321,7 @@ export function MomentsDrawer({ isOpen, onClose }: MomentsDrawerProps) {
                   type="button"
                   onClick={() => {
                     playMechanicalClick();
+                    selectOwnerTheme(null);
                     setVisualizerMode(previewTheme);
                   }}
                   className="absolute bottom-3 right-3 z-20 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/65 hover:bg-white text-white hover:text-black border border-white/20 backdrop-blur-md text-[10px] font-mono font-semibold uppercase tracking-wider transition cursor-pointer"

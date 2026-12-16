@@ -11,6 +11,7 @@ import { playMechanicalClick, playModeWhoosh } from '@/lib/soundFx';
 import { useAccountFeatureAccess } from '@/lib/account/entitlements';
 import amber from '../AmberLight.module.css';
 import styles from './InteractiveThemeCapsule.module.css';
+import { selectOwnerTheme, useOwnerCollection } from '@/components/owner/OwnerThemes';
 import { ThemeGalleryModal } from './ThemeGalleryModal';
 
 interface InteractiveThemeCapsuleProps {
@@ -57,9 +58,10 @@ export function InteractiveThemeCapsule({ className = '', embedded = false }: In
     };
   }, []);
 
+  const collection = useOwnerCollection();
   const activeMeta = getThemeMeta(visualizerMode);
   const originMeta = auditionOriginMode ? getThemeMeta(auditionOriginMode) : undefined;
-  const activeName = activeMeta?.name || 'Themes';
+  const activeName = collection?.selection?.name || activeMeta?.name || 'Themes';
   const isAuditioning = canUseExhibitionGallery && auditionOriginMode !== null;
 
   // Classic dropdown click-outside / Escape close for non-entitled accounts
@@ -280,7 +282,7 @@ export function InteractiveThemeCapsule({ className = '', embedded = false }: In
             className="absolute top-full left-1/2 -translate-x-1/2 mt-2 z-50 w-52 p-1.5 rounded-xl bg-black/90 border border-white/15 backdrop-blur-xl shadow-2xl flex flex-col gap-0.5 max-h-[60dvh] overflow-y-auto"
           >
             {VISUALIZER_THEMES.map((theme, idx) => {
-              const selected = theme.id === visualizerMode;
+              const selected = !collection?.selection && theme.id === visualizerMode;
               return (
                 <button
                   key={theme.id}
@@ -290,6 +292,7 @@ export function InteractiveThemeCapsule({ className = '', embedded = false }: In
                   onClick={() => {
                     triggerHaptic('medium');
                     playModeWhoosh();
+                    selectOwnerTheme(null);
                     setVisualizerMode(theme.id as VisualizerMode);
                     setIsOpen(false);
                   }}
@@ -307,6 +310,9 @@ export function InteractiveThemeCapsule({ className = '', embedded = false }: In
                 </button>
               );
             })}
+            {collection?.renderer.themes.map(theme => <button key={theme.id} type="button" role="menuitemradio"
+              aria-checked={collection.selection?.id === theme.id} className="p-2 text-left text-sm"
+              onClick={() => { selectOwnerTheme(theme.id); setIsOpen(false); }}>{theme.name}</button>)}
           </div>
         )
       )}

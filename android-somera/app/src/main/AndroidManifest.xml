@@ -1,0 +1,21 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+ <uses-permission android:name="android.permission.INTERNET"/>
+ <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+ <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+ <queries>
+  <package android:name="com.google.android.projection.gearhead"/>
+  <package android:name="com.google.android.googlequicksearchbox"/>
+ </queries>
+ <application android:label="Somera" android:icon="@drawable/mark" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+  <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc"/>
+  <activity android:name=".Notebook" android:exported="true" android:launchMode="singleTop">
+   <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+   <intent-filter><action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>
+   <intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="somera-owner" android:host="paired" android:path="/return"/></intent-filter>
+  </activity>
+  <receiver android:name=".CarLibrary$TransportReceiver" android:exported="false"/>
+  <service android:name=".CarLibrary" android:enabled="false" android:exported="true" android:foregroundServiceType="mediaPlayback">
+   <intent-filter><action android:name="android.media.browse.MediaBrowserService"/></intent-filter>
+  </service>
+ </application>
+</manifest>

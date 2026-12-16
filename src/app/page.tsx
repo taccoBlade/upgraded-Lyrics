@@ -1,7 +1,7 @@
 'use client';
 
+import { OwnerThemeLoader, OwnerThemeStage, useOwnerCollection } from '@/components/owner/OwnerThemes';
 import { OwnerCreative } from '@/components/owner/OwnerCreative';
-import { RemixStudio } from '@/components/visualizer/RemixStudio';
 import { MotionConfig } from 'framer-motion';
 import { useLiteMode } from '@/lib/lightGraphics';
 import { PlayerInstallHint } from '@/components/pwa/InstallPromptButton';
@@ -62,6 +62,8 @@ function PlayerHome({ owner }: { owner: string }) {
   const isMomentsDrawerOpen = usePlayerStore((s) => s.isMomentsDrawerOpen);
   const setIsMomentsDrawerOpen = usePlayerStore((s) => s.setIsMomentsDrawerOpen);
   const lite = useLiteMode();
+  const collection = useOwnerCollection();
+  const privateStage = collection?.selection && !isMomentsDrawerOpen;
   const canUseTheMoment = useAccountFeatureAccess('theMoment');
   const canUseVaultLibrary = useAccountFeatureAccess('vaultLibrary');
 
@@ -107,10 +109,10 @@ function PlayerHome({ owner }: { owner: string }) {
     <ThemeTransitionOrchestrator>
       <main data-light-graphics={lite || undefined} data-visualizer={visualizerMode} className="relative min-h-screen w-full overflow-hidden bg-[#050608] text-white selection:bg-white/20">
         {/* Dynamic Background System with bespoke per-theme cover transitions */}
-        <ThemeBackgroundCover />
+        {!privateStage && <ThemeBackgroundCover />}
 
         {/* Subtle Seasonal Winter Snowfall */}
-        {!lite && <SeasonalSnow />}
+        {!lite && !privateStage && <SeasonalSnow />}
 
         {/* Global Clean Top Navigation */}
         <MotionConfig reducedMotion={lite ? 'always' : 'user'}>
@@ -126,15 +128,15 @@ function PlayerHome({ owner }: { owner: string }) {
           } sm:pb-24 pointer-events-none transition-all duration-700 ease-out`}
         >
           <div className="w-full h-full flex items-center justify-center pointer-events-auto">
-            {!isMomentsDrawerOpen && <KineticLyrics showModeSwitcher={false} />}
+            {privateStage ? <OwnerThemeStage collection={collection!} /> : !isMomentsDrawerOpen && <KineticLyrics showModeSwitcher={false} />}
           </div>
         </section>
 
         {/* Redesigned Compact Persistent Playback Dock */}
         <MotionConfig reducedMotion={lite ? 'always' : 'user'}>
           <PersistentPlaybackDock />
-          <RemixStudio />
           <OwnerCreative />
+          <OwnerThemeLoader />
         </MotionConfig>
 
         {/* Minimal Desktop Footer Info (mobile/landscape accesses legal links cleanly inside Profile -> Support) */}

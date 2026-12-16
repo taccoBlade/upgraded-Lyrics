@@ -31,9 +31,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { useLiteMode, setLiteMode } from '@/lib/lightGraphics';
-import { useAccountFeatureAccess } from '@/lib/account/entitlements';
-import { useRemixStore } from '@/lib/useRemix';
-import { Feather, SlidersHorizontal } from 'lucide-react';
+import { Feather } from 'lucide-react';
 import { SleepButton, SleepController } from './SleepTimer';
 import { DevicePlayback } from './DevicePlayback';
 import { VolumeControl } from './VolumeControl';
@@ -299,7 +297,6 @@ const StreamFormat = React.memo(function StreamFormat({ src }: { src?: string })
 
 export function PersistentPlaybackDock() {
   const lite = useLiteMode();
-  const canRemix = useAccountFeatureAccess('themeRemix');
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const durationMs = usePlayerStore((s) => s.durationMs || s.currentTrack.durationMs || 1000);
   const durationSec = Math.floor(durationMs / 1000);
@@ -944,12 +941,6 @@ export function PersistentPlaybackDock() {
                                 <Feather size={15} /> Lite Mode
                                 <span className={lite ? 'text-emerald-300' : 'text-neutral-400'}>{lite ? 'On' : 'Off'}</span>
                               </button>
-                              {canRemix && <button type="button" role="menuitem" onClick={() => {
-                                setIsOverflowOpen(false);
-                                useRemixStore.setState({ open: true });
-                              }}>
-                                <SlidersHorizontal size={15} /> Remix Studio
-                              </button>}
                               <button type="button" role="menuitem" onClick={() => {
                                 setIsOverflowOpen(false);
                                 setIsQueueDrawerOpen(!isQueueDrawerOpen);

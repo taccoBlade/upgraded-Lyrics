@@ -1,5 +1,7 @@
 'use client';
 
+import { selectOwnerTheme } from '@/components/owner/OwnerThemes';
+
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePlayerStore, DEFAULT_SYNC_OFFSET_MS } from '@/stores/usePlayerStore';
@@ -140,6 +142,7 @@ export function ControlBar() {
         for (let i = 1; i <= THEME_MODES.length; i++) {
           const candidate = THEME_MODES[(currentIdx + i) % THEME_MODES.length];
           if (isThemeUnlocked(candidate)) {
+            selectOwnerTheme(null);
             setVisualizerMode(candidate);
             break;
           }

@@ -9,6 +9,7 @@ import { VISUALIZER_THEMES, getThemeMeta } from '@/components/visualizer/themes/
 import { usePlayerStore, type VisualizerMode } from '@/stores/usePlayerStore';
 import { triggerHaptic } from '@/lib/haptics';
 import { playMechanicalClick, playModeWhoosh } from '@/lib/soundFx';
+import { selectOwnerTheme, useOwnerCollection } from '@/components/owner/OwnerThemes';
 import { ThemeGalleryPreview } from './ThemeGalleryPreview';
 import {
   GALLERY_PREVIEW_DELAY_MS,
@@ -34,6 +35,9 @@ const GALLERY_SPRING = {
 export function ThemeGalleryModal({ open, onClose, restoreFocusTo }: ThemeGalleryModalProps) {
   const visualizerMode = usePlayerStore((s) => s.visualizerMode);
   const setVisualizerMode = usePlayerStore((s) => s.setVisualizerMode);
+  const collection = useOwnerCollection();
+  const privateThemes = collection?.renderer.themes;
+  const themeCount = VISUALIZER_THEMES.length + (privateThemes?.length ?? 0);
   const shouldReduceMotion = useReducedMotion() || lightGraphics();
 
   const dialogRef = useRef<HTMLDivElement | null>(null);
@@ -84,6 +88,7 @@ export function ThemeGalleryModal({ open, onClose, restoreFocusTo }: ThemeGaller
       setPreviewId(null);
       triggerHaptic('medium');
       playModeWhoosh();
+      selectOwnerTheme(null);
       setVisualizerMode(themeId);
       onClose();
     },
@@ -96,6 +101,7 @@ export function ThemeGalleryModal({ open, onClose, restoreFocusTo }: ThemeGaller
     const picked = pickRandomTheme(usePlayerStore.getState().visualizerMode);
     triggerHaptic('medium');
     playModeWhoosh();
+    selectOwnerTheme(null);
     setVisualizerMode(picked.id);
     onClose();
   }, [clearDwellTimer, setVisualizerMode, onClose]);
@@ -120,7 +126,7 @@ export function ThemeGalleryModal({ open, onClose, restoreFocusTo }: ThemeGaller
       if (!navKeys.includes(e.key as GalleryNavKey)) return;
       e.preventDefault();
       e.stopPropagation();
-      const total = VISUALIZER_THEMES.length + 1;
+      const total = themeCount + 1;
       const nextIdx = resolveGalleryGridMove(
         currentIndex,
         e.key as GalleryNavKey,
@@ -129,7 +135,7 @@ export function ThemeGalleryModal({ open, onClose, restoreFocusTo }: ThemeGaller
       );
       tileRefs.current[nextIdx]?.focus();
     },
-    [getGridColumnCount]
+    [getGridColumnCount, themeCount]
   );
 
   useEffect(() => {
@@ -162,7 +168,7 @@ export function ThemeGalleryModal({ open, onClose, restoreFocusTo }: ThemeGaller
     };
   }, [open, onClose, restoreFocusTo, clearDwellTimer]);
 
-  const activeName = getThemeMeta(visualizerMode)?.name || 'STELLAR';
+  const activeName = collection?.selection?.name || getThemeMeta(visualizerMode)?.name || 'STELLAR';
 
   return (
     <AnimatePresence>
@@ -190,7 +196,7 @@ export function ThemeGalleryModal({ open, onClose, restoreFocusTo }: ThemeGaller
             <header className={styles.header}>
               <div className={styles.headerLeft}>
                 <span className={styles.headerDot} aria-hidden="true" />
-                <span className={styles.headerCount}>{VISUALIZER_THEMES.length} THEMES</span>
+                <span className={styles.headerCount}>{themeCount} THEMES</span>
                 <span className={styles.activePill}>Active: {activeName}</span>
               </div>
               <button
@@ -210,7 +216,7 @@ export function ThemeGalleryModal({ open, onClose, restoreFocusTo }: ThemeGaller
             <div className={styles.body}>
               <div ref={gridRef} className={styles.grid} role="region" aria-label="Visual themes">
                 {VISUALIZER_THEMES.map((theme, index) => {
-                  const isSelected = theme.id === visualizerMode;
+                  const isSelected = !collection?.selection && theme.id === visualizerMode;
                   const isPreviewActive = previewId === theme.id;
 
                   return (
@@ -255,9 +261,22 @@ export function ThemeGalleryModal({ open, onClose, restoreFocusTo }: ThemeGaller
                   );
                 })}
 
+                {privateThemes?.map((theme, index) => (
+                  <button key={theme.id} ref={el => { tileRefs.current[VISUALIZER_THEMES.length + index] = el; }}
+                    type="button" aria-pressed={collection?.selection?.id === theme.id} className={styles.cardBtn}
+                    onKeyDown={e => handleGridKeyDown(e, VISUALIZER_THEMES.length + index)}
+                    onClick={() => { selectOwnerTheme(theme.id); triggerHaptic('medium'); onClose(); }}>
+                    <div className={styles.thumb}>
+                      <img src={theme.thumbnail} className={styles.thumbImg} alt="" />
+                      {collection?.selection?.id === theme.id && <span className={styles.checkBadge}><Check size={10} /></span>}
+                    </div>
+                    <span className={styles.cardName}>{theme.name}</span>
+                  </button>
+                ))}
+
                 <motion.button
                   ref={(el) => {
-                    tileRefs.current[VISUALIZER_THEMES.length] = el;
+                    tileRefs.current[themeCount] = el;
                   }}
                   type="button"
                   whileHover={shouldReduceMotion ? undefined : { y: -2, scale: 1.02 }}
@@ -265,7 +284,7 @@ export function ThemeGalleryModal({ open, onClose, restoreFocusTo }: ThemeGaller
                   transition={{ duration: 0.14, ease: 'easeOut' }}
                   aria-label="Surprise Me — select a random theme"
                   onClick={handleSurpriseMe}
-                  onKeyDown={(e) => handleGridKeyDown(e, VISUALIZER_THEMES.length)}
+                  onKeyDown={(e) => handleGridKeyDown(e, themeCount)}
                   className={styles.cardBtn}
                 >
                   <div className={styles.surpriseTile}>

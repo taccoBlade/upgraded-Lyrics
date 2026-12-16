@@ -20,9 +20,9 @@ export async function creativeToken(id: string) {
   return session.access_token;
 }
 
-export async function checkCreative(id: string, method: 'GET' | 'POST', signal?: AbortSignal) {
+export async function checkCreative(id: string, method: 'GET' | 'POST', signal?: AbortSignal, asset?: 'themes') {
   const token = await creativeToken(id);
-  const response = await fetch('/api/owner/creative', {
+  const response = await fetch(asset ? '/api/owner/creative?asset=themes' : '/api/owner/creative', {
     method, signal, cache: 'no-store', redirect: 'error', headers: { Authorization: 'Bearer ' + token },
   });
   if (!response.ok || useIdentity.getState().user?.id !== id ||

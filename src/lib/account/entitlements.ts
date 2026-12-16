@@ -5,7 +5,6 @@ import { useIdentity } from '@/lib/account/session';
 export type AccountFeature =
   | 'hiddenWorlds'
   | 'cinematicThemeGallery'
-  | 'themeRemix'
   | 'theMoment'
   | 'nexusDiagnostics'
   | 'vaultLibrary'
@@ -17,7 +16,6 @@ const OWNER_ALLOWLIST = new Set([
 ]);
 
 const FEATURE_EMAIL_ALLOWLIST: Partial<Record<AccountFeature, ReadonlySet<string>>> = {
-  themeRemix: OWNER_ALLOWLIST,
   theMoment: OWNER_ALLOWLIST,
   nexusDiagnostics: OWNER_ALLOWLIST,
   djFlowConsole: OWNER_ALLOWLIST,
