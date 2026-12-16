@@ -1,6 +1,7 @@
 import { suite, test, expect } from '../helpers/test-harness.mjs';
 import {
   DEFAULT_FLOW_PRESET,
+  DjPlanningClock,
   DualDeckEngine,
   computeEqualPowerGainPair,
   generateEqualPowerCurves,
@@ -74,6 +75,20 @@ function makePlan(overrides = {}) {
 }
 
 suite('Tier 1 (F91): FLOW Phase 1 Shared Dual-Deck Continuity & State Machine', () => {
+  test('Transition checks are independent of refresh rate and react to backward seeks, track and queue changes', () => {
+    for (const fps of [60, 120]) {
+      const clock = new DjPlanningClock();
+      let planned = 0;
+      for (let i = 0; i < fps * 5; i++) {
+        if (clock.shouldPlan('a', 4, i * 1000 / fps)) planned++;
+      }
+      expect(planned).toBe(10);
+      expect(clock.shouldPlan('a', 4, 4490)).toBe(true);
+      expect(clock.shouldPlan('a', 5, 4491)).toBe(true);
+      expect(clock.shouldPlan('b', 5, 4492)).toBe(true);
+    }
+  });
+
   test('Equal-power curves preserve constant power (gA^2 + gB^2 = 1) across 0..1', () => {
     const { outgoing, incoming } = generateEqualPowerCurves(64);
     expect(outgoing.length).toBe(64);
@@ -283,7 +298,6 @@ suite('Tier 1 (F91): FLOW Phase 1 Shared Dual-Deck Continuity & State Machine', 
       usePlayerStore.setState({
         currentTimeMs: 22_000,
         durationMs: 24_000,
-        isFlowEnabled: true,
       });
 
       usePlayerStore.getState().nextTrack({ seamlessHandover: true, incomingTimeMs: 4_350 });
@@ -300,10 +314,8 @@ suite('Tier 1 (F91): FLOW Phase 1 Shared Dual-Deck Continuity & State Machine', 
       expect(afterSkip.currentTimeMs).toBe(0);
       expect(afterSkip.seekTarget).toBe(0);
 
-      usePlayerStore.getState().toggleFlow();
-      expect(usePlayerStore.getState().isFlowEnabled).toBe(false);
-      usePlayerStore.getState().setIsFlowEnabled(true);
-      expect(usePlayerStore.getState().isFlowEnabled).toBe(true);
+      expect('toggleFlow' in afterSkip).toBe(false);
+      expect('setIsFlowEnabled' in afterSkip).toBe(false);
     } finally {
       const store = usePlayerStore.getState();
       store.clearQueue();
@@ -322,7 +334,6 @@ suite('Tier 1 (F91): FLOW Phase 1 Shared Dual-Deck Continuity & State Machine', 
         durationMs: prev.durationMs,
         seekTarget: prev.seekTarget,
         isBuffering: prev.isBuffering,
-        isFlowEnabled: prev.isFlowEnabled,
       });
     }
   });

@@ -1,5 +1,7 @@
+import { extractBeatGridFromPcm } from './analysis/BeatGrid';
+import { getStrategyDefinition } from './strategies/StrategyLibrary';
 import { DEFAULT_FLOW_PRESET } from './config/defaults';
-import { clampUnit, computeEqualPowerGainPair } from './dsp/CrossfadeCurves';
+import { clampRateWithinStretchCap, clampUnit, computeEqualPowerGainPair } from './dsp/CrossfadeCurves';
 import type { FlowStrategyId } from './execution/TransitionStateMachine';
 import { resolvePairGenreMixPolicy, type GenreMixFamily } from './strategies/GenreTransitionPolicy';
 
@@ -36,6 +38,10 @@ export interface DjAudioCueData {
   introCueMs: number;
   outroTrimMs: number;
   detectedBpm?: number;
+  outroBpm?: number;
+  /** Time of a detected beat, relative to the track start or end. */
+  introBeatMs?: number;
+  outroBeatFromEndMs?: number;
   /** 48 normalized mid/high RMS samples (0..1) */
   midWave: number[];
   /** 48 normalized low-end bass samples (0..1) */
@@ -79,8 +85,10 @@ export interface DjTransitionSummary {
   skipInSec: number;
   rateIncoming: number;
   tempoLocked: boolean;
+  /** Offset from the start of the overlap to the first outgoing beat. */
+  beatOffsetMs?: number;
   cueSource: 'decoded' | 'heuristic';
-  strategy?: string;
+  strategy?: FlowStrategyId;
   strategyLabel?: string;
   genreFamily?: GenreMixFamily;
   confidence?: number;
@@ -320,8 +328,9 @@ export function analyzeDecodedPcmCues(
   channelData: Float32Array,
   sampleRate: number,
   windowDurationSec: number,
-  mode: 'intro' | 'outro'
-): { cueOffsetMs: number; midWave: number[]; bassWave: number[]; detectedBpm?: number } {
+  mode: 'intro' | 'outro',
+  grid = extractBeatGridFromPcm(channelData, sampleRate)
+): { cueOffsetMs: number; midWave: number[]; bassWave: number[]; detectedBpm?: number; beatMs?: number } {
   const totalSamples = channelData.length;
   const bins = 48;
   const step = Math.max(1, Math.floor(totalSamples / bins));
@@ -416,30 +425,14 @@ export function analyzeDecodedPcmCues(
     }
   }
 
-  // Lightweight onset-autocorrelation BPM estimate (70..165 BPM range)
-  let detectedBpm: number | undefined;
-  if (midWave.length >= 24 && windowDurationSec >= 8) {
-    const binMs = (windowDurationSec * 1000) / bins;
-    const onsets = midWave.map((v, i) => (i > 0 ? Math.max(0, v - midWave[i - 1]) : 0));
-    let bestScore = 0;
-    let bestLag = 0;
-    for (let lag = 1; lag <= Math.floor(bins / 3); lag++) {
-      let sum = 0;
-      for (let i = lag; i < bins; i++) sum += onsets[i] * onsets[i - lag];
-      if (sum > bestScore) {
-        bestScore = sum;
-        bestLag = lag;
-      }
-    }
-    if (bestLag > 0 && binMs > 0) {
-      let bpm = 60_000 / (bestLag * binMs);
-      while (bpm < 72) bpm *= 2;
-      while (bpm > 165) bpm /= 2;
-      if (Number.isFinite(bpm)) detectedBpm = Math.round(bpm);
-    }
-  }
-
-  return { cueOffsetMs, midWave, bassWave, detectedBpm };
+  // Keep display bins independent of tempo. A 48-bin waveform loses individual kicks.
+  const trusted = grid.confidence >= 0.5 && grid.beatsMs.length >= 6 && grid.bpm !== null;
+  const beats = grid.downbeatsMs.length ? grid.downbeatsMs : grid.beatsMs;
+  return {
+    cueOffsetMs, midWave, bassWave,
+    detectedBpm: trusted ? grid.bpm ?? undefined : undefined,
+    beatMs: trusted ? beats[mode === 'intro' ? 0 : beats.length - 1] : undefined,
+  };
 }
 
 export function getCachedTrackAudioCues(trackId: string): DjAudioCueData | undefined {
@@ -454,7 +447,7 @@ export async function probeTrackAudioCues(
   track: DjTrackInput,
   streamUrl: string,
   externalSignal?: AbortSignal,
-  onDecodedPcm?: (samples: Float32Array, sampleRate: number, durationSec: number) => void
+  onDecodedPcm?: (samples: Float32Array, sampleRate: number, durationSec: number, beatGrid: ReturnType<typeof extractBeatGridFromPcm>) => void
 ): Promise<DjAudioCueData | null> {
   if (!track.id || !streamUrl || externalSignal?.aborted || typeof window === 'undefined' || typeof fetch === 'undefined') {
     return null;
@@ -489,6 +482,10 @@ export async function probeTrackAudioCues(
         const cr = res.headers.get('content-range');
         const crMatch = cr?.match(/\/(\d+)$/);
         if (crMatch) totalResourceBytes = Number(crMatch[1]) || 0;
+        if (res.status === 200 && Number(res.headers.get('content-length')) > 1_200_000) {
+          await res.body?.cancel();
+          return null;
+        }
         buf = await res.arrayBuffer();
       } finally {
         if (tid) clearTimeout(tid);
@@ -498,9 +495,11 @@ export async function probeTrackAudioCues(
       ctx = new AudioCtx();
       const decoded = await ctx.decodeAudioData(buf.slice(0));
       const ch0 = decoded.getChannelData(0);
-      if (onDecodedPcm && !externalSignal?.aborted) {
+      if (externalSignal?.aborted) return null;
+      const beatGrid = extractBeatGridFromPcm(ch0, decoded.sampleRate);
+      if (onDecodedPcm) {
         try {
-          onDecodedPcm(ch0, decoded.sampleRate, decoded.duration);
+          onDecodedPcm(ch0, decoded.sampleRate, decoded.duration, beatGrid);
         } catch {
           // Non-fatal observer hook
         }
@@ -510,11 +509,14 @@ export async function probeTrackAudioCues(
         ch0,
         decoded.sampleRate,
         decoded.duration,
-        'intro'
+        'intro',
+        beatGrid
       );
 
       // Probe true tail slice via HTTP Range when stream exposes Content-Range total size so climax endings aren't chopped
       const fallback = buildHeuristicCueData(track);
+      let outroBpm: number | undefined;
+      let outroBeatFromEndMs: number | undefined;
       let realOutroTrimMs = fallback.outroTrimMs;
       if (totalResourceBytes >= 1_200_000 && !externalSignal?.aborted) {
         try {
@@ -525,7 +527,7 @@ export async function probeTrackAudioCues(
             mode: 'cors',
             signal: externalSignal,
           });
-          if (tailRes.ok || tailRes.status === 206) {
+          if (tailRes.status === 206) {
             const tailBuf = await tailRes.arrayBuffer();
             if (tailBuf.byteLength >= 8192) {
               const tailDecoded = await ctx.decodeAudioData(tailBuf.slice(0));
@@ -537,6 +539,10 @@ export async function probeTrackAudioCues(
                 'outro'
               );
               realOutroTrimMs = tailAnalyzed.cueOffsetMs;
+              if (tailAnalyzed.beatMs !== undefined) {
+                outroBpm = tailAnalyzed.detectedBpm;
+                outroBeatFromEndMs = tailDecoded.duration * 1000 - tailAnalyzed.beatMs;
+              }
             }
           }
         } catch {
@@ -549,6 +555,9 @@ export async function probeTrackAudioCues(
         introCueMs: Math.min(28_000, analyzed.cueOffsetMs),
         outroTrimMs: realOutroTrimMs,
         detectedBpm: analyzed.detectedBpm,
+        introBeatMs: analyzed.beatMs,
+        outroBpm,
+        outroBeatFromEndMs,
         midWave: analyzed.midWave,
         bassWave: analyzed.bassWave,
         source: 'decoded',
@@ -661,6 +670,25 @@ export function evaluateDjAutomation(
   };
 }
 
+/** Planning has seconds of lead time. Keep cue analysis off the frame-rate
+ * path until the deck is armed. Seeks and queue edits invalidate the wait. */
+export class DjPlanningClock {
+  private lastPosition = -Infinity;
+  private lastRevision = -1;
+  private lastTrack = '';
+
+  shouldPlan(trackId: string, revision: number, position: number): boolean {
+    const elapsed = position - this.lastPosition;
+    if (this.lastTrack === trackId && this.lastRevision === revision && elapsed >= 0 && elapsed < 500) {
+      return false;
+    }
+    this.lastTrack = trackId;
+    this.lastRevision = revision;
+    this.lastPosition = position;
+    return true;
+  }
+}
+
 /** Computes full DJ transition parameters cleanly for any track pair (existing or newly added artists). */
 export function computeSmartDjTransition(
   outgoing: DjTrackInput,
@@ -682,13 +710,19 @@ export function computeSmartDjTransition(
   const outCues = options.outgoingCues ?? getCachedTrackAudioCues(outgoing.id) ?? buildHeuristicCueData(outgoing);
   const inCues = options.incomingCues ?? getCachedTrackAudioCues(incoming.id) ?? buildHeuristicCueData(incoming);
 
-  const outgoingBpm = outCues.detectedBpm ?? resolveTrackBpm(outgoing);
+  const outgoingBpm = outCues.outroBpm ?? outCues.detectedBpm ?? resolveTrackBpm(outgoing);
   const incomingBpm = inCues.detectedBpm ?? resolveTrackBpm(incoming);
   const outgoingCamelot = musicalKeyToCamelot(outgoing.flowAnalysis?.musicalKey);
   const incomingCamelot = musicalKeyToCamelot(incoming.flowAnalysis?.musicalKey);
   const harmonicScore = computeCamelotCompatibility(outgoingCamelot, incomingCamelot);
 
-  const { rateIncoming, bpmDeltaPct, tempoLocked } = computeBeatmatchRate(outgoingBpm, incomingBpm);
+  const match = computeBeatmatchRate(outgoingBpm, incomingBpm);
+  const bpmDeltaPct = match.bpmDeltaPct;
+  // Estimated genre tempos can guide effects, but never pitch-shift a song based on a title.
+  const measured = Boolean((outCues.outroBpm || outCues.detectedBpm || outgoing.flowAnalysis?.bpm) &&
+    (inCues.detectedBpm || incoming.flowAnalysis?.bpm));
+  const tempoLocked = measured && match.tempoLocked;
+  const rateIncoming = tempoLocked ? clampRateWithinStretchCap(match.rateIncoming) : 1;
   const energyOut = outgoing.flowAnalysis?.energy ?? 0.55;
   const energyIn = incoming.flowAnalysis?.energy ?? 0.55;
 
@@ -734,8 +768,14 @@ export function computeSmartDjTransition(
               : 'drop_handover'
             : 'echo_out';
 
-  const avgBpm = Math.max(60, (outgoingBpm + incomingBpm * (tempoLocked ? 1 / rateIncoming : 1)) / 2 || outgoingBpm);
-  const barMs = (60_000 / avgBpm) * 4;
+  const manualStrategy: Record<EffectiveDjPresetId, FlowStrategyId> = {
+    bass_swap: 'bass_exchange', cut_in_fade_out: 'percussive_handoff',
+    filter_sweep: 'dissolve', fade: 'continuity',
+  };
+  const strategy = requestedPreset === 'auto' ? recommendedStrategy : manualStrategy[requestedPreset];
+  // The outgoing deck runs at 1x throughout the overlap and owns the clock.
+  const beatMs = 60_000 / outgoingBpm;
+  const barMs = beatMs * 4;
   const targetFadeMs = Math.round(barMs * effectiveBars);
   // Keep within TransitionStateMachine [0, DEFAULT_FLOW_PRESET.maxCrossfadeMs (12000ms)] contract & short-track safety bounds
   const durOutMs = Math.max(0, outgoing.durationMs || 180_000);
@@ -744,7 +784,9 @@ export function computeSmartDjTransition(
       ? DEFAULT_FLOW_PRESET.maxCrossfadeMs
       : Math.max(1200, Math.min(4000, Math.round(durOutMs * 0.35)));
   const minSafeFade = durOutMs > 30_000 ? 1800 : Math.min(1200, maxSafeFade);
-  const durationMs = Math.max(minSafeFade, Math.min(maxSafeFade, targetFadeMs));
+  const barsThatFit = Math.floor((maxSafeFade + 0.5) / barMs);
+  const phraseCap = barsThatFit > 0 ? Math.round(barsThatFit * barMs) : maxSafeFade;
+  const durationMs = Math.max(minSafeFade, Math.min(phraseCap, targetFadeMs));
 
   let skipOutMs = smartSkip && durOutMs >= 65_000
     ? Math.min(Math.round(durOutMs * 0.22), Math.max(0, outCues.outroTrimMs))
@@ -757,7 +799,7 @@ export function computeSmartDjTransition(
     }
   }
   const maxCueOut = Math.max(0, durOutMs - durationMs);
-  const cueOutMs = Math.min(
+  let cueOutMs = Math.min(
     maxCueOut,
     Math.max(Math.round(durOutMs * 0.45), durOutMs - skipOutMs - durationMs)
   );
@@ -778,6 +820,19 @@ export function computeSmartDjTransition(
     cueInMs = Math.min(45_000, Math.round(durInMs * 0.3), Math.max(cueInMs, incoming.introOffsetMs));
   }
 
+  // Match beat phase by moving the overlap, leaving opening vocals and offsets intact.
+  let beatOffsetMs: number | undefined;
+  if (outCues.outroBeatFromEndMs !== undefined) {
+    const tailBeat = durOutMs - outCues.outroBeatFromEndMs;
+    const phase = (ms: number) => ((ms % beatMs) + beatMs) % beatMs;
+    if (tempoLocked && smartSkip && inCues.introBeatMs !== undefined && skipOutMs >= beatMs) {
+      const firstIn = (inCues.introBeatMs - cueInMs) / rateIncoming;
+      const shift = phase(tailBeat - firstIn - cueOutMs);
+      cueOutMs = Math.min(maxCueOut, Math.round(cueOutMs + shift));
+      skipOutMs = maxCueOut - cueOutMs;
+    }
+    beatOffsetMs = phase(tailBeat - cueOutMs);
+  }
   const inWave =
     inCues.source === 'decoded'
       ? { mid: inCues.midWave, bass: inCues.bassWave }
@@ -809,7 +864,9 @@ export function computeSmartDjTransition(
     rateIncoming,
     tempoLocked,
     cueSource: inCues.source === 'decoded' || outCues.source === 'decoded' ? 'decoded' : 'heuristic',
-    strategy: recommendedStrategy,
+    strategy,
+    strategyLabel: getStrategyDefinition(strategy).label,
+    beatOffsetMs,
     genreFamily: policy.family,
     outgoingWave: { mid: outCues.midWave, bass: outCues.bassWave },
     incomingWave: inWave,

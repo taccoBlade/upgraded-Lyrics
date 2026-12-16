@@ -668,6 +668,73 @@ suite('Tier 2 (B61): Sound Lab Boundaries & Adversarial Guards', () => {
     }
   });
 
+  test('DJ handover keeps the live deck after React effects and a pause stops both sides of a mix', async () => {
+    const { MockAudioContext } = createM8MockWebAudioEnvironment();
+    const { doc, win, createdAudioElements } = createMinimalDomEnvironment(MockAudioContext);
+    const globals = {
+      window: globalThis.window, document: globalThis.document, fetch: globalThis.fetch,
+      requestAnimationFrame: globalThis.requestAnimationFrame, cancelAnimationFrame: globalThis.cancelAnimationFrame,
+    };
+    let tick;
+    Object.assign(globalThis, {
+      window: win, document: doc, fetch: async () => new Response(null, { status: 404 }),
+      requestAnimationFrame: (cb) => { tick = cb; return 1; }, cancelAnimationFrame() {},
+    });
+    const root = createRoot(doc.createElement('div'));
+    const store = usePlayerStore.getState();
+    const track = (id) => ({
+      id, title: id, album: '', albumArt: '', artist: 'Tester', provider: 'demo',
+      palette: ['#000', '#111', '#222', '#333'], durationMs: 180000, audioSrc: '/demo/' + id + '.mp3',
+    });
+    try {
+      store.clearQueue();
+      store.playGatekeepTrack(track('mix-a'));
+      store.addToQueue(track('mix-b'));
+      store.addToQueue(track('mix-c'));
+      root.render(React.createElement(AudioController));
+      await flushMicrotasks();
+      const core = getSharedSoundCore();
+      for (const el of createdAudioElements) el.readyState = 4;
+      const startMix = async () => {
+        const active = core.getActiveElement();
+        // The DOM mock does not fire the browser's playing event.
+        store.setIsBuffering(false);
+        active.currentTime = 173;
+        tick();
+        await flushMicrotasks();
+        expect(usePlayerStore.getState().flowLiveTelemetry.status).toBe('ARMED');
+        active.currentTime = 178;
+        tick();
+        expect(usePlayerStore.getState().flowLiveTelemetry.status).toBe('EXECUTING');
+        expect(core.getDeckElement('A').paused).toBe(false);
+        expect(core.getDeckElement('B').paused).toBe(false);
+      };
+      await startMix();
+      const incoming = core.getDeckElement('B');
+      incoming.currentTime = 2.1;
+      core.getActiveElement().currentTime = 179.99;
+      tick();
+      await flushMicrotasks();
+      expect(usePlayerStore.getState().currentTrack.id).toBe('mix-b');
+      expect(core.getActiveElement() === incoming).toBe(true);
+      expect(incoming.currentTime).toBe(2.1);
+      expect(incoming.paused).toBe(false);
+
+      await startMix();
+      store.setIsPlaying(false);
+      expect(core.getDeckElement('A').paused).toBe(true);
+      expect(core.getDeckElement('B').paused).toBe(true);
+      expect(usePlayerStore.getState().flowLiveTelemetry.status).toBe('IDLE');
+    } finally {
+      root.unmount();
+      await flushMicrotasks();
+      store.clearQueue();
+      store.setIsPlaying(false);
+      store.setMode('spotify');
+      Object.assign(globalThis, globals);
+    }
+  });
+
   test('React.StrictMode <AudioController /> remounts cleanly with W3C single-attachment & guards handleError in spotify mode', async () => {
     const { MockAudioContext: BaseMockAudioContext } = createM8MockWebAudioEnvironment();
     let createMediaElementSourceCalls = 0;

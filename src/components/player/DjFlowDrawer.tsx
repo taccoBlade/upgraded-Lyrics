@@ -196,8 +196,6 @@ export function DjFlowDrawer({ isOpen, onClose }: DjFlowDrawerProps) {
   const togglePlay = usePlayerStore((s) => s.togglePlay);
   const seekTo = usePlayerStore((s) => s.seekTo);
 
-  const isFlowEnabled = usePlayerStore((s) => s.isFlowEnabled);
-  const toggleFlow = usePlayerStore((s) => s.toggleFlow);
   const flowPreset = usePlayerStore((s) => s.flowPreset);
   const setFlowPreset = usePlayerStore((s) => s.setFlowPreset);
   const flowBars = usePlayerStore((s) => s.flowBars);
@@ -252,8 +250,8 @@ export function DjFlowDrawer({ isOpen, onClose }: DjFlowDrawerProps) {
 
   const summary = useMemo(() => {
     void cueRevision;
-    if (!currentTrack.id || !nextTrack) return null;
-    if (flowLiveTelemetry.status === 'EXECUTING' && flowLiveTelemetry.plan) {
+    if (!isOpen || !currentTrack.id || !nextTrack) return null;
+    if (flowLiveTelemetry.status !== 'IDLE' && flowLiveTelemetry.plan) {
       return flowLiveTelemetry.plan;
     }
     return computeSmartDjTransition(
@@ -268,6 +266,7 @@ export function DjFlowDrawer({ isOpen, onClose }: DjFlowDrawerProps) {
       }
     );
   }, [
+    isOpen,
     cueRevision,
     currentTrack.id,
     currentTrack.albumArt,
@@ -284,7 +283,6 @@ export function DjFlowDrawer({ isOpen, onClose }: DjFlowDrawerProps) {
     if (!summary) return;
     triggerHaptic('medium');
     playMechanicalClick();
-    if (!isFlowEnabled) toggleFlow();
     if (!isPlaying) togglePlay();
     // Jump right before cueOutMs so AudioController immediately executes the DJ transition
     const previewPosMs = Math.max(0, summary.cueOutMs - 2200);
@@ -313,9 +311,7 @@ export function DjFlowDrawer({ isOpen, onClose }: DjFlowDrawerProps) {
                 className={
                   flowLiveTelemetry.status === 'EXECUTING'
                     ? 'text-[#1DB954] animate-spin'
-                    : isFlowEnabled
-                      ? 'text-[#1DB954]'
-                      : 'text-neutral-500'
+                    : 'text-[#1DB954]'
                 }
               />
               <span className="text-xs font-mono font-bold tracking-[0.16em] uppercase text-white">
@@ -331,21 +327,6 @@ export function DjFlowDrawer({ isOpen, onClose }: DjFlowDrawerProps) {
             </div>
 
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic('light');
-                  playMechanicalClick();
-                  toggleFlow();
-                }}
-                className={`px-2.5 py-1 rounded-full text-[10px] font-mono font-semibold border transition cursor-pointer ${
-                  isFlowEnabled
-                    ? 'bg-[#1DB954]/20 border-[#1DB954]/50 text-[#1ed760]'
-                    : 'bg-white/5 border-white/15 text-neutral-400'
-                }`}
-              >
-                {isFlowEnabled ? 'ON' : 'OFF'}
-              </button>
               <button
                 type="button"
                 onClick={onClose}
@@ -411,7 +392,7 @@ export function DjFlowDrawer({ isOpen, onClose }: DjFlowDrawerProps) {
                 <div className="relative flex items-center justify-center my-1">
                   <div className="w-full h-px bg-white/10" />
                   <span className="absolute px-2.5 py-0.5 rounded-full bg-[#161922] border border-white/15 text-[10px] font-mono text-neutral-200 shadow">
-                    {summary.effectiveBars} bars · {Math.round(summary.durationMs / 1000)}s
+                    {summary.strategyLabel} · {Math.round(summary.durationMs / 1000)}s
                     {summary.tempoLocked ? ' · Tempo Sync' : ''}
                   </span>
                 </div>

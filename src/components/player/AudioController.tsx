@@ -11,6 +11,7 @@ import { SyncCore } from '@/engine/sync';
 import { SeekTransactionController } from '@/engine/playback/SeekTransactionController';
 import {
   DEFAULT_FLOW_PRESET,
+  DjPlanningClock,
   TransitionStateMachine,
   clampRateWithinStretchCap,
   computeSmartDjTransition,
@@ -291,6 +292,7 @@ export function AudioController() {
   const syncCoreRef = useRef<SyncCore>(new SyncCore());
   const seekTxRef = useRef<SeekTransactionController>(new SeekTransactionController());
   const frameIndexRef = useRef<number>(0);
+  const planningClock = useRef(new DjPlanningClock());
   const clockTimeMsRef = useRef<number>(0);
   const lastRafTimeRef = useRef<number>(0);
 
@@ -705,6 +707,27 @@ export function AudioController() {
     [getActiveAudio, recoverStreamUrl]
   );
 
+  // Keep the route identity in sync on both a fresh load and a deck handoff.
+  // A stale requested URL would cause React to reload the mixed track at zero.
+  const adoptTrack = useCallback((trackId: string, src: string, playingFromMix: boolean) => {
+    currentTrackIdRef.current = trackId;
+    requestedRawSrcRef.current = src;
+    routedSrcRef.current = src;
+    fallbackIdxRef.current = 0;
+    pendingResumeSecRef.current = 0;
+    retryAttemptRef.current = 0;
+    hasProgressedRef.current = playingFromMix;
+    audiusFallbackTriedRef.current = false;
+    compressedFallbackActiveRef.current = false;
+    lowBufferUpgradeTriedRef.current = false;
+    midStallCountRef.current = 0;
+    midReconnectCountRef.current = 0;
+    preloadScheduledForTrackRef.current = false;
+    clearPendingAudioTimers();
+    clearPreloadElement();
+    lastTrackChangeTimeRef.current = Date.now();
+  }, [clearPendingAudioTimers, clearPreloadElement]);
+
   // Handle track changes in Demo / Online Catalog mode via dual-element SoundCore
   useEffect(() => {
     if (mode !== 'demo') {
@@ -730,22 +753,7 @@ export function AudioController() {
 
     cancelActiveCrossfade();
     seekTxRef.current.cancelAll('aborted');
-    currentTrackIdRef.current = currentTrack.id;
-    requestedRawSrcRef.current = rawSrc;
-    routedSrcRef.current = rawSrc;
-    fallbackIdxRef.current = 0;
-    pendingResumeSecRef.current = 0;
-    retryAttemptRef.current = 0;
-    hasProgressedRef.current = false;
-    audiusFallbackTriedRef.current = false;
-    compressedFallbackActiveRef.current = false;
-    lowBufferUpgradeTriedRef.current = false;
-    midStallCountRef.current = 0;
-    midReconnectCountRef.current = 0;
-    preloadScheduledForTrackRef.current = false;
-    clearPendingAudioTimers();
-    clearPreloadElement();
-    lastTrackChangeTimeRef.current = Date.now();
+    adoptTrack(currentTrack.id, rawSrc, false);
     const requestId = ++routeRequestIdRef.current;
     isRoutingRef.current = true;
     setIsBuffering(true);
@@ -925,8 +933,7 @@ export function AudioController() {
     setAudioAnalysisStatus,
     clearSeekTarget,
     setIsBuffering,
-    clearPendingAudioTimers,
-    clearPreloadElement,
+    adoptTrack,
     handlePlayError,
     armZeroStallWatchdog,
   ]);
@@ -1096,19 +1103,7 @@ export function AudioController() {
       const state = usePlayerStore.getState();
       if (state.mode !== 'demo' || !state.isPlaying) return;
 
-      const activeAudio = soundCore.getActiveElement() ?? dspAudioRef.current;
-      if (playbackInBackground()) {
-        if (state.isMiniOpen || 'GatekeepAndroidPlayback' in window) {
-          void soundCore.resumeContext().catch(() => {});
-        }
-        // Device locked or tab backgrounded: prevent suspension and ensure continuous playback
-        if (activeAudio && activeAudio.paused && !activeAudio.ended && activeAudio.src) {
-          activeAudio.play().catch(() => {});
-        }
-      } else {
-        // Device unlocked or foregrounded: resume AudioContext for 60fps visualizer spectrum
-        void soundCore.resumeContext().catch(() => {});
-      }
+      if (!playbackInBackground()) void soundCore.resumeContext().catch(() => {});
     };
 
     const resume = () => {
@@ -1172,6 +1167,47 @@ export function AudioController() {
     rafIdRef.current = requestAnimationFrame(tick);
   }, [cancelSyncLoopSchedules]);
 
+  // The clock and the media element's ended event can each finish a mix.
+  // Adopt the already-playing deck before publishing its track to React.
+  const commitCrossfadeHandover = useCallback((activeCf: NonNullable<typeof crossfadeRef.current>) => {
+    const playerState = usePlayerStore.getState();
+    if (crossfadeRef.current !== activeCf || !playerState.isPlaying ||
+        playerState.currentTrack.id !== activeCf.outgoingTrackId) return false;
+    const soundCore = getSharedSoundCore();
+    const standbyEl = soundCore.getDeckElement(activeCf.targetSlot);
+    if (!standbyEl || standbyEl.error || standbyEl.readyState < 2 || standbyEl.paused) {
+      cancelActiveCrossfade();
+      return false;
+    }
+    const outgoingSlot: 'A' | 'B' = activeCf.targetSlot === 'A' ? 'B' : 'A';
+    const outgoingEl = soundCore.getDeckElement(outgoingSlot);
+    // Preserve slight beatmatched playbackRate delta so post-handover frames slew back to 1.0x without a pitch step
+    const needsPostHandoverSlew = Math.abs((standbyEl.playbackRate || 1) - 1) > 0.002;
+    soundCore.setActiveDspSlot(activeCf.targetSlot);
+    soundCore.setDeckGains(activeCf.targetSlot === 'A' ? 1 : 0, activeCf.targetSlot === 'B' ? 1 : 0);
+    soundCore.resetDeckDjFilters({ preservePlaybackRate: needsPostHandoverSlew });
+    if (outgoingEl) outgoingEl.playbackRate = 1;
+    playerState.setFlowLiveTelemetry({ status: 'IDLE', progress: 0, plan: null });
+    if (outgoingEl) {
+      outgoingEl.pause();
+      if (typeof outgoingEl.removeAttribute === 'function') {
+        outgoingEl.removeAttribute('src');
+        if (typeof outgoingEl.load === 'function') outgoingEl.load();
+      } else {
+        outgoingEl.src = '';
+      }
+    }
+    const incomingTimeMs = Math.round((standbyEl.currentTime || 0) * 1000);
+    flowFsmRef.current.handover();
+    flowFsmRef.current.complete();
+    flowFsmRef.current.resetToIdle();
+    adoptTrack(activeCf.incomingTrackId, activeCf.incomingSrc, true);
+    lastSyncTimeMsRef.current = incomingTimeMs;
+    crossfadeRef.current = null;
+    playerState.nextTrack({ seamlessHandover: true, incomingTimeMs });
+    return true;
+  }, [adoptTrack, cancelActiveCrossfade]);
+
   const syncLoop = useCallback(() => {
     const playerState = usePlayerStore.getState();
     const isHidden = playbackInBackground();
@@ -1183,8 +1219,7 @@ export function AudioController() {
     const keepRunningInBg =
       hasOpenDocPip ||
       playerState.isMiniOpen ||
-      (playerState.isPlaying && playerState.mode === 'demo' &&
-        (playerState.isFlowEnabled || playerState.sleepTimer?.choice === 'end'));
+      (playerState.isPlaying && playerState.mode === 'demo');
 
     if (isHidden && !keepRunningInBg) {
       lastRafTimeRef.current = 0;
@@ -1215,7 +1250,7 @@ export function AudioController() {
         (activeAudio !== null && !activeAudio.paused && !activeAudio.seeking && activeAudio.readyState >= 3));
 
     if (isActivelyAudible) {
-      clockTimeMsRef.current += isHidden ? deltaTimeMs : RUNTIME_CONSTANTS.FRAME_BUDGET_MS;
+      clockTimeMsRef.current += deltaTimeMs;
     }
 
     let timeMs = playerState.currentTimeMs;
@@ -1256,25 +1291,27 @@ export function AudioController() {
       }
     }
 
-    // 1. Broadcast direct 60 FPS snapshot to all visualizer subscribers using authoritative timeMs & line index
-    const pulse = soundCore.getAudioEnergy();
-    syncCoreRef.current.setSyncOffsetMs(playerState.syncOffsetMs);
-    const liveLineIndex =
-      playerState.lyrics.length > 0
-        ? syncCoreRef.current.findActiveLineIndex(timeMs)
-        : playerState.activeLineIndex;
-    const sync = syncCoreRef.current.resolveWordSyncState(timeMs, liveLineIndex);
+    // Background playback still needs the mix clock, but can skip analysis and lyric rendering.
+    if (!isHidden || hasOpenDocPip || playerState.isMiniOpen) {
+      const pulse = soundCore.getAudioEnergy();
+      syncCoreRef.current.setSyncOffsetMs(playerState.syncOffsetMs);
+      const liveLineIndex =
+        playerState.lyrics.length > 0
+          ? syncCoreRef.current.findActiveLineIndex(timeMs)
+          : playerState.activeLineIndex;
+      const sync = syncCoreRef.current.resolveWordSyncState(timeMs, liveLineIndex);
 
-    const snapshot: FrameSnapshot = {
-      timeMs,
-      pulse,
-      sync,
-      deltaTimeMs,
-      frameIndex: frameIndexRef.current,
-      clockTimeMs: clockTimeMsRef.current,
-      isPlaying: playerState.isPlaying,
-    };
-    getSharedFrameBus().broadcast(snapshot);
+      const snapshot: FrameSnapshot = {
+        timeMs,
+        pulse,
+        sync,
+        deltaTimeMs,
+        frameIndex: frameIndexRef.current,
+        clockTimeMs: clockTimeMsRef.current,
+        isPlaying: playerState.isPlaying,
+      };
+      getSharedFrameBus().broadcast(snapshot);
+    }
 
     // 2. Milestone 12: Decoupled low-frequency 10 Hz React bridge (frozen during active seek transactions)
     if (!seekActive) {
@@ -1285,46 +1322,6 @@ export function AudioController() {
       });
     }
 
-    // 3. FLOW Phase 1 & 4: Capability-Verified Dual-Deck Strategy DSP Crossfade & Seamless Handover
-    const commitCrossfadeHandover = (activeCf: NonNullable<typeof crossfadeRef.current>) => {
-      const standbyEl = soundCore.getDeckElement(activeCf.targetSlot);
-      if (!standbyEl || standbyEl.error || standbyEl.readyState < 2 || standbyEl.paused) {
-        cancelActiveCrossfade();
-        return false;
-      }
-      const outgoingSlot: 'A' | 'B' = activeCf.targetSlot === 'A' ? 'B' : 'A';
-      const outgoingEl = soundCore.getDeckElement(outgoingSlot);
-      // Preserve slight beatmatched playbackRate delta so post-handover frames slew back to 1.0x without a pitch step
-      const needsPostHandoverSlew = Math.abs((standbyEl.playbackRate || 1) - 1) > 0.002;
-      soundCore.setActiveDspSlot(activeCf.targetSlot);
-      soundCore.setDeckGains(activeCf.targetSlot === 'A' ? 1 : 0, activeCf.targetSlot === 'B' ? 1 : 0);
-      soundCore.resetDeckDjFilters({ preservePlaybackRate: needsPostHandoverSlew });
-      if (outgoingEl) outgoingEl.playbackRate = 1;
-      playerState.setFlowLiveTelemetry({ status: 'IDLE', progress: 0, plan: null });
-      if (outgoingEl) {
-        outgoingEl.pause();
-        if (typeof outgoingEl.removeAttribute === 'function') {
-          outgoingEl.removeAttribute('src');
-          if (typeof outgoingEl.load === 'function') outgoingEl.load();
-        } else {
-          outgoingEl.src = '';
-        }
-      }
-      const incomingTimeMs = Math.round((standbyEl.currentTime || 0) * 1000);
-      flowFsmRef.current.handover();
-      flowFsmRef.current.complete();
-      flowFsmRef.current.resetToIdle();
-      currentTrackIdRef.current = activeCf.incomingTrackId;
-      routedSrcRef.current = activeCf.incomingSrc;
-      lastTrackChangeTimeRef.current = Date.now();
-      lastSyncTimeMsRef.current = incomingTimeMs;
-      hasProgressedRef.current = true;
-      preloadScheduledForTrackRef.current = false;
-      crossfadeRef.current = null;
-      playerState.nextTrack({ seamlessHandover: true, incomingTimeMs });
-      return true;
-    };
-
     // Smoothly slew any post-handover playbackRate residual back toward natural 1.0x without pitch snaps
     if (!crossfadeRef.current && activeAudio && Math.abs((activeAudio.playbackRate || 1) - 1) > 0.0015) {
       activeAudio.playbackRate = slewPlaybackRateStep(activeAudio.playbackRate, 1.0, 0.004);
@@ -1333,7 +1330,7 @@ export function AudioController() {
     const activeCf = crossfadeRef.current;
     if (activeCf) {
       if (
-        playerState.sleepTimer?.choice === 'end' || !playerState.isFlowEnabled ||
+        playerState.sleepTimer?.choice === 'end' || !playerState.isPlaying ||
         playerState.mode !== 'demo' ||
         playerState.currentTrack.id !== activeCf.outgoingTrackId
       ) {
@@ -1379,6 +1376,8 @@ export function AudioController() {
             activeCf.durationMs = resolveLiveCrossfadeDurationMs(trackDurMs, updated.durationMs);
             activeCf.effectivePreset = updated.effectivePreset;
             activeCf.summary = updated;
+            activeCf.plan = { ...activeCf.plan, strategy: updated.strategy ?? 'continuity',
+              durationMs: activeCf.durationMs, cueInMs: updated.cueInMs, cueOutMs: updated.cueOutMs, rateIncoming: updated.rateIncoming };
             if (standbyEl && Math.abs((standbyEl.currentTime || 0) * 1000 - updated.cueInMs) > 600) {
               try {
                 standbyEl.currentTime = updated.cueInMs / 1000;
@@ -1420,6 +1419,8 @@ export function AudioController() {
                 const outgoingSlot: 'A' | 'B' = activeCf.targetSlot === 'B' ? 'A' : 'B';
                 const initDj = evaluateStrategyDspFrame(activeCf.plan.strategy, 0, {
                   initialRateIncoming: activeCf.rateIncoming,
+                  durationMs: activeCf.durationMs,
+                  outgoingBpm: activeCf.summary.outgoingBpm,
                   headroomDb: activeCf.plan.headroomDb,
                 });
                 soundCore.setDeckDjState(outgoingSlot, initDj.outgoing);
@@ -1443,12 +1444,6 @@ export function AudioController() {
               flowFsmRef.current.resetToIdle();
               playerState.setFlowLiveTelemetry({ status: 'IDLE', progress: 0, plan: null });
             }
-          } else if (frameIndexRef.current % 12 === 0) {
-            playerState.setFlowLiveTelemetry({
-              status: 'ARMED',
-              progress: 0,
-              plan: activeCf.summary,
-            });
           }
         }
       } else if (activeCf.status === 'EXECUTING') {
@@ -1459,6 +1454,9 @@ export function AudioController() {
             initialRateIncoming: activeCf.rateIncoming,
             headroomDb: activeCf.plan.headroomDb,
             outgoingBpm: activeCf.summary.outgoingBpm,
+            durationMs: activeCf.durationMs,
+            beatOffsetMs: activeCf.summary.beatOffsetMs === undefined ? undefined :
+              activeCf.summary.beatOffsetMs + activeCf.cueOutMs - activeCf.startTimeMs,
           });
           const outgoingSlot: 'A' | 'B' = activeCf.targetSlot === 'B' ? 'A' : 'B';
           soundCore.setDeckDjState(outgoingSlot, djFrame.outgoing);
@@ -1484,13 +1482,14 @@ export function AudioController() {
         }
       }
     } else if (
-      playerState.sleepTimer?.choice !== 'end' && playerState.isFlowEnabled &&
+      playerState.sleepTimer?.choice !== 'end' &&
       isActivelyAudible &&
       playerState.mode === 'demo' &&
       activeAudio &&
       activeAudio !== nativeAudioRef.current &&
       soundCore.state.analysisAvailable &&
-      playerState.repeatMode !== 'track'
+      playerState.repeatMode !== 'track' &&
+      planningClock.current.shouldPlan(playerState.currentTrack.id, playerState.queueRevision, timeMs)
     ) {
       const trackDurMs =
         Number.isFinite(activeAudio.duration) && activeAudio.duration > 0
@@ -1519,10 +1518,7 @@ export function AudioController() {
             audioSrc: playerState.currentTrack.audioSrc,
           } as const);
 
-        const djEntitled = isFeatureEntitledForCurrentIdentity('djFlowConsole');
-        const effPreset: DjMixPresetId = djEntitled ? playerState.flowPreset : 'fade';
-        const effBars: DjTransitionBars = djEntitled ? playerState.flowBars : 2;
-        const effSmartSkip = djEntitled ? playerState.flowSmartSkip : false;
+        const { effPreset, effBars, effSmartSkip } = resolveAutonomousDjSettings(playerState);
 
         const initialSummary = computeSmartDjTransition(
           { ...fromQTrack, durationMs: trackDurMs },
@@ -1583,13 +1579,7 @@ export function AudioController() {
             incomingDeckId,
             outgoingTrackId,
             incomingTrackId: next.id,
-            strategy:
-              effPreset === 'auto'
-                ? ((initialSummary.strategy as TransitionPlan['strategy']) ||
-                  (initialSummary.effectivePreset === 'filter_sweep' ? 'dissolve' : 'continuity'))
-                : initialSummary.effectivePreset === 'filter_sweep'
-                  ? 'dissolve'
-                  : 'continuity',
+            strategy: initialSummary.strategy ?? 'continuity',
             cueOutMs: initialSummary.cueOutMs,
             cueInMs: initialSummary.cueInMs,
             durationMs: fadeMs,
@@ -1696,10 +1686,10 @@ export function AudioController() {
                 cf.durationMs = resolveLiveCrossfadeDurationMs(trackDurMs, refined.durationMs);
                 cf.effectivePreset = refined.effectivePreset;
                 cf.summary = refined;
-                if (latestPreset === 'auto' && refined.strategy) {
+                if (refined.strategy) {
                   cf.plan = {
                     ...cf.plan,
-                    strategy: refined.strategy as TransitionPlan['strategy'],
+                    strategy: refined.strategy,
                     cueOutMs: refined.cueOutMs,
                     cueInMs: refined.cueInMs,
                     durationMs: cf.durationMs,
@@ -1802,7 +1792,7 @@ export function AudioController() {
     }
 
     scheduleNextSyncTick(isHidden, keepRunningInBg, docPipWin);
-  }, [cancelActiveCrossfade, scheduleNextSyncTick]);
+  }, [cancelActiveCrossfade, commitCrossfadeHandover, scheduleNextSyncTick]);
 
   useEffect(() => {
     syncLoopRef.current = syncLoop;
@@ -1822,6 +1812,11 @@ export function AudioController() {
     let prevMiniOpen = usePlayerStore.getState().isMiniOpen;
     let prevQueueRev = usePlayerStore.getState().queueRevision;
     const unsubStore = usePlayerStore.subscribe((state, prev) => {
+      // React effects can be deferred while the WebView is backgrounded.
+      if (!state.isPlaying && prev.isPlaying) {
+        cancelActiveCrossfade();
+        pauseAllAudioDecks();
+      }
       if (state.isPlaying && !prev.isPlaying && playbackInBackground()) wakeLoop();
       if (state.isMiniOpen !== prevMiniOpen) {
         prevMiniOpen = state.isMiniOpen;
@@ -1843,7 +1838,7 @@ export function AudioController() {
       unsubStore();
       cancelSyncLoopSchedules();
     };
-  }, [syncLoop, cancelSyncLoopSchedules]);
+  }, [syncLoop, cancelSyncLoopSchedules, cancelActiveCrossfade, pauseAllAudioDecks]);
 
   // Resilient audio event listeners
   const handleEnded = useCallback(
@@ -1871,39 +1866,13 @@ export function AudioController() {
           usePlayerStore.setState({ isPlaying: false, isBuffering: false, sleepTimer: null, sleepGain: 0 });
           return;
         }
+        if (!sleep.isPlaying) return;
         const cf = crossfadeRef.current;
-        if (cf && cf.status === 'EXECUTING') {
-          const standbyEl = soundCore.getDeckElement(cf.targetSlot);
-          if (standbyEl && !standbyEl.paused && !standbyEl.error && standbyEl.readyState >= 2) {
-            soundCore.setActiveDspSlot(cf.targetSlot);
-            soundCore.setDeckGains(cf.targetSlot === 'A' ? 1 : 0, cf.targetSlot === 'B' ? 1 : 0);
-            audio.pause();
-            if (typeof audio.removeAttribute === 'function') {
-              audio.removeAttribute('src');
-              if (typeof audio.load === 'function') audio.load();
-            } else {
-              audio.src = '';
-            }
-            const incomingTimeMs = Math.round((standbyEl.currentTime || 0) * 1000);
-            flowFsmRef.current.handover();
-            flowFsmRef.current.complete();
-            flowFsmRef.current.resetToIdle();
-            currentTrackIdRef.current = cf.incomingTrackId;
-            routedSrcRef.current = cf.incomingSrc;
-            lastTrackChangeTimeRef.current = Date.now();
-            lastSyncTimeMsRef.current = incomingTimeMs;
-            hasProgressedRef.current = true;
-            preloadScheduledForTrackRef.current = false;
-            crossfadeRef.current = null;
-            nextTrack({ seamlessHandover: true, incomingTimeMs });
-            return;
-          }
-          cancelActiveCrossfade();
-        }
+        if (cf?.status === 'EXECUTING' && commitCrossfadeHandover(cf)) return;
         nextTrack();
       }
     },
-    [nextTrack]
+    [nextTrack, commitCrossfadeHandover]
   );
 
   const handleError = useCallback(
@@ -2404,7 +2373,11 @@ export function AudioController() {
     []
   );
 
-  const handleAudioPlaying = useCallback(() => {
+  const handleAudioPlaying = useCallback((e: React.SyntheticEvent<HTMLAudioElement>) => {
+    if (!usePlayerStore.getState().isPlaying) {
+      e.currentTarget.pause();
+      return;
+    }
     retryAttemptRef.current = 0;
     audiusFallbackTriedRef.current = false;
     fallbackInFlightRef.current = false;
@@ -2426,11 +2399,16 @@ export function AudioController() {
     scheduleNextTrackPreload();
   }, [getActiveAudio, scheduleNextTrackPreload]);
 
-  const handleAudioPause = useCallback(() => {
+  const handleAudioPause = useCallback((e: React.SyntheticEvent<HTMLAudioElement>) => {
     // Keep buffering indicator visible across retry/fallback reloads
     if (retryTimerRef.current || isRoutingRef.current || fallbackInFlightRef.current) return;
-    usePlayerStore.getState().setIsBuffering(false);
-  }, []);
+    const audio = e.currentTarget;
+    const state = usePlayerStore.getState();
+    if (audio !== getActiveAudio() || !audio.paused || audio.ended || audio.error ||
+        audio.seeking || seekTxRef.current.isSeeking || !audio.currentSrc ||
+        state.currentTrack.id !== currentTrackIdRef.current || state.mode !== 'demo') return;
+    usePlayerStore.setState({ isPlaying: false, isBuffering: false });
+  }, [getActiveAudio]);
 
   const handleSeeked = useCallback(
     (e: React.SyntheticEvent<HTMLAudioElement, Event>) => {

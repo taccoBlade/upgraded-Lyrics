@@ -154,8 +154,6 @@ export function LoginGateModal() {
 
   const syncOffsetMs = usePlayerStore((s) => s.syncOffsetMs);
   const setSyncOffsetMs = usePlayerStore((s) => s.setSyncOffsetMs);
-  const isFlowEnabled = usePlayerStore((s) => s.isFlowEnabled);
-  const setIsFlowEnabled = usePlayerStore((s) => s.setIsFlowEnabled);
   const flowPreset = usePlayerStore((s) => s.flowPreset);
   const setFlowPreset = usePlayerStore((s) => s.setFlowPreset);
   const flowBars = usePlayerStore((s) => s.flowBars);
@@ -228,7 +226,6 @@ export function LoginGateModal() {
         const cfg = json?.config;
         if (!cfg || cancelled) return;
         setSyncOffsetMs(cfg.syncOffsetMs);
-        setIsFlowEnabled(cfg.flowEnabled);
         setFlowPreset(cfg.flowPreset);
         setFlowBars(cfg.flowBars);
         setFlowSmartSkip(cfg.flowSmartSkip);
@@ -239,21 +236,20 @@ export function LoginGateModal() {
     return () => {
       cancelled = true;
     };
-  }, [hasOwnerStudio, setFlowBars, setIsFlowEnabled, setFlowPreset, setFlowSmartSkip, setSyncOffsetMs]);
+  }, [hasOwnerStudio, setFlowBars, setFlowPreset, setFlowSmartSkip, setSyncOffsetMs]);
 
   async function persistStudioPatch(patch: Partial<OwnerStudioConfig>) {
     if (!hasOwnerStudio) return;
     const state = usePlayerStore.getState();
     const nextConfig: OwnerStudioConfig = {
       syncOffsetMs: patch.syncOffsetMs ?? state.syncOffsetMs,
-      flowEnabled: patch.flowEnabled ?? state.isFlowEnabled,
+      flowEnabled: true,
       flowPreset: patch.flowPreset ?? state.flowPreset,
       flowBars: patch.flowBars ?? state.flowBars,
       flowSmartSkip: patch.flowSmartSkip ?? state.flowSmartSkip,
     };
 
     if (patch.syncOffsetMs !== undefined) setSyncOffsetMs(patch.syncOffsetMs);
-    if (patch.flowEnabled !== undefined) setIsFlowEnabled(patch.flowEnabled);
     if (patch.flowPreset !== undefined) setFlowPreset(patch.flowPreset);
     if (patch.flowBars !== undefined) setFlowBars(patch.flowBars);
     if (patch.flowSmartSkip !== undefined) setFlowSmartSkip(patch.flowSmartSkip);
@@ -1199,23 +1195,8 @@ export function LoginGateModal() {
                 </div>
               </div>
 
-              <span className={styles.groupLabel}>AUTONOMOUS DJ FLOW ENGINE</span>
+              <span className={styles.groupLabel}>DJ FLOW · ALWAYS ON</span>
               <div className={styles.cardGroup}>
-                <button
-                  type="button"
-                  className={styles.actionRow}
-                  aria-pressed={isFlowEnabled}
-                  onClick={() => void persistStudioPatch({ flowEnabled: !isFlowEnabled })}
-                >
-                  <span className={styles.rowTextWrap}>
-                    <span className={styles.rowTitle}>Autonomous FLOW mixing</span>
-                    <span className={styles.actionMeta}>Automated DJ transitions across GATEKEEP playback</span>
-                  </span>
-                  <span className={`${styles.pillToggle} ${isFlowEnabled ? styles.pillToggleOn : ''}`} aria-hidden="true">
-                    <span className={styles.pillKnob} />
-                  </span>
-                </button>
-
                 <div className={styles.fieldCard}>
                   <span className={styles.fieldLabel}>Owner transition curve override</span>
                   <div className={styles.studioPresetRow}>

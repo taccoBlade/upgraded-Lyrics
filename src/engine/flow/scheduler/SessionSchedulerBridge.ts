@@ -63,11 +63,12 @@ async function analyzeTaskSequentially(item: SchedulerTaskItem, signal: AbortSig
       },
       streamUrl,
       signal,
-      (samples, sampleRate) => {
+      (samples, sampleRate, _duration, beatGrid) => {
         if (signal.aborted) return;
         const profile = buildTrackAnalysisProfile({
           track: item.track,
           sourceVersion: item.sourceVersion,
+          beatGrid,
           samples,
           sampleRate,
         });

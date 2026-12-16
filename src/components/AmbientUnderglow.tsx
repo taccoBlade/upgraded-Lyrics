@@ -35,7 +35,8 @@ export function AmbientUnderglow({
       const target = playing
         ? Math.min(1, snapshot.pulse.overall * 0.65 + snapshot.pulse.bass * 0.45)
         : 0;
-      energy += (target - energy) * 0.08;
+      const frames = snapshot.deltaTimeMs / (1000 / 60);
+      energy += (target - energy) * (1 - Math.pow(0.92, frames));
 
       if (!playing && energy < 0.005) {
         if (lastOpacity !== 0 && haloRef.current) {
@@ -55,7 +56,7 @@ export function AmbientUnderglow({
 
       if (bottomStrip && rimRef.current) {
         const step = 0.3 + energy * 0.75;
-        phase = (phase + step) % 200;
+        phase = (phase + step * frames) % 200;
         const pct = phase <= 100 ? phase - 50 : 150 - phase;
         if (Math.abs(pct - lastTranslate) > 0.25) {
           lastTranslate = pct;

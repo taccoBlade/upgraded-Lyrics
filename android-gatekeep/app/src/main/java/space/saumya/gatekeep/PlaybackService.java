@@ -11,9 +11,11 @@ import android.graphics.BitmapFactory;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import android.media.AudioManager;
 import android.media.MediaMetadata;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
+import android.os.Build;
 import android.os.IBinder;
 
 public final class PlaybackService extends Service {
@@ -33,10 +35,40 @@ public final class PlaybackService extends Service {
     private int generation;
     private MediaSession session;
     private PendingIntent openPlayer;
+    private AudioManager audio;
+    private Runnable removeModeListener;
+    private final Runnable checkCall = new Runnable() {
+        @Override public void run() {
+            if (!playing) return;
+            if (inCall(audio.getMode())) control("pause");
+            else handler.postDelayed(this, 500);
+        }
+    };
+
+    static boolean inCall(int mode) {
+        if (Build.VERSION.SDK_INT >= 33 && (mode == AudioManager.MODE_CALL_REDIRECT
+                || mode == AudioManager.MODE_COMMUNICATION_REDIRECT)) return true;
+        if (Build.VERSION.SDK_INT >= 30 && mode == AudioManager.MODE_CALL_SCREENING) return true;
+        return mode == AudioManager.MODE_RINGTONE || mode == AudioManager.MODE_IN_CALL
+                || mode == AudioManager.MODE_IN_COMMUNICATION;
+    }
+
+    // WebView owns media focus. Observe the phone's audio mode without competing
+    // for focus or requesting access to the user's phone state or call history.
+    @android.annotation.TargetApi(31)
+    private Runnable listenForCalls() {
+        AudioManager.OnModeChangedListener listener = mode -> {
+            if (playing && inCall(mode)) control("pause");
+        };
+        audio.addOnModeChangedListener(getMainExecutor(), listener);
+        return () -> audio.removeOnModeChangedListener(listener);
+    }
 
     @Override
     public void onCreate() {
         super.onCreate();
+        audio = getSystemService(AudioManager.class);
+        if (Build.VERSION.SDK_INT >= 31) removeModeListener = listenForCalls();
         NotificationChannel channel = new NotificationChannel(CHANNEL, "Playback", NotificationManager.IMPORTANCE_LOW);
         getSystemService(NotificationManager.class).createNotificationChannel(channel);
         openPlayer = PendingIntent.getActivity(this, 0, new Intent(this, GatekeepActivity.class),
@@ -72,6 +104,13 @@ public final class PlaybackService extends Service {
         }
         running = true;
         playing = intent.getBooleanExtra("playing", true);
+        handler.removeCallbacks(checkCall);
+        if (playing && inCall(audio.getMode())) {
+            playing = false;
+            control("pause");
+        } else if (playing && removeModeListener == null) {
+            handler.postDelayed(checkCall, 500);
+        }
         handler.removeCallbacks(expire);
         if (!playing) handler.postDelayed(expire, 300_000);
         title = intent.getStringExtra("title");
@@ -141,6 +180,7 @@ public final class PlaybackService extends Service {
     }
 
     private void control(String command) {
+        if (!"pause".equals(command) && inCall(audio.getMode())) return;
         sendBroadcast(new Intent(ACTION_CONTROL).setPackage(getPackageName())
                 .putExtra("control", command), CONTROL_PERMISSION);
     }
@@ -150,6 +190,9 @@ public final class PlaybackService extends Service {
     @Override
     public void onDestroy() {
         running = false;
+        playing = false;
+        handler.removeCallbacks(checkCall);
+        if (removeModeListener != null) removeModeListener.run();
         generation++;
         covers.shutdownNow();
         handler.removeCallbacks(expire);

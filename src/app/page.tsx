@@ -110,7 +110,7 @@ function PlayerHome({ owner }: { owner: string }) {
         <ThemeBackgroundCover />
 
         {/* Subtle Seasonal Winter Snowfall */}
-        {!lite && <SeasonalSnow />}
+        {!lite && visualizerMode !== 'type-garden' && <SeasonalSnow />}
 
         {/* Global Clean Top Navigation */}
         <MotionConfig reducedMotion={lite ? 'always' : 'user'}>

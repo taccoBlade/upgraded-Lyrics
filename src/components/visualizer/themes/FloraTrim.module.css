@@ -1,0 +1,45 @@
+.trim {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Grow the whole plant from one fixed point. Under load a compositor can
+   update leaf transforms ahead of a separately painted stroke animation. */
+.trim:not([data-still]) .vine {
+  transform-box: view-box;
+  animation: sprout 560ms cubic-bezier(0.2, 0.74, 0.26, 1) backwards;
+}
+
+.trim:not([data-still]) .stem {
+  /* Leave enough space for the round end cap to stay hidden before growth. */
+  stroke-dasharray: 1 2;
+  animation: grow 420ms cubic-bezier(0.25, 0.72, 0.35, 1) backwards;
+}
+
+.trim:not([data-still]) .leaf,
+.trim:not([data-still]) .rose {
+  transform-origin: 0 0;
+  animation: unfold 410ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.trim:not([data-still]) .rose {
+  animation-duration: 560ms;
+}
+
+@keyframes sprout {
+  from { transform: scale(0) rotate(12deg); }
+  to { transform: scale(1) rotate(0); }
+}
+
+@keyframes grow {
+  from { stroke-dashoffset: 1.08; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes unfold {
+  from { transform: scale(0) rotate(-22deg); }
+  to { transform: scale(1) rotate(0); }
+}

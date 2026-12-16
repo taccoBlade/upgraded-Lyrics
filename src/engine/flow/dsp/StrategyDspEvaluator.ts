@@ -31,10 +31,17 @@ export interface StrategyDspOptions {
   readonly initialRateIncoming?: number;
   readonly headroomDb?: number;
   readonly outgoingBpm?: number;
+  readonly durationMs?: number;
+  readonly beatOffsetMs?: number;
 }
 
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * clampUnit(t);
+}
+
+function ease(x: number): number {
+  const t = clampUnit(x);
+  return t * t * (3 - 2 * t);
 }
 
 /**
@@ -65,7 +72,13 @@ export function evaluateStrategyDspFrame(
   const headroomDbApplied = Number((headroomDb * Math.sin(Math.PI * t)).toFixed(3));
   const headroomScale = dbToLinear(headroomDbApplied);
   const rateIncoming = computeSlewedTransitionRate(options.initialRateIncoming ?? 1, t);
-  const safeBpm = Math.max(60, Math.min(180, options.outgoingBpm ?? 116));
+  const safeBpm = Math.max(60, Math.min(195, options.outgoingBpm || 116));
+  const beatMs = 60_000 / safeBpm;
+  const beats = (options.durationMs ?? 0) / beatMs;
+  const offset = (options.beatOffsetMs ?? 0) / beatMs;
+  const impact = offset + Math.round(beats * (strategy === 'drop_handover' ? 0.7 : 0.5) - offset);
+  const beat = t * beats - impact;
+  const timed = beats >= 4 && impact >= 1.5 && beats - impact >= 0.7;
   // 3/4-beat sync creates crisp open-format DJ echo-out trails across rap, pop & ballads
   const echoDelaySec = Number(Math.max(0.14, Math.min(0.85, (60 / safeBpm) * 0.75)).toFixed(4));
 
@@ -154,6 +167,20 @@ export function evaluateStrategyDspFrame(
     }
 
     case 'drop_handover': {
+      if (timed) {
+        // Keep the new kick out of the build. Open on the transient and let the high end ring out.
+        const build = ease(1 + beat / Math.min(4, impact));
+        const hit = ease((beat + 0.13) / 0.24);
+        const tail = ease(beat / (beats - impact));
+        outHpf = 20 + 410 * build + 390 * tail;
+        outGain = (1 - 0.18 * build) * (1 - 0.7 * hit) * (1 - tail);
+        inGain = lerp(0.36 * build, 1, hit);
+        inHpf = lerp(240, 20, hit);
+        inBass = lerp(-18, 0, hit);
+        inLpf = lerp(2400, 22_000, ease(beat + 1));
+        outEchoSend = 0.42 * build * (1 - hit);
+        break;
+      }
       // Outgoing high-pass riser tension sweep to 72% with light echo throw, followed by snappy incoming impact
       if (t < 0.72) {
         const u = t / 0.72;
@@ -188,6 +215,32 @@ export function evaluateStrategyDspFrame(
       outEchoSend = strategy === 'atmospheric_passage' ? 0.32 * Math.sin(Math.PI * t) : 0.16 * Math.sin(Math.PI * t);
       outEchoFeedback = 0.38;
       break;
+    }
+  }
+
+  // Two-beat performance fill. A raised-cosine gate doubles from eighths to
+  // sixteenths before impact. It follows media time, so a missed frame or a
+  // background timer cannot leave an independent sequencer running.
+  const punch = strategy === 'percussive_handoff' || strategy === 'drop_handover';
+  const groove = strategy === 'rhythm_lock' || strategy === 'half_double_time' || strategy === 'bass_exchange';
+  if (timed && (punch || groove || strategy === 'harmonic_bridge')) {
+    const hit = ease((beat + 0.16) / 0.28);
+    const rise = ease((beat + Math.min(2, impact)) / Math.min(2, impact));
+    const fill = rise * (1 - hit);
+    const gate = Math.sin(Math.PI * beat * (beat < -1 ? 2 : 4)) ** 2;
+    if (punch || groove) {
+      outGain *= 1 - (punch ? 0.52 : 0.24) * gate * fill;
+      outEchoSend = Math.max(outEchoSend, (punch ? 0.46 : 0.27) * fill);
+      outEchoFeedback = 0.36;
+    }
+    if (strategy !== 'drop_handover') {
+      outBass = -18 * hit;
+      inBass = -16 * (1 - hit);
+      inHpf = lerp(190, 20, hit);
+      outHpf = 20 + 190 * hit + (groove ? 110 : 45) * fill;
+      outMid = -4 * hit;
+      inMid = -3 * (1 - hit);
+      inLpf = lerp(3600, 22_000, ease(1 + beat / Math.min(3, impact)));
     }
   }
 

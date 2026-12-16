@@ -71,7 +71,7 @@ export function MediaSessionSync() {
       if (state.mode === 'spotify') {
         useSpotifyStore.getState().executePlaybackCommand('pause');
       } else {
-        state.setIsPlaying(false);
+        usePlayerStore.setState({ isPlaying: false, isBuffering: false });
       }
     };
 
@@ -138,6 +138,16 @@ export function MediaSessionSync() {
     window.addEventListener('gatekeep-android-next', next);
     window.addEventListener('gatekeep-android-previous', previous);
     window.addEventListener('gatekeep-android-pause', pause);
+    const interrupt = () => {
+      const state = usePlayerStore.getState();
+      if (state.mode === 'demo' && state.isPlaying) pause();
+    };
+    window.addEventListener('gatekeep-audio-interrupted', interrupt);
+    const audioSession = (navigator as Navigator & { audioSession?: EventTarget & { state?: string } }).audioSession;
+    const onSessionChange = () => {
+      if (audioSession?.state === 'interrupted') interrupt();
+    };
+    audioSession?.addEventListener('statechange', onSessionChange);
 
     const onVisibility = () => {
       registerActionHandlers(manager);
@@ -154,6 +164,8 @@ export function MediaSessionSync() {
       window.removeEventListener('gatekeep-android-next', next);
       window.removeEventListener('gatekeep-android-previous', previous);
       window.removeEventListener('gatekeep-android-pause', pause);
+      window.removeEventListener('gatekeep-audio-interrupted', interrupt);
+      audioSession?.removeEventListener('statechange', onSessionChange);
       window.removeEventListener('gatekeep-mediasession-reclaim', onVisibility);
       window.removeEventListener('focus', onVisibility);
       window.removeEventListener('pageshow', onVisibility);

@@ -285,6 +285,30 @@ suite('Tier 1 (F75): Sound Lab DSP Graph, Headroom, 4-Band Energy & UI', () => {
     core.dispose();
   });
 
+  test('External audio interruptions pause once and cannot trigger an automatic resume', async () => {
+    const previousWindow = globalThis.window;
+    const { MockAudioContext } = createM8MockWebAudioEnvironment();
+    const ctx = new MockAudioContext();
+    const core = new SoundCore();
+    try {
+      await core.initialize(createMockMediaElement(), createMockMediaElement(), ctx);
+      const events = [];
+      globalThis.window = { dispatchEvent: event => events.push(event.type) };
+      ctx.state = 'interrupted';
+      ctx.onstatechange();
+      expect(events).toEqual(['gatekeep-audio-interrupted']);
+      expect(ctx.state).toBe('interrupted');
+      ctx.state = 'running';
+      ctx.onstatechange();
+      expect(events.length).toBe(1);
+    } finally {
+      if (previousWindow === undefined) delete globalThis.window;
+      else globalThis.window = previousWindow;
+      core.dispose();
+    }
+    expect(ctx.onstatechange).toBe(null);
+  });
+
   test('Honest degradation handles CORS restriction, suspended AudioContext, and W3C silent trap', async () => {
     const { MockAudioContext } = createM8MockWebAudioEnvironment();
     const ctx = new MockAudioContext();
