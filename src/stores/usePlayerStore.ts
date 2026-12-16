@@ -1514,7 +1514,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       const nextAllIndex = (allIndex + 1) % ALL_DEMO_TRACKS.length;
       loadCustomTrack(ALL_DEMO_TRACKS[nextAllIndex]);
     } else {
-      loadCustomTrack(ALL_DEMO_TRACKS[0]);
+      // A real queue ending must never start the bundled demo catalog.
+      set({ isPlaying: false, isBuffering: false, seekTarget: null });
+      return;
     }
     if (seamlessMs !== null) {
       set((state) => ({
@@ -1574,7 +1576,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       loadCustomTrack(ALL_DEMO_TRACKS[prevAllIndex]);
       return;
     }
-    loadCustomTrack(ALL_DEMO_TRACKS[ALL_DEMO_TRACKS.length - 1]);
+    if (currentTrack.id) get().seekTo(0);
   },
 
   seekTo: (timeMs: number) => {

@@ -4,6 +4,7 @@ import { useEffect, useRef, useCallback } from 'react';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
 import { registerSoundCore } from '@/lib/audioAnalysis';
+import { playbackInBackground } from '@/lib/playbackVisibility';
 import { getSharedSoundCore } from '@/engine/sound';
 import { getSharedFrameBus, ThrottledReactBridge, RUNTIME_CONSTANTS, clampDeltaTime } from '@/engine/runtime';
 import { SyncCore } from '@/engine/sync';
@@ -1096,7 +1097,7 @@ export function AudioController() {
       if (state.mode !== 'demo' || !state.isPlaying) return;
 
       const activeAudio = soundCore.getActiveElement() ?? dspAudioRef.current;
-      if (document.hidden) {
+      if (playbackInBackground()) {
         if (state.isMiniOpen || 'GatekeepAndroidPlayback' in window) {
           void soundCore.resumeContext().catch(() => {});
         }
@@ -1110,8 +1111,24 @@ export function AudioController() {
       }
     };
 
+    const resume = () => {
+      const state = usePlayerStore.getState();
+      if (!state.isPlaying || state.mode !== 'demo' || currentTrackIdRef.current !== state.currentTrack.id) return;
+      const core = getSharedSoundCore();
+      const audio = core.getActiveElement() ?? dspAudioRef.current;
+      void core.resumeContext().catch(() => {});
+      if (audio?.src) void audio.play().catch(() => {
+        if (audio.paused && usePlayerStore.getState().currentTrack.id === state.currentTrack.id) state.setIsPlaying(false);
+      });
+    };
+    window.addEventListener('gatekeep-resume-audio', resume);
+    window.addEventListener('gatekeep-playback-visibility', handleVisibilityChange);
     document.addEventListener('visibilitychange', handleVisibilityChange);
-    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      window.removeEventListener('gatekeep-resume-audio', resume);
+      window.removeEventListener('gatekeep-playback-visibility', handleVisibilityChange);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
   }, []);
 
   const cancelSyncLoopSchedules = useCallback(() => {
@@ -1157,7 +1174,7 @@ export function AudioController() {
 
   const syncLoop = useCallback(() => {
     const playerState = usePlayerStore.getState();
-    const isHidden = typeof document !== 'undefined' && document.hidden;
+    const isHidden = playbackInBackground();
     const docPipWin =
       typeof window !== 'undefined'
         ? ((window as { documentPictureInPicture?: { window?: Window | null } }).documentPictureInPicture?.window ?? null)
@@ -1800,11 +1817,12 @@ export function AudioController() {
       cancelSyncLoopSchedules();
       syncLoopRef.current();
     };
+    window.addEventListener('gatekeep-playback-visibility', wakeLoop);
     document.addEventListener('visibilitychange', wakeLoop);
     let prevMiniOpen = usePlayerStore.getState().isMiniOpen;
     let prevQueueRev = usePlayerStore.getState().queueRevision;
     const unsubStore = usePlayerStore.subscribe((state, prev) => {
-      if (state.isPlaying && !prev.isPlaying && document.hidden) wakeLoop();
+      if (state.isPlaying && !prev.isPlaying && playbackInBackground()) wakeLoop();
       if (state.isMiniOpen !== prevMiniOpen) {
         prevMiniOpen = state.isMiniOpen;
         wakeLoop();
@@ -1820,6 +1838,7 @@ export function AudioController() {
     });
 
     return () => {
+      window.removeEventListener('gatekeep-playback-visibility', wakeLoop);
       document.removeEventListener('visibilitychange', wakeLoop);
       unsubStore();
       cancelSyncLoopSchedules();
@@ -1834,6 +1853,7 @@ export function AudioController() {
       const audio = e.currentTarget;
       if (!activeAudio || audio !== activeAudio) return;
 
+      if (currentTrackIdRef.current !== usePlayerStore.getState().currentTrack.id) return;
       // Cooldown guard: prevent spurious skips right after track load
       if (Date.now() - lastTrackChangeTimeRef.current < 2500) {
         return;

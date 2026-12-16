@@ -29,6 +29,7 @@ public final class PlaybackService extends Service {
     private Bitmap art, placeholder;
     private String artworkKey, title, artist;
     private boolean playing;
+    private long duration;
     private int generation;
     private MediaSession session;
     private PendingIntent openPlayer;
@@ -44,6 +45,12 @@ public final class PlaybackService extends Service {
         session = new MediaSession(this, "Gatekeep");
         session.setSessionActivity(openPlayer);
         session.setCallback(new MediaSession.Callback() {
+            @Override public void onSeekTo(long position) {
+                if (duration <= 0) return;
+                sendBroadcast(new Intent(ACTION_CONTROL).setPackage(getPackageName())
+                        .putExtra("control", "seek").putExtra("position", Math.max(0L, Math.min(duration, position))),
+                        CONTROL_PERMISSION);
+            }
             @Override public void onPause() { control("pause"); }
             @Override public void onPlay() { control("play"); }
             @Override public void onSkipToNext() { control("next"); }
@@ -86,11 +93,14 @@ public final class PlaybackService extends Service {
                 });
             });
         }
+        duration = Math.max(0L, intent.getLongExtra("duration", 0));
+        long position = Math.max(0L, intent.getLongExtra("position", 0));
         session.setPlaybackState(new PlaybackState.Builder()
                 .setActions(PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PLAY_PAUSE
-                        | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_STOP)
+                        | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_STOP
+                        | (duration > 0 ? PlaybackState.ACTION_SEEK_TO : 0L))
                 .setState(playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
-                        PlaybackState.PLAYBACK_POSITION_UNKNOWN, playing ? 1f : 0f)
+                        duration > 0 ? Math.min(position, duration) : position, playing ? 1f : 0f)
                 .build());
         session.setActive(true);
 
@@ -101,29 +111,27 @@ public final class PlaybackService extends Service {
     private void publish() {
         Bitmap image = art != null ? art : placeholder;
         session.setMetadata(new MediaMetadata.Builder()
+                .putLong(MediaMetadata.METADATA_KEY_DURATION, duration)
                 .putString(MediaMetadata.METADATA_KEY_TITLE, title)
                 .putString(MediaMetadata.METADATA_KEY_ARTIST, artist)
                 .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, image)
                 .putBitmap(MediaMetadata.METADATA_KEY_ART, image)
                 .build());
-        Notification.Builder notification = new Notification.Builder(this, CHANNEL)
+        Notification notification = new Notification.Builder(this, CHANNEL)
                 .setLargeIcon(image)
                 .setSmallIcon(android.R.drawable.ic_media_play)
                 .setContentTitle(title)
                 .setContentText(artist)
                 .setContentIntent(openPlayer)
+                .setOnlyAlertOnce(true)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .addAction(action(android.R.drawable.ic_media_previous, "Previous", "previous", 1))
                 .addAction(playing ? action(android.R.drawable.ic_media_pause, "Pause", "pause", 2)
                         : action(android.R.drawable.ic_media_play, "Play", "play", 3))
                 .addAction(action(android.R.drawable.ic_media_next, "Next", "next", 4))
                 .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0, 1, 2))
-                .setOnlyAlertOnce(true)
-                .setOngoing(playing);
-        if (android.os.Build.VERSION.SDK_INT >= 31) {
-            notification.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
-        }
-        startForeground(1, notification.build());
+                .build();
+        startForeground(1, notification);
     }
 
     private Notification.Action action(int icon, String label, String command, int id) {

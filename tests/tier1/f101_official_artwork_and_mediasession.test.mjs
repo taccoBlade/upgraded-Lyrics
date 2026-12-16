@@ -1,4 +1,3 @@
-import { AndroidLock } from '@/lib/androidLock';
 import fs from 'node:fs';
 import path from 'node:path';
 import { suite, test, expect } from '../helpers/test-harness.mjs';
@@ -10,36 +9,6 @@ import {
 import { MediaSessionManager } from '@/engine/playback/MediaSessionManager';
 
 suite('Tier 1 - F101: Official Song Cover Artwork & Brave Lock-Screen MediaSession', () => {
-  test('Android retries a transient pause once in either screen-off event order', () => {
-    for (const first of [true, false]) {
-      const lock = new AndroidLock();
-      let retries = 0, pauses = 0;
-      const pause = () => lock.pause(() => true, () => retries++, () => pauses++);
-      if (first) lock.screenOff();
-      pause();
-      lock.screenOff();
-      expect(retries).toBe(1);
-      expect(pauses).toBe(0);
-      pause();
-      expect(pauses).toBe(1);
-      lock.reset();
-    }
-  });
-
-  test('Android respects explicit pause, timer expiry and deck changes during lock', () => {
-    const lock = new AndroidLock();
-    let current = true, changes = 0;
-    lock.pause(() => current, () => changes++, () => changes++);
-    current = false;
-    lock.screenOff();
-    expect(changes).toBe(0);
-    lock.reset();
-    lock.pause(() => true, () => changes++, () => changes++);
-    lock.reset();
-    lock.screenOff();
-    expect(changes).toBe(0);
-  });
-
   test('isOfficialCoverUrl distinguishes official CDN covers from YouTube thumbnails', () => {
     expect(isOfficialCoverUrl('https://is1-ssl.mzstatic.com/image/thumb/Music/600x600bb.jpg')).toBe(true);
     expect(isOfficialCoverUrl('https://c.saavncdn.com/123/Track-500x500.jpg')).toBe(true);

@@ -47,7 +47,11 @@ public final class GatekeepActivity extends Activity {
             String url = player == null ? null : player.getUrl();
             if (url != null && isGatekeep(Uri.parse(url))) {
                 String action = intent.getStringExtra("control");
-                if (action != null && action.matches("play|pause|next|previous")) {
+                if ("seek".equals(action)) {
+                    long position = intent.getLongExtra("position", -1);
+                    if (position >= 0) player.evaluateJavascript(
+                            "window.dispatchEvent(new CustomEvent('gatekeep-android-seek',{detail:" + position + "}))", null);
+                } else if (action != null && action.matches("play|pause|next|previous")) {
                     player.evaluateJavascript("window.dispatchEvent(new Event('gatekeep-android-" + action + "'))", null);
                 }
             }
@@ -78,7 +82,14 @@ public final class GatekeepActivity extends Activity {
             return;
         }
 
-        player = new WebView(this);
+        player = new WebView(this) {
+            @Override protected void onWindowVisibilityChanged(int visibility) {
+                // Keep the audio host attached while the foreground media session
+                // owns playback. Android stops drawing the hidden window itself.
+                if (visibility != View.VISIBLE && PlaybackService.running) return;
+                super.onWindowVisibilityChanged(visibility);
+            }
+        };
         player.setBackgroundColor(Color.rgb(8, 8, 8));
         WebSettings settings = player.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -202,6 +213,8 @@ public final class GatekeepActivity extends Activity {
                 return;
             }
             service.putExtra("playing", playing);
+            service.putExtra("position", state.optLong("position", 0));
+            service.putExtra("duration", state.optLong("duration", 0));
             service.putExtra("title", state.optString("title", "Gatekeep"));
             service.putExtra("artist", state.optString("artist"));
             service.putExtra("cover", state.optString("cover"));
@@ -281,21 +294,22 @@ public final class GatekeepActivity extends Activity {
     }
 
     @Override
-    protected void onResume() {
-        super.onResume();
-        update.resume();
+    protected void onStop() {
+        setPlayerBackground(true);
+        super.onStop();
+    }
+
+    private void setPlayerBackground(boolean background) {
+        if (player == null || player.getUrl() == null || !isGatekeep(Uri.parse(player.getUrl()))) return;
+        player.evaluateJavascript("window.gatekeepInBackground=" + background
+                + ";window.dispatchEvent(new Event('gatekeep-playback-visibility'))", null);
     }
 
     @Override
-    protected void onStop() {
-        // The WebView may receive a media pause before its visibilitychange event.
-        if (player != null && PlaybackService.running && !getSystemService(android.os.PowerManager.class).isInteractive()) {
-            String url = player.getUrl();
-            if (url != null && isGatekeep(Uri.parse(url))) {
-                player.evaluateJavascript("window.dispatchEvent(new Event('gatekeep-screen-off'))", null);
-            }
-        }
-        super.onStop();
+    protected void onResume() {
+        super.onResume();
+        update.resume();
+        setPlayerBackground(false);
     }
 
     @Override

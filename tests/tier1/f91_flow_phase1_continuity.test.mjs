@@ -270,6 +270,15 @@ suite('Tier 1 (F91): FLOW Phase 1 Shared Dual-Deck Continuity & State Machine', 
       const store = usePlayerStore.getState();
       store.clearQueue();
       store.playGatekeepTrack(t1);
+      while (usePlayerStore.getState().repeatMode !== 'off') store.cycleRepeatMode();
+      store.prevTrack();
+      expect(usePlayerStore.getState().currentTrack.id).toBe(t1.id);
+      expect(usePlayerStore.getState().queue.length).toBe(1);
+      store.nextTrack();
+      expect(usePlayerStore.getState().currentTrack.id).toBe(t1.id);
+      expect(usePlayerStore.getState().isPlaying).toBe(false);
+      expect(usePlayerStore.getState().queue.length).toBe(1);
+      store.playGatekeepTrack(t1);
       store.addToQueue(t2);
       usePlayerStore.setState({
         currentTimeMs: 22_000,
@@ -298,6 +307,7 @@ suite('Tier 1 (F91): FLOW Phase 1 Shared Dual-Deck Continuity & State Machine', 
     } finally {
       const store = usePlayerStore.getState();
       store.clearQueue();
+      while (usePlayerStore.getState().repeatMode !== prev.repeatMode) store.cycleRepeatMode();
       for (const item of prev.queue) {
         store.addToQueue(item);
       }

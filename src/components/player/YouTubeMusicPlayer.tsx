@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type Hls from 'hls.js';
 import { getSharedFrameBus, clampDeltaTime, RUNTIME_CONSTANTS, ThrottledReactBridge } from '@/engine/runtime';
-import { AndroidLock } from '@/lib/androidLock';
+import { playbackInBackground } from '@/lib/playbackVisibility';
 import { getSharedSoundCore } from '@/engine/sound';
 import { registerSoundCore } from '@/lib/audioAnalysis';
 import { SyncCore } from '@/engine/sync';
@@ -262,7 +262,6 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
     };
     dispatchReclaim();
 
-    if ('GatekeepAndroidPlayback' in window) return;
     // Bounce parent keepalive shortly after YT iframe starts playing so Android Brave hands lock-screen focus back to GATEKEEP.
     const bounceAt = (delayMs: number) => {
       const tid = window.setTimeout(() => {
@@ -515,7 +514,6 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
     return Boolean(audio && !audio.paused && audio.readyState >= 2);
   }, [getDeckAudio]);
 
-  const lock = useRef(new AndroidLock());
   const playDeck = useCallback((slot: DeckSlot, suppressAutoplayBlock = false) => {
     const deck = decksRef.current[slot];
     if (!deck.started || deck.failed) return;
@@ -530,7 +528,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
     if (!audio) return;
     if (activeSlotRef.current === slot) syncKeepaliveAudio(false);
     const core = getSharedSoundCore();
-    if (core.state.isInitialized && core.state.analysisAvailable) {
+    if (core.state.isInitialized) {
       void core.resumeContext().catch(() => {});
     }
     void audio.play().catch((err) => {
@@ -540,22 +538,6 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
       }
     });
   }, [getDeckAudio]);
-
-  const handleLockPause = useCallback((slot: DeckSlot) => {
-    if (!('GatekeepAndroidPlayback' in window)) return false;
-    const deck = decksRef.current[slot];
-    const seq = deck.loadSeq;
-    const wantsPlay = () => {
-      const state = usePlayerStore.getState();
-      return !disposedRef.current && activeSlotRef.current === slot && deck.loadSeq === seq &&
-        deck.trackId === state.currentTrack.id && state.isPlaying && !isDeckPlayingNow(slot) && !deck.failed;
-    };
-    if (!wantsPlay()) return false;
-    lock.current.pause(wantsPlay, () => playDeck(slot, true), () => {
-      usePlayerStore.setState({ isPlaying: false, isBuffering: false });
-    });
-    return true;
-  }, [isDeckPlayingNow, playDeck]);
 
   const pauseDeck = useCallback((slot: DeckSlot) => {
     const deck = decksRef.current[slot];
@@ -597,6 +579,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
   const handleForegroundEnded = useCallback((slot: DeckSlot) => {
     if (disposedRef.current || activeSlotRef.current !== slot) return;
     const sleep = usePlayerStore.getState();
+    if (decksRef.current[slot].trackId !== sleep.currentTrack.id) return;
     if (sleep.sleepTimer?.choice === 'end' || (!sleep.isPlaying && sleep.sleepGain === 0)) {
       cancelActiveCrossfade();
       usePlayerStore.setState({ isPlaying: false, isBuffering: false, sleepTimer: null, sleepGain: 0 });
@@ -726,8 +709,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
             }
           },
           onStateChange: ({ data }) => {
-            if (disposedRef.current || !deck.videoId || deck.transport !== 'yt-embed') return;
-            const wasPlaying = deck.ytPlaying;
+            if (disposedRef.current || deck.ytPlayer !== player || !deck.videoId || deck.transport !== 'yt-embed') return;
             deck.ytPlaying = data === api.PlayerState.PLAYING;
             deck.ytBuffering = data === api.PlayerState.BUFFERING;
 
@@ -750,12 +732,11 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
               return;
             }
 
-            if (activeSlotRef.current !== slot || deck.failed) return;
+            if (activeSlotRef.current !== slot || deck.failed || deck.trackId !== usePlayerStore.getState().currentTrack.id) return;
             if (data === api.PlayerState.ENDED) {
               handleForegroundEnded(slot);
             } else if (data === api.PlayerState.PLAYING || data === api.PlayerState.PAUSED) {
               const nowPlaying = data === api.PlayerState.PLAYING;
-              if (!nowPlaying && wasPlaying && handleLockPause(slot)) return;
               usePlayerStore.setState({
                 isPlaying: nowPlaying,
                 isBuffering: false,
@@ -792,7 +773,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
         },
       });
     });
-  }, [getDeckCurrentTimeMs, getYtHost, handleLockPause, handleForegroundEnded, isDeckPlayingNow, syncDeckOwnershipToStore]);
+  }, [getDeckCurrentTimeMs, getYtHost, handleForegroundEnded, isDeckPlayingNow, syncDeckOwnershipToStore]);
 
   const loadTrackIntoDeck = useCallback(async (
     slot: DeckSlot,
@@ -900,6 +881,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
         applyDeckMixFrame(slot, opts.initialGain, 0, 20);
 
         const seekToTarget = () => {
+          if (!isStillTarget() || (opts.isForeground && usePlayerStore.getState().currentTrack.id !== deck.trackId)) return;
           const st = usePlayerStore.getState();
           const targetSec = opts.isForeground && st.seekTarget !== null ? st.seekTarget / 1000 : opts.startSec;
           if (opts.isForeground && st.seekTarget !== null) st.clearSeekTarget();
@@ -938,7 +920,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
           audio.src = chosenUrl;
           audio.load();
           if (opts.startSec > 0.2 || (opts.isForeground && usePlayerStore.getState().seekTarget !== null)) {
-            audio.addEventListener('loadedmetadata', seekToTarget, { once: true });
+            audio.addEventListener('loadedmetadata', seekToTarget, { once: true, signal: controller.signal });
           }
           if (opts.autoplay && (opts.isForeground ? usePlayerStore.getState().isPlaying : true)) {
             playDeck(slot, !opts.isForeground);
@@ -1041,7 +1023,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
     const tick = (now: number) => {
       if (disposedRef.current) return;
       const store = usePlayerStore.getState();
-      const isHidden = typeof document !== 'undefined' && document.hidden;
+      const isHidden = playbackInBackground();
       const slot = activeSlotRef.current;
       const deck = decksRef.current[slot];
 
@@ -1311,15 +1293,17 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
     };
 
     rafRef.current = requestAnimationFrame(tick);
-    const transition = lock.current;
-    const screenOff = () => transition.screenOff();
-    const visibility = () => {
-      if (document.hidden) screenOff();
-      else transition.screenOn();
-      wakeLoop();
+    const resumeAudio = () => {
+      const slot = activeSlotRef.current;
+      const state = usePlayerStore.getState();
+      if (state.isPlaying && state.currentTrack.id === decksRef.current[slot].trackId) {
+        playDeck(slot);
+        wakeLoop();
+      }
     };
-    document.addEventListener('visibilitychange', visibility);
-    window.addEventListener('gatekeep-screen-off', screenOff);
+    window.addEventListener('gatekeep-resume-audio', resumeAudio);
+    window.addEventListener('gatekeep-playback-visibility', wakeLoop);
+    document.addEventListener('visibilitychange', wakeLoop);
 
     const unsubscribe = usePlayerStore.subscribe((s, prev) => {
       if (disposedRef.current) return;
@@ -1360,10 +1344,6 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
         seekDeckSec(slot, s.seekTarget / 1000);
         s.clearSeekTarget();
       }
-      if (s.currentTrack.id !== prev.currentTrack.id || (!s.isPlaying && prev.isPlaying)) transition.reset();
-      if (s.isPlaying && !prev.isPlaying && document.hidden) queueMicrotask(() => {
-        if (!disposedRef.current && document.hidden) wakeLoop();
-      });
       if (s.isPlaying !== prev.isPlaying && s.currentTrack.id === deck.trackId) {
         if (deck.failed && s.isPlaying) {
           trackRetryAttemptRef.current += 1;
@@ -1375,7 +1355,10 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
           return;
         }
         if (deck.started) {
-          if (s.isPlaying) playDeck(slot);
+          if (s.isPlaying) {
+            playDeck(slot);
+            if (playbackInBackground()) wakeLoop();
+          }
           else {
             cancelActiveCrossfade();
             pauseDeck(slot);
@@ -1390,9 +1373,9 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
 
     return () => {
       disposedRef.current = true;
-      transition.reset();
-      document.removeEventListener('visibilitychange', visibility);
-      window.removeEventListener('gatekeep-screen-off', screenOff);
+      window.removeEventListener('gatekeep-resume-audio', resumeAudio);
+      window.removeEventListener('gatekeep-playback-visibility', wakeLoop);
+      document.removeEventListener('visibilitychange', wakeLoop);
       unsubscribe();
       if (bgTimerRef.current) clearTimeout(bgTimerRef.current);
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
@@ -1481,8 +1464,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
       const deck = decksRef.current[slot];
       const audio = getDeckAudio(slot);
       if (!deck.started || !deck.hasPlayed || !audio || !audio.paused || audio.ended || audio.error) return;
-      if (handleLockPause(slot)) return;
-      if (document.hidden && usePlayerStore.getState().isPlaying) {
+      if (playbackInBackground() && usePlayerStore.getState().isPlaying) {
         playDeck(slot, true);
         return;
       }
@@ -1493,7 +1475,10 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
         usePlayerStore.setState({ isBuffering: true });
       }
     },
-    onEnded: () => handleForegroundEnded(slot),
+    onEnded: (e: React.SyntheticEvent<HTMLAudioElement>) => {
+      const deck = decksRef.current[slot];
+      if (e.currentTarget.ended && (deck.transport === 'audio' || deck.transport === 'hls')) handleForegroundEnded(slot);
+    },
     onError: () => {
       if (disposedRef.current) return;
       const deck = decksRef.current[slot];

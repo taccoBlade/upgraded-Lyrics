@@ -6,12 +6,35 @@ import { useSpotifyStore } from '@/stores/useSpotifyStore';
 import { youtubeVideoId } from '@/lib/youtubeMusic';
 import { MediaSessionManager } from '@/engine/playback/MediaSessionManager';
 
+function play() {
+  const state = usePlayerStore.getState();
+  if (state.mode === 'spotify') {
+    void useSpotifyStore.getState().executePlaybackCommand('play');
+  } else if (state.isPlaying) {
+    // The media element or audio context can stop without a matching store change.
+    window.dispatchEvent(new Event('gatekeep-resume-audio'));
+  } else {
+    state.setIsPlaying(true);
+  }
+}
+
+function skip(direction: 'next' | 'previous') {
+  const state = usePlayerStore.getState();
+  if (state.mode === 'spotify') {
+    void useSpotifyStore.getState().executePlaybackCommand(direction);
+  } else if (direction === 'next') state.nextTrack();
+  else state.prevTrack();
+}
+
 export function MediaSessionSync() {
   const managerRef = useRef<MediaSessionManager | null>(null);
 
   const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const mode = usePlayerStore((s) => s.mode);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const currentSec = usePlayerStore((s) => Math.floor(s.currentTimeMs / 1000));
+  const syncPeriod = Math.floor(currentSec / 15);
+  const seekTarget = usePlayerStore((s) => s.seekTarget);
   const durationMs = usePlayerStore((s) => s.durationMs);
   const youtubeFallbackTrackId = usePlayerStore((s) => s.youtubeFallbackTrackId);
 
@@ -19,30 +42,19 @@ export function MediaSessionSync() {
     const bridge = (window as Window & { GatekeepAndroidPlayback?: { postMessage(message: string): void } })
       .GatekeepAndroidPlayback;
     if (!bridge) return;
-    // Publish before WebView can suspend React commits during screen lock.
-    const publish = () => {
-      const { currentTrack: track, mode, isPlaying } = usePlayerStore.getState();
-      const cover = track.albumArt || '';
-      const active = mode === 'demo' && Boolean(track.title);
-      bridge.postMessage(JSON.stringify({
-        active, playing: active && isPlaying,
-        title: track.title.slice(0, 256), artist: (track.artist || '').slice(0, 256),
-        cover: cover.startsWith('https://') && cover.length <= 2048 ? cover : '',
-        video: youtubeVideoId(track.id),
-      }));
-    };
-    publish();
-    const stop = usePlayerStore.subscribe((s, prev) => {
-      if (s.isPlaying !== prev.isPlaying || s.mode !== prev.mode || s.currentTrack !== prev.currentTrack) publish();
-    });
-    document.addEventListener('visibilitychange', publish);
-    window.addEventListener('gatekeep-screen-off', publish);
-    return () => {
-      stop();
-      document.removeEventListener('visibilitychange', publish);
-      window.removeEventListener('gatekeep-screen-off', publish);
-    };
-  }, []);
+    const video = youtubeVideoId(currentTrack.id);
+    const cover = currentTrack.albumArt || '';
+    bridge.postMessage(JSON.stringify({
+      position: Math.max(0, Math.round(seekTarget ?? usePlayerStore.getState().currentTimeMs)),
+      duration: Math.max(0, Math.round(durationMs || currentTrack.durationMs || 0)),
+      active: mode === 'demo' && Boolean(currentTrack.title),
+      playing: mode === 'demo' && isPlaying && Boolean(currentTrack.title),
+      title: currentTrack.title,
+      artist: currentTrack.artist,
+      cover: cover.startsWith('https://') && cover.length <= 2048 ? cover : '',
+      video,
+    }));
+  }, [currentTrack.id, currentTrack.title, currentTrack.artist, currentTrack.albumArt, currentTrack.durationMs, isPlaying, mode, durationMs, seekTarget, syncPeriod]);
 
   useEffect(() => {
     if (!isPlaying) return;
@@ -64,14 +76,7 @@ export function MediaSessionSync() {
     };
 
     manager.setActionHandlers({
-      play: () => {
-        const state = usePlayerStore.getState();
-        if (state.mode === 'spotify') {
-          useSpotifyStore.getState().executePlaybackCommand('play');
-        } else {
-          state.setIsPlaying(true);
-        }
-      },
+      play,
       pause,
       seekto: (details) => {
         if (details.seekTime !== undefined) {
@@ -88,8 +93,8 @@ export function MediaSessionSync() {
         const state = usePlayerStore.getState();
         state.seekTo(state.currentTimeMs - offsetSec * 1000);
       },
-      previoustrack: () => usePlayerStore.getState().prevTrack(),
-      nexttrack: () => usePlayerStore.getState().nextTrack(),
+      previoustrack: () => skip('previous'),
+      nexttrack: () => skip('next'),
       stop: () => {
         const state = usePlayerStore.getState();
         state.setIsPlaying(false);
@@ -121,9 +126,14 @@ export function MediaSessionSync() {
     const manager = new MediaSessionManager();
     managerRef.current = manager;
     const pause = registerActionHandlers(manager);
-    const play = () => usePlayerStore.getState().setIsPlaying(true);
-    const next = () => usePlayerStore.getState().nextTrack();
-    const previous = () => usePlayerStore.getState().prevTrack();
+    const next = () => skip('next');
+    const previous = () => skip('previous');
+    const seek = (event: Event) => {
+      const state = usePlayerStore.getState();
+      const position = (event as CustomEvent<number>).detail;
+      if (state.mode === 'demo' && Number.isFinite(position)) state.seekTo(position);
+    };
+    window.addEventListener('gatekeep-android-seek', seek);
     window.addEventListener('gatekeep-android-play', play);
     window.addEventListener('gatekeep-android-next', next);
     window.addEventListener('gatekeep-android-previous', previous);
@@ -139,6 +149,7 @@ export function MediaSessionSync() {
     document.addEventListener('visibilitychange', onVisibility);
 
     return () => {
+      window.removeEventListener('gatekeep-android-seek', seek);
       window.removeEventListener('gatekeep-android-play', play);
       window.removeEventListener('gatekeep-android-next', next);
       window.removeEventListener('gatekeep-android-previous', previous);
