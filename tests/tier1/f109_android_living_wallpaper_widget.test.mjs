@@ -254,6 +254,7 @@ suite('Tier 1 (F109): Android Live Audio-Reactive Wallpaper, Beat-Grid Snapshot 
     const manifest = fs.readFileSync(path.join(root, 'android-gatekeep/app/src/main/AndroidManifest.xml'), 'utf8');
     const livingState = fs.readFileSync(path.join(root, 'android-gatekeep/app/src/main/java/space/saumya/gatekeep/LivingState.java'), 'utf8');
     const wallpaper = fs.readFileSync(path.join(root, 'android-gatekeep/app/src/main/java/space/saumya/gatekeep/LivingWallpaperService.java'), 'utf8');
+    const renderer = fs.readFileSync(path.join(root, 'android-gatekeep/app/src/main/java/space/saumya/gatekeep/WallpaperThemeRenderer.java'), 'utf8');
     const widget = fs.readFileSync(path.join(root, 'android-gatekeep/app/src/main/java/space/saumya/gatekeep/GatekeepWidgetProvider.java'), 'utf8');
     const stageWidget = fs.readFileSync(path.join(root, 'android-gatekeep/app/src/main/java/space/saumya/gatekeep/GatekeepStageWidgetProvider.java'), 'utf8');
     const playback = fs.readFileSync(path.join(root, 'android-gatekeep/app/src/main/java/space/saumya/gatekeep/PlaybackService.java'), 'utf8');
@@ -274,12 +275,29 @@ suite('Tier 1 (F109): Android Live Audio-Reactive Wallpaper, Beat-Grid Snapshot 
 
     expect(wallpaper).toContain('onOffsetsChanged(');
     expect(wallpaper).toContain('WallpaperManager.COMMAND_TAP');
-    expect(wallpaper).toContain('LivingState.liteMode');
-    expect(wallpaper).toContain('type-garden');
-    expect(wallpaper).toContain('constellation');
-    expect(wallpaper).toContain('thermal-flir');
-    expect(wallpaper).toContain('void');
+    expect(wallpaper).toContain('KeyguardManager');
+    expect(wallpaper).toContain('WallpaperThemeRenderer');
     expect(wallpaper).toContain('Visualizer');
+
+    for (const themeId of [
+      'constellation',
+      'type-garden',
+      'thermal-flir',
+      'js-terminal',
+      'swiss-editorial',
+      'spotify-card-3d',
+      'xerox-89',
+      'overworld',
+      'depth-flow',
+      'unsent',
+      'void',
+    ]) {
+      expect(renderer).toContain(`case "${themeId}":`);
+    }
+    expect(renderer).toContain('drawCelestialStar(');
+    expect(renderer).toContain('drawRoseBloom(');
+    expect(renderer).toContain('drawButterfly(');
+    expect(renderer).toContain('drawUnsentTypingBubble(');
 
     expect(widget).toContain('widget_compact');
     expect(widget).toContain('widget_stage');
