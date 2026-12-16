@@ -118,6 +118,7 @@ jobs:
         run: |
           set -euo pipefail
           KEYSTORE_FILE="$RUNNER_TEMP/gatekeep-release.p12"
+          trap 'rm -f "$KEYSTORE_FILE"' EXIT
           printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 -d > "$KEYSTORE_FILE"
           chmod 600 "$KEYSTORE_FILE"
 
@@ -141,7 +142,17 @@ jobs:
           "$BUILD_TOOLS/apksigner" sign "${SIGN_ARGS[@]}" "$UNSIGNED_APK"
           "$BUILD_TOOLS/apksigner" verify --verbose "$APK_OUT"
           "$BUILD_TOOLS/zipalign" -c 4 "$APK_OUT"
-          rm -f "$KEYSTORE_FILE"
+          # Android only accepts an in-place update from the original signer.
+          certificate_sha256() {
+            "$BUILD_TOOLS/apksigner" verify --print-certs "$1" |
+              awk '/Signer #1 certificate SHA-256 digest:/ {print $NF}'
+          }
+          expected="$(certificate_sha256 public/downloads/Gatekeep-0.3.8.apk)"
+          actual="$(certificate_sha256 "$APK_OUT")"
+          if [[ -z "$expected" || "$actual" != "$expected" ]]; then
+            echo "::error::The APK signer differs from Gatekeep 0.3.8. Publication stopped."
+            exit 1
+          fi
 
       - name: Upload signed APK artifact
         uses: actions/upload-artifact@v4
@@ -184,4 +195,5 @@ jobs:
         with:
           files: ${{ steps.version.outputs.apk_path }}
           name: Gatekeep v${{ steps.version.outputs.name }}
+          body: "Awaiting device verification. The last phone-verified baseline is Gatekeep 0.3.8."
           generate_release_notes: true
