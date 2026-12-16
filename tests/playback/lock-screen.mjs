@@ -1,0 +1,92 @@
+// Exercise the real player, queue and media bridge without accounts or live providers.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { build } from 'esbuild';
+import { chromium } from 'playwright-core';
+
+const bundle = await build({
+  entryPoints: ['tests/playback/fixture.tsx'], bundle: true, write: false,
+  jsx: 'automatic', external: ['crypto'], loader: { '.css': 'empty' },
+  define: { 'process.env.NODE_ENV': '"production"', 'process.env.NEXT_PUBLIC_ACCOUNTS_ENABLED': 'false' },
+  banner: { js: 'window.process = {env:{}};' },
+});
+const browser = await chromium.launch({
+  channel: 'chrome', headless: true, args: ['--autoplay-policy=no-user-gesture-required'],
+});
+try {
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.setDefaultTimeout(12000);
+  const audio = fs.readFileSync('public/demo/apatheia.mp3');
+  await page.route('**/*', route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.origin !== 'http://localhost:34777') return route.abort();
+    if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: '<div id="app"></div>' });
+    if (url.pathname === '/api/music') return route.fulfill({ json: {} });
+    if (url.pathname !== '/api/music/stream') return route.abort();
+    const range = request.headers().range?.match(/bytes=(\d+)-(\d*)/);
+    const start = Number(range?.[1] || 0);
+    const end = range?.[2] ? Number(range[2]) : audio.length - 1;
+    return route.fulfill({
+      contentType: 'audio/mpeg', body: audio.subarray(start, end + 1), status: range ? 206 : 200,
+      headers: { 'Accept-Ranges': 'bytes', 'Content-Range': 'bytes ' + start + '-' + end + '/' + audio.length },
+    });
+  });
+  await page.goto('http://localhost:34777/');
+  await page.addScriptTag({ content: bundle.outputFiles[0].text });
+  const read = () => page.evaluate(() => window.snapshot());
+  const send = (action, detail) => page.evaluate(([name, value]) => {
+    window.dispatchEvent(new CustomEvent('gatekeep-android-' + name, { detail: value }));
+  }, [action, detail]);
+  const advancing = async (video, after = 0) => {
+    try {
+      await page.waitForFunction(([video, after]) => {
+        const s = window.snapshot();
+        return s.id === 'ytmusic:' + video && s.src?.includes(video) && s.native.video === video &&
+          s.native.playing && s.native.duration > 0 && s.time > after + 0.6 && s.ms > after * 1000;
+      }, [video, after]);
+    } catch (error) {
+      console.error(await read(), errors);
+      throw error;
+    }
+  };
+  const first = 'Fixture0001', second = 'Fixture0002';
+  await advancing(first);
+  await page.evaluate(() => {
+    window.gatekeepInBackground = true;
+    window.dispatchEvent(new Event('gatekeep-playback-visibility'));
+  });
+  await advancing(first, (await read()).time);
+  await send('pause');
+  await page.waitForFunction(() => window.snapshot().paused && !window.snapshot().native.playing);
+  const paused = await read();
+  await page.waitForTimeout(500);
+  assert.equal((await read()).time, paused.time, 'An explicit pause must hold while locked');
+  await send('play');
+  await advancing(first, paused.time);
+  await send('seek', 12000);
+  await advancing(first, 12);
+  // Android extrapolates from the latest published position between periodic updates.
+  await page.waitForFunction(() => window.snapshot().native.position >= 12000);
+  await send('next');
+  await advancing(second);
+  await send('play');
+  await advancing(second, (await read()).time);
+  await send('seek', 0);
+  await page.waitForFunction(() => window.snapshot().time < 2);
+  await send('previous');
+  await advancing(first);
+  await send('previous');
+  assert.equal((await read()).id, 'ytmusic:' + first, 'No demo before the first track');
+  await send('next');
+  await advancing(second);
+  await send('next');
+  await page.waitForFunction(() => !window.snapshot().playing);
+  assert.equal((await read()).id, 'ytmusic:' + second, 'No demo after the last track');
+  assert.deepEqual(errors, []);
+  console.log('PASS Gatekeep background audio, pause/resume, seek, timeline and queue boundaries');
+} finally {
+  await browser.close();
+}

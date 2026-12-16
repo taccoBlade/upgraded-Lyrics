@@ -37,25 +37,38 @@ export function AppUpdates() {
       } catch { /* Keep playback uninterrupted when offline. */ }
       finally { checking = false; }
     }
+    window.addEventListener('online', check);
     void check();
     const timer = window.setInterval(check, 5 * 60_000);
     document.addEventListener('visibilitychange', check);
     return () => {
+      window.removeEventListener('online', check);
       controller.abort();
       clearInterval(timer);
       document.removeEventListener('visibilitychange', check);
     };
   }, []);
 
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (update?.href && dialog.current && !dialog.current.open) dialog.current.showModal();
+  }, [update]);
+  if (update?.href) return (
+    <dialog ref={dialog} aria-labelledby="required-update" onCancel={e => e.preventDefault()}
+      className="m-auto max-w-sm rounded-2xl bg-neutral-950 p-6 text-white backdrop:bg-black/90">
+      <h2 id="required-update" className="text-lg font-semibold">Update Gatekeep to continue</h2>
+      <p className="my-4 text-sm text-neutral-300">Download version {update.version}, complete the Play Protect scan if prompted, then open the installed update.</p>
+      <a href={update.href} className="inline-block rounded-full bg-white px-5 py-3 font-semibold text-black">Download update</a>
+    </dialog>
+  );
   if (!update) return null;
   const action = 'rounded-full bg-white px-4 py-2 text-sm font-medium text-black';
   return (
     <aside aria-label="App update" className="fixed inset-x-4 top-[calc(4.5rem+env(safe-area-inset-top,0px))] z-[1000] mx-auto flex max-w-md items-center gap-3 rounded-2xl border border-white/15 bg-neutral-950/95 p-3 text-sm text-white shadow-2xl">
       <RefreshCw size={16} aria-hidden className="shrink-0 text-neutral-400" />
-      <span role="status" className="flex-1">{update.href ? 'Gatekeep ' + update.version + ' is ready' : 'Update ready. Reload stops playback.'}</span>
+      <span role="status" className="flex-1">Update ready. Reload stops playback.</span>
       <button type="button" className="py-2 text-neutral-300" onClick={() => { dismissed.current = update.id; setUpdate(null); }}>Later</button>
-      {update.href ? <a className={action} href={update.href}>Update</a>
-        : <button type="button" className={action} onClick={() => location.reload()}>Reload</button>}
+      <button type="button" className={action} onClick={() => location.reload()}>Reload</button>
     </aside>
   );
 }

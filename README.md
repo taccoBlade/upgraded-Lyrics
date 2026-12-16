@@ -14,6 +14,12 @@
 
 ---
 
+## Android updates and stable playback
+
+Gatekeep 0.3.8 (code 11) is the phone-tested playback baseline. The fixed Git tag is `stable-0.3.8`. Future changes must pass the playback checks in [the project rules](AGENTS.md).
+
+When the installed Android app detects a newer published APK, it requires the update before you can continue using the player interface. Tap **Download update**, open the downloaded APK, complete the Google Play Protect scan if prompted, and confirm **Update** in Android. Reopen Gatekeep after installation.
+
 ## Overview
 
 **GATEKEEP.** renders word- and line-synchronized lyrics at 60 FPS across ten bespoke visual themes, paired with:

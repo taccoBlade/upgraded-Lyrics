@@ -24,7 +24,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  playback:
+    uses: ./.github/workflows/playback.yml
   build-apk:
+    needs: playback
     runs-on: ubuntu-latest
     timeout-minutes: 20
 

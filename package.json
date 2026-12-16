@@ -8,7 +8,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "node tests/run-all.mjs"
+    "test": "node tests/run-all.mjs",
+    "test:playback": "node tests/playback/lock-screen.mjs"
   },
   "dependencies": {
     "@braccato/parsers": "^0.4.3",
@@ -35,8 +36,10 @@
     "@types/react-dom": "^19.0.4",
     "@types/youtube": "^0.3.0",
     "autoprefixer": "^10.4.20",
+    "esbuild": "0.28.2",
     "eslint": "^9.39.5",
     "eslint-config-next": "^15.5.29",
+    "playwright-core": "1.66.0",
     "postcss": "^8.5.3",
     "tailwindcss": "^3.4.17",
     "typescript": "^5.7.3"
