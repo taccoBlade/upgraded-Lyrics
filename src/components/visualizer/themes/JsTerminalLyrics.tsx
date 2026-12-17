@@ -354,7 +354,7 @@ export function JsTerminalLyrics({
   return (
     <div
       ref={terminalRootRef}
-      className={`fixed inset-0 w-screen h-screen overflow-hidden text-[#D1D5DB] select-none font-mono flex flex-col justify-between pt-16 pb-20 sm:pt-20 sm:pb-24 px-3 sm:px-6 md:px-10 transition-colors duration-700 ${className}`}
+      className={`fixed inset-0 w-full h-full overflow-hidden text-[#D1D5DB] select-none font-mono flex flex-col justify-between pt-16 pb-20 sm:pt-20 sm:pb-24 px-3 sm:px-6 md:px-10 transition-colors duration-700 ${className}`}
       style={{
         backgroundColor: ambientBg,
         backgroundImage: `

@@ -87,7 +87,7 @@ export function SwissEditorial({
   return (
     <div
       ref={axiomRootRef}
-      className={`fixed inset-0 w-screen h-screen overflow-hidden bg-[#060606] text-white flex flex-col justify-between select-none font-sans pt-14 pb-20 sm:pt-16 sm:pb-24 px-4 sm:px-8 md:px-14 ${className}`}
+      className={`fixed inset-0 w-full h-full overflow-hidden bg-[#060606] text-white flex flex-col justify-between select-none font-sans pt-14 pb-20 sm:pt-16 sm:pb-24 px-4 sm:px-8 md:px-14 ${className}`}
       style={{
         backgroundImage: `
           linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),

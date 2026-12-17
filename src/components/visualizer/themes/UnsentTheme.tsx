@@ -176,7 +176,6 @@ export function UnsentTheme({
       }
 
       const dtSec = Math.min(0.05, Math.max(0.001, (snap.deltaTimeMs || 16.67) / 1000));
-      const pulse = (snap.pulse?.overall ?? 0) * 0.5 + (snap.pulse?.bass ?? 0) * 0.5;
 
       // 1. Reconcile discrete message/typing/receipt transitions cleanly
       const next = resolveUnsentTimelineState(conversation, snap.timeMs, durationMs);
@@ -221,7 +220,7 @@ export function UnsentTheme({
 
       // 4. Restrained atmospheric room glow & ACT I-III thread chapter handoff
       if (!light && ambientGlowRef.current && !prefersReducedMotion && !nextPaused) {
-        ambientGlowRef.current.style.opacity = (0.22 + pulse * 0.08).toFixed(3);
+        ambientGlowRef.current.style.opacity = '0.22';
       }
       const flowFrame = getCurrentFlowVisualFrame();
       if (viewportRef.current && flowFrame.activeThemeId === 'unsent') {

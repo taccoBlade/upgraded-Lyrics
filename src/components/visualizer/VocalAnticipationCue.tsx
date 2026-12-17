@@ -92,14 +92,13 @@ export function VocalAnticipationCue({
     return getSharedFrameBus().subscribe((snap) => {
       if (prefersReducedMotion) return;
       phase += 0.045;
-      const bass = snap.pulse?.bass ?? 0;
       const mid = snap.pulse?.mid ?? 0;
       const treble = snap.pulse?.treble ?? 0;
       const overall = snap.pulse?.overall ?? 0;
       const energy = snap.isPlaying ? Math.max(0.08, overall) : 0.04;
 
       if (iconWrapRef.current) {
-        const beatScale = 1 + Math.sin(phase * 1.4) * 0.04 + bass * 0.14;
+        const beatScale = 1 + Math.sin(phase * 1.4) * 0.04;
         iconWrapRef.current.style.transform = `scale(${beatScale.toFixed(3)})`;
       }
       if (ringRef.current) {
@@ -113,7 +112,7 @@ export function VocalAnticipationCue({
         for (let i = 0; i < BAR_COUNT; i++) {
           const el = barRefs.current[i];
           if (!el) continue;
-          const band = i < 5 ? bass : i < 11 ? mid : treble;
+          const band = i < 5 ? overall : i < 11 ? mid : treble;
           const wave = Math.sin(phase * 1.8 + i * 0.55) * 0.5 + 0.5;
           const amp = (snap.isPlaying ? band * 0.85 + wave * 0.35 : wave * 0.22) * barProfile[i];
           const hScale = Math.max(0.14, Math.min(1.0, amp));

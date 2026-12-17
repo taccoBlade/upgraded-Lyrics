@@ -1,7 +1,6 @@
 package space.saumya.gatekeep;
 
 import android.content.Context;
-import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.os.Handler;
@@ -23,15 +22,10 @@ import java.util.concurrent.Future;
 
 /**
  * In-process shared playback, beat-grid, theme and synced-lyric snapshot for
- * LivingWallpaperService and GatekeepWidgetProvider.
+ * GatekeepWidgetProvider and GatekeepStageWidgetProvider.
  * No playback metadata or access token is persisted across process death.
  */
 final class LivingState {
-    private static final String PREFS = "living-wallpaper";
-    private static final String KEY_DOUBLE_TAP = "doubleTap";
-    private static final String KEY_PRO_FFT = "proFft";
-    private static final String KEY_LYRICS_VISIBLE = "lyricsVisible";
-
     private static final int[] DEFAULT_PALETTE = {
             0xff05050a, 0xff1e1b4b, 0xff50578c, 0xffe6d6ba
     };
@@ -510,7 +504,6 @@ final class LivingState {
                 if (coverRevision != targetRev || !key.equals(artworkKey)) return;
                 coverBitmap = result;
                 coverRevision++;
-                LivingWallpaperService.refreshAll();
                 if (GatekeepWidgetProvider.hasAnyWidgets(appCtx)) {
                     GatekeepWidgetProvider.syncIfInteractive(appCtx);
                 }
@@ -541,7 +534,6 @@ final class LivingState {
         lastSnapshotElapsedMs = 0L;
         revision++;
         coverRevision++;
-        LivingWallpaperService.refreshAll();
         if (context != null && GatekeepWidgetProvider.hasAnyWidgets(context.getApplicationContext())) {
             GatekeepWidgetProvider.sync(context.getApplicationContext());
         }
@@ -567,38 +559,5 @@ final class LivingState {
         } catch (IllegalArgumentException e) {
             return fallback;
         }
-    }
-
-    private static SharedPreferences prefs(Context context) {
-        return context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-    }
-
-    static String getDoubleTapAction(Context context) {
-        String val = prefs(context).getString(KEY_DOUBLE_TAP, "play_pause");
-        if ("next".equals(val) || "off".equals(val)) return val;
-        return "play_pause";
-    }
-
-    static void setDoubleTapAction(Context context, String action) {
-        String safe = ("next".equals(action) || "off".equals(action)) ? action : "play_pause";
-        prefs(context).edit().putString(KEY_DOUBLE_TAP, safe).apply();
-    }
-
-    static boolean isProFftEnabled(Context context) {
-        return prefs(context).getBoolean(KEY_PRO_FFT, false);
-    }
-
-    static void setProFftEnabled(Context context, boolean enabled) {
-        prefs(context).edit().putBoolean(KEY_PRO_FFT, enabled).apply();
-    }
-
-    static boolean isLyricsVisible(Context context) {
-        return prefs(context).getBoolean(KEY_LYRICS_VISIBLE, true);
-    }
-
-    static boolean toggleLyricsVisible(Context context) {
-        boolean next = !isLyricsVisible(context);
-        prefs(context).edit().putBoolean(KEY_LYRICS_VISIBLE, next).apply();
-        return next;
     }
 }

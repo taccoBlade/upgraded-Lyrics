@@ -1,11 +1,7 @@
 package space.saumya.gatekeep;
 
-import android.Manifest;
 import android.app.Activity;
-import android.app.WallpaperManager;
-import android.content.ComponentName;
 import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.SystemClock;
 import android.util.Base64;
@@ -28,7 +24,6 @@ import javax.net.ssl.HttpsURLConnection;
 /** Messages are accepted only from Gatekeep's HTTPS top-level document. */
 final class CreativeBridge {
     static final int SAVE = 733;
-    static final int REQ_RECORD_AUDIO = 734;
 
     private final Activity activity;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -92,22 +87,7 @@ final class CreativeBridge {
         });
     }
 
-    private ComponentName component() { return new ComponentName(activity, LivingWallpaperService.class); }
-
-    private boolean enabled() {
-        return activity.getPackageManager().getComponentEnabledSetting(component()) ==
-                PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
-    }
-
-    private void enable(boolean active) {
-        if (!active) LivingWallpaperService.refreshAll();
-        if (active == enabled()) return;
-        activity.getPackageManager().setComponentEnabledSetting(component(),
-                active ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED : PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                PackageManager.DONT_KILL_APP);
-    }
-
-    /** Locks owner Cinema credentials without blanking an active Living Wallpaper playback session. */
+    /** Locks owner Cinema credentials without blanking an active widget playback snapshot. */
     void lock() {
         handler.removeCallbacks(timeout);
         generation++;
@@ -126,15 +106,6 @@ final class CreativeBridge {
         worker.shutdownNow();
     }
 
-    void onPermissionResult(int requestCode, int[] grantResults) {
-        if (requestCode != REQ_RECORD_AUDIO) return;
-        boolean granted = grantResults != null && grantResults.length > 0
-                && grantResults[0] == PackageManager.PERMISSION_GRANTED;
-        LivingState.setProFftEnabled(activity, granted);
-        notifyWeb(granted ? "fft:enabled" : "fft:denied");
-        LivingWallpaperService.refreshAll();
-    }
-
     void handle(String raw, JavaScriptReplyProxy reply) {
         if (raw == null || raw.length() > 150_000 || worker.isShutdown()) return;
         channel = reply;
@@ -144,7 +115,6 @@ final class CreativeBridge {
             if ("logout".equals(action)) {
                 lock();
                 LivingState.clearSession(activity, true);
-                enable(false);
                 return;
             }
             if ("lock".equals(action)) {
@@ -156,12 +126,11 @@ final class CreativeBridge {
                 return;
             }
 
-            // Wallpaper, widget snapshot, and live clock actions (tied to PlaybackService.running, no 180s expiry wipe)
+            // Widget snapshot and live clock actions (tied to PlaybackService.running, no 180s expiry wipe)
             switch (action) {
                 case "visual":
                 case "track":
                     LivingState.updateFromSnapshot(activity, data);
-                    LivingWallpaperService.refreshAll();
                     if (GatekeepWidgetProvider.hasAnyWidgets(activity)) {
                         GatekeepWidgetProvider.syncIfInteractive(activity);
                     }
@@ -169,46 +138,10 @@ final class CreativeBridge {
                     return;
                 case "clock":
                     LivingState.updateClock(data);
-                    LivingWallpaperService.refreshAll();
                     if (GatekeepWidgetProvider.hasAnyWidgets(activity)) {
                         GatekeepWidgetProvider.syncIfInteractive(activity);
                     }
                     PlaybackService.rescheduleWidgetLyrics();
-                    return;
-                case "preview":
-                    enable(true);
-                    LivingWallpaperService.refreshAll();
-                    activity.startActivity(new Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
-                            .putExtra(WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT, component()));
-                    return;
-                case "disable":
-                    enable(false);
-                    LivingWallpaperService.refreshAll();
-                    notifyWeb("Live wallpaper turned off.");
-                    return;
-                case "prefs":
-                    if (data.has("doubleTapAction")) {
-                        LivingState.setDoubleTapAction(activity, data.optString("doubleTapAction", "play_pause"));
-                    }
-                    if (data.has("proFft")) {
-                        if (data.optBoolean("proFft", false)) {
-                            if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                                LivingState.setProFftEnabled(activity, true);
-                                notifyWeb("fft:enabled");
-                                LivingWallpaperService.refreshAll();
-                            } else {
-                                activity.requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, REQ_RECORD_AUDIO);
-                            }
-                        } else {
-                            LivingState.setProFftEnabled(activity, false);
-                            notifyWeb("fft:disabled");
-                            LivingWallpaperService.refreshAll();
-                        }
-                    } else if (data.optBoolean("query", false)) {
-                        boolean activeFft = LivingState.isProFftEnabled(activity)
-                                && activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
-                        notifyWeb("prefs:" + LivingState.getDoubleTapAction(activity) + ":" + (activeFft ? "1" : "0"));
-                    }
                     return;
                 default:
                     break;

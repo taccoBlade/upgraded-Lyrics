@@ -373,7 +373,6 @@ function visitGarden(
 export function TypeGardenTheme({
   lyrics: propLyrics,
   className = '',
-  vocalStress,
 }: VisualizerThemeProps & { vocalStress?: { current: number } }) {
   const storeLyrics = usePlayerStore((s) => s.lyrics);
   const activeLineIndex = usePlayerStore((s) => s.activeLineIndex);
@@ -1481,12 +1480,11 @@ export function TypeGardenTheme({
 
         g.save();
         g.globalAlpha = globalAlpha * Math.max(0, alpha);
-        const stress = !reduced && !l.dead && l.ws === singing?.ws ? vocalStress?.current ?? 0 : 0;
         g.font = `700 ${S}px ${FONT_STACK}`;
         g.textAlign = 'center';
         g.textBaseline = 'alphabetic';
         g.translate(l.x, l.y + floatUpY + gentleSwayY);
-        g.scale(settleScale * (1 + stress * 0.065), settleScale);
+        g.scale(settleScale, settleScale);
         // Smooth left-to-right calligraphic typewriter wipe for multi-char Indic shaped words
         if (!reduced && !l.dead && l.ch.length > 1 && /[\u0900-\u0D7F]/.test(l.ch) && l.tw) {
           const wipeDur = Math.min(720, Math.max(380, l.ch.length * 85));
@@ -1791,7 +1789,7 @@ export function TypeGardenTheme({
   });
 
   return (
-    <div className={`fixed inset-0 w-screen h-screen bg-[#030304] overflow-hidden select-none pointer-events-none ${className}`}>
+    <div className={`fixed inset-0 w-full h-full bg-[#030304] overflow-hidden select-none pointer-events-none ${className}`}>
       {/* Dim Rose Noir Centered Edge-Feathered Album Artwork with Botanical Reclaim FLOW */}
       {(activeTrack?.albumArt || transition.flowVisual.incomingAlbumArt) && (
         <div

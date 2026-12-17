@@ -14,7 +14,6 @@ import {
   createIdleFlowFrameSnapshot,
   evaluateVisualEnvelope,
   getThemeFlowDirector,
-  resolveFlowIntensity,
   selectNextThemeVariant,
   type FlowTransitionIntensity,
   type FlowTransitionKind,
@@ -314,16 +313,8 @@ export function ThemeTransitionOrchestrator({ children }: ThemeTransitionOrchest
         pickNextVariant(displayedMode, p.incomingTrackId);
       }
 
-      const resolvedInt = resolveFlowIntensity({
-        durationMs: p.durationMs,
-        harmonicScore: p.harmonicScore,
-        confidence: p.confidence,
-        tempoLocked: p.tempoLocked,
-        bpmOut: p.outgoingBpm,
-        bpmIn: p.incomingBpm,
-      });
-      setFlowIntensity(resolvedInt.intensity);
-      setFlowIntensityScalar(resolvedInt.scalar);
+      setFlowIntensity('cinematic');
+      setFlowIntensityScalar(1);
       setFlowKind('flow_mix');
       setFlowPhase('blending');
       setPhase('exit');
@@ -340,16 +331,8 @@ export function ThemeTransitionOrchestrator({ children }: ThemeTransitionOrchest
       if (flowPhase === 'idle' || flowPhase === 'cancelled' || flowPhase === 'complete') {
         pickNextVariant(displayedMode, p.incomingTrackId);
       }
-      const resolvedInt = resolveFlowIntensity({
-        durationMs: p.durationMs,
-        harmonicScore: p.harmonicScore,
-        confidence: p.confidence,
-        tempoLocked: p.tempoLocked,
-        bpmOut: p.outgoingBpm,
-        bpmIn: p.incomingBpm,
-      });
-      setFlowIntensity(resolvedInt.intensity);
-      setFlowIntensityScalar(resolvedInt.scalar);
+      setFlowIntensity('cinematic');
+      setFlowIntensityScalar(1);
       setFlowKind('flow_mix');
       setFlowPhase(nextPhase);
       return;
@@ -462,7 +445,7 @@ export function ThemeTransitionOrchestrator({ children }: ThemeTransitionOrchest
       };
       setFlowKind(kind);
       setFlowIntensity('cinematic');
-      setFlowIntensityScalar(0.92);
+      setFlowIntensityScalar(1);
       setFlowPhase('blending');
       setPhase('exit');
       setTransitionCounter((c) => c + 1);

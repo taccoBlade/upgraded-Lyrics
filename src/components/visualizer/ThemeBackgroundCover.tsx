@@ -96,20 +96,7 @@ export function ThemeBackgroundCover() {
         />
       )}
 
-      {/* Thermal FLIR: Sensor Heat Bloom & Infrared Flash */}
-      {displayedMode === 'thermal-flir' && phase !== 'idle' && (
-        <motion.div
-          key="flir-heat-bloom"
-          initial={{ opacity: 0 }}
-          animate={
-            phase === 'exit'
-              ? { opacity: [0, 0.6, 0], backgroundColor: ['#000', '#FF3028', '#000'] }
-              : { opacity: [0.6, 0.2, 0], backgroundColor: ['#020418', '#38004C', '#000'] }
-          }
-          transition={{ duration: phase === 'exit' ? 0.6 : 0.9, ease: 'easeInOut' }}
-          className="absolute inset-0 pointer-events-none z-20 mix-blend-screen"
-        />
-      )}
+      {/* Thermal FLIR transition handled smoothly in-shader without flashing black */}
 
       {/* Xerox 89: Photocopier Exposure Flash & Scan Bar */}
       {displayedMode === 'xerox-89' && (

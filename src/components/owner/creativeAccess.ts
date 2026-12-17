@@ -7,7 +7,7 @@ import { OWNER_EMAIL } from '@/lib/account/ownerAuth';
 
 type CreativeState = {
   owner: string | null;
-  panel: 'cinema' | 'wallpaper' | null;
+  panel: 'cinema' | null;
 };
 
 export const useCreative = create<CreativeState>(() => ({ owner: null, panel: null }));

@@ -25,7 +25,6 @@ import {
   Shield,
   Feather,
   Clapperboard,
-  Wallpaper,
   SlidersHorizontal,
   Snowflake,
   Sparkles,
@@ -155,7 +154,6 @@ export function LoginGateModal() {
   const preferredPlaybackSource = usePlayerStore((s) => s.preferredPlaybackSource);
   const setPreferredPlaybackSource = usePlayerStore((s) => s.setPreferredPlaybackSource);
   const creative = useCreative(state => !!user && state.owner === user.id);
-  const canUseWallpaper = Boolean(user || !accountsEnabled);
   const lite = useLiteMode();
   const isSnowVisible = usePlayerStore((s) => s.isSnowVisible);
   const toggleSnow = usePlayerStore((s) => s.toggleSnow);
@@ -527,7 +525,7 @@ export function LoginGateModal() {
               )}
 
               {/* VISUALIZER & EXPERIENCE */}
-              {matchesFilter('visuals playback source visualizer default theme moment snow frost lite mode motion graphics cinema lock screen wallpaper') && (
+              {matchesFilter('visuals playback source visualizer default theme moment snow frost lite mode motion graphics cinema') && (
                 <>
                   <span className={styles.groupLabel} aria-hidden="true">EXPERIENCE &amp; VISUALS</span>
                   <div className={styles.cardGroup}>
@@ -579,18 +577,6 @@ export function LoginGateModal() {
                         <span className={styles.rowLeft}>
                           <span className={styles.rowIcon}><Clapperboard size={17} /></span>
                           <span className={styles.rowTitle}>Gatekeep Cinema</span>
-                        </span>
-                        <ChevronRight size={15} />
-                      </button>
-                    )}
-                    {canUseWallpaper && matchesFilter('living lock screen wallpaper home beat lyrics') && (
-                      <button type="button" className={styles.listRow} onClick={() => {
-                        setOpen(false);
-                        useCreative.setState({ panel: 'wallpaper' });
-                      }}>
-                        <span className={styles.rowLeft}>
-                          <span className={styles.rowIcon}><Wallpaper size={17} /></span>
-                          <span className={styles.rowTitle}>Living Lock Screen</span>
                         </span>
                         <ChevronRight size={15} />
                       </button>

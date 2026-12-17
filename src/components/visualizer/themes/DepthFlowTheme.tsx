@@ -234,7 +234,7 @@ export function DepthFlowTheme({
 
   return (
     <div
-      className={`fixed inset-0 w-screen h-screen overflow-hidden select-none pointer-events-none bg-[#050508] ${className}`}
+      className={`fixed inset-0 w-full h-full overflow-hidden select-none pointer-events-none bg-[#050508] ${className}`}
     >
       {/* Layer 1: Calm steady blurred album canvas */}
       <div

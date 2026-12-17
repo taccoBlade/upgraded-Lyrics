@@ -37,7 +37,7 @@ export const OverworldTheme: React.FC<VisualizerThemeProps> = ({
   return (
     <div
       ref={rootRef}
-      className={`fixed inset-0 w-screen h-screen overflow-hidden select-none pointer-events-none ${className}`}
+      className={`fixed inset-0 w-full h-full overflow-hidden select-none pointer-events-none ${className}`}
       style={{ backgroundColor: '#060c18' }}
     >
       {/* 1. CINEMATIC LIVING MINECRAFT CHRISTMAS CABIN VIDEO + LUCID INTERVAL DEPTH */}

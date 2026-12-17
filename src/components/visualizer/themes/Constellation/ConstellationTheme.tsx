@@ -74,7 +74,7 @@ export const ConstellationTheme: React.FC<VisualizerThemeProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 w-screen h-screen overflow-hidden select-none pointer-events-none ${className}`}
+      className={`fixed inset-0 w-full h-full overflow-hidden select-none pointer-events-none ${className}`}
       style={{
         backgroundColor: '#000000',
       }}

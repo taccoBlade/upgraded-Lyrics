@@ -101,7 +101,7 @@ export function VoidTheme({
   return (
     <div
       ref={voidRootRef}
-      className={`fixed inset-0 w-screen h-screen overflow-hidden bg-[#000000] text-white flex flex-col items-center justify-center select-none pt-24 sm:pt-28 pb-28 sm:pb-32 px-6 ${className}`}
+      className={`fixed inset-0 w-full h-full overflow-hidden bg-[#000000] text-white flex flex-col items-center justify-center select-none pt-24 sm:pt-28 pb-28 sm:pb-32 px-6 ${className}`}
     >
       {/* 1. Ethereal Dim Monochrome Artwork Planetoid with Negative-Space Eclipse Flow */}
       {(Boolean(activeTrack?.albumArt) || Boolean(transition.flowVisual.incomingAlbumArt)) && (

@@ -1,11 +1,10 @@
 'use client';
 
-import { LyricEffects } from './LyricEffects';
 import { useLiteMode } from '@/lib/lightGraphics';
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { usePlayerStore, VisualizerMode, THEME_MODES, ALL_THEME_MODES } from '@/stores/usePlayerStore';
-import { subscribeFlowVisualFrame, useThemeTransition } from './ThemeTransitionOrchestrator';
+import { useThemeTransition } from './ThemeTransitionOrchestrator';
 import { LyricLine } from '@/lib/lrclib';
 import { Terminal } from 'lucide-react';
 
@@ -112,7 +111,6 @@ export function KineticLyrics({
   const currentTrackTitle = usePlayerStore((s) => s.currentTrack.title);
   const storeVisualizerMode = usePlayerStore((s) => s.visualizerMode);
   const setVisualizerMode = usePlayerStore((s) => s.setVisualizerMode);
-  const vocalStress = useRef(0);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const transition = useThemeTransition();
 
@@ -157,35 +155,15 @@ export function KineticLyrics({
   }, [activeMode, onModeChange, isPreview]);
 
   useEffect(() => {
-    return subscribeFlowVisualFrame((frame) => {
-      const el = stageRef.current;
-      if (!el) return;
-      if (!frame.isActive || transition.flowVisual.prefersReducedMotion) {
-        if (el.style.opacity !== '1') el.style.opacity = '1';
-        if (el.style.transform) el.style.transform = '';
-        if (el.style.filter) el.style.filter = '';
-        return;
-      }
-      if (frame.phase === 'arriving') {
-        const t = Math.min(1, frame.arrive * 1.15);
-        const ease = t * t * (3 - 2 * t);
-        const blur = lite ? 0 : (1 - ease) * (frame.activeThemeId === 'void' ? 3 : 5);
-        el.style.opacity = Math.max(0.08, ease).toFixed(4);
-        el.style.transform = lite ? '' : `scale(${(0.975 + ease * 0.025).toFixed(4)})`;
-        el.style.filter = blur > 0.2 ? `blur(${blur.toFixed(1)}px)` : '';
-      } else if (frame.phase === 'blending') {
-        const b = frame.blend;
-        const fade = Math.max(0.18, 1 - Math.max(0, (b - 0.45) / 0.55) * 0.82);
-        el.style.opacity = fade.toFixed(4);
-        el.style.transform = lite ? '' : `scale(${(1 + b * 0.012 + frame.accent * 0.012).toFixed(4)})`;
-        el.style.filter = '';
-      } else {
-        el.style.opacity = '1';
-        el.style.transform = '';
-        el.style.filter = '';
-      }
-    });
-  }, [transition.flowVisual.prefersReducedMotion, lite]);
+    const el = stageRef.current;
+    if (!el) return;
+    // Never set transform, filter, or full-stage opacity fade on the theme root wrapper:
+    // CSS transform/filter creates a fixed-position containing block that shrinks full-screen
+    // themes inside #lyrics-viewport padding and exposes a dark border during song transitions.
+    if (el.style.opacity !== '1') el.style.opacity = '1';
+    if (el.style.transform) el.style.transform = '';
+    if (el.style.filter) el.style.filter = '';
+  }, [activeMode]);
 
   if (!mounted) {
     return (
@@ -234,15 +212,12 @@ export function KineticLyrics({
             {activeMode === 'thermal-flir' && <ThermalFlirLyrics customLyrics={lyrics} />}
             {activeMode === 'void' && <VoidTheme lyrics={lyrics} />}
             {activeMode === 'xerox-89' && <Xerox89Lyrics customLyrics={lyrics} />}
-            {activeMode === 'type-garden' && <TypeGardenTheme vocalStress={vocalStress} lyrics={lyrics} />}
+            {activeMode === 'type-garden' && <TypeGardenTheme lyrics={lyrics} />}
             {activeMode === 'depth-flow' && <DepthFlowTheme lyrics={lyrics} />}
             {activeMode === 'unsent' && <UnsentTheme lyrics={lyrics} />}
             </React.Suspense>
           </motion.div>
         </AnimatePresence>
-        {!isPreview && !transition.flowVisual.prefersReducedMotion && !lite && (
-          <LyricEffects lyrics={lyrics} vocalStress={vocalStress} stage={stageRef} mode={activeMode} />
-        )}
       </div>
       <VocalAnticipationCue
         mode={activeMode}

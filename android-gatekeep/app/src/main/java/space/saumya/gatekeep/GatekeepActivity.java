@@ -348,12 +348,6 @@ public final class GatekeepActivity extends Activity {
     }
 
     @Override
-    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        creative.onPermissionResult(requestCode, grantResults);
-    }
-
-    @Override
     protected void onDestroy() {
         creative.close();
         if (controlReceiverRegistered) unregisterReceiver(controlReceiver);

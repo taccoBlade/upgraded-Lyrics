@@ -18,7 +18,7 @@ import {
 
 const root = process.cwd();
 
-suite('Tier 1 (F109): Android Live Audio-Reactive Wallpaper, Beat-Grid Snapshot & Home Screen Widget', () => {
+suite('Tier 1 (F109): Android Home Screen Widgets, Cinema Active-Theme Capture & Live Wallpaper Removal', () => {
   test('T1.F109.1 buildAndroidVisualSnapshot packs metadata, clock, BeatGrid profile, word-synced lyrics, and repeat-aware nextTrack', async () => {
     const cache = resetSharedAnalysisProfileCacheForTest({ useIndexedDb: false });
     const track = {
@@ -234,36 +234,52 @@ suite('Tier 1 (F109): Android Live Audio-Reactive Wallpaper, Beat-Grid Snapshot 
     expect(msSrc).not.toContain('Date.now() - lastVisualPostMsRef.current < 120');
   });
 
-  test('T1.F109.4 OwnerCreative and LoginGateModal keep Cinema primary-owner-only while unlocking Living Lock Screen for signed-in listeners', () => {
+  test('T1.F109.4 OwnerCreative and LoginGateModal keep Cinema primary-owner-only, capture the active theme, and remove Living Lock Screen', () => {
     const ocSrc = fs.readFileSync(path.join(root, 'src/components/owner/OwnerCreative.tsx'), 'utf8');
     const modalSrc = fs.readFileSync(path.join(root, 'src/components/modals/LoginGateModal.tsx'), 'utf8');
+    const cinemaSrc = fs.readFileSync(path.join(root, 'src/owner/cinema.mjs'), 'utf8');
+    const kineticSrc = fs.readFileSync(path.join(root, 'src/components/visualizer/KineticLyrics.tsx'), 'utf8');
+    const flirSrc = fs.readFileSync(path.join(root, 'src/components/visualizer/ThermalFlirLyrics.tsx'), 'utf8');
 
     expect(ocSrc).toContain('OWNER_EMAIL');
-    expect(ocSrc).toContain("if (cinema && (!id || owner !== id)) return null;");
-    expect(ocSrc).toContain("if (!cinema && !canUseWallpaper) return null;");
+    expect(ocSrc).toContain("if (panel !== 'cinema' || !id || owner !== id) return null;");
     expect(ocSrc).toContain("postNative(!isSignedIn && accountsEnabled ? 'logout' : 'lock')");
-    expect(ocSrc).toContain('Live Sub-Bass FFT (Pro)');
-    expect(ocSrc).toContain('Double-tap gesture');
+    expect(ocSrc).not.toContain('Live Sub-Bass FFT');
+    expect(ocSrc).not.toContain('Double-tap gesture');
+    expect(ocSrc).not.toContain('Living Lock Screen');
 
     expect(modalSrc).toContain("panel: 'cinema'");
-    expect(modalSrc).toContain("panel: 'wallpaper'");
-    expect(modalSrc).toContain('canUseWallpaper');
+    expect(modalSrc).not.toContain("panel: 'wallpaper'");
+    expect(modalSrc).not.toContain('Living Lock Screen');
+
+    expect(cinemaSrc).toContain("document.getElementById('lyrics-viewport')");
+    expect(cinemaSrc).toContain("THEME_PALETTES");
+    expect(cinemaSrc).toContain('isElementSafeToDraw');
+    expect(flirSrc).toContain('preserveDrawingBuffer: true');
+    expect(flirSrc).not.toContain('heatIntensityRef.current = 0.2;');
+
+    expect(fs.existsSync(path.join(root, 'src/components/visualizer/LyricEffects.tsx'))).toBe(false);
+    expect(kineticSrc).not.toContain('LyricEffects');
+    expect(kineticSrc).not.toContain('el.style.transform = lite');
   });
 
-  test('T1.F109.5 Android native services wire PlaybackService-tied wallpaper lifetime, parallax/tap gestures, and power-safe widget updates', () => {
+  test('T1.F109.5 Android native services remove Live Wallpaper and RECORD_AUDIO while preserving power-safe Widgets and PlaybackService', () => {
     const manifest = fs.readFileSync(path.join(root, 'android-gatekeep/app/src/main/AndroidManifest.xml'), 'utf8');
     const livingState = fs.readFileSync(path.join(root, 'android-gatekeep/app/src/main/java/space/saumya/gatekeep/LivingState.java'), 'utf8');
-    const wallpaper = fs.readFileSync(path.join(root, 'android-gatekeep/app/src/main/java/space/saumya/gatekeep/LivingWallpaperService.java'), 'utf8');
-    const renderer = fs.readFileSync(path.join(root, 'android-gatekeep/app/src/main/java/space/saumya/gatekeep/WallpaperThemeRenderer.java'), 'utf8');
     const widget = fs.readFileSync(path.join(root, 'android-gatekeep/app/src/main/java/space/saumya/gatekeep/GatekeepWidgetProvider.java'), 'utf8');
     const stageWidget = fs.readFileSync(path.join(root, 'android-gatekeep/app/src/main/java/space/saumya/gatekeep/GatekeepStageWidgetProvider.java'), 'utf8');
     const playback = fs.readFileSync(path.join(root, 'android-gatekeep/app/src/main/java/space/saumya/gatekeep/PlaybackService.java'), 'utf8');
     const bridge = fs.readFileSync(path.join(root, 'android-gatekeep/app/src/main/java/space/saumya/gatekeep/CreativeBridge.java'), 'utf8');
     const activity = fs.readFileSync(path.join(root, 'android-gatekeep/app/src/main/java/space/saumya/gatekeep/GatekeepActivity.java'), 'utf8');
 
+    expect(fs.existsSync(path.join(root, 'android-gatekeep/app/src/main/java/space/saumya/gatekeep/LivingWallpaperService.java'))).toBe(false);
+    expect(fs.existsSync(path.join(root, 'android-gatekeep/app/src/main/java/space/saumya/gatekeep/WallpaperThemeRenderer.java'))).toBe(false);
+    expect(fs.existsSync(path.join(root, 'android-gatekeep/app/src/main/res/xml/living_wallpaper.xml'))).toBe(false);
+
     expect(manifest).toContain('GatekeepWidgetProvider');
     expect(manifest).toContain('GatekeepStageWidgetProvider');
-    expect(manifest).toContain('android.permission.RECORD_AUDIO');
+    expect(manifest).not.toContain('LivingWallpaperService');
+    expect(manifest).not.toContain('android.permission.RECORD_AUDIO');
 
     expect(livingState).toContain('PlaybackService.running');
     expect(livingState).toContain('playing && !buffering');
@@ -272,32 +288,7 @@ suite('Tier 1 (F109): Android Live Audio-Reactive Wallpaper, Beat-Grid Snapshot 
     expect(livingState).toContain('findActiveLineIndex(');
     expect(livingState).toContain('nextLyricTransitionDelayMs(');
     expect(livingState).toContain('resolveWordsForLine(');
-
-    expect(wallpaper).toContain('onOffsetsChanged(');
-    expect(wallpaper).toContain('WallpaperManager.COMMAND_TAP');
-    expect(wallpaper).toContain('KeyguardManager');
-    expect(wallpaper).toContain('WallpaperThemeRenderer');
-    expect(wallpaper).toContain('Visualizer');
-
-    for (const themeId of [
-      'constellation',
-      'type-garden',
-      'thermal-flir',
-      'js-terminal',
-      'swiss-editorial',
-      'spotify-card-3d',
-      'xerox-89',
-      'overworld',
-      'depth-flow',
-      'unsent',
-      'void',
-    ]) {
-      expect(renderer).toContain(`case "${themeId}":`);
-    }
-    expect(renderer).toContain('drawCelestialStar(');
-    expect(renderer).toContain('drawRoseBloom(');
-    expect(renderer).toContain('drawButterfly(');
-    expect(renderer).toContain('drawUnsentTypingBubble(');
+    expect(livingState).not.toContain('LivingWallpaperService');
 
     expect(widget).toContain('widget_compact');
     expect(widget).toContain('widget_stage');
@@ -314,14 +305,14 @@ suite('Tier 1 (F109): Android Live Audio-Reactive Wallpaper, Beat-Grid Snapshot 
     expect(playback).toContain('GatekeepWidgetProvider.hasAnyWidgets');
     expect(playback).toContain('GatekeepWidgetProvider.syncIfInteractive');
     expect(playback).toContain('scheduleNextWidgetLyricTick');
+    expect(playback).not.toContain('LivingWallpaperService');
 
     expect(bridge).toContain('case "visual":');
     expect(bridge).toContain('case "clock":');
-    expect(bridge).toContain('case "prefs":');
     expect(bridge).toContain('GatekeepWidgetProvider.syncIfInteractive');
-    expect(bridge).toContain('REQ_RECORD_AUDIO');
+    expect(bridge).not.toContain('LivingWallpaperService');
+    expect(bridge).not.toContain('REQ_RECORD_AUDIO');
     expect(activity).toContain('play|pause|next|previous|favorite');
-    expect(activity).toContain('onRequestPermissionsResult');
     expect(activity).toContain('seqTimeMs');
   });
 });

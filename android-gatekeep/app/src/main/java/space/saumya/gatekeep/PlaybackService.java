@@ -169,7 +169,6 @@ public final class PlaybackService extends Service {
                     art = result;
                     LivingState.setArtwork(key, result);
                     publish();
-                    LivingWallpaperService.refreshAll();
                     if (GatekeepWidgetProvider.hasAnyWidgets(PlaybackService.this)) {
                         GatekeepWidgetProvider.syncIfInteractive(PlaybackService.this);
                     }
@@ -200,7 +199,6 @@ public final class PlaybackService extends Service {
         session.setActive(true);
 
         publish();
-        LivingWallpaperService.refreshAll();
         if (GatekeepWidgetProvider.hasAnyWidgets(this)) {
             GatekeepWidgetProvider.syncIfInteractive(this);
         }

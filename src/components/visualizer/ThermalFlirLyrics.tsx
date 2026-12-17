@@ -202,16 +202,15 @@ export function ThermalFlirLyrics({
     onFrame: (snap) => {
       const flow = getCurrentFlowVisualFrame();
       if (flow.isActive && flow.activeThemeId === 'thermal-flir') {
-        const quench = flow.depart * 0.45 + Math.sin(flow.blend * Math.PI) * 0.65;
-        const bloom = flow.arrive * 0.55 + Math.max(0, flow.blend - 0.55) * 0.7;
-        heatIntensityRef.current = Math.max(0.22, Math.min(2.1, 1.0 - quench + bloom * flow.intensityScalar));
+        const glow = Math.sin(flow.blend * Math.PI) * 0.16;
+        heatIntensityRef.current = Math.max(0.86, Math.min(1.22, 1.0 - flow.depart * 0.08 + glow));
         shockProgressRef.current = Math.max(0, Math.min(1, flow.blend));
         return;
       }
       const d = snap.director;
       if (!d) return;
       if (d.outroProgress > 0.01) {
-        heatIntensityRef.current = Math.max(0.18, 1.0 - d.outroProgress * 0.82);
+        heatIntensityRef.current = Math.max(0.82, 1.0 - d.outroProgress * 0.18);
       } else if (d.dropRelease > 0.05) {
         heatIntensityRef.current = 1.0 + d.dropRelease * 0.65;
         shockProgressRef.current = Math.min(1, (1 - d.dropRelease) * 1.15);
@@ -237,17 +236,17 @@ export function ThermalFlirLyrics({
     if (phase === 'exit') {
       heatIntensityRef.current = 2.4;
       const t = setTimeout(() => {
-        heatIntensityRef.current = 0.2;
+        heatIntensityRef.current = 0.88;
       }, 350);
       return () => clearTimeout(t);
     } else if (phase === 'enter') {
-      heatIntensityRef.current = 0.3;
+      heatIntensityRef.current = 0.88;
       const startTime = performance.now();
       let reqId: number;
       const ramp = (now: number) => {
         const elapsed = (now - startTime) / 900;
         if (elapsed < 1) {
-          heatIntensityRef.current = 0.3 + elapsed * 0.7;
+          heatIntensityRef.current = 0.88 + elapsed * 0.12;
           reqId = requestAnimationFrame(ramp);
         } else {
           heatIntensityRef.current = 1.0;
@@ -265,7 +264,7 @@ export function ThermalFlirLyrics({
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    const gl = canvas.getContext('webgl', { alpha: false, depth: false, antialias: false });
+    const gl = canvas.getContext('webgl', { alpha: false, depth: false, antialias: false, preserveDrawingBuffer: true });
     if (!gl) return;
     glRef.current = gl;
 
@@ -498,7 +497,7 @@ export function ThermalFlirLyrics({
   return (
     <div
       ref={flirRootRef}
-      className={`fixed inset-0 w-screen h-screen overflow-hidden bg-[#02021A] flex flex-col items-center justify-center select-none pt-24 sm:pt-28 pb-28 sm:pb-32 px-6 ${className}`}
+      className={`fixed inset-0 w-full h-full overflow-hidden bg-[#02021A] flex flex-col items-center justify-center select-none pt-24 sm:pt-28 pb-28 sm:pb-32 px-6 ${className}`}
     >
       {/* 1. Seamless Anti-Thermal Radiometric Square Anomaly (Pure, Clean Blend without pill headers) */}
       <AnimatePresence mode="wait">
@@ -575,7 +574,7 @@ export function ThermalFlirLyrics({
         ref={canvasRef}
         width={560}
         height={360}
-        className="absolute inset-0 w-full h-full object-cover opacity-90 filter saturate-150 pointer-events-none"
+        className="absolute inset-0 w-full h-full object-cover opacity-100 filter saturate-150 pointer-events-none"
       />
 
       {/* 2. Thermal Kinetic Typography Stage OR Film-Exposure Imprint */}

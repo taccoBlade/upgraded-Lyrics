@@ -1,12 +1,10 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { motion } from 'framer-motion';
 import { LyricWord } from './wordTimingEngine';
 import { StarNode } from './constellationGeometry';
 import { ConstellationPalette } from './paletteExtractor';
-import { usePlayerStore } from '@/stores/usePlayerStore';
-import { getAudioEnergy } from '@/lib/audioAnalysis';
 
 interface ConstellationWordProps {
   word: LyricWord;
@@ -39,33 +37,8 @@ export const ConstellationWord: React.FC<ConstellationWordProps> = ({
       ? 'I' + word.text.slice(1).toLowerCase()
       : word.text.toLowerCase();
 
-  // Part 11.B: Audio-Reactive Typography with Smooth Moving Average
-  const [audioScale, setAudioScale] = useState(1.0);
-  const isPlaying = usePlayerStore((s) => s.isPlaying);
-
-  useEffect(() => {
-    if (!isActive || prefersReducedMotion) {
-      setAudioScale(1.0);
-      return;
-    }
-
-    let animId: number;
-    let smoothed = 1.0;
-
-    const trackAudioEnergy = () => {
-      const energy = getAudioEnergy(isPlaying);
-      // Intensity signal weighted towards bass and overall amplitude
-      const intensity = energy.overall * 0.6 + energy.bass * 0.4;
-      // Controlled dynamic multiplier: soft ~0.90x, normal 1.0x, peak ~1.18x (Part 11.B2)
-      const target = 0.90 + intensity * 0.28;
-      smoothed += (target - smoothed) * 0.14; // smooth fluid easing
-      setAudioScale(smoothed);
-      animId = requestAnimationFrame(trackAudioEnergy);
-    };
-
-    animId = requestAnimationFrame(trackAudioEnergy);
-    return () => cancelAnimationFrame(animId);
-  }, [isActive, isPlaying, prefersReducedMotion]);
+  // Part 11.B: Calm word layout without bass amplitude scaling jitter
+  const audioScale = 1.0;
 
   // Combine baseline scale, audio-reactive intensity, and word-level artistic nuance (Part 11.B3)
   const wordNuance = node.scaleFactor || 1.0;
