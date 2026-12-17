@@ -21,6 +21,7 @@ import {
   liveMixTelemetry,
   updateLiveMix,
   type LiveMix,
+  type StrategyDspEvaluation,
   getSharedFlowScheduler,
   registerSessionAnalysisStatusUpdater,
   registerSessionStreamUrl,
@@ -206,6 +207,70 @@ function isSecBuffered(audio: HTMLAudioElement, sec: number): boolean {
   return false;
 }
 
+function setMediaPreservesPitch(audio: HTMLAudioElement, preserve: boolean): void {
+  const media = audio as HTMLAudioElement & {
+    mozPreservesPitch?: boolean;
+    webkitPreservesPitch?: boolean;
+  };
+  if ('preservesPitch' in media) media.preservesPitch = preserve;
+  if (typeof media.webkitPreservesPitch === 'boolean') media.webkitPreservesPitch = preserve;
+  if (typeof media.mozPreservesPitch === 'boolean') media.mozPreservesPitch = preserve;
+}
+
+function resetDeckPlaybackRate(audio: HTMLAudioElement | null | undefined): void {
+  if (!audio) return;
+  setMediaPreservesPitch(audio, true);
+  if (audio.playbackRate !== 1) audio.playbackRate = 1;
+}
+
+function applyOutgoingTapeRate(
+  outgoingEl: HTMLAudioElement | null | undefined,
+  djFrame: StrategyDspEvaluation,
+  deltaMs: number
+): void {
+  if (!outgoingEl) return;
+  const tapeRate =
+    (djFrame as { outgoingTapeRate?: number }).outgoingTapeRate ??
+    (djFrame.outgoing as { outgoingTapeRate?: number }).outgoingTapeRate;
+  if (typeof tapeRate === 'number' && Number.isFinite(tapeRate) && tapeRate < 0.98) {
+    const clampedRate = Math.max(0.22, Math.min(1, tapeRate));
+    setMediaPreservesPitch(outgoingEl, false);
+    const maxStep = Math.max(0.06, Math.min(0.35, (Math.max(16, deltaMs) / 1000) * 3.5));
+    outgoingEl.playbackRate = slewPlaybackRateStep(outgoingEl.playbackRate || 1, clampedRate, maxStep);
+  } else {
+    resetDeckPlaybackRate(outgoingEl);
+  }
+}
+
+function clampIncomingDuringHold(
+  djFrame: StrategyDspEvaluation,
+  summary: LiveMix['summary'],
+  elapsedMs: number
+): StrategyDspEvaluation {
+  const holdMs = summary.incomingHoldMs ?? 0;
+  if (holdMs > 0 && elapsedMs < holdMs) {
+    if (djFrame.incoming.gain > 0.08) {
+      const currRamp = (djFrame.incoming as { paramRampSec?: number }).paramRampSec;
+      return {
+        ...djFrame,
+        incoming: {
+          ...djFrame.incoming,
+          gain: 0.08,
+          ...(currRamp !== undefined ? { paramRampSec: Math.min(currRamp, 0.006) } : {}),
+        } as StrategyDspEvaluation['incoming'],
+      };
+    }
+    return djFrame;
+  }
+  if (summary.vocalProtected && djFrame.outgoing.gain > 0.85 && djFrame.incoming.gain > 0.85) {
+    return {
+      ...djFrame,
+      incoming: { ...djFrame.incoming, gain: 0.72 },
+    };
+  }
+  return djFrame;
+}
+
 export function AudioController() {
   const dspAudioRef = useRef<HTMLAudioElement | null>(null);
   const deck2AudioRef = useRef<HTMLAudioElement | null>(null);
@@ -219,6 +284,7 @@ export function AudioController() {
     incomingTrackId: string;
     incomingSrc: string;
     targetSlot: 'A' | 'B';
+    brakeElapsedOffsetMs?: number;
   } | null>(null);
   const rafIdRef = useRef<number | null>(null);
   const bgTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -252,6 +318,8 @@ export function AudioController() {
   const frameIndexRef = useRef<number>(0);
   const planningClock = useRef(new DjPlanningClock());
   const lookaheadKeyRef = useRef<string>('');
+  const resolvedLookaheadNextRef = useRef<{ trackId: string; url: string } | null>(null);
+  const lookaheadAbortRef = useRef<AbortController | null>(null);
   const clockTimeMsRef = useRef<number>(0);
   const lastRafTimeRef = useRef<number>(0);
 
@@ -337,6 +405,18 @@ export function AudioController() {
     }
   }, []);
 
+  const stopAndClearDeck = useCallback((el: HTMLAudioElement | null | undefined) => {
+    if (!el) return;
+    resetDeckPlaybackRate(el);
+    el.pause();
+    if (typeof el.removeAttribute === 'function') {
+      el.removeAttribute('src');
+      if (typeof el.load === 'function') el.load();
+    } else {
+      el.src = '';
+    }
+  }, []);
+
   const cancelActiveCrossfade = useCallback(() => {
     const cf = crossfadeRef.current;
     if (!cf) return;
@@ -346,20 +426,19 @@ export function AudioController() {
     flowFsmRef.current.resetToIdle();
     const soundCore = getSharedSoundCore();
     const activeSlot = soundCore.getActiveDspSlot();
+    resetDeckPlaybackRate(dspAudioRef.current);
+    resetDeckPlaybackRate(deck2AudioRef.current);
+    resetDeckPlaybackRate(soundCore.getDeckElement('A'));
+    resetDeckPlaybackRate(soundCore.getDeckElement('B'));
+    resetDeckPlaybackRate(nativeAudioRef.current);
     soundCore.setDeckGains(activeSlot === 'A' ? 1 : 0, activeSlot === 'B' ? 1 : 0);
     soundCore.resetDeckDjFilters();
     usePlayerStore.getState().setFlowLiveTelemetry({ status: 'IDLE', progress: 0, plan: null });
     const standbyEl = soundCore.getDeckElement(cf.targetSlot);
     if (standbyEl && standbyEl !== soundCore.getActiveElement()) {
-      standbyEl.pause();
-      if (typeof standbyEl.removeAttribute === 'function') {
-        standbyEl.removeAttribute('src');
-        if (typeof standbyEl.load === 'function') standbyEl.load();
-      } else {
-        standbyEl.src = '';
-      }
+      stopAndClearDeck(standbyEl);
     }
-  }, []);
+  }, [stopAndClearDeck]);
 
   const pauseAllAudioDecks = useCallback(() => {
     for (const el of [dspAudioRef.current, deck2AudioRef.current, nativeAudioRef.current]) {
@@ -371,6 +450,8 @@ export function AudioController() {
   useEffect(() => {
     return () => {
       cancelActiveCrossfade();
+      lookaheadAbortRef.current?.abort();
+      lookaheadAbortRef.current = null;
       seekTxRef.current.cancelAll('aborted');
       routeRequestIdRef.current += 1;
       isRoutingRef.current = false;
@@ -684,6 +765,9 @@ export function AudioController() {
     midReconnectCountRef.current = 0;
     preloadScheduledForTrackRef.current = false;
     lookaheadKeyRef.current = '';
+    resolvedLookaheadNextRef.current = null;
+    lookaheadAbortRef.current?.abort();
+    lookaheadAbortRef.current = null;
     clearPendingAudioTimers();
     clearPreloadElement();
     lastTrackChangeTimeRef.current = Date.now();
@@ -700,6 +784,8 @@ export function AudioController() {
     const rawSrc = currentTrack.audioSrc;
     if (!rawSrc) {
       cancelActiveCrossfade();
+      lookaheadAbortRef.current?.abort();
+      lookaheadAbortRef.current = null;
       seekTxRef.current.cancelAll('aborted');
       routeRequestIdRef.current += 1;
       isRoutingRef.current = false;
@@ -876,6 +962,8 @@ export function AudioController() {
 
     return () => {
       cancelActiveCrossfade();
+      lookaheadAbortRef.current?.abort();
+      lookaheadAbortRef.current = null;
       seekTxRef.current.cancelAll('aborted');
       routeRequestIdRef.current += 1;
       if (isRoutingRef.current) {
@@ -1143,22 +1231,15 @@ export function AudioController() {
     }
     const outgoingSlot: 'A' | 'B' = activeCf.targetSlot === 'A' ? 'B' : 'A';
     const outgoingEl = soundCore.getDeckElement(outgoingSlot);
-    // Preserve slight beatmatched playbackRate delta so post-handover frames slew back to 1.0x without a pitch step
-    const needsPostHandoverSlew = Math.abs((standbyEl.playbackRate || 1) - 1) > 0.002;
+    resetDeckPlaybackRate(standbyEl);
+    resetDeckPlaybackRate(outgoingEl);
+    resetDeckPlaybackRate(dspAudioRef.current);
+    resetDeckPlaybackRate(deck2AudioRef.current);
     soundCore.setActiveDspSlot(activeCf.targetSlot);
     soundCore.setDeckGains(activeCf.targetSlot === 'A' ? 1 : 0, activeCf.targetSlot === 'B' ? 1 : 0);
-    soundCore.resetDeckDjFilters({ preservePlaybackRate: needsPostHandoverSlew });
-    if (outgoingEl) outgoingEl.playbackRate = 1;
+    soundCore.resetDeckDjFilters();
     playerState.setFlowLiveTelemetry({ status: 'IDLE', progress: 0, plan: null });
-    if (outgoingEl) {
-      outgoingEl.pause();
-      if (typeof outgoingEl.removeAttribute === 'function') {
-        outgoingEl.removeAttribute('src');
-        if (typeof outgoingEl.load === 'function') outgoingEl.load();
-      } else {
-        outgoingEl.src = '';
-      }
-    }
+    stopAndClearDeck(outgoingEl);
     const incomingTimeMs = Math.round((standbyEl.currentTime || 0) * 1000);
     flowFsmRef.current.handover();
     flowFsmRef.current.complete();
@@ -1168,7 +1249,7 @@ export function AudioController() {
     crossfadeRef.current = null;
     playerState.nextTrack({ seamlessHandover: true, incomingTimeMs });
     return true;
-  }, [adoptTrack, cancelActiveCrossfade]);
+  }, [adoptTrack, cancelActiveCrossfade, stopAndClearDeck]);
 
   const syncLoop = useCallback(() => {
     const playerState = usePlayerStore.getState();
@@ -1199,8 +1280,17 @@ export function AudioController() {
     const soundCore = getSharedSoundCore();
     const activeAudio = playerState.mode === 'demo' ? (soundCore.getActiveElement() ?? dspAudioRef.current) : null;
 
-    if (isHidden && playerState.isPlaying && playerState.isMiniOpen && soundCore.state.isInitialized) {
+    if (
+      isHidden &&
+      playerState.isPlaying &&
+      soundCore.state.isInitialized &&
+      (playerState.isMiniOpen ||
+        (playerState.mode === 'demo' && activeAudio !== null && activeAudio !== nativeAudioRef.current))
+    ) {
       void soundCore.resumeContext().catch(() => {});
+      if (!soundCore.state.analysisAvailable && activeAudio !== nativeAudioRef.current) {
+        soundCore.getAudioEnergy();
+      }
     }
 
     // Rule 2 & Single Clock Authority: advance narrative clock only when actively playing audible audio (freeze on pause/buffer/seek)
@@ -1346,30 +1436,28 @@ export function AudioController() {
               if (execRes.valid) {
                 activeCf.status = 'EXECUTING';
                 activeCf.startTimeMs = timeMs;
+                activeCf.brakeElapsedOffsetMs = 0;
                 updateLiveMix(activeCf, activeCf.summary, Math.min(activeCf.durationMs, Math.max(800, remainingMs - 120)));
                 if (Math.abs((standbyEl.currentTime || 0) * 1000 - activeCf.cueInMs) > 250) {
                   try {
                     standbyEl.currentTime = activeCf.cueInMs / 1000;
                   } catch {}
                 }
-                const mediaFlags = standbyEl as HTMLAudioElement & {
-                  mozPreservesPitch?: boolean;
-                  webkitPreservesPitch?: boolean;
-                };
-                if ('preservesPitch' in mediaFlags) mediaFlags.preservesPitch = true;
-                if (typeof mediaFlags.webkitPreservesPitch === 'boolean') {
-                  mediaFlags.webkitPreservesPitch = true;
-                }
-                if (typeof mediaFlags.mozPreservesPitch === 'boolean') {
-                  mediaFlags.mozPreservesPitch = true;
-                }
+                setMediaPreservesPitch(standbyEl, true);
                 standbyEl.playbackRate = clampRateWithinStretchCap(activeCf.rateIncoming, 4.0);
 
                 const outgoingSlot: 'A' | 'B' = activeCf.targetSlot === 'B' ? 'A' : 'B';
                 const initDj = evaluateLiveMixFrame(activeCf, 0);
+                const holdMs = activeCf.summary.incomingHoldMs ?? 0;
+                const safeInitIncoming =
+                  holdMs > 0 || activeCf.summary.vocalProtected
+                    ? { ...initDj.incoming, gain: 0, paramRampSec: 0.003 }
+                    : { ...initDj.incoming, gain: Math.min(initDj.incoming.gain, 0.02), paramRampSec: 0.003 };
                 soundCore.setDeckDjState(outgoingSlot, initDj.outgoing);
-                soundCore.setDeckDjState(activeCf.targetSlot, initDj.incoming);
-                playerState.setFlowLiveTelemetry(liveMixTelemetry(activeCf, initDj, timeMs, standbyEl.currentTime * 1000));
+                soundCore.setDeckDjState(activeCf.targetSlot, safeInitIncoming);
+                playerState.setFlowLiveTelemetry(
+                  liveMixTelemetry(activeCf, { ...initDj, incoming: safeInitIncoming }, timeMs, standbyEl.currentTime * 1000)
+                );
                 void standbyEl.play().catch(() => {
                   cancelActiveCrossfade();
                 });
@@ -1387,13 +1475,31 @@ export function AudioController() {
           }
         }
       } else if (activeCf.status === 'EXECUTING') {
-        if (isActivelyAudible) {
-          const elapsed = Math.max(0, timeMs - activeCf.startTimeMs);
-          const progress = elapsed / Math.max(1, activeCf.durationMs);
-          const djFrame = evaluateLiveMixFrame(activeCf, progress);
+        const canDriveMix =
+          isActivelyAudible ||
+          (playerState.isPlaying &&
+            !seekActive &&
+            activeAudio !== null &&
+            !activeAudio.paused &&
+            !activeAudio.seeking &&
+            activeAudio.readyState >= 2);
+        if (canDriveMix && activeAudio) {
           const outgoingSlot: 'A' | 'B' = activeCf.targetSlot === 'B' ? 'A' : 'B';
+          const outgoingEl = soundCore.getDeckElement(outgoingSlot);
+          const outRate = outgoingEl && !outgoingEl.paused ? outgoingEl.playbackRate : 1;
+          if (outRate < 0.98 && deltaTimeMs > 0) {
+            activeCf.brakeElapsedOffsetMs = (activeCf.brakeElapsedOffsetMs ?? 0) + deltaTimeMs * (1 - outRate);
+          }
+          const elapsed = Math.max(0, timeMs - activeCf.startTimeMs + (activeCf.brakeElapsedOffsetMs ?? 0));
+          const progress = elapsed / Math.max(1, activeCf.durationMs);
+          const djFrame = clampIncomingDuringHold(
+            evaluateLiveMixFrame(activeCf, progress),
+            activeCf.summary,
+            elapsed
+          );
           soundCore.setDeckDjState(outgoingSlot, djFrame.outgoing);
           soundCore.setDeckDjState(activeCf.targetSlot, djFrame.incoming);
+          applyOutgoingTapeRate(outgoingEl, djFrame, deltaTimeMs);
 
           // Slew beatmatched standby playbackRate smoothly toward 1.0x across the second half of the overlap
           const standbyEl = soundCore.getDeckElement(activeCf.targetSlot);
@@ -1405,7 +1511,11 @@ export function AudioController() {
             playerState.setFlowLiveTelemetry(liveMixTelemetry(activeCf, djFrame, timeMs, (standbyEl?.currentTime ?? 0) * 1000));
           }
 
-          if (progress >= 1) {
+          const hasEndedNear =
+            Number.isFinite(activeAudio.duration) &&
+            activeAudio.duration > 0 &&
+            activeAudio.duration * 1000 - timeMs <= 140;
+          if (progress >= 1 || hasEndedNear) {
             commitCrossfadeHandover(activeCf);
           }
         }
@@ -1457,14 +1567,85 @@ export function AudioController() {
         // Start sequential cue & loudness analysis well before the 14s arm window once startup buffering is clear.
         const lookaheadKey = `${fromQTrack.id}->${next.id}@${playerState.queueRevision}`;
         if (timeMs >= 1500 && hasProgressedRef.current && lookaheadKeyRef.current !== lookaheadKey) {
-          lookaheadKeyRef.current = lookaheadKey;
           const activeSrc = routedSrcRef.current || activeAudio.currentSrc || fromQTrack.audioSrc || playerState.currentTrack.audioSrc || '';
-          if (activeSrc && !activeSrc.startsWith('https://tracks.monochrome.st') && !nextSrc.startsWith('https://tracks.monochrome.st')) {
-            registerSessionAnalysisStatusUpdater(playerState.setQueueEntryAnalysisStatus);
-            registerSessionStreamUrl(fromQTrack.id, activeSrc);
-            registerSessionStreamUrl(next.id, nextSrc);
-            void scheduleSessionLookahead(playerState.queue, playerState.queueIndex, playerState.queueRevision,
-              Math.max(0, trackDurMs - timeMs)).catch(() => undefined);
+          const activeIsMonochrome = activeSrc.startsWith('https://tracks.monochrome.st');
+          const { aheadSec, bufferedEndSec } = getBufferedAheadSec(activeAudio);
+          const activeWellBuffered =
+            activeAudio.readyState >= 3 &&
+            (aheadSec >= 8 ||
+              (Number.isFinite(activeAudio.duration) &&
+                activeAudio.duration > 0 &&
+                bufferedEndSec >= activeAudio.duration - 4));
+          if (!activeIsMonochrome || activeWellBuffered || trackDurMs - timeMs <= DEFAULT_FLOW_PRESET.armLeadMs + 5000) {
+            lookaheadKeyRef.current = lookaheadKey;
+            const monochromeAllowed = getNexusRuntime().healthMonitor.canAttempt('monochrome');
+            const shouldResolveNext = nextSrc.startsWith('https://tracks.monochrome.st') && Boolean(next.title);
+            if (!shouldResolveNext) {
+              if (activeSrc && (!activeIsMonochrome || monochromeAllowed)) {
+                registerSessionAnalysisStatusUpdater(playerState.setQueueEntryAnalysisStatus);
+                registerSessionStreamUrl(fromQTrack.id, activeSrc);
+                if (!nextSrc.startsWith('https://tracks.monochrome.st') || (monochromeAllowed && !activeIsMonochrome)) {
+                  registerSessionStreamUrl(next.id, nextSrc);
+                }
+                void scheduleSessionLookahead(playerState.queue, playerState.queueIndex, playerState.queueRevision,
+                  Math.max(0, trackDurMs - timeMs)).catch(() => undefined);
+              }
+            } else {
+              lookaheadAbortRef.current?.abort();
+              const probeCtrl = new AbortController();
+              lookaheadAbortRef.current = probeCtrl;
+              const reqId = routeRequestIdRef.current;
+              const queueRev = playerState.queueRevision;
+              void (async () => {
+                let effectiveNextSrc =
+                  resolvedLookaheadNextRef.current?.trackId === next.id
+                    ? resolvedLookaheadNextRef.current.url
+                    : null;
+                if (!effectiveNextSrc) {
+                  const timeoutSig =
+                    typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal
+                      ? AbortSignal.any([probeCtrl.signal, AbortSignal.timeout(3200)])
+                      : probeCtrl.signal;
+                  effectiveNextSrc = await findExactJioSaavnFallback(
+                    next,
+                    timeoutSig,
+                    getPreferredCompressedBitrate()
+                  ).catch(() => null);
+                  if (effectiveNextSrc && !probeCtrl.signal.aborted) {
+                    resolvedLookaheadNextRef.current = { trackId: next.id, url: effectiveNextSrc };
+                  }
+                }
+                const latest = usePlayerStore.getState();
+                if (
+                  probeCtrl.signal.aborted ||
+                  routeRequestIdRef.current !== reqId ||
+                  latest.queueRevision !== queueRev ||
+                  latest.currentTrack.id !== fromQTrack.id
+                ) {
+                  return;
+                }
+                const resolvedNext = effectiveNextSrc || nextSrc;
+                const nextIsMonochrome = resolvedNext.startsWith('https://tracks.monochrome.st');
+                registerSessionAnalysisStatusUpdater(latest.setQueueEntryAnalysisStatus);
+                if (activeSrc && (!activeIsMonochrome || monochromeAllowed)) {
+                  registerSessionStreamUrl(fromQTrack.id, activeSrc);
+                }
+                if (resolvedNext && (!nextIsMonochrome || (monochromeAllowed && !activeIsMonochrome))) {
+                  registerSessionStreamUrl(next.id, resolvedNext);
+                }
+                const liveDurMs =
+                  Number.isFinite(activeAudio.duration) && activeAudio.duration > 0
+                    ? activeAudio.duration * 1000
+                    : latest.durationMs || trackDurMs;
+                const liveTimeMs = activeAudio.readyState >= 1 ? activeAudio.currentTime * 1000 : timeMs;
+                await scheduleSessionLookahead(
+                  latest.queue,
+                  latest.queueIndex,
+                  queueRev,
+                  Math.max(0, liveDurMs - liveTimeMs)
+                ).catch(() => undefined);
+              })();
+            }
           }
         }
 
@@ -1551,12 +1732,22 @@ export function AudioController() {
             };
 
             const currentSrc =
-              fromQTrack.audioSrc || playerState.currentTrack.audioSrc || activeAudio.currentSrc || '';
+              routedSrcRef.current || activeAudio.currentSrc || fromQTrack.audioSrc || playerState.currentTrack.audioSrc || '';
 
             // Resolve compressed AAC first if next track uses tracks.monochrome.st, then run CORS check + sequential 1->2->3->4 analysis
             void (async () => {
+              const cachedSaavn =
+                resolvedLookaheadNextRef.current?.trackId === next.id
+                  ? resolvedLookaheadNextRef.current.url
+                  : null;
+              const armTimeoutSig =
+                typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal
+                  ? AbortSignal.timeout(3500)
+                  : undefined;
               const effectiveNextSrc = nextSrc.startsWith('https://tracks.monochrome.st')
-                ? ((await findExactJioSaavnFallback(next, undefined, getPreferredCompressedBitrate()).catch(() => null)) ?? nextSrc)
+                ? (cachedSaavn ??
+                    (await findExactJioSaavnFallback(next, armTimeoutSig, getPreferredCompressedBitrate()).catch(() => null)) ??
+                    nextSrc)
                 : nextSrc;
               const preStates = usePlayerStore.getState();
               registerSessionAnalysisStatusUpdater(preStates.setQueueEntryAnalysisStatus);
@@ -1591,6 +1782,8 @@ export function AudioController() {
               }
               latest.commitNextQueueTrack(latest.queueRevision);
               standbyEl.pause();
+              resetDeckPlaybackRate(standbyEl);
+              soundCore.setDeckDjState(targetSlot, { gain: 0, paramRampSec: 0.003 });
               standbyEl.crossOrigin = 'anonymous';
               standbyEl.volume = 1.0;
               standbyEl.muted = false;
@@ -1651,6 +1844,8 @@ export function AudioController() {
       }
       if (state.queueRevision !== prevQueueRev) {
         prevQueueRev = state.queueRevision;
+        lookaheadAbortRef.current?.abort();
+        lookaheadAbortRef.current = null;
         getSharedFlowScheduler().invalidate(state.queueRevision, 'queue_revision_changed');
         const activeCf = crossfadeRef.current;
         if (activeCf && activeCf.plan.queueRevision !== state.queueRevision) {

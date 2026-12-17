@@ -12,12 +12,20 @@ import {
   DEFAULT_FLOW_PRESET,
   DjPlanningClock,
   TransitionStateMachine,
+  analyzeDecodedPcmCues,
+  buildTrackAnalysisProfile,
   createLiveMixPlanner,
   evaluateLiveMixFrame,
+  extractBeatGridFromPcm,
+  getCachedTrackAudioCues,
+  getSharedAnalysisProfileCache,
   liveMixTelemetry,
+  resolveTrackSourceVersion,
+  slewPlaybackRateStep,
   updateLiveMix,
+  type DjAudioCueData,
   type LiveMix,
-  type DeckDspFrame,
+  type StrategyDspEvaluation,
   getSharedFlowScheduler,
   registerSessionAnalysisStatusUpdater,
   registerSessionStreamUrl,
@@ -60,6 +68,7 @@ interface DeckRuntime {
   failed: boolean;
   hasPlayed: boolean;
   loadSeq: number;
+  lookaheadLoadSeq?: number;
 }
 
 interface CrossfadeRuntime extends LiveMix {
@@ -73,6 +82,7 @@ interface CrossfadeRuntime extends LiveMix {
   outgoingDurationMs: number;
   incomingTrack: GatekeepTrack;
   volumeOnly: boolean;
+  brakeElapsedOffsetMs?: number;
 }
 
 // Play events, immediate starts and delayed stream starts all use the actual
@@ -80,9 +90,18 @@ interface CrossfadeRuntime extends LiveMix {
 function startDeckMix(cf: CrossfadeRuntime, timeMs: number) {
   cf.status = 'EXECUTING';
   cf.startTimeMs = timeMs;
+  cf.brakeElapsedOffsetMs = 0;
   const availableMs = Math.max(800, cf.outgoingDurationMs - timeMs - 150);
   updateLiveMix(cf, cf.summary, Math.min(cf.durationMs, availableMs));
-  usePlayerStore.getState().setFlowLiveTelemetry(liveMixTelemetry(cf, evaluateLiveMixFrame(cf, 0), timeMs, cf.cueInMs));
+  const initFrame = evaluateLiveMixFrame(cf, 0);
+  const holdMs = cf.summary.incomingHoldMs ?? 0;
+  const safeInitIncoming =
+    holdMs > 0 || cf.summary.vocalProtected
+      ? { ...initFrame.incoming, gain: 0 }
+      : { ...initFrame.incoming, gain: Math.min(initFrame.incoming.gain, 0.02) };
+  usePlayerStore.getState().setFlowLiveTelemetry(
+    liveMixTelemetry(cf, { ...initFrame, incoming: safeInitIncoming }, timeMs, cf.cueInMs)
+  );
 }
 
 const silence = { bass: 0, mid: 0, treble: 0, overall: 0, analysisAvailable: false } as const;
@@ -153,11 +172,293 @@ function makeEmptyDeck(slot: DeckSlot): DeckRuntime {
   };
 }
 
-function setPreservesPitch(audio: HTMLAudioElement): void {
+function setPreservesPitch(audio: HTMLAudioElement, preserve = true): void {
   const media = audio as HTMLAudioElement & { mozPreservesPitch?: boolean; webkitPreservesPitch?: boolean };
-  if ('preservesPitch' in media) media.preservesPitch = true;
-  if (typeof media.webkitPreservesPitch === 'boolean') media.webkitPreservesPitch = true;
-  if (typeof media.mozPreservesPitch === 'boolean') media.mozPreservesPitch = true;
+  if ('preservesPitch' in media) media.preservesPitch = preserve;
+  if (typeof media.webkitPreservesPitch === 'boolean') media.webkitPreservesPitch = preserve;
+  if (typeof media.mozPreservesPitch === 'boolean') media.mozPreservesPitch = preserve;
+}
+
+function resetDeckPlaybackRate(audio: HTMLAudioElement | null | undefined): void {
+  if (!audio) return;
+  setPreservesPitch(audio, true);
+  if (audio.playbackRate !== 1) audio.playbackRate = 1;
+}
+
+function applyOutgoingTapeRate(
+  outgoingEl: HTMLAudioElement | null | undefined,
+  djFrame: StrategyDspEvaluation,
+  deltaMs: number
+): void {
+  if (!outgoingEl) return;
+  const tapeRate =
+    (djFrame as { outgoingTapeRate?: number }).outgoingTapeRate ??
+    (djFrame.outgoing as { outgoingTapeRate?: number }).outgoingTapeRate;
+  if (typeof tapeRate === 'number' && Number.isFinite(tapeRate) && tapeRate < 0.98) {
+    const clampedRate = Math.max(0.22, Math.min(1, tapeRate));
+    setPreservesPitch(outgoingEl, false);
+    const maxStep = Math.max(0.06, Math.min(0.35, (Math.max(16, deltaMs) / 1000) * 3.5));
+    outgoingEl.playbackRate = slewPlaybackRateStep(outgoingEl.playbackRate || 1, clampedRate, maxStep);
+  } else {
+    resetDeckPlaybackRate(outgoingEl);
+  }
+}
+
+function clampIncomingDuringHold(
+  djFrame: StrategyDspEvaluation,
+  summary: LiveMix['summary'],
+  elapsedMs: number
+): StrategyDspEvaluation {
+  const holdMs = summary.incomingHoldMs ?? 0;
+  if (holdMs > 0 && elapsedMs < holdMs) {
+    if (djFrame.incoming.gain > 0.08) {
+      const currRamp = (djFrame.incoming as { paramRampSec?: number }).paramRampSec;
+      return {
+        ...djFrame,
+        incoming: {
+          ...djFrame.incoming,
+          gain: 0.08,
+          ...(currRamp !== undefined ? { paramRampSec: Math.min(currRamp, 0.006) } : {}),
+        } as StrategyDspEvaluation['incoming'],
+      };
+    }
+    return djFrame;
+  }
+  if (summary.vocalProtected && djFrame.outgoing.gain > 0.85 && djFrame.incoming.gain > 0.85) {
+    return {
+      ...djFrame,
+      incoming: { ...djFrame.incoming, gain: 0.72 },
+    };
+  }
+  return djFrame;
+}
+
+const MAX_HLS_PROBE_BYTES = 1_310_720;
+
+async function decodeHlsSegmentSlice(
+  ctx: AudioContext,
+  segmentUrls: readonly string[],
+  takeTail: boolean,
+  signal: AbortSignal
+): Promise<{ samples: Float32Array; sampleRate: number } | null> {
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const tid = ctrl ? setTimeout(() => ctrl.abort(), 3800) : null;
+  const reqSig =
+    ctrl && typeof AbortSignal.any === 'function' ? AbortSignal.any([signal, ctrl.signal]) : (ctrl?.signal ?? signal);
+  try {
+    const chunks: Float32Array[] = [];
+    let totalBytes = 0;
+    let totalSamples = 0;
+    let sampleRate = 0;
+
+    for (const segUrl of segmentUrls) {
+      if (reqSig.aborted || totalBytes >= MAX_HLS_PROBE_BYTES) break;
+      const res = await fetch(segUrl, { mode: 'cors', signal: reqSig });
+      if (!res.ok) continue;
+      const contentLen = Number(res.headers.get('content-length'));
+      if (contentLen > MAX_HLS_PROBE_BYTES) {
+        await res.body?.cancel();
+        continue;
+      }
+      const buf = await res.arrayBuffer();
+      if (buf.byteLength < 1024 || totalBytes + buf.byteLength > MAX_HLS_PROBE_BYTES) continue;
+      totalBytes += buf.byteLength;
+
+      const decoded = await ctx.decodeAudioData(buf.slice(0));
+      if (!sampleRate) sampleRate = decoded.sampleRate;
+      if (decoded.sampleRate !== sampleRate) continue;
+      const ch0 = decoded.getChannelData(0);
+      chunks.push(ch0.slice());
+      totalSamples += ch0.length;
+      if (!takeTail && sampleRate > 0 && totalSamples >= sampleRate * 32) break;
+    }
+
+    if (!sampleRate || totalSamples === 0) return null;
+    const merged = new Float32Array(totalSamples);
+    let offset = 0;
+    for (const chunk of chunks) {
+      merged.set(chunk, offset);
+      offset += chunk.length;
+    }
+    const maxSamples = takeTail ? sampleRate * 40 : sampleRate * 32;
+    const sliced =
+      merged.length <= maxSamples
+        ? merged
+        : takeTail
+          ? merged.subarray(merged.length - maxSamples)
+          : merged.subarray(0, maxSamples);
+    return { samples: sliced, sampleRate };
+  } catch {
+    return null;
+  } finally {
+    if (tid) clearTimeout(tid);
+  }
+}
+
+async function probeHlsCuesForTrack(params: {
+  track: GatekeepTrack;
+  playlistUrl: string;
+  tailOnly?: boolean;
+  existingCues?: DjAudioCueData | null;
+  signal: AbortSignal;
+}): Promise<boolean> {
+  const { track, playlistUrl, tailOnly = false, existingCues = null, signal } = params;
+  if (signal.aborted || typeof window === 'undefined' || typeof fetch === 'undefined') return false;
+  const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtx) return false;
+
+  const listCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const listTid = listCtrl ? setTimeout(() => listCtrl.abort(), 3200) : null;
+  const listSig =
+    listCtrl && typeof AbortSignal.any === 'function'
+      ? AbortSignal.any([signal, listCtrl.signal])
+      : (listCtrl?.signal ?? signal);
+
+  let ctx: AudioContext | null = null;
+  try {
+    const playlistRes = await fetch(playlistUrl, { mode: 'cors', signal: listSig });
+    if (!playlistRes.ok) return false;
+    const playlistText = await playlistRes.text();
+    if (!playlistText.trimStart().startsWith('#EXTM3U') || signal.aborted) return false;
+
+    const base = new URL(playlistUrl, window.location.origin);
+    const segments = playlistText
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0 && !line.startsWith('#'))
+      .map((seg) => new URL(seg, base).toString());
+    if (segments.length === 0) return false;
+
+    ctx = new AudioCtx();
+    const cache = getSharedAnalysisProfileCache();
+    const sourceVersion = resolveTrackSourceVersion(track);
+    const existingProfile = cache.getSync(track.id, sourceVersion);
+
+    if (tailOnly) {
+      const tailSlice = await decodeHlsSegmentSlice(ctx, segments.slice(-2), true, signal);
+      if (!tailSlice || signal.aborted) return false;
+      const tailSeconds = tailSlice.samples.length / tailSlice.sampleRate;
+      const tailBeatGrid = extractBeatGridFromPcm(tailSlice.samples, tailSlice.sampleRate);
+      const tailAnalyzed = analyzeDecodedPcmCues(
+        track.id,
+        tailSlice.samples,
+        tailSlice.sampleRate,
+        tailSeconds,
+        'outro',
+        tailBeatGrid
+      );
+      const outroBeatFromEndMs =
+        tailAnalyzed.beatMs !== undefined ? tailSeconds * 1000 - tailAnalyzed.beatMs : undefined;
+      const baseCues = existingCues ?? existingProfile?.mixCues;
+      const mergedCues: DjAudioCueData = baseCues
+        ? {
+            ...baseCues,
+            outroEdge: tailAnalyzed.edge,
+            outroTrimMs: tailAnalyzed.cueOffsetMs,
+            outroLevelDb: tailAnalyzed.levelDb,
+            outroEnergy: tailAnalyzed.energy,
+            outroBassEnergy: tailAnalyzed.bassEnergy,
+            outroLastActiveMsFromEnd: tailAnalyzed.cueOffsetMs,
+            outroBpm: tailAnalyzed.detectedBpm,
+            outroBeatFromEndMs,
+          }
+        : {
+            trackId: track.id,
+            introCueMs: 0,
+            outroTrimMs: tailAnalyzed.cueOffsetMs,
+            outroEdge: tailAnalyzed.edge,
+            detectedBpm: tailAnalyzed.detectedBpm,
+            outroBpm: tailAnalyzed.detectedBpm,
+            outroLevelDb: tailAnalyzed.levelDb,
+            outroEnergy: tailAnalyzed.energy,
+            outroBassEnergy: tailAnalyzed.bassEnergy,
+            outroLastActiveMsFromEnd: tailAnalyzed.cueOffsetMs,
+            outroBeatFromEndMs,
+            midWave: tailAnalyzed.midWave,
+            bassWave: tailAnalyzed.bassWave,
+            source: 'decoded',
+          };
+      const baseProfile =
+        existingProfile ??
+        buildTrackAnalysisProfile({
+          track,
+          sourceVersion,
+          beatGrid: tailBeatGrid,
+          samples: tailSlice.samples,
+          sampleRate: tailSlice.sampleRate,
+        });
+      await cache.set({ ...baseProfile, mixCues: mergedCues });
+      return true;
+    }
+
+    const headSlice = await decodeHlsSegmentSlice(ctx, segments.slice(0, 2), false, signal);
+    if (!headSlice || signal.aborted) return false;
+    const headSeconds = headSlice.samples.length / headSlice.sampleRate;
+    const beatGrid = extractBeatGridFromPcm(headSlice.samples, headSlice.sampleRate);
+    const headAnalyzed = analyzeDecodedPcmCues(
+      track.id,
+      headSlice.samples,
+      headSlice.sampleRate,
+      headSeconds,
+      'intro',
+      beatGrid
+    );
+
+    const tailUrls = segments.length > 2 ? segments.slice(-2) : [];
+    const tailSlice = tailUrls.length > 0 ? await decodeHlsSegmentSlice(ctx, tailUrls, true, signal) : null;
+    if (signal.aborted) return false;
+    const tailAnalyzed = tailSlice
+      ? analyzeDecodedPcmCues(
+          track.id,
+          tailSlice.samples,
+          tailSlice.sampleRate,
+          tailSlice.samples.length / tailSlice.sampleRate,
+          'outro'
+        )
+      : segments.length <= 2
+        ? analyzeDecodedPcmCues(track.id, headSlice.samples, headSlice.sampleRate, headSeconds, 'outro', beatGrid)
+        : null;
+    const tailSeconds = tailSlice ? tailSlice.samples.length / tailSlice.sampleRate : headSeconds;
+
+    const mixCues: DjAudioCueData = {
+      trackId: track.id,
+      introCueMs: headAnalyzed.cueOffsetMs,
+      introEdge: headAnalyzed.edge,
+      outroEdge: tailAnalyzed?.edge,
+      outroTrimMs: tailAnalyzed?.cueOffsetMs ?? 0,
+      detectedBpm: headAnalyzed.detectedBpm,
+      introBeatMs: headAnalyzed.beatMs,
+      introLevelDb: headAnalyzed.levelDb,
+      outroLevelDb: tailAnalyzed?.levelDb,
+      introEnergy: headAnalyzed.energy,
+      outroEnergy: tailAnalyzed?.energy,
+      introBassEnergy: headAnalyzed.bassEnergy,
+      outroBassEnergy: tailAnalyzed?.bassEnergy,
+      outroLastActiveMsFromEnd: tailAnalyzed?.cueOffsetMs,
+      outroBpm: tailAnalyzed?.detectedBpm,
+      outroBeatFromEndMs:
+        tailAnalyzed?.beatMs !== undefined ? tailSeconds * 1000 - tailAnalyzed.beatMs : undefined,
+      midWave: headAnalyzed.midWave,
+      bassWave: headAnalyzed.bassWave,
+      source: 'decoded',
+    };
+    const profile = buildTrackAnalysisProfile({
+      track,
+      sourceVersion,
+      beatGrid,
+      samples: headSlice.samples,
+      sampleRate: headSlice.sampleRate,
+    });
+    await cache.set({ ...profile, mixCues });
+    return true;
+  } catch {
+    return false;
+  } finally {
+    if (listTid) clearTimeout(listTid);
+    if (ctx && ctx.state !== 'closed') {
+      void ctx.close().catch(() => {});
+    }
+  }
 }
 
 /**
@@ -271,6 +572,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
   const clockMsRef = useRef(0);
   const lastTickMsRef = useRef(0);
   const trackRetryAttemptRef = useRef(0);
+  const lookaheadKeyRef = useRef('');
 
   const getDeckAudio = useCallback((slot: DeckSlot): HTMLAudioElement | null => {
     return slot === 'A' ? audioARef.current : audioBRef.current;
@@ -299,7 +601,11 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
     return core;
   }, []);
 
-  const applyDeckMixFrame = useCallback((slot: DeckSlot, frame: Pick<DeckDspFrame, 'gain'> & Partial<DeckDspFrame>) => {
+  const applyDeckMixFrame = useCallback(
+    (
+      slot: DeckSlot,
+      frame: Parameters<ReturnType<typeof getSharedSoundCore>['setDeckDjState']>[1] & { gain: number }
+    ) => {
     const { gain } = frame;
     const deck = decksRef.current[slot];
     const st = usePlayerStore.getState();
@@ -309,14 +615,15 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
     if (deck.transport === 'yt-embed' && deck.ytPlayer && deck.ytReady) {
       try {
         const volume = Math.round(safeGain * masterVol * 100);
+        const shouldMute = st.isMuted || safeGain <= 0.002;
         if (deck.lastVolume !== volume) {
           deck.ytPlayer.setVolume(volume);
           deck.lastVolume = volume;
         }
-        if (deck.lastMuted !== st.isMuted) {
-          if (st.isMuted) deck.ytPlayer.mute();
+        if (deck.lastMuted !== shouldMute) {
+          if (shouldMute) deck.ytPlayer.mute();
           else deck.ytPlayer.unMute();
-          deck.lastMuted = st.isMuted;
+          deck.lastMuted = shouldMute;
         }
       } catch {}
     } else if (deck.transport === 'audio' || deck.transport === 'hls') {
@@ -340,6 +647,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
     deck.started = false;
     deck.failed = false;
     deck.hasPlayed = false;
+    deck.lookaheadLoadSeq = undefined;
     deck.ytPlaying = false;
     deck.ytBuffering = false;
     deck.cuedStartSec = 0;
@@ -356,8 +664,8 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
 
     const audio = getDeckAudio(slot);
     if (audio) {
+      resetDeckPlaybackRate(audio);
       audio.pause();
-      audio.playbackRate = 1;
       if (typeof audio.removeAttribute === 'function') {
         audio.removeAttribute('src');
         if (typeof audio.load === 'function') audio.load();
@@ -458,13 +766,17 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
     flowFsmRef.current.cancel('pause');
     flowFsmRef.current.resetToIdle();
     const activeSlot = activeSlotRef.current;
+    resetDeckPlaybackRate(audioARef.current);
+    resetDeckPlaybackRate(audioBRef.current);
+    resetDeckPlaybackRate(getDeckAudio('A'));
+    resetDeckPlaybackRate(getDeckAudio('B'));
     applyDeckMixFrame(activeSlot, { gain: 1 });
     const standbySlot: DeckSlot = activeSlot === 'A' ? 'B' : 'A';
     stopAndClearDeck(standbySlot);
     const core = getSharedSoundCore();
     if (core.state.isInitialized) core.resetDeckDjFilters();
     usePlayerStore.getState().setFlowLiveTelemetry({ status: 'IDLE', progress: 0, plan: null });
-  }, [applyDeckMixFrame, stopAndClearDeck]);
+  }, [applyDeckMixFrame, getDeckAudio, stopAndClearDeck]);
 
   const getDeckCurrentTimeMs = useCallback((slot: DeckSlot): number => {
     const deck = decksRef.current[slot];
@@ -573,6 +885,110 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
   }, [getDeckAudio]);
 
   const commitCrossfadeHandoverRef = useRef<(cf: CrossfadeRuntime) => boolean>(() => false);
+  const triggerDeckCueLookahead = useCallback(
+    (slot: DeckSlot) => {
+      const deck = decksRef.current[slot];
+      if (!deck.started || deck.failed || deck.transport === 'yt-embed' || deck.transport === 'none' || !deck.streamUrl) {
+        return;
+      }
+      const stNow = usePlayerStore.getState();
+      const nextQ = resolveNextPreloadTrack(stNow.queue, stNow.queueIndex, stNow.repeatMode);
+      const key = `${deck.trackId}->${nextQ?.id ?? ''}@${stNow.queueRevision}`;
+      if (deck.lookaheadLoadSeq === deck.loadSeq && (slot !== activeSlotRef.current || lookaheadKeyRef.current === key)) {
+        return;
+      }
+      deck.lookaheadLoadSeq = deck.loadSeq;
+      if (slot === activeSlotRef.current) lookaheadKeyRef.current = key;
+
+      const loadSeq = deck.loadSeq;
+      const trackId = deck.trackId;
+      const videoIdForDeck = deck.videoId;
+      const streamUrl = deck.streamUrl;
+      const transport = deck.transport;
+      const origin = deck.origin;
+      const signal = deck.controller?.signal ?? new AbortController().signal;
+      const activeSlot = activeSlotRef.current;
+      const activeDurMs = getDeckDurationMs(activeSlot) || stNow.durationMs;
+      const activeTimeMs = getDeckCurrentTimeMs(activeSlot);
+      const outgoingRemainingMs = activeDurMs > 0 ? Math.max(0, activeDurMs - activeTimeMs) : stNow.durationMs;
+      const qTrack: GatekeepTrack =
+        stNow.queue.find((t) => t.id === trackId) ?? {
+          id: trackId,
+          title: stNow.currentTrack.title || videoIdForDeck,
+          artist: stNow.currentTrack.artist || '',
+          album: stNow.currentTrack.album,
+          albumArt: stNow.currentTrack.albumArt,
+          durationMs: stNow.durationMs || stNow.currentTrack.durationMs || 0,
+          palette: stNow.currentTrack.palette,
+          provider: 'demo',
+        };
+      const isStillDeckTarget = () =>
+        !disposedRef.current &&
+        !signal.aborted &&
+        decksRef.current[slot].loadSeq === loadSeq &&
+        decksRef.current[slot].trackId === trackId;
+
+      registerSessionAnalysisStatusUpdater(stNow.setQueueEntryAnalysisStatus);
+
+      void (async () => {
+        if (transport === 'hls') {
+          const cache = getSharedAnalysisProfileCache();
+          const sourceVer = resolveTrackSourceVersion(qTrack);
+          const alreadyCached = cache.hasValidSync(trackId, sourceVer) && Boolean(cache.getSync(trackId, sourceVer)?.mixCues?.outroLevelDb !== undefined);
+          const hlsProbeTask = alreadyCached
+            ? Promise.resolve(true)
+            : probeHlsCuesForTrack({ track: qTrack, playlistUrl: streamUrl, signal }).then((ok) => {
+                if (ok && isStillDeckTarget()) {
+                  usePlayerStore.getState().setQueueEntryAnalysisStatus(trackId, 'ready');
+                }
+                return ok;
+              });
+          if (outgoingRemainingMs > 20_000) {
+            await hlsProbeTask.catch(() => false);
+          } else {
+            void hlsProbeTask.catch(() => false);
+          }
+          if (!isStillDeckTarget()) return;
+          const latest = usePlayerStore.getState();
+          await scheduleSessionLookahead(
+            latest.queue,
+            latest.queueIndex,
+            latest.queueRevision,
+            outgoingRemainingMs
+          ).catch(() => null);
+          return;
+        }
+
+        registerSessionStreamUrl(trackId, streamUrl);
+        await scheduleSessionLookahead(
+          stNow.queue,
+          stNow.queueIndex,
+          stNow.queueRevision,
+          outgoingRemainingMs
+        ).catch(() => null);
+        if (!isStillDeckTarget() || origin !== 'youtube' || !videoIdForDeck) return;
+
+        const cache = getSharedAnalysisProfileCache();
+        const existingProfile = cache.getSync(trackId, resolveTrackSourceVersion(qTrack));
+        const existingCues = existingProfile?.mixCues ?? getCachedTrackAudioCues(trackId) ?? null;
+        if (existingCues?.outroLevelDb === undefined) {
+          const hlsFallbackUrl = '/api/music/stream?videoId=' + videoIdForDeck + '&format=hls';
+          const ok = await probeHlsCuesForTrack({
+            track: qTrack,
+            playlistUrl: hlsFallbackUrl,
+            tailOnly: Boolean(existingCues),
+            existingCues,
+            signal,
+          }).catch(() => false);
+          if (ok && isStillDeckTarget()) {
+            usePlayerStore.getState().setQueueEntryAnalysisStatus(trackId, 'ready');
+          }
+        }
+      })();
+    },
+    [getDeckCurrentTimeMs, getDeckDurationMs]
+  );
+
   const loadDeckRef = useRef<(
     slot: DeckSlot,
     track: { videoId: string; title: string; artist: string; durationMs: number },
@@ -881,7 +1297,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
         if (opts.isForeground) {
           syncDeckOwnershipToStore(slot);
         }
-        applyDeckMixFrame(slot, { gain: opts.initialGain });
+        applyDeckMixFrame(slot, opts.initialGain <= 0.001 ? { gain: 0, paramRampSec: 0.003 } : { gain: opts.initialGain });
 
         const seekToTarget = () => {
           if (!isStillTarget() || (opts.isForeground && usePlayerStore.getState().currentTrack.id !== deck.trackId)) return;
@@ -930,34 +1346,9 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
           }
         }
 
-        // Sequential 1 -> 2 -> 3 -> 4 cue analysis in background (max 1 concurrent job, zero blocking)
-        if (!useHls && chosenUrl) {
-          const stNow = usePlayerStore.getState();
-          registerSessionAnalysisStatusUpdater(stNow.setQueueEntryAnalysisStatus);
-          registerSessionStreamUrl(deck.trackId, chosenUrl);
-          void scheduleSessionLookahead(
-            stNow.queue,
-            stNow.queueIndex,
-            stNow.queueRevision,
-            Math.max(0, (track.durationMs || stNow.durationMs) - opts.startSec * 1000)
-          ).catch(() => null);
-
-          if (chosenOrigin === 'youtube' && opts.isForeground) {
-            const stSnapshot = usePlayerStore.getState();
-            if (!stSnapshot.youtubeIntroOffsetMs && !stSnapshot.manualSyncTouched) {
-              const firstLyricMs = stSnapshot.lyrics[0]?.timeMs ?? 0;
-              void (async () => {
-                const studioUrl = track.title && track.artist
-                  ? await findExactJioSaavnFallback({ title: track.title, artist: track.artist, durationMs: track.durationMs }, controller.signal, 160, true).catch(() => null)
-                  : null;
-                if (!isStillTarget()) return;
-                const aligned = await alignYouTubeStreamWithAudioAnalysis(chosenUrl!, studioUrl, firstLyricMs, controller.signal);
-                if (aligned && isStillTarget() && decksRef.current[slot].trackId === usePlayerStore.getState().currentTrack.id) {
-                  usePlayerStore.getState().applyAutonomousAudioAlignment('youtube', aligned.shiftMs);
-                }
-              })();
-            }
-          }
+        // Non-blocking cue probing: standby loads start immediately; foreground starts in onPlaying after playback begins
+        if (!opts.isForeground && chosenUrl) {
+          triggerDeckCueLookahead(slot);
         }
         return;
       }
@@ -995,16 +1386,18 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
 
     const outgoingSlot = cf.outgoingSlot;
     const incomingSlot = cf.incomingSlot;
-    const inAudio = getDeckAudio(incomingSlot);
-    if (inAudio && incoming.transport !== 'yt-embed') {
-      inAudio.playbackRate = 1;
-    }
+    resetDeckPlaybackRate(audioARef.current);
+    resetDeckPlaybackRate(audioBRef.current);
+    resetDeckPlaybackRate(getDeckAudio(incomingSlot));
+    resetDeckPlaybackRate(getDeckAudio(outgoingSlot));
 
     activeSlotRef.current = incomingSlot;
     const incomingTimeMs = getDeckCurrentTimeMs(incomingSlot);
 
     applyDeckMixFrame(incomingSlot, { gain: 1 });
     stopAndClearDeck(outgoingSlot);
+    const core = getSharedSoundCore();
+    if (core.state.isInitialized) core.resetDeckDjFilters();
     syncDeckOwnershipToStore(incomingSlot);
 
     flowFsmRef.current.handover();
@@ -1037,9 +1430,19 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
 
       const scheduleNext = () => {
         if (disposedRef.current) return;
+        if (bgTimerRef.current) {
+          clearTimeout(bgTimerRef.current);
+          bgTimerRef.current = null;
+        }
+        if (rafRef.current !== null) {
+          cancelAnimationFrame(rafRef.current);
+          rafRef.current = null;
+        }
+        const latestPlaying = usePlayerStore.getState().isPlaying;
         if (isHidden) {
-          if (store.isPlaying) {
-            bgTimerRef.current = setTimeout(() => tick(performance.now()), 90);
+          if (latestPlaying) {
+            const bgIntervalMs = crossfadeRef.current?.status === 'EXECUTING' ? 48 : 90;
+            bgTimerRef.current = setTimeout(() => tick(performance.now()), bgIntervalMs);
           }
           return;
         }
@@ -1049,6 +1452,14 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
       const rawDelta = lastTickMsRef.current > 0 ? now - lastTickMsRef.current : RUNTIME_CONSTANTS.FRAME_BUDGET_MS;
       lastTickMsRef.current = now;
       const deltaMs = clampDeltaTime(rawDelta);
+
+      const coreForBg = getSharedSoundCore();
+      if (isHidden && store.isPlaying && coreForBg.state.isInitialized && (deck.transport !== 'yt-embed' || crossfadeRef.current?.status === 'EXECUTING')) {
+        void coreForBg.resumeContext().catch(() => {});
+        if (deck.transport !== 'yt-embed' && !coreForBg.state.analysisAvailable) {
+          coreForBg.getAudioEnergy();
+        }
+      }
 
       const playingNow = isDeckPlayingNow(slot);
       const timeMs = getDeckCurrentTimeMs(slot);
@@ -1134,11 +1545,19 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
             if (remainingMs <= 40_000 && (timeMs + leadMs >= cf.cueOutMs || remainingMs <= cf.durationMs + leadMs)) {
               if (standbyReady) {
                 const execRes = flowFsmRef.current.beginExecution(store.queueRevision);
-                if (execRes.valid) {
+              if (execRes.valid) {
                   cf.outgoingDurationMs = durMs;
                   cf.startTimeMs = timeMs;
-                  applyDeckMixFrame(cf.incomingSlot, evaluateLiveMixFrame(cf, 0).incoming);
+                  cf.brakeElapsedOffsetMs = 0;
+                  const initFrame = evaluateLiveMixFrame(cf, 0);
+                  const holdMs = cf.summary.incomingHoldMs ?? 0;
+                  const safeInitIncoming =
+                    holdMs > 0 || cf.summary.vocalProtected
+                      ? { ...initFrame.incoming, gain: 0, paramRampSec: 0.003 }
+                      : { ...initFrame.incoming, gain: Math.min(initFrame.incoming.gain, 0.02), paramRampSec: 0.003 };
+                  applyDeckMixFrame(cf.incomingSlot, safeInitIncoming);
                   if (inAudio && inDeck.transport !== 'yt-embed') {
+                    setPreservesPitch(inAudio, true);
                     inAudio.playbackRate = cf.rateIncoming;
                   }
                   const targetStartSec = cf.cueInMs / 1000;
@@ -1168,11 +1587,20 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
             store.setFlowLiveTelemetry({ status: 'IDLE', progress: 0, plan: null });
           }
         } else if (cf.status === 'EXECUTING') {
-          const elapsed = Math.max(0, timeMs - cf.startTimeMs);
+          const outDeck = decksRef.current[cf.outgoingSlot];
+          const outgoingEl = outDeck.transport !== 'yt-embed' ? getDeckAudio(cf.outgoingSlot) : null;
+          const outRate = outgoingEl && !outgoingEl.paused ? outgoingEl.playbackRate : 1;
+          if (outRate < 0.98 && deltaMs > 0 && isDeckPlayingNow(cf.outgoingSlot)) {
+            cf.brakeElapsedOffsetMs = (cf.brakeElapsedOffsetMs ?? 0) + deltaMs * (1 - outRate);
+          }
+          const elapsed = Math.max(0, timeMs - cf.startTimeMs + (cf.brakeElapsedOffsetMs ?? 0));
           const progress = elapsed / Math.max(1, cf.durationMs);
-          const djFrame = evaluateLiveMixFrame(cf, progress);
+          const djFrame = clampIncomingDuringHold(evaluateLiveMixFrame(cf, progress), cf.summary, elapsed);
           applyDeckMixFrame(cf.outgoingSlot, djFrame.outgoing);
           applyDeckMixFrame(cf.incomingSlot, djFrame.incoming);
+          if (outgoingEl) {
+            applyOutgoingTapeRate(outgoingEl, djFrame, deltaMs);
+          }
 
           const inDeck = decksRef.current[cf.incomingSlot];
           const inAudio = getDeckAudio(cf.incomingSlot);
@@ -1201,6 +1629,12 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
         planningClock.current.shouldPlan(store.currentTrack.id, store.queueRevision, timeMs)
       ) {
         const nextQ = resolveNextPreloadTrack(store.queue, store.queueIndex, store.repeatMode);
+        if (deck.hasPlayed && deck.transport !== 'yt-embed' && deck.transport !== 'none' && timeMs >= 1500) {
+          const lkKey = `${deck.trackId}->${nextQ?.id ?? ''}@${store.queueRevision}`;
+          if (lookaheadKeyRef.current !== lkKey) {
+            triggerDeckCueLookahead(slot);
+          }
+        }
         const nextVid = youtubeVideoId(nextQ?.id);
         if (nextQ && nextVid && nextQ.id !== store.currentTrack.id) {
           const current = store.queue.find((t) => t.id === store.currentTrack.id) ?? store.queue[store.queueIndex];
@@ -1293,6 +1727,10 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
       }
       const st = usePlayerStore.getState();
       const slot = activeSlotRef.current;
+      const core = getSharedSoundCore();
+      if (st.isPlaying && decksRef.current[slot].transport !== 'yt-embed' && core.state.isInitialized) {
+        void core.resumeContext().catch(() => {});
+      }
       syncKeepaliveAudio(st.isPlaying && decksRef.current[slot].transport === 'yt-embed');
       tick(performance.now());
     };
@@ -1416,6 +1854,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
     seekDeckSec,
     stopAndClearDeck,
     syncKeepaliveAudio,
+    triggerDeckCueLookahead,
   ]);
 
   // Respond when `videoId` changes (if seamless DJ handover already placed `videoId` on activeSlot, DO NOT reload!)
@@ -1464,8 +1903,46 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
         startDeckMix(cf, getDeckCurrentTimeMs(cf.outgoingSlot));
       }
       if (activeSlotRef.current !== slot || !deck.started) return;
+      const isFirstPlay = !deck.hasPlayed;
       deck.hasPlayed = true;
       usePlayerStore.setState({ isPlaying: true, isBuffering: false, isAutoplayBlocked: false, playbackError: null });
+      if (deck.transport !== 'yt-embed' && deck.streamUrl) {
+        triggerDeckCueLookahead(slot);
+        if (isFirstPlay && deck.transport === 'audio' && deck.origin === 'youtube') {
+          const stSnapshot = usePlayerStore.getState();
+          if (!stSnapshot.youtubeIntroOffsetMs && !stSnapshot.manualSyncTouched) {
+            const firstLyricMs = stSnapshot.lyrics[0]?.timeMs ?? 0;
+            const loadSeq = deck.loadSeq;
+            const activeStreamUrl = deck.streamUrl;
+            const sig = deck.controller?.signal;
+            const curTrackTitle = stSnapshot.currentTrack.title;
+            const curTrackArtist = stSnapshot.currentTrack.artist;
+            const curDurationMs = stSnapshot.durationMs || stSnapshot.currentTrack.durationMs;
+            void (async () => {
+              const studioUrl =
+                curTrackTitle && curTrackArtist
+                  ? await findExactJioSaavnFallback(
+                      { title: curTrackTitle, artist: curTrackArtist, durationMs: curDurationMs },
+                      sig,
+                      160,
+                      true
+                    ).catch(() => null)
+                  : null;
+              if (disposedRef.current || sig?.aborted || decksRef.current[slot].loadSeq !== loadSeq) return;
+              const aligned = await alignYouTubeStreamWithAudioAnalysis(activeStreamUrl, studioUrl, firstLyricMs, sig);
+              if (
+                aligned &&
+                !disposedRef.current &&
+                !sig?.aborted &&
+                decksRef.current[slot].loadSeq === loadSeq &&
+                decksRef.current[slot].trackId === usePlayerStore.getState().currentTrack.id
+              ) {
+                usePlayerStore.getState().applyAutonomousAudioAlignment('youtube', aligned.shiftMs);
+              }
+            })();
+          }
+        }
+      }
     },
     onPause: () => {
       if (disposedRef.current || activeSlotRef.current !== slot) return;
