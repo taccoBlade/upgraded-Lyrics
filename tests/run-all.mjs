@@ -89,7 +89,8 @@ async function loadSuites() {
       import('./tier1/f109_android_living_wallpaper_widget.test.mjs'),
       import('./tier1/f110_dj_theme_response.test.mjs'),
       import('./tier1/f111_dj_impact.test.mjs'),
-      import('./tier1/f112_autonomous_mix.test.mjs')
+      import('./tier1/f112_autonomous_mix.test.mjs'),
+      import('./tier1/f113_owner_admin_console.test.mjs')
     );
   }
 

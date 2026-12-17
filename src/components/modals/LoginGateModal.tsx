@@ -174,6 +174,7 @@ export function LoginGateModal() {
   const canUseDjMix = useAccountFeatureAccess('djFlowConsole');
   const canUseTheMoment = useAccountFeatureAccess('theMoment');
   const canUseNexusDiagnostics = useAccountFeatureAccess('nexusDiagnostics');
+  const canUseAdminConsole = useAccountFeatureAccess('adminConsole');
   const canUseVaultLibrary = useAccountFeatureAccess('vaultLibrary');
   const hasOwnerStudio = Boolean(user && canUseDjMix);
 
@@ -1183,6 +1184,19 @@ export function LoginGateModal() {
                     <span className={`${styles.pillToggle} ${isVaultLibraryEnabled ? styles.pillToggleOn : ''}`} aria-hidden="true">
                       <span className={styles.pillKnob} />
                     </span>
+                  </button>
+                )}
+                {canUseAdminConsole && (
+                  <button
+                    type="button"
+                    className={styles.listRow}
+                    onClick={() => {
+                      setOpen(false);
+                      window.location.assign('/admin');
+                    }}
+                  >
+                    <span className={styles.rowTitle}>Family Admin &amp; Live Monitor</span>
+                    <ChevronRight size={16} className="text-[#6e6e73]" />
                   </button>
                 )}
                 {canUseNexusDiagnostics && (

@@ -8,7 +8,8 @@ export type AccountFeature =
   | 'theMoment'
   | 'nexusDiagnostics'
   | 'vaultLibrary'
-  | 'djFlowConsole';
+  | 'djFlowConsole'
+  | 'adminConsole';
 
 const OWNER_ALLOWLIST = new Set([
   'saumyaparekh937@gmail.com',
@@ -20,6 +21,7 @@ const FEATURE_EMAIL_ALLOWLIST: Partial<Record<AccountFeature, ReadonlySet<string
   nexusDiagnostics: OWNER_ALLOWLIST,
   djFlowConsole: OWNER_ALLOWLIST,
   vaultLibrary: OWNER_ALLOWLIST,
+  adminConsole: OWNER_ALLOWLIST,
 };
 
 /**

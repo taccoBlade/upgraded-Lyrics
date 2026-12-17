@@ -11,6 +11,7 @@ import { selectLibraryOwner, getLibraryDb } from '@/engine/library/db';
 import { useLibraryStore } from '@/stores/useLibraryStore';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { mapCurrentTrackToGatekeepTrack } from '@/engine/adapters';
+import { startClientTelemetry } from './clientTelemetry';
 
 export const useIdentity = create<{ user: User | null; status: SyncStatus; ready: boolean }>(() => ({
   user: null,
@@ -86,11 +87,13 @@ export function listenForAccount() {
       });
       const stopPlayback = observePlayback(id),
         stopPreferences = observePreferences(getLibraryDb()),
-        stopSessionTimer = observeSessionTime(() => accessToken);
+        stopSessionTimer = observeSessionTime(() => accessToken),
+        stopTelemetry = startClientTelemetry(() => accessToken);
       stopCheckpoint = () => {
         stopPlayback();
         stopPreferences();
         stopSessionTimer();
+        stopTelemetry();
       };
     }
   });

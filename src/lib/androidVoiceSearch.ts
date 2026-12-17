@@ -3,6 +3,7 @@ import { getLibraryRepository } from '@/engine/library/repository';
 import type { DbPlaylist } from '@/engine/library/types';
 import type { GatekeepTrack, QueueOrigin } from '@/engine/types';
 import { isFeatureEntitledForCurrentIdentity } from '@/lib/account/entitlements';
+import { emitTelemetryEvent } from '@/lib/account/clientTelemetry';
 import { hasMusicAccess } from '@/lib/account/musicTrial';
 import { useIdentity } from '@/lib/account/session';
 import { resolveGenreVoiceIntent, type VoiceGenreIntent } from '@/lib/voiceGenreCatalog';
@@ -549,6 +550,22 @@ async function handleGenericStartMusic(
 
 /** Resolve and immediately begin playback for an Android Assistant / MediaBrowser search query. */
 export async function handleAndroidPlaySearch(rawQuery: string): Promise<AndroidVoiceSearchResult> {
+  const startedAt = Date.now();
+  const res = await runAndroidPlaySearch(rawQuery);
+  if (res.action !== 'aborted') {
+    emitTelemetryEvent({
+      kind: 'voice_search',
+      severity: res.handled ? 'info' : 'warn',
+      trackTitle: res.trackTitle || res.playlistTitle || '',
+      latencyMs: Date.now() - startedAt,
+      message: res.query || '(empty voice query)',
+      details: { action: res.action, handled: res.handled },
+    });
+  }
+  return res;
+}
+
+async function runAndroidPlaySearch(rawQuery: string): Promise<AndroidVoiceSearchResult> {
   clearPendingWindowVoiceSearch();
   const query = normalizeVoiceSearchQuery(rawQuery);
 
