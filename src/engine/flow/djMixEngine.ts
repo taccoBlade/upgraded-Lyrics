@@ -71,6 +71,24 @@ export interface DjAutomationFrame {
   incoming: DjDeckDSPTarget;
 }
 
+export type DjChoreographyStyle =
+  | 'loop_roll_drop'
+  | 'stem_vocal_relay'
+  | 'echo_reverb_freeze'
+  | 'fakeout_drop'
+  | 'vinyl_brake'
+  | 'half_time_bridge'
+  | 'harmonic_swap';
+
+export interface DjFxHints {
+  readonly reverbWash: boolean;
+  readonly echoFreeze: boolean;
+  readonly loopRoll: boolean;
+  readonly vocalIsolate: boolean;
+  readonly vinylBrake: boolean;
+  readonly midCarve: boolean;
+}
+
 export interface DjTransitionSummary {
   outgoingTrackId: string;
   outgoingTitle: string;
@@ -106,6 +124,26 @@ export interface DjTransitionSummary {
   levelDeltaDb?: number;
   genreFamily?: GenreMixFamily;
   confidence?: number;
+  /** Expressive multi-stage DJ choreography descriptor for DSP & visuals. */
+  choreographyStyle?: DjChoreographyStyle;
+  /** Ordered musical stages inside the overlap window. */
+  choreographyStages?: readonly string[];
+  /** Genre-aware phrase length in bars (8 for hip-hop, 16 for electronic/pop). */
+  phraseBars?: 8 | 16;
+  /** True when transition overlap & cues align to clean beat/bar phrase boundaries. */
+  phraseAligned?: boolean;
+  /** Outgoing buildup/setup window duration in ms before drop or vocal handover. */
+  setupDurationMs?: number;
+  /** Duration in ms to hold incoming audio silently ducked/cued to protect early vocals. */
+  incomingHoldMs?: number;
+  /** Suggested bar-aligned instrumental landing-pad loop length on incoming intro (0 if none). */
+  incomingIntroLoopMs?: number;
+  /** Tempo relation between outgoing and incoming tracks (`1:1`, `2:1`, or `1:2`). */
+  tempoRatioMode?: '1:1' | '2:1' | '1:2';
+  /** True when vocal timing rules shaped the transition hold or cue bounds. */
+  vocalProtected?: boolean;
+  /** Lightweight Pro-FX activation telemetry for downstream DSP & visual directors. */
+  fxHints?: DjFxHints;
   outgoingWave: { mid: number[]; bass: number[] };
   incomingWave: { mid: number[]; bass: number[] };
 }
@@ -229,31 +267,56 @@ export function resolveTrackBpm(track: DjTrackInput): number {
 export function computeBeatmatchRate(
   outgoingBpm: number,
   incomingBpm: number
-): { rateIncoming: number; bpmDeltaPct: number; tempoLocked: boolean } {
+): {
+  rateIncoming: number;
+  bpmDeltaPct: number;
+  tempoLocked: boolean;
+  isHalfDouble: boolean;
+  tempoRatioMode: '1:1' | '2:1' | '1:2';
+} {
   if (!outgoingBpm || !incomingBpm) {
-    return { rateIncoming: 1, bpmDeltaPct: 0, tempoLocked: false };
+    return { rateIncoming: 1, bpmDeltaPct: 0, tempoLocked: false, isHalfDouble: false, tempoRatioMode: '1:1' };
   }
-  // Handle half-time / double-time (e.g. 72 BPM paired cleanly with 144 BPM)
-  const candidates = [incomingBpm, incomingBpm * 2, incomingBpm * 0.5].filter((v) => v > 40 && v < 240);
+  // Handle half-time / double-time (e.g. ~70 vs ~140, ~85 vs ~170) cleanly within safe bounds.
+  const rawCandidates: Array<{ target: number; mode: '1:1' | '2:1' | '1:2' }> = [
+    { target: incomingBpm, mode: '1:1' },
+    { target: incomingBpm * 2, mode: '2:1' },
+    { target: incomingBpm * 0.5, mode: '1:2' },
+  ];
+  const candidateEntries = rawCandidates.filter((entry) => entry.target >= 30 && entry.target <= 260);
+
   let bestTarget = incomingBpm;
+  let bestMode: '1:1' | '2:1' | '1:2' = '1:1';
   let minRatioDiff = Infinity;
-  for (const cand of candidates) {
-    const diff = Math.abs(outgoingBpm / cand - 1);
+  for (const cand of candidateEntries) {
+    const diff = Math.abs(outgoingBpm / cand.target - 1);
     if (diff < minRatioDiff) {
       minRatioDiff = diff;
-      bestTarget = cand;
+      bestTarget = cand.target;
+      bestMode = cand.mode;
     }
   }
   const rawRatio = outgoingBpm / bestTarget;
   const bpmDeltaPct = Math.round(minRatioDiff * 100);
+  const bpmRatio = Math.max(outgoingBpm, incomingBpm) / Math.max(1, Math.min(outgoingBpm, incomingBpm));
+  const isHalfDouble = bestMode !== '1:1' && bpmRatio >= 1.82 && bpmRatio <= 2.18;
+
   if (rawRatio < 0.88 || rawRatio > 1.14) {
-    return { rateIncoming: 1, bpmDeltaPct, tempoLocked: false };
+    return {
+      rateIncoming: 1,
+      bpmDeltaPct,
+      tempoLocked: false,
+      isHalfDouble: false,
+      tempoRatioMode: '1:1',
+    };
   }
   const clamped = Math.max(0.92, Math.min(1.08, rawRatio));
   return {
     rateIncoming: Number(clamped.toFixed(4)),
     bpmDeltaPct,
     tempoLocked: Math.abs(clamped - 1) <= 0.08,
+    isHalfDouble,
+    tempoRatioMode: bestMode,
   };
 }
 
@@ -767,6 +830,140 @@ export class DjPlanningClock {
   }
 }
 
+function quantizePhraseBarCount(rawBarsThatFit: number): number {
+  return [16, 8, 4, 2, 1].find((bars) => bars <= rawBarsThatFit) ?? 0;
+}
+
+function getStrategyImpactRatio(strategy: FlowStrategyId, beats: number): number {
+  if (strategy === 'drop_handover') return beats >= 4 ? 0.7 : 0.72;
+  if (strategy === 'stutter_drop') return 0.72;
+  if (strategy === 'breakdown_lift') return 0.625;
+  return 0.5;
+}
+
+function hasExplicitTrackGenreMetadata(
+  track: DjTrackInput,
+  profile?: GenreClassifierProfileHint | null
+): boolean {
+  return Boolean(
+    track.flowAnalysis?.genre?.trim() ||
+      track.vibeTag?.trim() ||
+      track.flowAnalysis?.mood?.trim() ||
+      profile?.context?.subgenres?.length
+  );
+}
+
+function resolveDjChoreographyDescriptor(params: {
+  strategy: FlowStrategyId;
+  volumeOnly: boolean;
+  tempoLocked: boolean;
+  isHalfDouble: boolean;
+  tempoRatioMode: '1:1' | '2:1' | '1:2';
+  bpmDeltaPct: number;
+  crossGenreJump: boolean;
+  energyOut: number;
+  energyIn: number;
+  energyRatio?: number;
+  levelDeltaDb?: number;
+  vocalOverlap?: boolean;
+  vocalProtected: boolean;
+  incomingHoldMs: number;
+  setupDurationMs: number;
+  barMs: number;
+  firstLyricMs?: number;
+  lastLyricMs?: number;
+}): {
+  choreographyStyle?: DjChoreographyStyle;
+  choreographyStages?: readonly string[];
+  fxHints?: DjFxHints;
+} {
+  const {
+    strategy,
+    volumeOnly,
+    tempoLocked,
+    isHalfDouble,
+    tempoRatioMode,
+    bpmDeltaPct,
+    crossGenreJump,
+    energyOut,
+    energyIn,
+    energyRatio,
+    levelDeltaDb,
+    vocalOverlap,
+    vocalProtected,
+    incomingHoldMs,
+    setupDurationMs,
+    barMs,
+    firstLyricMs,
+    lastLyricMs,
+  } = params;
+  if (volumeOnly || strategy === 'continuity' || strategy === 'energy_reset') {
+    return {};
+  }
+
+  let choreographyStyle: DjChoreographyStyle;
+  let choreographyStages: readonly string[];
+
+  if (strategy === 'half_double_time' || (tempoLocked && isHalfDouble && tempoRatioMode !== '1:1')) {
+    choreographyStyle = 'half_time_bridge';
+    choreographyStages = ['tempo_ratio_lock', 'half_time_groove_weave', 'bass_exchange_drop', 'phrase_settle'];
+  } else if (
+    strategy === 'vocal_relay' ||
+    ((vocalOverlap || (firstLyricMs !== undefined && firstLyricMs <= 2000 && setupDurationMs < barMs * 2)) &&
+      strategy === 'velvet_blend')
+  ) {
+    choreographyStyle = 'stem_vocal_relay';
+    choreographyStages = ['mid_carve_pocket', 'vocal_isolate_float', 'bass_handover', 'clean_release'];
+  } else if (strategy === 'stutter_drop') {
+    choreographyStyle = 'loop_roll_drop';
+    choreographyStages = ['hpf_tension_rise', 'loop_halve_roll', 'quarter_beat_breath', 'downbeat_slam'];
+  } else if (
+    strategy === 'breakdown_lift' ||
+    (strategy === 'drop_handover' && ((energyRatio ?? 1) >= 1.2 || (levelDeltaDb ?? 0) >= 4))
+  ) {
+    choreographyStyle = 'fakeout_drop';
+    choreographyStages = ['spectrum_narrow_lift', 'reverb_tension_swell', 'fakeout_breath', 'full_spectrum_drop'];
+  } else if (strategy === 'drop_handover') {
+    choreographyStyle = 'loop_roll_drop';
+    choreographyStages = ['outgoing_build_sweep', 'beat_fill_roll', 'downbeat_drop', 'echo_tail_clear'];
+  } else if (
+    strategy === 'percussive_handoff' ||
+    (strategy === 'echo_out' && !tempoLocked && (bpmDeltaPct >= 16 || crossGenreJump) && energyOut >= 0.72 && energyOut - energyIn >= 0.12)
+  ) {
+    choreographyStyle = 'vinyl_brake';
+    choreographyStages = ['phrase_lock', 'spin_down_brake', 'beat_one_slam'];
+  } else if (
+    strategy === 'filter_echo_wash' ||
+    strategy === 'echo_out' ||
+    strategy === 'dub_bridge' ||
+    strategy === 'atmospheric_passage' ||
+    (strategy === 'dissolve' && crossGenreJump)
+  ) {
+    choreographyStyle = 'echo_reverb_freeze';
+    choreographyStages = ['resonant_filter_sweep', 'echo_reverb_wash', 'freeze_tail_hold', 'incoming_bass_open'];
+  } else {
+    choreographyStyle = 'harmonic_swap';
+    choreographyStages = ['phrase_weave', 'high_shelf_tame', 'downbeat_bass_swap', 'tail_dissolve'];
+  }
+
+  return {
+    choreographyStyle,
+    choreographyStages,
+    fxHints: {
+      reverbWash: choreographyStyle === 'echo_reverb_freeze' || choreographyStyle === 'fakeout_drop',
+      echoFreeze:
+        strategy === 'filter_echo_wash' ||
+        strategy === 'echo_out' ||
+        strategy === 'dub_bridge' ||
+        strategy === 'atmospheric_passage',
+      loopRoll: choreographyStyle === 'loop_roll_drop',
+      vocalIsolate: choreographyStyle === 'stem_vocal_relay' || (incomingHoldMs > 0 && lastLyricMs !== undefined),
+      vinylBrake: choreographyStyle === 'vinyl_brake',
+      midCarve: choreographyStyle === 'stem_vocal_relay' || choreographyStyle === 'harmonic_swap' || vocalProtected,
+    },
+  };
+}
+
 /** Computes full DJ transition parameters cleanly for any track pair (existing or newly added artists). */
 export function computeSmartDjTransition(
   outgoing: DjTrackInput,
@@ -809,6 +1006,12 @@ export function computeSmartDjTransition(
   const hasEnergyPair =
     (outgoing.flowAnalysis?.energy != null || outCues.outroEnergy != null || outCues.introEnergy != null) &&
     (incoming.flowAnalysis?.energy != null || inCues.introEnergy != null);
+  const hasAnyEnergyCue =
+    outgoing.flowAnalysis?.energy != null ||
+    outCues.outroEnergy != null ||
+    outCues.introEnergy != null ||
+    incoming.flowAnalysis?.energy != null ||
+    inCues.introEnergy != null;
   const levelDeltaDb = inCues.introLevelDb !== undefined && outCues.outroLevelDb !== undefined
     ? inCues.introLevelDb - outCues.outroLevelDb : undefined;
 
@@ -819,23 +1022,49 @@ export function computeSmartDjTransition(
     options.incomingProfile
   );
 
-  const instrumentalRoom = outgoing.lastLyricMs !== undefined && outgoing.durationMs - outgoing.lastLyricMs >= 12_000 &&
-    incoming.firstLyricMs !== undefined && incoming.firstLyricMs >= 12_000;
+  const durOutMs = Math.max(0, outgoing.durationMs || 180_000);
+  const durInMs = Math.max(0, incoming.durationMs || 180_000);
+  const inBarMs = (60_000 / incomingBpm) * 4;
+  const first = incoming.firstLyricMs;
+  const last = outgoing.lastLyricMs;
+  const outgoingTailRoomMs = last !== undefined && durOutMs > last ? durOutMs - last : undefined;
+  const instrumentalRoom = last !== undefined && durOutMs - last >= 12_000 &&
+    first !== undefined && first >= 12_000;
+  const resolvedLevelDelta = options.evidence?.levelDeltaDb ?? levelDeltaDb;
+  const hasGenreCues =
+    options.evidence?.hasGenreCues ||
+    hasExplicitTrackGenreMetadata(outgoing, options.outgoingProfile) ||
+    hasExplicitTrackGenreMetadata(incoming, options.incomingProfile);
+  const hasEnergyCues =
+    options.evidence?.hasEnergyCues || hasAnyEnergyCue || resolvedLevelDelta !== undefined;
+  const hasLyricCues =
+    options.evidence?.hasLyricCues || first !== undefined || last !== undefined;
+  const energyRatio =
+    options.evidence?.energyRatio ??
+    (hasEnergyPair ? Number((energyIn / Math.max(0.08, energyOut)).toFixed(3)) : undefined);
+
   const auto = chooseAutoMix({
     ...options.evidence,
     instrumentalRoom,
     heavyBass: options.evidence?.heavyBass ||
       (outCues.outroBassEnergy !== undefined && inCues.introBassEnergy !== undefined &&
        Math.min(outCues.outroBassEnergy, inCues.introBassEnergy) >= 0.58),
-    openingVocal: options.evidence?.openingVocal || (incoming.firstLyricMs !== undefined && incoming.firstLyricMs <= 2000),
+    openingVocal: options.evidence?.openingVocal || (first !== undefined && first <= 2000),
+    vocalEndMs: options.evidence?.vocalEndMs ?? last,
+    firstLyricMs: options.evidence?.firstLyricMs ?? first,
+    energyRatio,
+    outgoingTailRoomMs: options.evidence?.outgoingTailRoomMs ?? outgoingTailRoomMs,
+    hasGenreCues,
+    hasEnergyCues,
+    hasLyricCues,
     family: policy.family,
     crossGenre: crossGenreJump,
     matched, measured,
-    halfTime: Math.max(outgoingBpm, incomingBpm) / Math.min(outgoingBpm, incomingBpm) > 1.8,
+    halfTime: match.isHalfDouble,
     harmony: harmonicScore,
     energyOut,
     energyIn,
-    levelDeltaDb: options.evidence?.levelDeltaDb ?? levelDeltaDb,
+    levelDeltaDb: resolvedLevelDelta,
     energyChange: hasEnergyPair ? energyIn - energyOut : undefined,
     tags: [outgoing, incoming].flatMap(t => [t.title, t.vibeTag, t.flowAnalysis?.genre, t.flowAnalysis?.mood]).join(' '),
   });
@@ -852,10 +1081,12 @@ export function computeSmartDjTransition(
   const effectivePreset = resolveEffectiveDjPreset(
     requestedPreset, bpmDeltaPct, harmonicScore, Math.abs(energyOut - energyIn), tempoLocked
   );
+  const phraseBars: 8 | 16 = policy.family === 'rap_hiphop' ? 8 : 16;
   const effectiveBars: 2 | 4 | 8 = requestedBars !== 'auto' ? requestedBars :
     instrumentalRoom && policy.family === 'rap_hiphop' && requestedPreset === 'auto' ? 4 :
     strategy === 'filter_echo_wash' && !measured && requestedPreset === 'auto' ? 8 :
     strategy === 'continuity' && requestedPreset === 'auto' ? 4 :
+    strategy === 'half_double_time' && requestedPreset === 'auto' ? (outgoingBpm >= 120 ? 4 : 2) :
     policy.family === 'rap_hiphop' && strategy !== 'rhythm_lock' ? 2 :
     requestedPreset === 'auto' ? (definition.defaultOverlapBars >= 6 ? 8 : definition.defaultOverlapBars >= 4 ? 4 : 2) :
     resolveEffectiveBars(requestedBars, bpmDeltaPct, harmonicScore);
@@ -868,22 +1099,32 @@ export function computeSmartDjTransition(
     : freeTiming && strategy === 'filter_echo_wash' ? 14_000
     : Math.round(barMs * effectiveBars);
   // Keep the overlap within the strategy and short-track limits.
-  const durOutMs = Math.max(0, outgoing.durationMs || 180_000);
   const maxSafeFade =
     durOutMs > 30_000
       ? Math.min(DEFAULT_FLOW_PRESET.maxCrossfadeMs, requestedPreset === 'auto' ? definition.maxDurationMs : Infinity)
       : Math.max(1200, Math.min(4000, Math.round(durOutMs * 0.35)));
   const minSafeFade = durOutMs > 30_000 ? 1800 : Math.min(1200, maxSafeFade);
-  const barsThatFit = Math.floor((maxSafeFade + 0.5) / barMs);
-  const phraseCap = barsThatFit > 0 && !freeTiming ? Math.round(barsThatFit * barMs) : maxSafeFade;
+  const rawBarsThatFit = Math.floor((maxSafeFade + 0.5) / barMs);
+  const snappedBars = quantizePhraseBarCount(rawBarsThatFit);
+  const phraseCap = snappedBars > 0 && !freeTiming ? Math.round(snappedBars * barMs) : maxSafeFade;
   const autoMix = requestedPreset === 'auto';
-  const durInMs = Math.max(0, incoming.durationMs || 180_000);
-  const first = incoming.firstLyricMs;
-  const last = outgoing.lastLyricMs;
-  const vocalLimit = autoMix ? Math.min(
-    first === undefined ? Infinity : first <= 2000 ? Math.min(barMs, 2500) : first / rateIncoming,
-    !last ? Infinity : Math.max(2200, (durOutMs - last) / 0.72)
-  ) : Infinity;
+
+  // Decouple incoming opening-vocal clamping from multi-bar buildup strategies:
+  // tight vocal_relay / percussive_handoff / energy_reset still shorten cleanly,
+  // while buildup/FX strategies retain a 4-8 bar setup and hold incoming silent until the drop.
+  const isTightVocalOrCut =
+    strategy === 'vocal_relay' || strategy === 'percussive_handoff' || strategy === 'energy_reset';
+  const inVocalLimit = !autoMix
+    ? Infinity
+    : isTightVocalOrCut
+      ? first === undefined
+        ? Infinity
+        : first <= 2000
+          ? Math.min(barMs, 2500)
+          : first / rateIncoming
+      : Infinity;
+  const outVocalLimit = autoMix && last ? Math.max(2200, (durOutMs - last) / 0.72) : Infinity;
+  const vocalLimit = Math.min(inVocalLimit, outVocalLimit);
   const durationMs = Math.round(Math.max(minSafeFade, Math.min(
     phraseCap, targetFadeMs, vocalLimit, durInMs * 0.4 / rateIncoming
   )));
@@ -915,7 +1156,47 @@ export function computeSmartDjTransition(
   if (smartSkip && durInMs >= 45_000 && (incoming.introOffsetMs ?? 0) > 1500) {
     cueInMs = Math.max(cueInMs, Math.min(INTRO_WINDOW_MS, durInMs * 0.3, incoming.introOffsetMs!));
   }
+  // Snap un-pinned instrumental intro skips cleanly onto 4-bar half-phrase boundaries when BPM is measured.
+  if (
+    smartSkip &&
+    measured &&
+    first === undefined &&
+    (incoming.introOffsetMs ?? 0) <= 1500 &&
+    !inCues.introEdge?.phrasesMs?.length &&
+    cueInMs >= inBarMs * 3
+  ) {
+    const phraseUnitMs = inBarMs * 4;
+    const snappedIn = Math.round(cueInMs / phraseUnitMs) * phraseUnitMs;
+    const maxAllowedIn = Math.min(INTRO_WINDOW_MS, Math.round(durInMs * 0.35), Math.max(0, durInMs - durationMs * rateIncoming - 4000));
+    if (
+      snappedIn >= (cueInMs >= 10_000 ? 9_600 : 0) &&
+      snappedIn <= maxAllowedIn &&
+      Math.abs(snappedIn - cueInMs) <= inBarMs * 1.5
+    ) {
+      cueInMs = snappedIn;
+    }
+  }
   cueOutMs = Math.max(minOut, cueOutMs);
+
+  // Snap un-pinned multi-bar outro trims onto genre-aware phrase grids before fine beat-phase locking.
+  if (
+    smartSkip &&
+    measured &&
+    last === undefined &&
+    !outCues.outroEdge?.phrasesMs?.length &&
+    outCues.outroBeatFromEndMs !== undefined &&
+    maxCueOut - cueOutMs >= barMs * 4
+  ) {
+    const tailBeat = durOutMs - outCues.outroBeatFromEndMs;
+    const halfPhraseBars = phraseBars / 2;
+    const phraseStepMs = barMs * halfPhraseBars;
+    const offsetFromTail = tailBeat - cueOutMs;
+    const k = Math.max(1, Math.round(offsetFromTail / phraseStepMs));
+    const snappedOut = Math.round(tailBeat - k * phraseStepMs);
+    if (snappedOut >= minOut && snappedOut <= maxCueOut && Math.abs(snappedOut - cueOutMs) <= barMs * 2) {
+      cueOutMs = snappedOut;
+    }
+  }
 
   // Match beat phase by moving the overlap, leaving opening vocals and offsets intact.
   let beatOffsetMs: number | undefined;
@@ -935,6 +1216,61 @@ export function computeSmartDjTransition(
     }
     beatOffsetMs = phase(tailBeat - cueOutMs);
   }
+
+  const beats = durationMs / beatMs;
+  const impactRatio = getStrategyImpactRatio(strategy, beats);
+  const impactMs = Math.round(durationMs * impactRatio);
+  const preDropIntroRoomMs = first !== undefined ? Math.max(0, (first - cueInMs) / rateIncoming) : Infinity;
+  const needsDecoupledHold =
+    !isTightVocalOrCut && first !== undefined && preDropIntroRoomMs < durationMs * 0.72;
+  const incomingHoldMs = needsDecoupledHold
+    ? Math.max(
+        0,
+        Math.min(
+          durationMs - Math.max(600, Math.round(minSafeFade * 0.5)),
+          Math.round(impactMs - Math.min(preDropIntroRoomMs * 0.65, barMs * 0.25))
+        )
+      )
+    : 0;
+  const incomingIntroLoopMs =
+    needsDecoupledHold && first !== undefined && first >= inBarMs && cueInMs === 0
+      ? Math.min(Math.round(inBarMs * 2), Math.floor(first / inBarMs) * Math.round(inBarMs))
+      : 0;
+  const setupDurationMs = isTightVocalOrCut ? Math.round(durationMs * 0.5) : impactMs;
+  const vocalProtected = Boolean(
+    first !== undefined && (isTightVocalOrCut || needsDecoupledHold || cueInMs <= Math.max(0, first - 1500))
+  ) || Boolean(last !== undefined && cueOutMs >= last - durationMs * 0.35);
+  const twoBarMs = barMs * 2;
+  const barRemainder = twoBarMs > 0 ? durationMs % twoBarMs : 0;
+  const barAligned = measured && (barRemainder <= 35 || twoBarMs - barRemainder <= 35);
+  const phraseAligned = Boolean(
+    barAligned &&
+      (outCues.outroBeatFromEndMs !== undefined ||
+        Boolean(outCues.outroEdge?.phrasesMs?.length) ||
+        Boolean(inCues.introEdge?.phrasesMs?.length) ||
+        snappedBars >= 2)
+  );
+  const choreography = resolveDjChoreographyDescriptor({
+    strategy,
+    volumeOnly: Boolean(options.evidence?.volumeOnly),
+    tempoLocked,
+    isHalfDouble: match.isHalfDouble,
+    tempoRatioMode: match.tempoRatioMode,
+    bpmDeltaPct,
+    crossGenreJump,
+    energyOut,
+    energyIn,
+    energyRatio,
+    levelDeltaDb: resolvedLevelDelta,
+    vocalOverlap: options.evidence?.vocalOverlap,
+    vocalProtected,
+    incomingHoldMs,
+    setupDurationMs,
+    barMs,
+    firstLyricMs: first,
+    lastLyricMs: last,
+  });
+
   const inWave =
     inCues.source === 'decoded'
       ? { mid: inCues.midWave, bass: inCues.bassWave }
@@ -972,6 +1308,14 @@ export function computeSmartDjTransition(
     levelDeltaDb,
     beatOffsetMs,
     genreFamily: policy.family,
+    phraseBars,
+    phraseAligned,
+    setupDurationMs,
+    incomingHoldMs,
+    incomingIntroLoopMs,
+    tempoRatioMode: match.tempoRatioMode,
+    vocalProtected,
+    ...choreography,
     outgoingWave: { mid: outCues.outroEdge?.level ?? outCues.midWave, bass: outCues.outroEdge?.bass ?? outCues.bassWave },
     incomingWave: inWave,
   };
