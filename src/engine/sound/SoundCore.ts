@@ -16,6 +16,16 @@ import type {
 } from '../types/sound';
 import { createFlowLimiterWorkletNode } from '../flow/dsp/FlowLimiterWorklet';
 import {
+  applyDjFxFallbackGain,
+  createFlowDjFxWorkletNode,
+  createFlowDjFxWorkletNodeSync,
+  isFlowDjFxWorkletSupported,
+  preloadFlowDjFxWorklet,
+  resetDjFxWorkletParams,
+  setDjFxWorkletParams,
+  type DjFxFallbackScheduleState,
+} from '../flow/dsp/FlowDjFxWorklet';
+import {
   ISO_EQ_FREQUENCIES,
   ISO_PEAKING_Q,
   MIN_BAND_GAIN_DB,
@@ -37,6 +47,130 @@ const mediaElementSourceCache = new WeakMap<
   { ctx: AudioContext; source: MediaElementAudioSourceNode }
 >();
 
+export interface DeckDspFrame {
+  readonly gain?: number;
+  readonly bassGainDb?: number;
+  readonly midGainDb?: number;
+  readonly highGainDb?: number;
+  readonly highpassHz?: number;
+  readonly highpassQ?: number;
+  readonly lowpassHz?: number;
+  readonly lowpassQ?: number;
+  readonly echoSend?: number;
+  readonly echoDelaySec?: number;
+  readonly echoFeedback?: number;
+  readonly echoReturnGain?: number;
+  readonly pan?: number;
+  readonly reverbSend?: number;         // 0..0.95 stereo ConvolverNode send
+  readonly reverbReturnGain?: number;   // 0..1.2 wet reverb return
+  readonly echoFilterHz?: number;       // 250..12000 sweepable echo feedback LPF
+  readonly freezeEcho?: boolean;        // high-feedback wash hold + echo tail
+  readonly vocalIsolate?: number;       // 0..1 stem-style acapella focus (HPF ~320Hz + LPF ~4.5kHz + +3dB @ 1.8kHz)
+  readonly midCarve?: number;           // 0..1 reciprocal -6dB @ 1.6kHz mid pocket for incoming/outgoing vocal clash prevention
+  readonly stutterSubdivision?: number; // beat subdivision: 4, 2, 1, 0.5, 0.25, 0.125 (0 = off)
+  readonly stutterWet?: number;         // 0..1 wet AudioWorklet beat-repeat / slip-loop mix
+  readonly stutterBeatSec?: number;     // beat period in seconds (e.g. 60/bpm)
+  readonly tranceGateDepth?: number;    // 0..1 16th-note trance-gate rhythmic slice
+  readonly drive?: number;              // 0..1 filter resonance / tension push (allows resonant HPF/LPF Q up to 4.0 cleanly)
+  readonly paramRampSec?: number;       // 0.004..0.05 AudioParam smoothing override
+}
+
+function createClubReverbImpulseBuffer(
+  ctx: AudioContext,
+  durationSec = 1.8
+): AudioBuffer | null {
+  if (typeof ctx.createBuffer !== 'function') return null;
+  const sampleRate =
+    Number.isFinite(ctx.sampleRate) && ctx.sampleRate > 0 ? ctx.sampleRate : 44_100;
+  const length = Math.max(1024, Math.round(sampleRate * durationSec));
+  const buffer = ctx.createBuffer(2, length, sampleRate);
+  const left = buffer.getChannelData(0);
+  const right = buffer.getChannelData(1);
+
+  let seedL = 0x9e3779b9;
+  let seedR = 0x85ebca6b;
+  const nextRandL = () => {
+    seedL ^= seedL << 13;
+    seedL ^= seedL >>> 17;
+    seedL ^= seedL << 5;
+    return ((seedL >>> 0) / 0xffffffff) * 2 - 1;
+  };
+  const nextRandR = () => {
+    seedR ^= seedR << 13;
+    seedR ^= seedR >>> 17;
+    seedR ^= seedR << 5;
+    return ((seedR >>> 0) / 0xffffffff) * 2 - 1;
+  };
+
+  const preDelaySamples = Math.round(sampleRate * 0.012);
+  const attackSamples = Math.max(1, Math.round(sampleRate * 0.018));
+  const tailFadeStart = Math.floor(length * 0.9);
+  const tailFadeSpan = Math.max(1, length - tailFadeStart);
+
+  let lpL = 0;
+  let lpR = 0;
+  let peak = 0;
+
+  for (let i = 0; i < length; i++) {
+    if (i < preDelaySamples) {
+      left[i] = 0;
+      right[i] = 0;
+      continue;
+    }
+    const activeIdx = i - preDelaySamples;
+    const tNorm = activeIdx / Math.max(1, length - preDelaySamples);
+    const attack = activeIdx < attackSamples ? activeIdx / attackSamples : 1;
+    const decay = Math.exp(-5.8 * tNorm);
+    const tailFade =
+      i >= tailFadeStart
+        ? 0.5 * (1 + Math.cos(Math.PI * ((i - tailFadeStart) / tailFadeSpan)))
+        : 1;
+    const env = attack * decay * tailFade;
+
+    // Progressive high-frequency air damping so long club tails sound warm instead of metallic
+    const dampAlpha = 0.62 - 0.46 * tNorm;
+    lpL += dampAlpha * (nextRandL() - lpL);
+    lpR += dampAlpha * (nextRandR() - lpR);
+
+    const sL = lpL * env;
+    const sR = lpR * env;
+    left[i] = sL;
+    right[i] = sR;
+    const absMax = Math.max(Math.abs(sL), Math.abs(sR));
+    if (absMax > peak) peak = absMax;
+  }
+
+  // Subtle asymmetric stereo early reflections in the 14..61ms club room zone
+  const earlyTapsL: readonly [number, number][] = [
+    [0.014, 0.36],
+    [0.023, -0.28],
+    [0.037, 0.22],
+    [0.053, -0.16],
+  ];
+  const earlyTapsR: readonly [number, number][] = [
+    [0.017, -0.34],
+    [0.029, 0.27],
+    [0.043, -0.21],
+    [0.061, 0.15],
+  ];
+  for (const [sec, amp] of earlyTapsL) {
+    const idx = Math.round(sec * sampleRate);
+    if (idx < length) left[idx] += amp;
+  }
+  for (const [sec, amp] of earlyTapsR) {
+    const idx = Math.round(sec * sampleRate);
+    if (idx < length) right[idx] += amp;
+  }
+
+  const normScale = peak > 1e-4 ? 0.28 / Math.max(peak, 0.45) : 0.28;
+  for (let i = 0; i < length; i++) {
+    left[i] *= normScale;
+    right[i] *= normScale;
+  }
+
+  return buffer;
+}
+
 export class SoundCore implements ISoundCore {
   private static readonly SILENT_FRAME_THRESHOLD = 30;
 
@@ -57,6 +191,14 @@ export class SoundCore implements ISoundCore {
   private deckLowpassB: BiquadFilterNode | null = null;
   private deckPanA: StereoPannerNode | null = null;
   private deckPanB: StereoPannerNode | null = null;
+  private deckFxGateA: GainNode | null = null;
+  private deckFxGateB: GainNode | null = null;
+  private deckFxWorkletA: AudioWorkletNode | null = null;
+  private deckFxWorkletB: AudioWorkletNode | null = null;
+  private deckFxWorkletPendingA = false;
+  private deckFxWorkletPendingB = false;
+  private deckFxFallbackStateA: DjFxFallbackScheduleState = { untilSec: 0, signature: 'off' };
+  private deckFxFallbackStateB: DjFxFallbackScheduleState = { untilSec: 0, signature: 'off' };
   private deckEchoSendA: GainNode | null = null;
   private deckEchoSendB: GainNode | null = null;
   private echoHpFilter: BiquadFilterNode | null = null;
@@ -64,6 +206,16 @@ export class SoundCore implements ISoundCore {
   private echoLpFilter: BiquadFilterNode | null = null;
   private echoFeedbackGain: GainNode | null = null;
   private echoReturn: GainNode | null = null;
+  private echoPingPongDelay: DelayNode | null = null;
+  private echoPingPongPan: StereoPannerNode | null = null;
+  private echoPingPongSplitter: ChannelSplitterNode | null = null;
+  private echoPingPongMerger: ChannelMergerNode | null = null;
+  private echoPingPongReturn: GainNode | null = null;
+  private deckReverbSendA: GainNode | null = null;
+  private deckReverbSendB: GainNode | null = null;
+  private reverbHpFilter: BiquadFilterNode | null = null;
+  private reverbConvolver: ConvolverNode | null = null;
+  private reverbReturn: GainNode | null = null;
   private preampGainNode: GainNode | null = null;
   private eqFilters: BiquadFilterNode[] = [];
   private analyserNode: AnalyserNode | null = null;
@@ -144,25 +296,13 @@ export class SoundCore implements ISoundCore {
     this.setAudioParamSmooth(this.deckGainB?.gain, safeB, 0.008);
   }
 
-  public setDeckDjState(
-    slot: 'A' | 'B',
-    state: {
-      gain: number;
-      bassGainDb?: number;
-      midGainDb?: number;
-      highGainDb?: number;
-      highpassHz?: number;
-      highpassQ?: number;
-      lowpassHz?: number;
-      lowpassQ?: number;
-      echoSend?: number;
-      echoDelaySec?: number;
-      echoFeedback?: number;
-      echoReturnGain?: number;
-      pan?: number;
-    }
-  ): void {
-    const safeGain = Number.isFinite(state.gain) ? Math.max(0, Math.min(1, state.gain)) : 1;
+  public setDeckDjState(slot: 'A' | 'B', state: DeckDspFrame): void {
+    const rampSec =
+      typeof state.paramRampSec === 'number' && Number.isFinite(state.paramRampSec)
+        ? Math.max(0.003, Math.min(0.05, state.paramRampSec))
+        : 0.02;
+
+    const safeGain = Number.isFinite(state.gain) ? Math.max(0, Math.min(1, state.gain!)) : 1;
     const safeBass =
       typeof state.bassGainDb === 'number' && Number.isFinite(state.bassGainDb)
         ? Math.max(-24, Math.min(6, state.bassGainDb))
@@ -175,35 +315,85 @@ export class SoundCore implements ISoundCore {
       typeof state.highGainDb === 'number' && Number.isFinite(state.highGainDb)
         ? Math.max(-18, Math.min(6, state.highGainDb))
         : 0;
-    const safeHpf =
+    const safeVocalIsolate =
+      typeof state.vocalIsolate === 'number' && Number.isFinite(state.vocalIsolate)
+        ? Math.max(0, Math.min(1, state.vocalIsolate))
+        : 0;
+    const safeMidCarve =
+      typeof state.midCarve === 'number' && Number.isFinite(state.midCarve)
+        ? Math.max(0, Math.min(1, state.midCarve))
+        : 0;
+    const safeDrive =
+      typeof state.drive === 'number' && Number.isFinite(state.drive)
+        ? Math.max(0, Math.min(1, state.drive))
+        : 0;
+
+    const baseHpf =
       typeof state.highpassHz === 'number' && Number.isFinite(state.highpassHz)
         ? Math.max(20, Math.min(4800, state.highpassHz))
         : 20;
-    const safeHpfQ =
-      typeof state.highpassQ === 'number' && Number.isFinite(state.highpassQ)
-        ? Math.max(0.5, Math.min(2.2, state.highpassQ))
-        : 0.707;
-    const safeLpf =
+    const baseLpf =
       typeof state.lowpassHz === 'number' && Number.isFinite(state.lowpassHz)
         ? Math.max(250, Math.min(22_000, state.lowpassHz))
         : 22_000;
-    const safeLpfQ =
-      typeof state.lowpassQ === 'number' && Number.isFinite(state.lowpassQ)
-        ? Math.max(0.5, Math.min(2.0, state.lowpassQ))
+
+    const vocalHpf = 20 + (320 - 20) * safeVocalIsolate;
+    const safeHpf = Math.max(baseHpf, vocalHpf);
+    const vocalLpf = 22_000 * Math.pow(4500 / 22_000, safeVocalIsolate);
+    const safeLpf = Math.min(baseLpf, vocalLpf);
+
+    const maxHpfQ = safeDrive > 0 ? 4.0 : 2.2;
+    const maxLpfQ = safeDrive > 0 ? 4.0 : 2.0;
+    const rawHpfQ =
+      typeof state.highpassQ === 'number' && Number.isFinite(state.highpassQ)
+        ? state.highpassQ
         : 0.707;
+    const rawLpfQ =
+      typeof state.lowpassQ === 'number' && Number.isFinite(state.lowpassQ)
+        ? state.lowpassQ
+        : 0.707;
+    const driveHpfBoost = safeDrive > 0 && safeHpf > 35 ? 0.707 + safeDrive * 2.8 : 0.707;
+    const driveLpfBoost = safeDrive > 0 && safeLpf < 18_000 ? 0.707 + safeDrive * 2.6 : 0.707;
+    const safeHpfQ = Math.max(0.5, Math.min(maxHpfQ, Math.max(rawHpfQ, driveHpfBoost)));
+    const safeLpfQ = Math.max(0.5, Math.min(maxLpfQ, Math.max(rawLpfQ, driveLpfBoost)));
+
+    const effectiveMidDb = Math.max(
+      -18,
+      Math.min(8, safeMid + 3.0 * safeVocalIsolate - 6.0 * safeMidCarve)
+    );
+    let effectiveMidFreq = 1650;
+    let effectiveMidQ = 0.85;
+    if (safeVocalIsolate > 0.001 || safeMidCarve > 0.001) {
+      const weight = safeVocalIsolate + safeMidCarve;
+      effectiveMidFreq = Math.round((1800 * safeVocalIsolate + 1600 * safeMidCarve) / weight);
+      effectiveMidQ = 0.85 + 0.25 * safeVocalIsolate + 0.1 * safeMidCarve;
+    }
+
     const safeEchoSend =
       typeof state.echoSend === 'number' && Number.isFinite(state.echoSend)
-        ? Math.max(0, Math.min(0.65, state.echoSend))
+        ? Math.max(0, Math.min(0.85, state.echoSend))
         : 0;
     const safeEchoDelay =
       typeof state.echoDelaySec === 'number' && Number.isFinite(state.echoDelaySec)
         ? Math.max(0.08, Math.min(1.4, state.echoDelaySec))
         : 0.375;
-    // Clamp feedback strictly <= 0.50 so delayed tails always converge smoothly without feedback runaway
-    const safeEchoFeedback =
-      typeof state.echoFeedback === 'number' && Number.isFinite(state.echoFeedback)
+    const freezeActive = state.freezeEcho === true;
+    // Clamp feedback <= 0.50 during normal echo so tails converge cleanly; freezeEcho allows up to 0.91 hold
+    const safeEchoFeedback = freezeActive
+      ? typeof state.echoFeedback === 'number' && Number.isFinite(state.echoFeedback)
+        ? Math.max(0, Math.min(0.91, Math.max(state.echoFeedback, 0.86)))
+        : 0.88
+      : typeof state.echoFeedback === 'number' && Number.isFinite(state.echoFeedback)
         ? Math.max(0, Math.min(0.50, state.echoFeedback))
         : 0.40;
+    const safeEchoFilterHz =
+      typeof state.echoFilterHz === 'number' && Number.isFinite(state.echoFilterHz)
+        ? Math.max(250, Math.min(12_000, state.echoFilterHz))
+        : 1850;
+    const safeReverbSend =
+      typeof state.reverbSend === 'number' && Number.isFinite(state.reverbSend)
+        ? Math.max(0, Math.min(0.95, state.reverbSend))
+        : 0;
     const safePan =
       !this.isMono && typeof state.pan === 'number' && Number.isFinite(state.pan)
         ? Math.max(-0.25, Math.min(0.25, state.pan))
@@ -218,30 +408,87 @@ export class SoundCore implements ISoundCore {
     const lowpassNode = slot === 'A' ? this.deckLowpassA : this.deckLowpassB;
     const panNode = slot === 'A' ? this.deckPanA : this.deckPanB;
     const echoSendNode = slot === 'A' ? this.deckEchoSendA : this.deckEchoSendB;
+    const reverbSendNode = slot === 'A' ? this.deckReverbSendA : this.deckReverbSendB;
+    const fxGateNode = slot === 'A' ? this.deckFxGateA : this.deckFxGateB;
+    const fxWorkletNode = slot === 'A' ? this.deckFxWorkletA : this.deckFxWorkletB;
+    const fallbackState = slot === 'A' ? this.deckFxFallbackStateA : this.deckFxFallbackStateB;
 
-    this.setAudioParamSmooth(gainNode?.gain, safeGain);
-    this.setAudioParamSmooth(bassNode?.gain, safeBass);
-    this.setAudioParamSmooth(midNode?.gain, safeMid);
-    this.setAudioParamSmooth(highNode?.gain, safeHigh);
-    this.setAudioParamSmooth(filterNode?.frequency, safeHpf);
-    this.setAudioParamSmooth(filterNode?.Q, safeHpfQ);
-    this.setAudioParamSmooth(lowpassNode?.frequency, safeLpf);
-    this.setAudioParamSmooth(lowpassNode?.Q, safeLpfQ);
-    this.setAudioParamSmooth(panNode?.pan, safePan);
-    this.setAudioParamSmooth(echoSendNode?.gain, safeEchoSend);
-    if (typeof state.echoDelaySec === 'number' && Number.isFinite(state.echoDelaySec) &&
-        (safeEchoSend > 0.001 || (this.echoReturn?.gain.value ?? 0) < 0.02)) {
-      this.setAudioParamSmooth(this.echoDelayNode?.delayTime, safeEchoDelay);
+    this.setAudioParamSmooth(gainNode?.gain, safeGain, rampSec);
+    this.setAudioParamSmooth(bassNode?.gain, safeBass, rampSec);
+    this.setAudioParamSmooth(midNode?.gain, effectiveMidDb, rampSec);
+    this.setAudioParamSmooth(midNode?.frequency, effectiveMidFreq, rampSec);
+    this.setAudioParamSmooth(midNode?.Q, effectiveMidQ, rampSec);
+    this.setAudioParamSmooth(highNode?.gain, safeHigh, rampSec);
+    this.setAudioParamSmooth(filterNode?.frequency, safeHpf, rampSec);
+    this.setAudioParamSmooth(filterNode?.Q, safeHpfQ, rampSec);
+    this.setAudioParamSmooth(lowpassNode?.frequency, safeLpf, rampSec);
+    this.setAudioParamSmooth(lowpassNode?.Q, safeLpfQ, rampSec);
+    this.setAudioParamSmooth(panNode?.pan, safePan, rampSec);
+    this.setAudioParamSmooth(echoSendNode?.gain, safeEchoSend, rampSec);
+    this.setAudioParamSmooth(reverbSendNode?.gain, safeReverbSend, rampSec);
+    this.setAudioParamSmooth(this.echoPingPongPan?.pan, this.isMono ? 0 : 0.55, rampSec);
+
+    if (safeEchoSend > 0.001 || typeof state.echoFilterHz === 'number') {
+      this.setAudioParamSmooth(this.echoLpFilter?.frequency, safeEchoFilterHz, rampSec);
     }
-    if (safeEchoSend > 0.001) {
+
+    const delayRampSec = Math.max(0.012, rampSec);
+    if (
+      typeof state.echoDelaySec === 'number' &&
+      Number.isFinite(state.echoDelaySec) &&
+      (safeEchoSend > 0.001 || (this.echoReturn?.gain.value ?? 0) < 0.02)
+    ) {
+      this.setAudioParamSmooth(this.echoDelayNode?.delayTime, safeEchoDelay, delayRampSec);
+      this.setAudioParamSmooth(
+        this.echoPingPongDelay?.delayTime,
+        Math.max(0.04, Math.min(1.4, safeEchoDelay * 0.5)),
+        delayRampSec
+      );
+    }
+    if (safeEchoSend > 0.001 || freezeActive) {
       const targetReturn =
         typeof state.echoReturnGain === 'number' && Number.isFinite(state.echoReturnGain)
           ? Math.max(0, Math.min(1, state.echoReturnGain))
           : 1;
-      this.setAudioParamSmooth(this.echoReturn?.gain, targetReturn);
-      this.setAudioParamSmooth(this.echoFeedbackGain?.gain, safeEchoFeedback);
-    } else if (typeof state.echoReturnGain === 'number' && Number.isFinite(state.echoReturnGain)) {
-      this.setAudioParamSmooth(this.echoReturn?.gain, Math.max(0, Math.min(1, state.echoReturnGain)));
+      this.setAudioParamSmooth(this.echoReturn?.gain, targetReturn, rampSec);
+      this.setAudioParamSmooth(this.echoPingPongReturn?.gain, targetReturn * 0.55, rampSec);
+      this.setAudioParamSmooth(this.echoFeedbackGain?.gain, safeEchoFeedback, rampSec);
+    } else {
+      if (typeof state.echoReturnGain === 'number' && Number.isFinite(state.echoReturnGain)) {
+        const clampedReturn = Math.max(0, Math.min(1, state.echoReturnGain));
+        this.setAudioParamSmooth(this.echoReturn?.gain, clampedReturn, rampSec);
+        this.setAudioParamSmooth(this.echoPingPongReturn?.gain, clampedReturn * 0.55, rampSec);
+      }
+      if (state.freezeEcho === false) {
+        this.setAudioParamSmooth(this.echoFeedbackGain?.gain, safeEchoFeedback, rampSec);
+      }
+    }
+
+    if (safeReverbSend > 0.001) {
+      const targetReverbReturn =
+        typeof state.reverbReturnGain === 'number' && Number.isFinite(state.reverbReturnGain)
+          ? Math.max(0, Math.min(1.2, state.reverbReturnGain))
+          : 1;
+      this.setAudioParamSmooth(this.reverbReturn?.gain, targetReverbReturn, rampSec);
+    } else if (typeof state.reverbReturnGain === 'number' && Number.isFinite(state.reverbReturnGain)) {
+      this.setAudioParamSmooth(
+        this.reverbReturn?.gain,
+        Math.max(0, Math.min(1.2, state.reverbReturnGain)),
+        rampSec
+      );
+    }
+
+    const fxParams = {
+      stutterSubdivision: state.stutterSubdivision,
+      stutterWet: state.stutterWet,
+      stutterBeatSec: state.stutterBeatSec,
+      tranceGateDepth: state.tranceGateDepth,
+    };
+    if (fxWorkletNode) {
+      setDjFxWorkletParams(fxWorkletNode, this.audioCtx, { ...fxParams, rampSec });
+      applyDjFxFallbackGain(fxGateNode?.gain, this.audioCtx, {}, fallbackState, rampSec);
+    } else {
+      applyDjFxFallbackGain(fxGateNode?.gain, this.audioCtx, fxParams, fallbackState, rampSec);
     }
   }
 
@@ -280,20 +527,30 @@ export class SoundCore implements ISoundCore {
     lpf.frequency.value = 22_000;
     lpf.Q.value = 0.707;
 
+    const fxGate = typeof ctx.createGain === 'function' ? ctx.createGain() : null;
+    if (fxGate) fxGate.gain.value = 1;
+
     const pan = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
     if (pan) pan.pan.value = 0;
 
-    gainNode.disconnect(preamp);
+    try {
+      gainNode.disconnect(preamp);
+    } catch {}
     gainNode.connect(bass);
     bass.connect(mid);
     mid.connect(high);
     high.connect(hpf);
     hpf.connect(lpf);
+
+    const postFilterTap: AudioNode = fxGate ?? lpf;
+    if (fxGate) {
+      lpf.connect(fxGate);
+    }
     if (pan) {
-      lpf.connect(pan);
+      postFilterTap.connect(pan);
       pan.connect(preamp);
     } else {
-      lpf.connect(preamp);
+      postFilterTap.connect(preamp);
     }
 
     if (slot === 'A') {
@@ -302,6 +559,7 @@ export class SoundCore implements ISoundCore {
       this.deckHighA = high;
       this.deckFilterA = hpf;
       this.deckLowpassA = lpf;
+      this.deckFxGateA = fxGate;
       this.deckPanA = pan;
     } else {
       this.deckBassB = bass;
@@ -309,7 +567,63 @@ export class SoundCore implements ISoundCore {
       this.deckHighB = high;
       this.deckFilterB = hpf;
       this.deckLowpassB = lpf;
+      this.deckFxGateB = fxGate;
       this.deckPanB = pan;
+    }
+
+    // Splice audio-thread Beat-Repeat + 16th-note Trance-Gate AudioWorklet between lpf -> fxGate when supported
+    if (fxGate && isFlowDjFxWorkletSupported(ctx)) {
+      const syncWorklet = createFlowDjFxWorkletNodeSync(ctx);
+      if (syncWorklet) {
+        try {
+          lpf.disconnect(fxGate);
+          lpf.connect(syncWorklet);
+          syncWorklet.connect(fxGate);
+          if (slot === 'A') this.deckFxWorkletA = syncWorklet;
+          else this.deckFxWorkletB = syncWorklet;
+        } catch {
+          try {
+            syncWorklet.disconnect();
+            lpf.connect(fxGate);
+          } catch {}
+        }
+      } else {
+        const isPending = slot === 'A' ? this.deckFxWorkletPendingA : this.deckFxWorkletPendingB;
+        if (!isPending) {
+          if (slot === 'A') this.deckFxWorkletPendingA = true;
+          else this.deckFxWorkletPendingB = true;
+
+          void createFlowDjFxWorkletNode(ctx).then((worklet) => {
+            if (slot === 'A') this.deckFxWorkletPendingA = false;
+            else this.deckFxWorkletPendingB = false;
+
+            const currentBass = slot === 'A' ? this.deckBassA : this.deckBassB;
+            if (!worklet || !this.isInitialized || this.audioCtx !== ctx || currentBass !== bass) {
+              if (worklet) {
+                try { worklet.disconnect(); } catch {}
+              }
+              return;
+            }
+            try {
+              lpf.disconnect(fxGate);
+              lpf.connect(worklet);
+              worklet.connect(fxGate);
+              if (slot === 'A') {
+                this.deckFxWorkletA = worklet;
+                applyDjFxFallbackGain(fxGate.gain, ctx, {}, this.deckFxFallbackStateA, 0.01);
+              } else {
+                this.deckFxWorkletB = worklet;
+                applyDjFxFallbackGain(fxGate.gain, ctx, {}, this.deckFxFallbackStateB, 0.01);
+              }
+            } catch {
+              try {
+                worklet.disconnect();
+                lpf.connect(fxGate);
+              } catch {}
+            }
+          });
+        }
+      }
     }
 
     if (typeof ctx.createDelay === 'function') {
@@ -344,27 +658,127 @@ export class SoundCore implements ISoundCore {
         this.echoDelayNode = delay;
         this.echoLpFilter = echoLp;
         this.echoFeedbackGain = fb;
+
+        // Stereo ping-pong cross-tap (guarded behind full stereo channel routing so unit mocks remain intact)
+        if (
+          typeof ctx.createChannelSplitter === 'function' &&
+          typeof ctx.createChannelMerger === 'function' &&
+          typeof ctx.createStereoPanner === 'function'
+        ) {
+          try {
+            const ppDelay = ctx.createDelay(1.5);
+            ppDelay.delayTime.value = 0.1875;
+            const ppSplitter = ctx.createChannelSplitter(2);
+            const ppMerger = ctx.createChannelMerger(2);
+            const ppPan = ctx.createStereoPanner();
+            ppPan.pan.value = this.isMono ? 0 : 0.55;
+            const ppReturn = ctx.createGain();
+            ppReturn.gain.value = 0;
+
+            echoLp.connect(ppDelay);
+            ppDelay.connect(ppSplitter);
+            ppSplitter.connect(ppMerger, 0, 1);
+            ppSplitter.connect(ppMerger, 1, 0);
+            ppMerger.connect(ppPan);
+            ppPan.connect(ppReturn);
+            ppReturn.connect(preamp);
+
+            this.echoPingPongDelay = ppDelay;
+            this.echoPingPongSplitter = ppSplitter;
+            this.echoPingPongMerger = ppMerger;
+            this.echoPingPongPan = ppPan;
+            this.echoPingPongReturn = ppReturn;
+          } catch {
+            // Safely omit ping-pong tap if partial Web Audio implementation throws
+          }
+        }
       }
 
       const send = ctx.createGain();
       send.gain.value = 0;
-      lpf.connect(send);
+      postFilterTap.connect(send);
       send.connect(this.echoHpFilter ?? this.echoDelayNode);
       if (slot === 'A') this.deckEchoSendA = send;
       else this.deckEchoSendB = send;
     }
+
+    if (typeof ctx.createConvolver === 'function' && typeof ctx.createBuffer === 'function') {
+      if (!this.reverbConvolver) {
+        try {
+          const reverbHp = ctx.createBiquadFilter();
+          reverbHp.type = 'highpass';
+          reverbHp.frequency.value = 240;
+          reverbHp.Q.value = 0.707;
+
+          const convolver = ctx.createConvolver();
+          convolver.normalize = true;
+          const ir = createClubReverbImpulseBuffer(ctx, 1.8);
+          if (ir) {
+            convolver.buffer = ir;
+          }
+
+          const revWet = ctx.createGain();
+          revWet.gain.value = 0;
+
+          reverbHp.connect(convolver);
+          convolver.connect(revWet);
+          revWet.connect(preamp);
+
+          this.reverbHpFilter = reverbHp;
+          this.reverbConvolver = convolver;
+          this.reverbReturn = revWet;
+        } catch {
+          // Safely skip reverb bus if partial Web Audio mock throws
+        }
+      }
+
+      if (this.reverbHpFilter && this.reverbConvolver) {
+        const revSend = ctx.createGain();
+        revSend.gain.value = 0;
+        postFilterTap.connect(revSend);
+        revSend.connect(this.reverbHpFilter);
+        if (slot === 'A') this.deckReverbSendA = revSend;
+        else this.deckReverbSendB = revSend;
+      }
+    }
   }
 
   public resetDeckDjFilters(options?: { preservePlaybackRate?: boolean }): void {
-    // Stopping the send alone leaves up to one delay buffer audible after a call or pause.
+    const now = this.audioCtx?.currentTime ?? 0;
+    // Stopping the send alone leaves up to one delay/reverb buffer audible after a call or pause.
     if (this.echoReturn) {
-      this.echoReturn.gain.cancelScheduledValues?.(this.audioCtx?.currentTime ?? 0);
+      this.echoReturn.gain.cancelScheduledValues?.(now);
       this.setAudioParamSmooth(this.echoReturn.gain, 0, 0.008);
     }
+    if (this.echoPingPongReturn) {
+      this.echoPingPongReturn.gain.cancelScheduledValues?.(now);
+      this.setAudioParamSmooth(this.echoPingPongReturn.gain, 0, 0.008);
+    }
+    if (this.reverbReturn) {
+      this.reverbReturn.gain.cancelScheduledValues?.(now);
+      this.setAudioParamSmooth(this.reverbReturn.gain, 0, 0.008);
+    }
+    if (this.deckFxGateA) {
+      this.deckFxGateA.gain.cancelScheduledValues?.(now);
+      this.setAudioParamSmooth(this.deckFxGateA.gain, 1, 0.008);
+    }
+    if (this.deckFxGateB) {
+      this.deckFxGateB.gain.cancelScheduledValues?.(now);
+      this.setAudioParamSmooth(this.deckFxGateB.gain, 1, 0.008);
+    }
+    this.deckFxFallbackStateA = { untilSec: 0, signature: 'off' };
+    this.deckFxFallbackStateB = { untilSec: 0, signature: 'off' };
+    resetDjFxWorkletParams(this.deckFxWorkletA, this.audioCtx);
+    resetDjFxWorkletParams(this.deckFxWorkletB, this.audioCtx);
+
     this.setAudioParamSmooth(this.deckBassA?.gain, 0);
     this.setAudioParamSmooth(this.deckBassB?.gain, 0);
     this.setAudioParamSmooth(this.deckMidA?.gain, 0);
     this.setAudioParamSmooth(this.deckMidB?.gain, 0);
+    this.setAudioParamSmooth(this.deckMidA?.frequency, 1650);
+    this.setAudioParamSmooth(this.deckMidB?.frequency, 1650);
+    this.setAudioParamSmooth(this.deckMidA?.Q, 0.85);
+    this.setAudioParamSmooth(this.deckMidB?.Q, 0.85);
     this.setAudioParamSmooth(this.deckHighA?.gain, 0);
     this.setAudioParamSmooth(this.deckHighB?.gain, 0);
     this.setAudioParamSmooth(this.deckFilterA?.frequency, 20);
@@ -379,7 +793,11 @@ export class SoundCore implements ISoundCore {
     this.setAudioParamSmooth(this.deckPanB?.pan, 0);
     this.setAudioParamSmooth(this.deckEchoSendA?.gain, 0);
     this.setAudioParamSmooth(this.deckEchoSendB?.gain, 0);
+    this.setAudioParamSmooth(this.deckReverbSendA?.gain, 0);
+    this.setAudioParamSmooth(this.deckReverbSendB?.gain, 0);
     this.setAudioParamSmooth(this.echoFeedbackGain?.gain, 0);
+    this.setAudioParamSmooth(this.echoLpFilter?.frequency, 1850);
+    this.setAudioParamSmooth(this.echoPingPongPan?.pan, this.isMono ? 0 : 0.55);
     if (!options?.preservePlaybackRate) {
       if (this.dspAudio) this.dspAudio.playbackRate = 1;
       if (this.deck2Audio) this.deck2Audio.playbackRate = 1;
@@ -390,11 +808,17 @@ export class SoundCore implements ISoundCore {
     hasLimiter: boolean;
     workletActive: boolean;
     deckFiltersInitialized: boolean;
+    hasReverbBus: boolean;
+    hasPingPongEcho: boolean;
+    djFxWorkletActive: boolean;
   } {
     return {
       hasLimiter: Boolean(this.masterLimiterNode || this.workletLimiterNode),
       workletActive: Boolean(this.workletLimiterNode),
       deckFiltersInitialized: Boolean(this.deckBassA || this.deckBassB),
+      hasReverbBus: Boolean(this.reverbConvolver),
+      hasPingPongEcho: Boolean(this.echoPingPongDelay),
+      djFxWorkletActive: Boolean(this.deckFxWorkletA || this.deckFxWorkletB),
     };
   }
 
@@ -631,6 +1055,11 @@ export class SoundCore implements ISoundCore {
         this.workletLimiterNode = null;
       }
     });
+
+    // Opportunistically pre-register DJ FX AudioWorklet module (creates zero nodes until ensureDeckDjFilters runs)
+    if (isFlowDjFxWorkletSupported(ctx)) {
+      void preloadFlowDjFxWorklet(ctx);
+    }
 
     // If reusing a cached AudioContext suspended by a prior dispose() (e.g. StrictMode remount),
     // trigger non-blocking resume so live analysis recovers without stalling pre-gesture init.
@@ -1029,6 +1458,9 @@ export class SoundCore implements ISoundCore {
     if (this.isMono) {
       this.setAudioParamSmooth(this.deckPanA?.pan, 0);
       this.setAudioParamSmooth(this.deckPanB?.pan, 0);
+      this.setAudioParamSmooth(this.echoPingPongPan?.pan, 0);
+    } else {
+      this.setAudioParamSmooth(this.echoPingPongPan?.pan, 0.55);
     }
   }
 
@@ -1106,6 +1538,10 @@ export class SoundCore implements ISoundCore {
       this.deckFilterB,
       this.deckLowpassA,
       this.deckLowpassB,
+      this.deckFxGateA,
+      this.deckFxGateB,
+      this.deckFxWorkletA,
+      this.deckFxWorkletB,
       this.deckPanA,
       this.deckPanB,
       this.deckEchoSendA,
@@ -1115,12 +1551,25 @@ export class SoundCore implements ISoundCore {
       this.echoLpFilter,
       this.echoFeedbackGain,
       this.echoReturn,
+      this.echoPingPongDelay,
+      this.echoPingPongSplitter,
+      this.echoPingPongMerger,
+      this.echoPingPongPan,
+      this.echoPingPongReturn,
+      this.deckReverbSendA,
+      this.deckReverbSendB,
+      this.reverbHpFilter,
+      this.reverbConvolver,
+      this.reverbReturn,
       this.deckGainA,
       this.deckGainB,
     ]) {
       if (node) {
         try { node.disconnect(); } catch {}
       }
+    }
+    if (this.reverbConvolver) {
+      try { this.reverbConvolver.buffer = null; } catch {}
     }
     this.deckBassA = null;
     this.deckBassB = null;
@@ -1132,6 +1581,14 @@ export class SoundCore implements ISoundCore {
     this.deckFilterB = null;
     this.deckLowpassA = null;
     this.deckLowpassB = null;
+    this.deckFxGateA = null;
+    this.deckFxGateB = null;
+    this.deckFxWorkletA = null;
+    this.deckFxWorkletB = null;
+    this.deckFxWorkletPendingA = false;
+    this.deckFxWorkletPendingB = false;
+    this.deckFxFallbackStateA = { untilSec: 0, signature: 'off' };
+    this.deckFxFallbackStateB = { untilSec: 0, signature: 'off' };
     this.deckPanA = null;
     this.deckPanB = null;
     this.deckEchoSendA = null;
@@ -1141,6 +1598,16 @@ export class SoundCore implements ISoundCore {
     this.echoLpFilter = null;
     this.echoFeedbackGain = null;
     this.echoReturn = null;
+    this.echoPingPongDelay = null;
+    this.echoPingPongSplitter = null;
+    this.echoPingPongMerger = null;
+    this.echoPingPongPan = null;
+    this.echoPingPongReturn = null;
+    this.deckReverbSendA = null;
+    this.deckReverbSendB = null;
+    this.reverbHpFilter = null;
+    this.reverbConvolver = null;
+    this.reverbReturn = null;
     this.deckGainA = null;
     this.deckGainB = null;
 
