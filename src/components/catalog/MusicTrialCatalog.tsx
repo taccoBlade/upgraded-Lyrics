@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowRight, BookmarkPlus, Check, Heart, Play } from 'lucide-
 import { getMusicPage, type MusicPage } from '@/lib/youtubeMusic';
 import {
   curatedHomeConfig, curatedSections, findCuratedSection, getCuratedPlaylistPage,
-  getCuratedPlaylistTracks, seasonalHolidaySection, type MusicRegion,
+  getCuratedPlaylistTracks, seasonalHolidaySection, extendShelfPlaylist, PLAYLIST_MINIMUM, type MusicRegion,
 } from '@/lib/curatedCatalog';
 import { useLibraryStore } from '@/stores/useLibraryStore';
 import { triggerHaptic } from '@/lib/haptics';
@@ -20,6 +20,23 @@ const mergeTracks = (...groups: GatekeepTrack[][]) =>
 const mergeAlbums = (...groups: readonly MonochromeRelease[][]) =>
   [...new Map(groups.flat().map(album => [album.id, album])).values()];
 
+async function loadPlaylist(browse: string, signal: AbortSignal) {
+  const result = await getMusicPage({ browse }, signal);
+  if (!browse.startsWith('VL')) return result;
+  const seen = new Set<string>();
+  while (result.continuation && result.tracks.length < PLAYLIST_MINIMUM && seen.size < 5 &&
+    !seen.has(result.continuation) && !signal.aborted) {
+    const continuation = result.continuation;
+    seen.add(continuation);
+    const next = await getMusicPage({ browse, continuation }, signal).catch(() => null);
+    if (!next) break;
+    result.tracks = mergeTracks(result.tracks, next.tracks);
+    result.continuation = next.continuation;
+  }
+  const tracks = extendShelfPlaylist(browse, result.tracks);
+  return { ...result, tracks, relatedCount: tracks.length - result.tracks.length };
+}
+
 export function MusicTrialCatalog({
   query,
   onPlay,
@@ -32,7 +49,7 @@ export function MusicTrialCatalog({
   const [region, setRegion] = useState<MusicRegion>('English');
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [collection, setCollection] = useState<MonochromeRelease | null>(null);
-  const [page, setPage] = useState<MusicPage | null>(null);
+  const [page, setPage] = useState<(MusicPage & { relatedCount?: number }) | null>(null);
   const [trending, setTrending] = useState<GatekeepTrack[] | null>(null);
   const [error, setError] = useState('');
   const [loadingMore, setLoadingMore] = useState(false);
@@ -82,7 +99,7 @@ export function MusicTrialCatalog({
     const timer = window.setTimeout(async () => {
       try {
         if (collection) {
-          const result = await getMusicPage({ browse: collection.id }, controller.signal);
+          const result = await loadPlaylist(collection.id, controller.signal);
           if (!controller.signal.aborted) setPage(result);
         } else if (searching) {
           const [songs, playlists] = await Promise.all([
@@ -95,7 +112,7 @@ export function MusicTrialCatalog({
           });
         } else if (category) {
           const curatedTracks = category.curatedId ? getCuratedPlaylistTracks(category.curatedId) : [];
-          const result = await getMusicPage({ browse: category.tracksBrowseId }, controller.signal);
+          const result = await loadPlaylist(category.tracksBrowseId, controller.signal);
           if (!controller.signal.aborted) setPage({
             albums: [...category.playlists],
             tracks: mergeTracks(curatedTracks, result.tracks),
@@ -246,7 +263,10 @@ export function MusicTrialCatalog({
         <div>
           {(collection || category) && <button type="button" className={styles.back} onClick={() => collection ? setCollection(null) : setCategoryId(null)}><ArrowLeft size={16} /> Back</button>}
           <h2>{collection?.title || category?.title || 'Search results'}</h2>
-          {collection?.artist && <p>{collection.artist === 'YouTube Music' ? 'Playlist' : collection.artist}</p>}
+          {collection?.artist && <p>{collection.artist === 'YouTube Music' ? 'Playlist' : collection.artist}
+            {collection.id.startsWith('VL') && !!page?.tracks.length && ` · ${page.tracks.length} songs`}
+            {!!page?.relatedCount && ` · includes ${page.relatedCount} related picks`}
+          </p>}
           {collection && !!page?.tracks.length && <div className={styles.collectionActions}>
             <button type="button" className={styles.primaryAction} onClick={() => playTracks(page.tracks)}>
               <Play size={15} fill="currentColor" /> Play playlist
@@ -276,7 +296,10 @@ export function MusicTrialCatalog({
           </button>}
         </div>
         <div className={styles.tracks}>{page.tracks.map((track, index) =>
-          <TrackRow key={track.id} track={track} index={index} onPlay={onPlay} />)}</div></section>}
+          <TrackRow key={track.id} track={track} index={index}
+            onPlay={(collection?.releaseType === 'PLAYLIST' || (!collection && category)) && onPlayAll
+              ? (_, start) => playTracks([...page.tracks.slice(start), ...page.tracks.slice(0, start)])
+              : onPlay} />)}</div></section>}
       {page && !page.tracks.length && !page.albums.length && <p className={styles.status}>No music found. Try a song or artist.</p>}
       {page?.continuation && <button type="button" className={styles.more} onClick={more} disabled={loadingMore}>
         {loadingMore ? 'Loading…' : 'Show more'}</button>}

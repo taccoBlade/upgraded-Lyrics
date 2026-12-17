@@ -271,8 +271,11 @@ export function evaluateStrategyDspFrame(
       inHpf = logLerp(185, 20, open);
       inBass = -14 * (1 - open);
       inHigh = -4 * (1 - wash);
+      // A quiet first repeat sets up the stronger throw just before the swap.
+      // Duck the wet return as the new recording comes forward.
+      const pickup = beats >= 12 ? 0.3 * ease(1 - Math.abs(beat + 2.35) / 0.55) : 0;
       outEchoSend = timed
-        ? 0.52 * ease(1 - Math.abs(beat + 0.85) / 0.9) * ease(blend * 4) * (1 - ease((t - 0.88) / 0.12))
+        ? (pickup + 0.52 * ease(1 - Math.abs(beat + 0.85) / 0.9)) * ease(blend * 4) * (1 - ease((t - 0.88) / 0.12))
         : 0.48 * Math.sin(Math.PI * t);
       outEchoFeedback = 0.48;
       echoReturnGain = (1 - ease((t - 0.84) / 0.16)) * lerp(1, 0.72, ease((blend - 0.45) / 0.25));
@@ -511,6 +514,22 @@ export function evaluateStrategyDspFrame(
       inPan = -(isAtmos ? 0.10 : 0.06) * stereoDrift;
       break;
     }
+  }
+
+  // On long groove blends, narrow the two records from opposite sides for
+  // one bar. Release the new kick in the center as the old bass leaves.
+  if (beats >= 12 && (strategy === 'rhythm_lock' || strategy === 'bass_exchange' || strategy === 'half_double_time')) {
+    const build = ease(1 + beat / 4);
+    const release = ease((beat + 0.55) / 1.1);
+    const tension = build * (1 - release);
+    inLpf = logLerp(3200, 22_000, 0.35 * build + 0.65 * release);
+    outLpf = logLerp(22_000, 4200, 0.45 * build + 0.55 * release);
+    outHpfQ += 0.55 * tension;
+    inLpfQ += 0.5 * tension;
+    outPan = 0.14 * tension;
+    inPan = -0.14 * tension;
+    outMid -= 3 * release;
+    inMid -= 3 * (1 - release);
   }
 
   // Two-beat performance fill reserved for explicit punch/drop handoffs so groove mixes stay silky smooth.

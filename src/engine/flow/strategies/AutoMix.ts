@@ -39,6 +39,13 @@ export function chooseAutoMix(pair: Pair) {
     return pick('vocal_relay', 'Make room for the next voice before the bass changes hands.');
   }
   if (matched && pair.halfTime) return pick('half_double_time', 'The two grooves line up every other beat.');
+  // Catalog streams often have no tempo grid. Sweep the bands at native speed
+  // instead of gambling on the timing of a short beat cut.
+  if (!pair.measured && family !== 'slow_rnb_ballad' &&
+      (pair.instrumentalRoom || family === 'rap_hiphop' || family === 'electronic_dance' ||
+       /\b(gym|party|dance|dhh|hiphop|punjabi|bollywood|afrobeats|workout|pop|rock|trending)\b/i.test(tags))) {
+    return pick('filter_echo_wash', 'Carry the groove through a filtered echo and open the new bass at native speed.');
+  }
   if (pair.instrumentalRoom && family === 'rap_hiphop') {
     return matched && harmony >= 0.55
       ? pick('rhythm_lock', 'Blend the backing beats between verses and clear the mix for the first line.')

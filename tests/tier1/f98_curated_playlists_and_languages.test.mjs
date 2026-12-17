@@ -8,6 +8,8 @@ import {
   findCuratedSection,
   getCuratedPlaylistPage,
   getCuratedPlaylistTracks,
+  extendShelfPlaylist,
+  seasonalHolidaySection,
 } from '@/lib/curatedCatalog';
 
 const SPAM_PATTERN = /\b(mashup|megamix|nonstop|mixtape|karaoke|fanmade|fan-made|hour loop|1 hour|slowed|workout music playlist|exercise music playlist)\b/i;
@@ -237,7 +239,7 @@ suite('Tier 1 - F98: Playlist Parsing, Blended Curations & Language Separation',
     expect(indieArtists.some(a => /Prateek Kuhad|Anuv Jain|The Local Train/i.test(a))).toBe(true);
   });
 
-  test('All curated playlists resolve cleanly with >=15 tracks, official/high-res art, blended shelves, and zero Reddit branding', () => {
+  test('All curated playlists resolve cleanly with >=50 tracks, official/high-res art, blended shelves, and zero Reddit branding', () => {
     const allPlaylistCards = [
       ...curatedHomeConfig.English.playlists.flatMap(s => s.items),
       ...curatedHomeConfig.Hindi.playlists.flatMap(s => s.items),
@@ -266,7 +268,7 @@ suite('Tier 1 - F98: Playlist Parsing, Blended Curations & Language Separation',
         redditCovers.add(card.artwork);
         const page = getCuratedPlaylistPage(card.id);
         expect(page).toBeTruthy();
-        expect(page.tracks.length).toBeGreaterThanOrEqual(15);
+        expect(page.tracks.length).toBeGreaterThanOrEqual(50);
         const countMatch = card.artist.match(/(\d+)\s+songs/);
         expect(countMatch ? Number(countMatch[1]) : -1).toBe(page.tracks.length);
         const trackIds = new Set();
@@ -290,6 +292,21 @@ suite('Tier 1 - F98: Playlist Parsing, Blended Curations & Language Separation',
     expect(seenRedditIds.size).toBeGreaterThanOrEqual(35);
     expect(getCuratedPlaylistPage('reddit:does-not-exist')).toBe(null);
     expect(getCuratedPlaylistPage('VLRDCLAK5uy_anything')).toBe(null);
+  });
+
+  test('Every featured provider shelf can extend a short playlist while preserving the original entries', () => {
+    const shelves = [...curatedSections.English, ...curatedSections.Hindi, seasonalHolidaySection];
+    const cards = [...shelves.flatMap(s => s.playlists),
+      ...Object.values(curatedHomeConfig).flatMap(region => region.playlists.flatMap(s => s.items))];
+    const sample = getCuratedPlaylistTracks('reddit:hi-punjabi').slice(0, 10);
+    for (const id of new Set(cards.map(p => p.id).filter(id => id.startsWith('VL')))) {
+      const full = extendShelfPlaylist(id, sample);
+      expect(new Set(full.map(t => t.id)).size).toBeGreaterThanOrEqual(50);
+      expect(full.slice(0, sample.length)).toEqual(sample);
+      expect(extendShelfPlaylist(id, [])).toEqual([]);
+    }
+    expect(extendShelfPlaylist('personal', sample)).toBe(sample);
+    expect(sample.length).toBe(10);
   });
 
   test('Region switching preserves shared sections and clears region-exclusive sections safely', () => {

@@ -854,6 +854,7 @@ export function computeSmartDjTransition(
   );
   const effectiveBars: 2 | 4 | 8 = requestedBars !== 'auto' ? requestedBars :
     instrumentalRoom && policy.family === 'rap_hiphop' && requestedPreset === 'auto' ? 4 :
+    strategy === 'filter_echo_wash' && !measured && requestedPreset === 'auto' ? 8 :
     strategy === 'continuity' && requestedPreset === 'auto' ? 4 :
     policy.family === 'rap_hiphop' && strategy !== 'rhythm_lock' ? 2 :
     requestedPreset === 'auto' ? (definition.defaultOverlapBars >= 6 ? 8 : definition.defaultOverlapBars >= 4 ? 4 : 2) :
@@ -862,7 +863,10 @@ export function computeSmartDjTransition(
   // The outgoing deck runs at 1x throughout the overlap and owns the clock.
   const beatMs = 60_000 / outgoingBpm;
   const barMs = beatMs * 4;
-  const targetFadeMs = Math.round(barMs * effectiveBars);
+  const freeTiming = !measured && requestedPreset === 'auto' && requestedBars === 'auto';
+  const targetFadeMs = freeTiming && strategy === 'continuity' ? DEFAULT_FLOW_PRESET.defaultCrossfadeMs
+    : freeTiming && strategy === 'filter_echo_wash' ? 14_000
+    : Math.round(barMs * effectiveBars);
   // Keep the overlap within the strategy and short-track limits.
   const durOutMs = Math.max(0, outgoing.durationMs || 180_000);
   const maxSafeFade =
@@ -871,7 +875,7 @@ export function computeSmartDjTransition(
       : Math.max(1200, Math.min(4000, Math.round(durOutMs * 0.35)));
   const minSafeFade = durOutMs > 30_000 ? 1800 : Math.min(1200, maxSafeFade);
   const barsThatFit = Math.floor((maxSafeFade + 0.5) / barMs);
-  const phraseCap = barsThatFit > 0 ? Math.round(barsThatFit * barMs) : maxSafeFade;
+  const phraseCap = barsThatFit > 0 && !freeTiming ? Math.round(barsThatFit * barMs) : maxSafeFade;
   const autoMix = requestedPreset === 'auto';
   const durInMs = Math.max(0, incoming.durationMs || 180_000);
   const first = incoming.firstLyricMs;

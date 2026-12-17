@@ -18,6 +18,23 @@ const rap = track('verse', 'rap', 96, 0.7);
 const dance = track('club', 'house', 120, 0.8, '8A');
 
 suite('Tier 1 (F112): Automatic track-pair mixing', () => {
+  test('Playlist grooves get a full native-speed sweep without a grid and a centered bass release with a grid', () => {
+    const a = { ...track('a'), vibeTag: 'party' }, b = { ...track('b'), vibeTag: 'party' };
+    const mix = createLiveMixPlanner();
+    const sweep = mix(a, b, 180000, context);
+    expect(sweep.strategy).toBe('filter_echo_wash');
+    expect(sweep.durationMs).toBe(14000);
+    expect(sweep.rateIncoming).toBe(1);
+    const plain = mix(a, b, 180000, context, true);
+    expect(plain.strategy).toBe('continuity');
+    expect(plain.durationMs).toBe(10000);
+    const transition = (id, beat) => evaluateStrategyDspFrame(id, 0.5 + beat / 16, { durationMs: 8000, outgoingBpm: 120 });
+    expect(transition('filter_echo_wash', -2.35).outgoing.echoSend).toBeGreaterThan(0.25);
+    expect(transition('rhythm_lock', -1).incoming.pan).toBeLessThan(-0.05);
+    expect(transition('rhythm_lock', 1).incoming.pan).toBeCloseTo(0, 0.001);
+    expect(transition('rhythm_lock', 1).incoming.lowpassHz).toBe(22000);
+    expect(transition('rhythm_lock', -1).incoming.lowpassHz).toBeLessThan(9500);
+  });
   test('Searches the whole final 40s and opening 30s, including full-volume instrumentals', () => {
     const steady = Array(48).fill(0.7);
     const edge = { level: steady, bass: steady, durationMs: 40000, phrasesMs: [2000, 10000, 18000] };
