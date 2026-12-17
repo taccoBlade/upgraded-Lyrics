@@ -5,7 +5,7 @@ import type { PreextractedAudioTimeline } from '../../moments/types';
 import type { LyricLine } from '../../../lib/lrclib';
 import { DEFAULT_FLOW_PRESET } from '../config/defaults';
 import { extractTrackContextProfile, type TrackContextProfile } from '../context/ContextRanker';
-import { musicalKeyToCamelot } from '../djMixEngine';
+import { musicalKeyToCamelot, type DjAudioCueData } from '../djMixEngine';
 
 export const ANALYSIS_EXTRACTOR_VERSION = '2.0.0-mir.1';
 
@@ -45,6 +45,8 @@ export interface StructuralSegment {
 }
 
 export interface TrackAnalysisProfile {
+  /** Compact edge measurements from the same recording. Never cache PCM. */
+  readonly mixCues?: DjAudioCueData;
   readonly trackId: string;
   readonly sourceVersion: string;
   readonly durationMs: number;

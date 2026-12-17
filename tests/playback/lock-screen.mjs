@@ -117,6 +117,42 @@ try {
     console.error(await read(), errors);
     throw error;
   }
+
+  for (const [genre, strategy] of [
+    ['acoustic', 'velvet_blend'],
+    ['reggae', 'dub_bridge'],
+    ['house', 'breakdown_lift'],
+    ['disco', 'sidechain_pulse'],
+    ['drill', 'stutter_drop'],
+    ['synthpop', 'filter_echo_wash'],
+  ]) {
+    await page.goto('http://localhost:34777/?genre=' + genre);
+    await page.addScriptTag({ content: bundle.outputFiles[0].text });
+    await advancing(first);
+    await send('seek', endMs - 6000);
+    try {
+      // Check the Web Audio signal and both live gains, not just the store's play flag.
+      await page.waitForFunction(() => {
+        const s = window.snapshot();
+        return s.mix === 'EXECUTING' && s.activeStreams === 2 && s.progress > 0.3 &&
+          s.frame?.outgoingGain > 0.05 && s.frame?.incomingGain > 0.05 && window.signalPeak() > 0.001;
+      });
+      const during = await read();
+      assert.equal(during.strategy, strategy);
+      assert.ok(during.frame.impactProgress > 0 && during.frame.impactProgress < 1);
+      await advancing(second);
+      const after = await read();
+      assert.equal(after.transition, 'flow_mix');
+      assert.equal(after.activeStreams, 1);
+      assert.equal(after.mix, 'IDLE');
+      await page.waitForFunction(() => window.signalPeak() > 0.001);
+      assert.deepEqual(errors, []);
+      console.log('PASS ' + strategy + ' automatic selection, live audio and single-stream handoff');
+    } catch (error) {
+      console.error(await read(), errors);
+      throw error;
+    }
+  }
 } finally {
   await browser.close();
 }

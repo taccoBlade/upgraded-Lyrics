@@ -3,6 +3,12 @@ import { DEFAULT_FLOW_PRESET } from '../config/defaults';
 export type DeckId = 'deckA' | 'deckB';
 
 export type FlowStrategyId =
+  | 'velvet_blend'
+  | 'dub_bridge'
+  | 'breakdown_lift'
+  | 'filter_echo_wash'
+  | 'stutter_drop'
+  | 'sidechain_pulse'
   | 'continuity'
   | 'dissolve'
   | 'rhythm_lock'

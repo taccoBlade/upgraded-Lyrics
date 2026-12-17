@@ -28,7 +28,7 @@ export interface GenreMixPolicy {
 const GENRE_MIX_POLICIES: Readonly<Record<GenreMixFamily, GenreMixPolicy>> = Object.freeze({
   rap_hiphop: {
     family: 'rap_hiphop',
-    preferredStrategies: ['drop_handover', 'echo_out', 'percussive_handoff', 'bass_exchange', 'energy_reset'],
+    preferredStrategies: ['drop_handover', 'echo_out', 'stutter_drop', 'percussive_handoff', 'bass_exchange', 'energy_reset'],
     preferredOverlapBars: 2,
     echoOutAffinity: 0.88,
     preserveHookIntroWindowMs: 8_500,
@@ -36,7 +36,7 @@ const GENRE_MIX_POLICIES: Readonly<Record<GenreMixFamily, GenreMixPolicy>> = Obj
   },
   slow_rnb_ballad: {
     family: 'slow_rnb_ballad',
-    preferredStrategies: ['vocal_relay', 'echo_out', 'atmospheric_passage', 'dissolve', 'harmonic_bridge'],
+    preferredStrategies: ['vocal_relay', 'echo_out', 'atmospheric_passage', 'dissolve', 'velvet_blend', 'filter_echo_wash', 'harmonic_bridge'],
     preferredOverlapBars: 4,
     echoOutAffinity: 0.68,
     preserveHookIntroWindowMs: 10_000,
@@ -44,7 +44,7 @@ const GENRE_MIX_POLICIES: Readonly<Record<GenreMixFamily, GenreMixPolicy>> = Obj
   },
   electronic_dance: {
     family: 'electronic_dance',
-    preferredStrategies: ['bass_exchange', 'harmonic_bridge', 'rhythm_lock', 'half_double_time', 'dissolve'],
+    preferredStrategies: ['bass_exchange', 'harmonic_bridge', 'breakdown_lift', 'sidechain_pulse', 'stutter_drop', 'rhythm_lock', 'half_double_time', 'dissolve'],
     preferredOverlapBars: 8,
     echoOutAffinity: 0.22,
     preserveHookIntroWindowMs: 4_000,
@@ -52,7 +52,7 @@ const GENRE_MIX_POLICIES: Readonly<Record<GenreMixFamily, GenreMixPolicy>> = Obj
   },
   pop_melodic: {
     family: 'pop_melodic',
-    preferredStrategies: ['rhythm_lock', 'bass_exchange', 'drop_handover', 'echo_out', 'vocal_relay'],
+    preferredStrategies: ['rhythm_lock', 'bass_exchange', 'sidechain_pulse', 'drop_handover', 'breakdown_lift', 'dub_bridge', 'echo_out', 'filter_echo_wash', 'vocal_relay'],
     preferredOverlapBars: 4,
     echoOutAffinity: 0.48,
     preserveHookIntroWindowMs: 8_000,
@@ -68,27 +68,40 @@ export function classifyGenreMixFamily(
   track: Pick<GatekeepTrack, 'title' | 'artist' | 'vibeTag' | 'flowAnalysis'>,
   profile?: GenreClassifierProfileHint | null
 ): GenreMixFamily {
-  const hay = [
+  const explicitHay = [
     track.title,
     track.vibeTag,
     track.flowAnalysis?.genre,
     track.flowAnalysis?.subgenre,
     track.flowAnalysis?.mood,
-    profile?.context?.subgenres?.join(' '),
   ]
     .filter(Boolean)
     .join(' ')
     .toLowerCase();
 
-  if (/\b(hip\s*-?hop|rap|trap|drill|boom\s*bap|grime|desi\s*hip\s*hop|cypher)\b/.test(hay)) {
-    return 'rap_hiphop';
-  }
-  if (/\b(edm|house|techno|trance|club|electronic|synthwave|dubstep|dnb|drum\s*and\s*bass|electro)\b/.test(hay)) {
-    return 'electronic_dance';
-  }
-  if (/\b(ballad|acoustic|lofi|ambient|ghazal|sufi|indie|soul|r&b|rnb|slow|chill|melanchol)\b/.test(hay)) {
-    return 'slow_rnb_ballad';
-  }
+  const matchFamilyTag = (text: string): GenreMixFamily | null => {
+    if (!text) return null;
+    if (/\b(hip\s*-?hop|rap|trap|drill|boom\s*bap|grime|desi\s*hip\s*hop|cypher)\b/.test(text)) {
+      return 'rap_hiphop';
+    }
+    if (/\b(edm|house|techno|trance|club|electronic|synthwave|dubstep|dnb|drum\s*and\s*bass|electro)\b/.test(text)) {
+      return 'electronic_dance';
+    }
+    if (/\b(ballad|acoustic|lofi|ambient|ghazal|sufi|indie|soul|r&b|rnb|slow|chill|melanchol)\b/.test(text)) {
+      return 'slow_rnb_ballad';
+    }
+    if (/\b(pop|disco|nu-disco|synthpop|dance[\s-]?pop|reggae|dub|dancehall|dubwise|funk|rock|afrobeat|bollywood|punjabi|eurodance)\b/.test(text)) {
+      return 'pop_melodic';
+    }
+    return null;
+  };
+
+  // Explicit track metadata must never be overridden by stale cached context tags.
+  const explicitFamily = matchFamilyTag(explicitHay);
+  if (explicitFamily) return explicitFamily;
+  const hasExplicitGenre = Boolean(track.flowAnalysis?.genre?.trim() || track.flowAnalysis?.subgenre?.trim());
+  const cachedFamily = !hasExplicitGenre ? matchFamilyTag(profile?.context?.subgenres?.join(' ').toLowerCase() ?? '') : null;
+  if (cachedFamily) return cachedFamily;
 
   const bpm = profile?.globalBpm?.value ?? track.flowAnalysis?.bpm ?? null;
   const energy = profile?.energy?.value ?? track.flowAnalysis?.energy ?? 0.55;

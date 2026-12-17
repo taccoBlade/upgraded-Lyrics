@@ -54,7 +54,8 @@ async function analyzeTaskSequentially(item: SchedulerTaskItem, signal: AbortSig
   extractTrackContextProfile(item.track);
 
   if (streamUrl && (item.track.stream?.requiresCORS !== false || streamUrl.startsWith('/'))) {
-    await probeTrackAudioCues(
+    let profile: ReturnType<typeof buildTrackAnalysisProfile> | undefined;
+    const cues = await probeTrackAudioCues(
       {
         id: item.track.id,
         title: item.track.title,
@@ -65,20 +66,19 @@ async function analyzeTaskSequentially(item: SchedulerTaskItem, signal: AbortSig
       signal,
       (samples, sampleRate, _duration, beatGrid) => {
         if (signal.aborted) return;
-        const profile = buildTrackAnalysisProfile({
+        profile = buildTrackAnalysisProfile({
           track: item.track,
           sourceVersion: item.sourceVersion,
           beatGrid,
           samples,
           sampleRate,
         });
-        void cache.set(profile).then(() => {
-          if (!signal.aborted) {
-            profileAnalyzedUpdater?.(item.track.id);
-          }
-        });
       }
     );
+    if (profile && !signal.aborted) {
+      await cache.set(cues ? { ...profile, mixCues: cues } : profile);
+      if (!signal.aborted) profileAnalyzedUpdater?.(item.track.id);
+    }
   }
   return !signal.aborted;
 }

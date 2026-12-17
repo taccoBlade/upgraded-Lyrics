@@ -122,8 +122,11 @@ export interface FlowVisualFrameSnapshot {
   readonly variantIndex: number;
   readonly variantId: string;
   readonly depart: number;
+  /** Artwork and scenery follow the musical handoff. Progress remains on the media clock. */
   readonly blend: number;
   readonly arrive: number;
+  /** Musical emphasis for the active theme's own lighting and motion. */
+  readonly accent: number;
   readonly progress: number;
   readonly outgoingGain: number;
   readonly incomingGain: number;

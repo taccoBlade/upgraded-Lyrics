@@ -28,14 +28,16 @@ export function FlowWorldStageOverlay({ mode }: FlowWorldStageOverlayProps) {
       const sweep = sweepRef.current;
       if (!root) return;
 
-      if (!frame.isActive || prefersReducedMotion) {
-        root.style.opacity = '0';
+      if (prefersReducedMotion || (frame.phase !== 'blending' && frame.phase !== 'departing')) {
+        if (root.style.opacity !== '0') root.style.opacity = '0';
         return;
       }
 
-      const d = frame.depart;
-      const b = frame.phase === 'arriving' ? 1 - frame.arrive : frame.blend;
-      const peakBell = Math.sin(Math.max(0, Math.min(1, b)) * Math.PI);
+      // Follow the actual handoff once. Reversing the sweep during arrival
+      // would create a second visual impact over the incoming song.
+      const b = frame.blend;
+      const d = frame.depart * (1 - b);
+      const peakBell = frame.accent * Math.min(1, frame.intensityScalar);
       const variant = frame.variantIndex;
 
       if (envStyle === 'hairline-stillness') {
@@ -111,6 +113,7 @@ export function FlowWorldStageOverlay({ mode }: FlowWorldStageOverlayProps) {
 
       {envStyle === 'starfield-convergence' && (
         <div
+          ref={sweepRef}
           className="absolute inset-0"
           style={{
             background:
@@ -121,6 +124,7 @@ export function FlowWorldStageOverlay({ mode }: FlowWorldStageOverlayProps) {
 
       {envStyle === 'midnight-pulse' && (
         <div
+          ref={sweepRef}
           className="absolute inset-0"
           style={{
             background:

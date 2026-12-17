@@ -23,6 +23,8 @@ const root = process.cwd();
 const studioRouteSrc = fs.readFileSync(path.join(root, 'src/app/api/account/studio/route.ts'), 'utf8');
 const dockSrc = fs.readFileSync(path.join(root, 'src/components/player/PersistentPlaybackDock.tsx'), 'utf8');
 const audioCtrlSrc = fs.readFileSync(path.join(root, 'src/components/player/AudioController.tsx'), 'utf8');
+const ytPlayerSrc = fs.readFileSync(path.join(root, 'src/components/player/YouTubeMusicPlayer.tsx'), 'utf8');
+const liveMixSrc = fs.readFileSync(path.join(root, 'src/engine/flow/liveMix.ts'), 'utf8');
 const controlBarSrc = fs.readFileSync(path.join(root, 'src/components/navigation/ControlBar.tsx'), 'utf8');
 const welcomeSrc = fs.readFileSync(path.join(root, 'src/components/player/SpotifyWelcome.tsx'), 'utf8');
 const upNextSrc = fs.readFileSync(path.join(root, 'src/components/player/UpNextBento.tsx'), 'utf8');
@@ -132,16 +134,40 @@ suite('Tier 1 (F97): UI Refinement, Zero-Control DJ Engine, Adaptive HUD & Owner
     expect((await verify(secondary, {}, false)).authorized).toBe(true);
   });
 
-  test('Autonomous proprietary DJ engine runs full auto mode for all users with zero public dock controls', () => {
-    expect(audioCtrlSrc).toContain('resolveAutonomousDjSettings');
-    expect(audioCtrlSrc).toContain("isOwnerStudio ? state.flowPreset : 'auto'");
-    expect(audioCtrlSrc).toContain("isOwnerStudio ? state.flowBars : 'auto'");
-    expect(audioCtrlSrc).toContain('isOwnerStudio ? state.flowSmartSkip : true');
+  test('Both players use the same automatic DJ planner for owners and guests regardless of old Studio settings', () => {
+    for (const player of [audioCtrlSrc, ytPlayerSrc]) {
+      expect(player).toContain('createLiveMixPlanner(');
+      expect(player).toContain('evaluateLiveMixFrame(');
+    }
+    for (const source of [audioCtrlSrc, ytPlayerSrc, liveMixSrc]) {
+      expect(source).not.toContain('djFlowConsole');
+      expect(source).not.toContain('isOwnerStudio');
+      expect(source).not.toContain('flowPreset');
+      expect(source).not.toContain('flowBars');
+      expect(source).not.toContain('flowSmartSkip');
+    }
+    expect(liveMixSrc).not.toContain('useIdentity');
 
     expect(dockSrc).not.toContain('DjFlowDrawer');
     expect(dockSrc).not.toContain('DJ Mix (FLOW)');
     expect(dockSrc).not.toContain('Lyric Sync Timing');
     expect(dockSrc).not.toContain('setIsSyncPopoverOpen');
+  });
+
+  test('Studio reports the automatic decision without restoring overrides or subscribing to progress', () => {
+    expect(profileSrc).toContain("view === 'studio' && hasOwnerStudio");
+    expect(profileSrc).toContain('<DjFlowStatus />');
+    expect(profileSrc).toContain('flowLiveTelemetry.plan?.strategyLabel');
+    expect(profileSrc).toContain('flowLiveTelemetry.plan?.strategyReason');
+    expect(profileSrc).not.toContain('flowLiveTelemetry.progress');
+    expect(profileSrc).not.toContain('setFlowPreset');
+    expect(profileSrc).not.toContain('setFlowBars');
+    expect(profileSrc).not.toContain('setFlowSmartSkip');
+    expect(profileSrc).toContain('setSyncOffsetMs(cfg.syncOffsetMs)');
+    expect(profileSrc).toContain('...DEFAULT_OWNER_STUDIO_CONFIG');
+    expect(DEFAULT_OWNER_STUDIO_CONFIG.flowPreset).toBe('auto');
+    expect(DEFAULT_OWNER_STUDIO_CONFIG.flowBars).toBe('auto');
+    expect(DEFAULT_OWNER_STUDIO_CONFIG.flowSmartSkip).toBe(true);
   });
 
   test('Idle dock is source-neutral, SpotifyWelcome never auto-opens, and Spotify logout never interrupts native music', () => {

@@ -71,8 +71,8 @@ export function FlowArtworkMorph({
       const fxEl = fxOverlayRef.current;
       if (!outEl) return;
 
-      const hasIn = Boolean(slotUrls.in);
-      if (!frame.isActive || prefersReducedMotion) {
+      const hasIn = Boolean(inEl);
+      if (!hasIn || !frame.isActive || prefersReducedMotion) {
         const settled = frame.phase === 'arriving' && hasIn;
         outEl.style.opacity = settled ? '0' : '1';
         outEl.style.transform = 'translate3d(0,0,0) scale(1)';

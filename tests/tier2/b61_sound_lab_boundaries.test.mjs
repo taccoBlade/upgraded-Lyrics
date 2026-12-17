@@ -725,7 +725,25 @@ suite('Tier 2 (B61): Sound Lab Boundaries & Adversarial Guards', () => {
       expect(core.getDeckElement('A').paused).toBe(true);
       expect(core.getDeckElement('B').paused).toBe(true);
       expect(usePlayerStore.getState().flowLiveTelemetry.status).toBe('IDLE');
+
+      await flushMicrotasks();
+      store.setIsPlaying(true);
+      await flushMicrotasks();
+      expect(core.getActiveElement().paused).toBe(false);
+      await startMix();
+      while (usePlayerStore.getState().repeatMode !== 'track') {
+        store.cycleRepeatMode();
+      }
+      tick();
+      await flushMicrotasks();
+      expect(usePlayerStore.getState().flowLiveTelemetry.status).toBe('IDLE');
+      expect(usePlayerStore.getState().currentTrack.id).toBe('mix-b');
+      const standbySlot = core.getActiveDspSlot() === 'A' ? 'B' : 'A';
+      expect(core.getDeckElement(standbySlot).paused).toBe(true);
     } finally {
+      while (usePlayerStore.getState().repeatMode !== 'off') {
+        store.cycleRepeatMode();
+      }
       root.unmount();
       await flushMicrotasks();
       store.clearQueue();

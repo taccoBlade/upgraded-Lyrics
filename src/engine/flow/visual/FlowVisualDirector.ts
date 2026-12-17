@@ -1,4 +1,6 @@
 import { computeEqualPowerGainPair, clampUnit } from '../dsp/CrossfadeCurves';
+import type { DjLiveFrame } from '../liveMix';
+import type { DjTransitionSummary } from '../djMixEngine';
 import type {
   FlowLyricArbitration,
   FlowLyricLine,
@@ -53,10 +55,51 @@ export function resolveFlowIntensity(signals: FlowIntensitySignals): {
   return { intensity: 'subtle', scalar: 0.62 };
 }
 
-/**
- * Evaluates authoritative equal-power visual gains + ACT I/II/III envelope scalars
- * strictly from current playback timing without creating an independent audio authority.
- */
+type VisualMixPlan = Pick<DjTransitionSummary, 'strategy' | 'durationMs' | 'outgoingBpm'>;
+
+// The artwork crosses its midpoint at the DJ's actual cut. A drum hit makes a
+// tighter turn than a vocal relay. A delay leaves a softer second light pulse.
+function mixMotion(t: number, plan: VisualMixPlan, frame: DjLiveFrame) {
+  const impact = frame.impactProgress > 0 && frame.impactProgress < 1 ? frame.impactProgress : 0.5;
+  const glide = t < impact ? 0.5 * t / impact : 0.5 + 0.5 * (t - impact) / (1 - impact);
+  const bpm = Math.min(195, Math.max(60, plan.outgoingBpm || 116));
+  const beats = Number.isFinite(plan.durationMs) ? plan.durationMs * bpm / 60_000 : 0;
+  const beat = (t - impact) * beats;
+  const punch = plan.strategy === 'drop_handover' || plan.strategy === 'stutter_drop' ||
+    plan.strategy === 'breakdown_lift' || plan.strategy === 'percussive_handoff' ||
+    plan.strategy === 'bass_exchange';
+  const groove = plan.strategy === 'rhythm_lock' || plan.strategy === 'half_double_time' ||
+    plan.strategy === 'sidechain_pulse';
+  const echo = plan.strategy === 'echo_out' || plan.strategy === 'dub_bridge' ||
+    plan.strategy === 'filter_echo_wash';
+  const soft = plan.strategy === 'velvet_blend' || plan.strategy === 'vocal_relay' ||
+    plan.strategy === 'atmospheric_passage';
+  // Keep both endpoints exact even on a shortened overlap. No timer or local phase
+  // accumulator, so a seek, theme switch, or stalled deck cannot offset the effect.
+  const radius = Math.min(impact, 1 - impact, (punch ? 0.8 : 1.6) / Math.max(1, beats));
+  const u = clampUnit(0.5 + (t - impact) / (2 * radius));
+  const turn = u * u * (3 - 2 * u);
+  const focus = punch ? 0.68 : groove ? 0.4 : echo ? 0.28 : 0;
+  const handoff = glide + (turn - glide) * focus;
+  const bell = Math.sin(Math.PI * handoff);
+  let strength = soft ? 0.44 : 0.74;
+  if (punch || groove) {
+    const pulse = clampUnit(1 - Math.abs(beat) / (punch ? 0.8 : 1.2));
+    const kickBreath = plan.strategy === 'sidechain_pulse' && beats >= 4
+      ? 0.14 * (0.5 + 0.5 * Math.cos(2 * Math.PI * beat))
+      : 0;
+    strength = 0.5 + pulse * pulse * (punch ? 0.5 : 0.32) + kickBreath;
+  } else if (echo) {
+    // Match the actual return from the DSP: the strongest dub send is at
+    // -1/2 beat with a one-beat delay, the echo-out / wash at -0.85..-1 with a 3/4 delay.
+    const returnBeat = plan.strategy === 'dub_bridge' ? 0.5 : plan.strategy === 'filter_echo_wash' ? -0.1 : -0.25;
+    const repeat = beats >= 4 ? clampUnit(1 - Math.abs(beat - returnBeat) / 0.5) : 0;
+    strength = 0.48 + 0.48 * clampUnit(frame.echoSend) + 0.23 * repeat * repeat;
+  }
+  return { blend: handoff, accent: clampUnit(bell * strength) };
+}
+
+/** Use the mixer's levels during a live handoff and equal power for manual transitions. */
 export function evaluateVisualEnvelope(params: {
   phase: FlowVisualPhase;
   depart: number;
@@ -64,8 +107,11 @@ export function evaluateVisualEnvelope(params: {
   arrive: number;
   intensityScalar: number;
   prefersReducedMotion: boolean;
+  plan?: VisualMixPlan | null;
+  frame?: DjLiveFrame;
 }): {
   progress: number;
+  accent: number;
   outgoingGain: number;
   incomingGain: number;
   depart: number;
@@ -79,6 +125,7 @@ export function evaluateVisualEnvelope(params: {
   if (params.phase === 'idle' || params.phase === 'cancelled' || params.phase === 'complete') {
     return {
       progress: params.phase === 'complete' ? 1 : 0,
+      accent: 0,
       outgoingGain: params.phase === 'complete' ? 0 : 1,
       incomingGain: params.phase === 'complete' ? 1 : 0,
       depart: 0,
@@ -90,6 +137,7 @@ export function evaluateVisualEnvelope(params: {
   if (params.phase === 'preparing' || params.phase === 'departing') {
     return {
       progress: depart,
+      accent: 0,
       outgoingGain: 1,
       incomingGain: 0,
       depart,
@@ -99,13 +147,18 @@ export function evaluateVisualEnvelope(params: {
   }
 
   if (params.phase === 'blending') {
-    const gains = computeEqualPowerGainPair(blend);
+    const gains = params.frame ?? computeEqualPowerGainPair(blend);
+    const motion = params.prefersReducedMotion
+      ? { blend, accent: 0 }
+      : params.frame && params.plan
+        ? mixMotion(blend, params.plan, params.frame)
+        : { blend, accent: Math.sin(Math.PI * blend) };
     return {
       progress: blend,
-      outgoingGain: gains.outgoingGain,
-      incomingGain: gains.incomingGain,
+      ...motion,
+      outgoingGain: clampUnit(gains.outgoingGain),
+      incomingGain: clampUnit(gains.incomingGain),
       depart: 1,
-      blend,
       arrive: 0,
     };
   }
@@ -113,6 +166,7 @@ export function evaluateVisualEnvelope(params: {
   // 'arriving': blend stays locked at 1 (C0/C1 continuity, never reverses ACT II); arrive settles 0 -> 1
   return {
     progress: arrive,
+    accent: 0,
     outgoingGain: 0,
     incomingGain: 1,
     depart: 0,
@@ -280,6 +334,7 @@ export function createIdleFlowFrameSnapshot(activeThemeId = 'constellation'): Fl
     depart: 0,
     blend: 0,
     arrive: 0,
+    accent: 0,
     progress: 0,
     outgoingGain: 1,
     incomingGain: 0,

@@ -24,7 +24,7 @@ export const FlowTimelineLayer = React.memo(function FlowTimelineLayer({
       const bar = incomingBarRef.current;
       if (!bar) return;
       if (frame.phase === 'blending') {
-        const pct = Math.max(4, Math.min(100, frame.blend * 100));
+        const pct = Math.max(4, Math.min(100, frame.progress * 100));
         bar.style.opacity = '1';
         bar.style.width = `${pct.toFixed(2)}%`;
       } else {

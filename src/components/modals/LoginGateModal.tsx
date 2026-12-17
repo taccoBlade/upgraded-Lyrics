@@ -55,8 +55,7 @@ import {
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
 import { SpotifyBrandIcon } from '@/components/auth/SpotifyLoginButton';
 import { useAccountFeatureAccess } from '@/lib/account/entitlements';
-import type { DjMixPresetId, DjTransitionBars } from '@/engine/flow';
-import type { OwnerStudioConfig } from '@/lib/account/studioSettings';
+import { DEFAULT_OWNER_STUDIO_CONFIG, type OwnerStudioConfig } from '@/lib/account/studioSettings';
 import { OwnerNexusDiagnosticsPanel } from './OwnerNexusDiagnosticsPanel';
 import styles from './Profile.module.css';
 
@@ -72,20 +71,28 @@ type ProfileView =
   | 'delete'
   | 'nexus';
 
-const STUDIO_PRESET_OPTIONS: Array<{ id: DjMixPresetId; label: string }> = [
-  { id: 'auto', label: 'Auto' },
-  { id: 'cut_in_fade_out', label: 'Cut in fade out' },
-  { id: 'bass_swap', label: 'Bass swap' },
-  { id: 'filter_sweep', label: 'Filter sweep' },
-  { id: 'fade', label: 'Fade' },
-];
+function DjFlowStatus() {
+  // Only subscribe to the decision while Studio is open. Progress updates are for the visualizer.
+  const status = usePlayerStore((s) => s.flowLiveTelemetry.status);
+  const effect = usePlayerStore((s) => s.flowLiveTelemetry.plan?.strategyLabel);
+  const reason = usePlayerStore((s) => s.flowLiveTelemetry.plan?.strategyReason);
+  const title = usePlayerStore((s) => s.flowLiveTelemetry.plan?.incomingTitle);
+  const hasPlan = status !== 'IDLE' && effect;
 
-const STUDIO_BARS_OPTIONS: Array<{ id: DjTransitionBars; label: string }> = [
-  { id: 'auto', label: 'Auto' },
-  { id: 2, label: '2 bars' },
-  { id: 4, label: '4 bars' },
-  { id: 8, label: '8 bars' },
-];
+  return (
+    <div className={styles.cardGroup}>
+      <div className={styles.fieldCard} role="status" aria-atomic="true">
+        <span className={styles.rowTitle}>
+          {hasPlan ? `${status === 'EXECUTING' ? 'Mixing' : 'Up next'} · ${effect}` : 'Automatic transitions'}
+        </span>
+        {hasPlan && title && <p className="mt-1 truncate text-xs text-neutral-300" title={title}>{title}</p>}
+        <p className={styles.actionMeta}>
+          {hasPlan && reason ? reason : 'DJ Flow picks a transition for each pair of songs across every theme.'}
+        </p>
+      </div>
+    </div>
+  );
+}
 
 export function ProfileButton() {
   const user = useIdentity((s) => s.user);
@@ -155,12 +162,6 @@ export function LoginGateModal() {
 
   const syncOffsetMs = usePlayerStore((s) => s.syncOffsetMs);
   const setSyncOffsetMs = usePlayerStore((s) => s.setSyncOffsetMs);
-  const flowPreset = usePlayerStore((s) => s.flowPreset);
-  const setFlowPreset = usePlayerStore((s) => s.setFlowPreset);
-  const flowBars = usePlayerStore((s) => s.flowBars);
-  const setFlowBars = usePlayerStore((s) => s.setFlowBars);
-  const flowSmartSkip = usePlayerStore((s) => s.flowSmartSkip);
-  const setFlowSmartSkip = usePlayerStore((s) => s.setFlowSmartSkip);
   const isVaultLibraryEnabled = usePlayerStore((s) => s.isVaultLibraryEnabled);
   const toggleVaultLibrary = usePlayerStore((s) => s.toggleVaultLibrary);
   const setIsMomentsDrawerOpen = usePlayerStore((s) => s.setIsMomentsDrawerOpen);
@@ -227,9 +228,6 @@ export function LoginGateModal() {
         const cfg = json?.config;
         if (!cfg || cancelled) return;
         setSyncOffsetMs(cfg.syncOffsetMs);
-        setFlowPreset(cfg.flowPreset);
-        setFlowBars(cfg.flowBars);
-        setFlowSmartSkip(cfg.flowSmartSkip);
       } catch {
         // Ignore in offline environments
       }
@@ -237,23 +235,13 @@ export function LoginGateModal() {
     return () => {
       cancelled = true;
     };
-  }, [hasOwnerStudio, setFlowBars, setFlowPreset, setFlowSmartSkip, setSyncOffsetMs]);
+  }, [hasOwnerStudio, user?.id, setSyncOffsetMs]);
 
-  async function persistStudioPatch(patch: Partial<OwnerStudioConfig>) {
+  async function saveSyncOffset(offsetMs: number) {
     if (!hasOwnerStudio) return;
-    const state = usePlayerStore.getState();
-    const nextConfig: OwnerStudioConfig = {
-      syncOffsetMs: patch.syncOffsetMs ?? state.syncOffsetMs,
-      flowEnabled: true,
-      flowPreset: patch.flowPreset ?? state.flowPreset,
-      flowBars: patch.flowBars ?? state.flowBars,
-      flowSmartSkip: patch.flowSmartSkip ?? state.flowSmartSkip,
-    };
-
-    if (patch.syncOffsetMs !== undefined) setSyncOffsetMs(patch.syncOffsetMs);
-    if (patch.flowPreset !== undefined) setFlowPreset(patch.flowPreset);
-    if (patch.flowBars !== undefined) setFlowBars(patch.flowBars);
-    if (patch.flowSmartSkip !== undefined) setFlowSmartSkip(patch.flowSmartSkip);
+    setSyncOffsetMs(offsetMs);
+    // Older clients still expect a full Studio configuration.
+    const nextConfig: OwnerStudioConfig = { ...DEFAULT_OWNER_STUDIO_CONFIG, syncOffsetMs: offsetMs };
 
     try {
       const { data } = await accountClient().auth.getSession();
@@ -528,7 +516,7 @@ export function LoginGateModal() {
                         <span className={styles.rowTextWrap}>
                           <span className={styles.rowTitle}>Studio · Owner Only</span>
                           <span className={styles.actionMeta}>
-                            DJ FLOW curves, lyric sync calibration &amp; vault
+                            Live DJ transitions, lyric sync &amp; vault
                           </span>
                         </span>
                       </span>
@@ -1156,7 +1144,7 @@ export function LoginGateModal() {
                     <button
                       type="button"
                       className={styles.studioStepBtn}
-                      onClick={() => void persistStudioPatch({ syncOffsetMs: Math.max(-2000, syncOffsetMs - 50) })}
+                      onClick={() => void saveSyncOffset(Math.max(-2000, syncOffsetMs - 50))}
                       aria-label="Delay lyrics 50ms"
                     >
                       <Minus size={14} />
@@ -1164,7 +1152,7 @@ export function LoginGateModal() {
                     <button
                       type="button"
                       className={styles.studioChip}
-                      onClick={() => void persistStudioPatch({ syncOffsetMs: DEFAULT_SYNC_OFFSET_MS })}
+                      onClick={() => void saveSyncOffset(DEFAULT_SYNC_OFFSET_MS)}
                     >
                       <RotateCcw size={11} className="inline mr-1" />
                       Reset ({DEFAULT_SYNC_OFFSET_MS}ms)
@@ -1172,7 +1160,7 @@ export function LoginGateModal() {
                     <button
                       type="button"
                       className={styles.studioStepBtn}
-                      onClick={() => void persistStudioPatch({ syncOffsetMs: Math.min(2000, syncOffsetMs + 50) })}
+                      onClick={() => void saveSyncOffset(Math.min(2000, syncOffsetMs + 50))}
                       aria-label="Advance lyrics 50ms"
                     >
                       <Plus size={14} />
@@ -1183,7 +1171,7 @@ export function LoginGateModal() {
                       <button
                         key={preset}
                         type="button"
-                        onClick={() => void persistStudioPatch({ syncOffsetMs: preset })}
+                        onClick={() => void saveSyncOffset(preset)}
                         className={`${styles.studioChip} ${syncOffsetMs === preset ? styles.studioChipActive : ''}`}
                       >
                         {preset > 0 ? `+${preset}` : `${preset}`}
@@ -1194,54 +1182,7 @@ export function LoginGateModal() {
               </div>
 
               <span className={styles.groupLabel}>DJ FLOW · ALWAYS ON</span>
-              <div className={styles.cardGroup}>
-                <div className={styles.fieldCard}>
-                  <span className={styles.fieldLabel}>Owner transition curve override</span>
-                  <div className={styles.studioPresetRow}>
-                    {STUDIO_PRESET_OPTIONS.map((p) => (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => void persistStudioPatch({ flowPreset: p.id })}
-                        className={`${styles.studioChip} ${flowPreset === p.id ? styles.studioChipActive : ''}`}
-                      >
-                        {p.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className={styles.fieldCard}>
-                  <span className={styles.fieldLabel}>Phrase length</span>
-                  <div className={styles.studioPresetRow}>
-                    {STUDIO_BARS_OPTIONS.map((b) => (
-                      <button
-                        key={String(b.id)}
-                        type="button"
-                        onClick={() => void persistStudioPatch({ flowBars: b.id })}
-                        className={`${styles.studioChip} ${flowBars === b.id ? styles.studioChipActive : ''}`}
-                      >
-                        {b.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  className={styles.actionRow}
-                  aria-pressed={flowSmartSkip}
-                  onClick={() => void persistStudioPatch({ flowSmartSkip: !flowSmartSkip })}
-                >
-                  <span className={styles.rowTextWrap}>
-                    <span className={styles.rowTitle}>Smart intro / outro skip</span>
-                    <span className={styles.actionMeta}>Trim dead intros &amp; outros around beat drops</span>
-                  </span>
-                  <span className={`${styles.pillToggle} ${flowSmartSkip ? styles.pillToggleOn : ''}`} aria-hidden="true">
-                    <span className={styles.pillKnob} />
-                  </span>
-                </button>
-              </div>
+              <DjFlowStatus />
 
               <span className={styles.groupLabel}>OWNER TOOLS</span>
               <div className={styles.cardGroup}>

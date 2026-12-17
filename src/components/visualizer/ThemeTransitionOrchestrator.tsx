@@ -18,6 +18,7 @@ import {
   selectNextThemeVariant,
   type FlowTransitionIntensity,
   type FlowTransitionKind,
+  type DjLiveFrame,
   type FlowVisualFrameSnapshot,
   type FlowVisualPhase,
   type FlowVisualState,
@@ -162,7 +163,6 @@ export function ThemeTransitionOrchestrator({ children }: ThemeTransitionOrchest
   const flowLiveTelemetry = usePlayerStore((s) => s.flowLiveTelemetry);
   const lastTransitionKind = usePlayerStore((s) => s.lastTransitionKind);
   const lastTransitionSeq = usePlayerStore((s) => s.lastTransitionSeq);
-  const isPlaying = usePlayerStore((s) => s.isPlaying);
   const prefersReducedMotion = useReducedMotion() ?? false;
 
   const [displayedTrack, setDisplayedTrack] = useState<CurrentTrack>(currentTrack);
@@ -206,11 +206,7 @@ export function ThemeTransitionOrchestrator({ children }: ThemeTransitionOrchest
     outgoingTrack: CurrentTrack;
     incomingTrack: CurrentTrack;
   } | null>(null);
-  const smoothBlendRef = useRef<{ value: number; lastTelemetryMs: number; incomingId: string }>({
-    value: 0,
-    lastTelemetryMs: 0,
-    incomingId: '',
-  });
+  const mixingTrackRef = useRef('');
   const arrivalStateRef = useRef<{ active: boolean; elapsedMs: number; durMs: number }>({
     active: false,
     elapsedMs: 0,
@@ -313,16 +309,9 @@ export function ThemeTransitionOrchestrator({ children }: ThemeTransitionOrchest
       const p = flowLiveTelemetry.plan;
       activeSkipRef.current = null;
       arrivalStateRef.current.active = false;
-      if (smoothBlendRef.current.incomingId !== p.incomingTrackId) {
-        smoothBlendRef.current = {
-          value: flowLiveTelemetry.progress,
-          lastTelemetryMs: performance.now(),
-          incomingId: p.incomingTrackId,
-        };
+      if (mixingTrackRef.current !== p.incomingTrackId) {
+        mixingTrackRef.current = p.incomingTrackId;
         pickNextVariant(displayedMode, p.incomingTrackId);
-      } else {
-        smoothBlendRef.current.value = Math.max(smoothBlendRef.current.value, flowLiveTelemetry.progress);
-        smoothBlendRef.current.lastTelemetryMs = performance.now();
       }
 
       const resolvedInt = resolveFlowIntensity({
@@ -341,6 +330,7 @@ export function ThemeTransitionOrchestrator({ children }: ThemeTransitionOrchest
       return;
     }
 
+    mixingTrackRef.current = '';
     if (flowLiveTelemetry.status === 'ARMED' && flowLiveTelemetry.plan) {
       const p = flowLiveTelemetry.plan;
       const nowMs = usePlayerStore.getState().currentTimeMs;
@@ -376,7 +366,7 @@ export function ThemeTransitionOrchestrator({ children }: ThemeTransitionOrchest
       setIncomingLyrics([]);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [flowLiveTelemetry.status, flowLiveTelemetry.progress, flowLiveTelemetry.plan?.incomingTrackId, displayedMode]);
+  }, [flowLiveTelemetry.status, flowLiveTelemetry.plan, displayedMode]);
 
   // Handle track changes + theme switching
   useEffect(() => {
@@ -516,6 +506,7 @@ export function ThemeTransitionOrchestrator({ children }: ThemeTransitionOrchest
       let rawDepart = 0;
       let rawBlend = 0;
       let rawArrive = 0;
+      let liveFrame: DjLiveFrame | undefined;
       let inPosMs = 0;
       let durMs = plan?.durationMs ?? 0;
       let outArt = displayedTrack.albumArt || '';
@@ -556,13 +547,14 @@ export function ThemeTransitionOrchestrator({ children }: ThemeTransitionOrchest
       } else if (telemetry.status === 'EXECUTING' && plan) {
         outPhase = 'blending';
         rawDepart = 1;
-        if (dtMs > 0) {
-          smoothBlendRef.current.value = clamp01(
-            Math.max(telemetry.progress, smoothBlendRef.current.value + dtMs / Math.max(800, plan.durationMs))
-          );
-        }
-        rawBlend = clamp01(Math.max(telemetry.progress, smoothBlendRef.current.value));
-        inPosMs = Math.max(0, (plan.cueInMs || 0) + rawBlend * plan.durationMs);
+        liveFrame = telemetry.frame;
+        // Between sparse mixer updates follow the outgoing media clock, which
+        // freezes during buffering and resynchronizes after a background gap.
+        const elapsed = liveFrame && snap.isPlaying ? Math.max(0, snap.timeMs - liveFrame.outgoingPositionMs) : 0;
+        rawBlend = clamp01(telemetry.progress + elapsed / Math.max(1, plan.durationMs));
+        inPosMs = liveFrame
+          ? liveFrame.incomingPositionMs + elapsed * plan.rateIncoming
+          : Math.max(0, plan.cueInMs + rawBlend * plan.durationMs);
       } else if (telemetry.status === 'ARMED' && plan) {
         const distMs = plan.cueOutMs - snap.timeMs;
         const winMs = directorSpec.departureWindowMs;
@@ -586,6 +578,8 @@ export function ThemeTransitionOrchestrator({ children }: ThemeTransitionOrchest
         arrive: rawArrive,
         intensityScalar: flowIntensityScalar,
         prefersReducedMotion,
+        plan,
+        frame: liveFrame,
       });
 
       broadcastFlowFrame({
@@ -599,6 +593,7 @@ export function ThemeTransitionOrchestrator({ children }: ThemeTransitionOrchest
         blend: env.blend,
         arrive: env.arrive,
         progress: env.progress,
+        accent: env.accent,
         outgoingGain: env.outgoingGain,
         incomingGain: env.incomingGain,
         incomingPositionMs: inPosMs,
@@ -634,6 +629,7 @@ export function ThemeTransitionOrchestrator({ children }: ThemeTransitionOrchest
 
   const flowVisual: FlowVisualState = useMemo(() => {
     const plan = flowLiveTelemetry.plan;
+    const liveFrame = flowLiveTelemetry.status === 'EXECUTING' ? flowLiveTelemetry.frame : undefined;
     const durMs = plan?.durationMs ?? (activeSkipRef.current ? activeSkipRef.current.blendDurMs + activeSkipRef.current.arriveDurMs : 0);
     const blend = flowPhase === 'blending' ? clamp01(flowLiveTelemetry.progress) : flowPhase === 'arriving' ? 1 : 0;
     const depart = flowPhase === 'departing' ? 0.5 : flowPhase === 'blending' ? 1 : 0;
@@ -645,6 +641,8 @@ export function ThemeTransitionOrchestrator({ children }: ThemeTransitionOrchest
       arrive,
       intensityScalar: flowIntensityScalar,
       prefersReducedMotion,
+      plan,
+      frame: liveFrame,
     });
     return {
       phase: flowPhase,
@@ -661,8 +659,8 @@ export function ThemeTransitionOrchestrator({ children }: ThemeTransitionOrchest
       outgoingAlbumArt: displayedTrack.albumArt || '',
       incomingAlbumArt: plan?.incomingAlbumArt ?? incomingTrackRef.current.albumArt ?? '',
       incomingAlbumArtReady: incomingArtReady,
-      outgoingPositionMs: usePlayerStore.getState().currentTimeMs,
-      incomingPositionMs: plan ? Math.max(0, plan.cueInMs + blend * plan.durationMs) : 0,
+      outgoingPositionMs: liveFrame?.outgoingPositionMs ?? usePlayerStore.getState().currentTimeMs,
+      incomingPositionMs: liveFrame?.incomingPositionMs ?? (plan ? Math.max(0, plan.cueInMs + blend * plan.durationMs) : 0),
       outgoingDurationMs: displayedTrack.durationMs || usePlayerStore.getState().durationMs || 0,
       incomingDurationMs: 0,
       transitionProgress: env.progress,
@@ -671,7 +669,7 @@ export function ThemeTransitionOrchestrator({ children }: ThemeTransitionOrchest
       arriveProgress: env.arrive,
       outgoingGain: env.outgoingGain,
       incomingGain: env.incomingGain,
-      gainDerived: !isPlaying || flowLiveTelemetry.status !== 'EXECUTING',
+      gainDerived: !liveFrame,
       cueOutMs: plan?.cueOutMs ?? 0,
       cueInMs: plan?.cueInMs ?? 0,
       transitionDurationMs: durMs,
@@ -688,12 +686,12 @@ export function ThemeTransitionOrchestrator({ children }: ThemeTransitionOrchest
     flowIntensityScalar,
     flowKind,
     flowLiveTelemetry.plan,
+    flowLiveTelemetry.frame,
     flowLiveTelemetry.progress,
     flowLiveTelemetry.status,
     flowPhase,
     incomingArtReady,
     isMobile,
-    isPlaying,
     prefersReducedMotion,
     variantState.id,
     variantState.index,

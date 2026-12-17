@@ -242,10 +242,13 @@ suite('Tier 1 - F99: YouTube Lyric Alignment, Artist Dock Label & Permanent OLED
     const root = process.cwd();
     const pageSrc = fs.readFileSync(path.join(root, 'src/app/page.tsx'), 'utf-8');
     const ytPlayerSrc = fs.readFileSync(path.join(root, 'src/components/player/YouTubeMusicPlayer.tsx'), 'utf-8');
+    const liveMixSrc = fs.readFileSync(path.join(root, 'src/engine/flow/liveMix.ts'), 'utf-8');
     expect(pageSrc).toContain('<YouTubeMusicPlayer videoId={videoId} />');
     expect(pageSrc.includes('<YouTubeMusicPlayer key={videoId}')).toBe(false);
-    expect(ytPlayerSrc).toContain('computeSmartDjTransition');
-    expect(ytPlayerSrc).toContain('evaluateStrategyDspFrame(cf.plan.strategy');
+    expect(ytPlayerSrc).toContain('createLiveMixPlanner(');
+    expect(ytPlayerSrc).toContain('evaluateLiveMixFrame(');
+    expect(liveMixSrc).toContain('computeSmartDjTransition(');
+    expect(liveMixSrc).toContain('evaluateStrategyDspFrame(');
     expect(ytPlayerSrc).toContain('applyDeckMixFrame(cf.outgoingSlot, djFrame.outgoing)');
     expect(ytPlayerSrc).toContain('applyDeckMixFrame(cf.incomingSlot, djFrame.incoming)');
     expect(ytPlayerSrc).toContain('getSharedSoundCore');

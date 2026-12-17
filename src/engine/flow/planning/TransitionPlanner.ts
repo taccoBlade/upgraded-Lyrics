@@ -2,6 +2,8 @@ import type { GatekeepTrack } from '../../types/track';
 import type { TrackAnalysisProfile } from '../analysis/TrackAnalysisProfile';
 import { DEFAULT_FLOW_PRESET, FLOW_CONFIG_VERSION } from '../config/defaults';
 import { computeCamelotCompatibility } from '../djMixEngine';
+import { dbToLinear } from '../dsp/CrossfadeCurves';
+import { evaluateStrategyDspFrame } from '../dsp/StrategyDspEvaluator';
 import type { DeckId, FlowStrategyId, TransitionPlan } from '../execution/TransitionStateMachine';
 import {
   FLOW_STRATEGY_LIBRARY,
@@ -227,16 +229,45 @@ export function simulateTransitionOverlap(params: {
   const lowBandOut = new Float32Array(overlapSamples);
   const lowBandIn = new Float32Array(overlapSamples);
 
-  // Simple 1-pole 160Hz filter state for bass buildup measurement & bass exchange/sweep simulation
+  // Simple 1-pole 160Hz bass + 4kHz air filters driven by the live StrategyDspEvaluator curves
   const lpfAlpha = Math.exp((-2 * Math.PI * 160) / sampleRate);
+  const airAlpha = Math.exp((-2 * Math.PI * 4000) / sampleRate);
+  const outBpm = outgoingProfile.localBpmTail.value ?? outgoingProfile.globalBpm.value ?? undefined;
   let outLpState = 0;
   let inLpState = 0;
+  let outAirLpState = 0;
+  let inAirLpState = 0;
   let maxAbsPeak = 0;
   let sumSq = 0;
   let bassMixSq = 0;
 
+  // Evaluate StrategyDspEvaluator ~200 steps across overlap (~5-20ms per step) so simulation stays fast
+  const controlStride = Math.max(128, Math.floor(overlapSamples / 200));
+  let outGain = 1;
+  let inGain = 0;
+  let outBassScale = 1;
+  let inBassScale = 1;
+  let outHighScale = 1;
+  let inHighScale = 1;
+
   for (let i = 0; i < overlapSamples; i++) {
     const progress = overlapSamples > 1 ? i / (overlapSamples - 1) : 1;
+    if (i % controlStride === 0 || i === overlapSamples - 1) {
+      const dsp = evaluateStrategyDspFrame(strategy, progress, {
+        initialRateIncoming: rateIncoming,
+        durationMs: effectiveDurationMs,
+        outgoingBpm: outBpm,
+      });
+      outGain = dsp.outgoing.gain;
+      inGain = dsp.incoming.gain;
+      const outHpfCut = dsp.outgoing.highpassHz > 95 ? Math.max(0.05, 1 - (dsp.outgoing.highpassHz - 95) / 280) : 1;
+      const inHpfCut = dsp.incoming.highpassHz > 95 ? Math.max(0.05, 1 - (dsp.incoming.highpassHz - 95) / 280) : 1;
+      outBassScale = dbToLinear(dsp.outgoing.bassGainDb) * outHpfCut;
+      inBassScale = dbToLinear(dsp.incoming.bassGainDb) * inHpfCut;
+      outHighScale = dbToLinear(dsp.outgoing.highGainDb ?? 0) * (dsp.outgoing.lowpassHz < 8000 ? Math.max(0.25, dsp.outgoing.lowpassHz / 8000) : 1);
+      inHighScale = dbToLinear(dsp.incoming.highGainDb ?? 0) * (dsp.incoming.lowpassHz < 8000 ? Math.max(0.25, dsp.incoming.lowpassHz / 8000) : 1);
+    }
+
     const outIdx = outStartSample + i;
     const rawOut = outIdx >= 0 && outIdx < outBuf.length ? outBuf[outIdx] : 0;
 
@@ -250,32 +281,16 @@ export function simulateTransitionOverlap(params: {
 
     outLpState = outLpState * lpfAlpha + rawOut * (1 - lpfAlpha);
     inLpState = inLpState * lpfAlpha + rawIn * (1 - lpfAlpha);
+    outAirLpState = outAirLpState * airAlpha + rawOut * (1 - airAlpha);
+    inAirLpState = inAirLpState * airAlpha + rawIn * (1 - airAlpha);
 
-    let outGain = Math.cos(progress * Math.PI * 0.5);
-    let inGain = Math.sin(progress * Math.PI * 0.5);
+    const outHighBand = rawOut - outAirLpState;
+    const inHighBand = rawIn - inAirLpState;
+    const outMidBand = outAirLpState - outLpState;
+    const inMidBand = inAirLpState - inLpState;
 
-    let processedOut = rawOut;
-    let processedIn = rawIn;
-
-    if (def.usesBassCrossover) {
-      // Hold incoming high-passed until 48% then swap sub-bass cleanly on beat midpoint
-      const bassTransfer = progress < 0.48 ? 0 : progress > 0.56 ? 1 : (progress - 0.48) / 0.08;
-      processedOut = (rawOut - outLpState) + outLpState * (1 - bassTransfer);
-      processedIn = (rawIn - inLpState) + inLpState * bassTransfer;
-    } else if (def.usesFilterSweep) {
-      // Outgoing gently ducks low end as incoming opens up
-      const outLowKeep = 1 - progress * 0.65;
-      const inLowKeep = 0.35 + progress * 0.65;
-      processedOut = (rawOut - outLpState) + outLpState * outLowKeep;
-      processedIn = (rawIn - inLpState) + inLpState * inLowKeep;
-    }
-
-    if (strategy === 'energy_reset') {
-      // Quick energy dip at midpoint avoids harsh additive buildup
-      const dip = progress < 0.5 ? 1 - progress * 0.8 : 0.6 + (progress - 0.5) * 0.8;
-      outGain *= dip;
-      inGain *= dip;
-    }
+    const processedOut = outLpState * outBassScale + outMidBand + outHighBand * outHighScale;
+    const processedIn = inLpState * inBassScale + inMidBand + inHighBand * inHighScale;
 
     const mix = processedOut * outGain + processedIn * inGain;
     mixed[i] = mix;
@@ -283,8 +298,8 @@ export function simulateTransitionOverlap(params: {
     if (absM > maxAbsPeak) maxAbsPeak = absM;
     sumSq += mix * mix;
 
-    const lowOutContrib = (processedOut - (rawOut - outLpState)) * outGain;
-    const lowInContrib = (processedIn - (rawIn - inLpState)) * inGain;
+    const lowOutContrib = outLpState * outBassScale * outGain;
+    const lowInContrib = inLpState * inBassScale * inGain;
     lowBandOut[i] = lowOutContrib;
     lowBandIn[i] = lowInContrib;
     const lowMix = lowOutContrib + lowInContrib;
@@ -498,12 +513,18 @@ export function planTransition(input: PlanTransitionInput): TransitionPlanningRe
     ...genrePolicy.preferredStrategies,
     'harmonic_bridge',
     'bass_exchange',
+    'sidechain_pulse',
+    'breakdown_lift',
     'rhythm_lock',
     'vocal_relay',
     'echo_out',
+    'filter_echo_wash',
     'drop_handover',
+    'stutter_drop',
     'half_double_time',
     'percussive_handoff',
+    'velvet_blend',
+    'dub_bridge',
     'continuity',
     'dissolve',
     'atmospheric_passage',
@@ -612,7 +633,7 @@ export function planTransition(input: PlanTransitionInput): TransitionPlanningRe
       const inE = input.incomingProfile.energy.value ?? 0.55;
       const energyDelta = Math.abs(outE - inE);
       const energyContinuity =
-        strategy === 'drop_handover'
+        strategy === 'drop_handover' || strategy === 'breakdown_lift' || strategy === 'stutter_drop'
           ? clamp(0.7 + (inE - outE) * 0.5, 0.35, 1)
           : clamp(1 - energyDelta * 1.2, 0.25, 1);
 

@@ -19,3 +19,4 @@ export * from './visual/FlowVisualTypes';
 export * from './visual/ThemeFlowDirectorRegistry';
 export * from './visual/FlowVisualDirector';
 export * from './djMixEngine';
+export * from './liveMix';

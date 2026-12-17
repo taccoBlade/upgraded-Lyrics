@@ -35,6 +35,7 @@ import {
   type DjMixPresetId,
   type DjTransitionBars,
   type DjTransitionSummary,
+  type DjLiveFrame,
 } from '@/engine/flow';
 import type { OpenBpmResult } from '@/lib/openBpmLookup';
 
@@ -642,6 +643,7 @@ export interface PlayerState {
   flowSmartSkip: boolean;
   isFlowDrawerOpen: boolean;
   flowLiveTelemetry: {
+    frame?: DjLiveFrame;
     status: 'IDLE' | 'ARMED' | 'EXECUTING';
     progress: number;
     plan: DjTransitionSummary | null;
@@ -713,6 +715,7 @@ export interface PlayerState {
   setIsFlowDrawerOpen: (open: boolean) => void;
   toggleFlowDrawer: () => void;
   setFlowLiveTelemetry: (telemetry: {
+    frame?: DjLiveFrame;
     status: 'IDLE' | 'ARMED' | 'EXECUTING';
     progress: number;
     plan: DjTransitionSummary | null;

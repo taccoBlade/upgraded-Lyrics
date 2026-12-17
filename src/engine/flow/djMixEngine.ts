@@ -1,9 +1,10 @@
+import { chooseAutoMix, type MixEvidence } from './strategies/AutoMix';
 import { extractBeatGridFromPcm } from './analysis/BeatGrid';
 import { getStrategyDefinition } from './strategies/StrategyLibrary';
 import { DEFAULT_FLOW_PRESET } from './config/defaults';
 import { clampRateWithinStretchCap, clampUnit, computeEqualPowerGainPair } from './dsp/CrossfadeCurves';
 import type { FlowStrategyId } from './execution/TransitionStateMachine';
-import { resolvePairGenreMixPolicy, type GenreMixFamily } from './strategies/GenreTransitionPolicy';
+import { resolvePairGenreMixPolicy, type GenreClassifierProfileHint, type GenreMixFamily } from './strategies/GenreTransitionPolicy';
 
 export type DjMixPresetId =
   | 'auto'
@@ -39,6 +40,13 @@ export interface DjAudioCueData {
   outroTrimMs: number;
   detectedBpm?: number;
   outroBpm?: number;
+  introLevelDb?: number;
+  outroLevelDb?: number;
+  introEnergy?: number;
+  outroEnergy?: number;
+  introBassEnergy?: number;
+  outroBassEnergy?: number;
+  outroLastActiveMsFromEnd?: number;
   /** Time of a detected beat, relative to the track start or end. */
   introBeatMs?: number;
   outroBeatFromEndMs?: number;
@@ -90,6 +98,9 @@ export interface DjTransitionSummary {
   cueSource: 'decoded' | 'heuristic';
   strategy?: FlowStrategyId;
   strategyLabel?: string;
+  strategyReason?: string;
+  /** Signed level difference between the decoded intro and outro. */
+  levelDeltaDb?: number;
   genreFamily?: GenreMixFamily;
   confidence?: number;
   outgoingWave: { mid: number[]; bass: number[] };
@@ -330,7 +341,16 @@ export function analyzeDecodedPcmCues(
   windowDurationSec: number,
   mode: 'intro' | 'outro',
   grid = extractBeatGridFromPcm(channelData, sampleRate)
-): { cueOffsetMs: number; midWave: number[]; bassWave: number[]; detectedBpm?: number; beatMs?: number } {
+): {
+  cueOffsetMs: number;
+  midWave: number[];
+  bassWave: number[];
+  detectedBpm?: number;
+  beatMs?: number;
+  levelDb?: number;
+  energy?: number;
+  bassEnergy?: number;
+} {
   const totalSamples = channelData.length;
   const bins = 48;
   const step = Math.max(1, Math.floor(totalSamples / bins));
@@ -338,20 +358,19 @@ export function analyzeDecodedPcmCues(
   const bassWave: number[] = [];
   let maxRms = 1e-4;
 
-  // Compute low-pass moving average energy (sub-160Hz proxy) and full-band RMS per slice
+  // Compute low-pass moving average energy (sub-160Hz) and full-band RMS per slice at full sample rate (no stride aliasing)
   const rawMid: number[] = [];
   const rawBass: number[] = [];
-  const lpAlpha = Math.min(0.35, (2 * Math.PI * 160) / Math.max(8000, sampleRate));
+  const lpAlpha = Math.min(0.4, (2 * Math.PI * 160) / Math.max(8000, sampleRate));
+  let lp = 0;
 
   for (let b = 0; b < bins; b++) {
     const start = b * step;
-    const end = Math.min(totalSamples, start + step);
+    const end = b === bins - 1 ? totalSamples : Math.min(totalSamples, start + step);
     let sumSq = 0;
     let lpSumSq = 0;
-    let lp = 0;
     let count = 0;
-    const stride = Math.max(1, Math.floor((end - start) / 600));
-    for (let i = start; i < end; i += stride) {
+    for (let i = start; i < end; i++) {
       const x = channelData[i];
       lp += lpAlpha * (x - lp);
       sumSq += x * x;
@@ -373,6 +392,16 @@ export function analyzeDecodedPcmCues(
   // Estimate representative body RMS from active bins so climaxes at start/end aren't accidentally cropped
   const activeMid = rawMid.filter((v) => v >= 0.025).sort((a, b) => a - b);
   const medianBodyRms = activeMid.length > 0 ? activeMid[Math.floor(activeMid.length * 0.65)] : maxRms * 0.5;
+  let sumMidSq = 0;
+  let sumBassSq = 0;
+  for (let b = 0; b < bins; b++) {
+    sumMidSq += rawMid[b] * rawMid[b];
+    sumBassSq += rawBass[b] * rawBass[b];
+  }
+  const activeEnergy = activeMid.length >= 6 ? Number(clampUnit(medianBodyRms * 3.1).toFixed(3)) : undefined;
+  const activeBass = activeMid.length >= 6 && sumMidSq > 1e-10
+    ? Number(clampUnit(Math.sqrt(sumBassSq / sumMidSq)).toFixed(3))
+    : undefined;
 
   let cueOffsetMs = 0;
   if (mode === 'intro') {
@@ -402,14 +431,14 @@ export function analyzeDecodedPcmCues(
       cueOffsetMs = foundMs >= 3500 ? Math.min(28_000, foundMs) : 0;
     }
   } else {
-    // Preserve strong ending climaxes: if the final ~30% of the tail stays loud (>= 58% of body RMS), trim at most 2.5s
+    // A loud ending is music. Leave it playing through the handoff.
     const climaxTailStart = Math.floor(bins * 0.7);
     let tailSum = 0;
     for (let b = climaxTailStart; b < bins; b++) tailSum += rawMid[b];
     const tailMeanRms = tailSum / Math.max(1, bins - climaxTailStart);
 
     if (tailMeanRms >= Math.max(0.04, medianBodyRms * 0.58)) {
-      cueOffsetMs = Math.min(2_500, Math.round(windowDurationSec * 120));
+      cueOffsetMs = 0;
     } else {
       // Scan backwards from tail to trim genuine trailing dead-air / ambient decay
       let activeTailBin = bins - 1;
@@ -421,7 +450,7 @@ export function analyzeDecodedPcmCues(
       }
       const trailingBins = Math.max(0, bins - 1 - activeTailBin);
       const trimmedMs = Math.round((trailingBins / bins) * windowDurationSec * 1000);
-      cueOffsetMs = Math.min(24_000, Math.max(2_500, trimmedMs));
+      cueOffsetMs = Math.min(24_000, trimmedMs);
     }
   }
 
@@ -430,6 +459,10 @@ export function analyzeDecodedPcmCues(
   const beats = grid.downbeatsMs.length ? grid.downbeatsMs : grid.beatsMs;
   return {
     cueOffsetMs, midWave, bassWave,
+    // Compare typical active levels, never a quiet fade or digital silence.
+    levelDb: activeMid.length >= 6 ? 20 * Math.log10(medianBodyRms) : undefined,
+    energy: activeEnergy,
+    bassEnergy: activeBass,
     detectedBpm: trusted ? grid.bpm ?? undefined : undefined,
     beatMs: trusted ? beats[mode === 'intro' ? 0 : beats.length - 1] : undefined,
   };
@@ -514,18 +547,27 @@ export async function probeTrackAudioCues(
       );
 
       // Probe true tail slice via HTTP Range when stream exposes Content-Range total size so climax endings aren't chopped
-      const fallback = buildHeuristicCueData(track);
       let outroBpm: number | undefined;
+      let outroLevelDb: number | undefined;
+      let outroEnergy: number | undefined;
+      let outroBassEnergy: number | undefined;
+      let outroLastActiveMsFromEnd: number | undefined;
       let outroBeatFromEndMs: number | undefined;
-      let realOutroTrimMs = fallback.outroTrimMs;
+      let realOutroTrimMs = 0;
       if (totalResourceBytes >= 1_200_000 && !externalSignal?.aborted) {
+        const tailCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const tailTid = tailCtrl ? setTimeout(() => tailCtrl.abort(), 3800) : null;
+        const tailSignal =
+          externalSignal && tailCtrl && typeof AbortSignal.any === 'function'
+            ? AbortSignal.any([externalSignal, tailCtrl.signal])
+            : (tailCtrl?.signal ?? externalSignal);
         try {
           const tailBytes = 425_984;
           const tailStart = Math.max(0, totalResourceBytes - tailBytes);
           const tailRes = await fetch(streamUrl, {
             headers: { Range: `bytes=${tailStart}-${totalResourceBytes - 1}` },
             mode: 'cors',
-            signal: externalSignal,
+            signal: tailSignal,
           });
           if (tailRes.status === 206) {
             const tailBuf = await tailRes.arrayBuffer();
@@ -539,6 +581,10 @@ export async function probeTrackAudioCues(
                 'outro'
               );
               realOutroTrimMs = tailAnalyzed.cueOffsetMs;
+              outroLevelDb = tailAnalyzed.levelDb;
+              outroEnergy = tailAnalyzed.energy;
+              outroBassEnergy = tailAnalyzed.bassEnergy;
+              outroLastActiveMsFromEnd = tailAnalyzed.cueOffsetMs;
               if (tailAnalyzed.beatMs !== undefined) {
                 outroBpm = tailAnalyzed.detectedBpm;
                 outroBeatFromEndMs = tailDecoded.duration * 1000 - tailAnalyzed.beatMs;
@@ -546,7 +592,9 @@ export async function probeTrackAudioCues(
             }
           }
         } catch {
-          // Non-fatal: retain heuristic outro bound if tail byte range cannot be decoded standalone
+          // Preserve the ending if the tail cannot be decoded in isolation.
+        } finally {
+          if (tailTid) clearTimeout(tailTid);
         }
       }
 
@@ -556,6 +604,13 @@ export async function probeTrackAudioCues(
         outroTrimMs: realOutroTrimMs,
         detectedBpm: analyzed.detectedBpm,
         introBeatMs: analyzed.beatMs,
+        introLevelDb: analyzed.levelDb,
+        outroLevelDb,
+        introEnergy: analyzed.energy,
+        outroEnergy,
+        introBassEnergy: analyzed.bassEnergy,
+        outroBassEnergy,
+        outroLastActiveMsFromEnd,
         outroBpm,
         outroBeatFromEndMs,
         midWave: analyzed.midWave,
@@ -697,8 +752,11 @@ export function computeSmartDjTransition(
     preset?: DjMixPresetId;
     bars?: DjTransitionBars;
     smartSkip?: boolean;
+    evidence?: MixEvidence;
     outgoingCues?: DjAudioCueData | null;
     incomingCues?: DjAudioCueData | null;
+    outgoingProfile?: GenreClassifierProfileHint | null;
+    incomingProfile?: GenreClassifierProfileHint | null;
     outgoingAlbumArt?: string;
     incomingAlbumArt?: string;
   } = {}
@@ -721,58 +779,58 @@ export function computeSmartDjTransition(
   // Estimated genre tempos can guide effects, but never pitch-shift a song based on a title.
   const measured = Boolean((outCues.outroBpm || outCues.detectedBpm || outgoing.flowAnalysis?.bpm) &&
     (inCues.detectedBpm || incoming.flowAnalysis?.bpm));
-  const tempoLocked = measured && match.tempoLocked;
-  const rateIncoming = tempoLocked ? clampRateWithinStretchCap(match.rateIncoming) : 1;
-  const energyOut = outgoing.flowAnalysis?.energy ?? 0.55;
-  const energyIn = incoming.flowAnalysis?.energy ?? 0.55;
+  // A capped stretch cannot lock a 6% mismatch. Only use timed moves within the live 4% limit.
+  const matched = measured && match.tempoLocked && Math.abs(match.rateIncoming - 1) <= 0.04001;
+  const energyOut = outgoing.flowAnalysis?.energy ?? outCues.outroEnergy ?? outCues.introEnergy ?? 0.55;
+  const energyIn = incoming.flowAnalysis?.energy ?? inCues.introEnergy ?? 0.55;
+  const hasEnergyPair =
+    (outgoing.flowAnalysis?.energy != null || outCues.outroEnergy != null || outCues.introEnergy != null) &&
+    (incoming.flowAnalysis?.energy != null || inCues.introEnergy != null);
+  const levelDeltaDb = inCues.introLevelDb !== undefined && outCues.outroLevelDb !== undefined
+    ? inCues.introLevelDb - outCues.outroLevelDb : undefined;
 
   const { policy, crossGenreJump } = resolvePairGenreMixPolicy(
     { ...outgoing, artist: outgoing.artist || '' },
-    { ...incoming, artist: incoming.artist || '' }
+    { ...incoming, artist: incoming.artist || '' },
+    options.outgoingProfile,
+    options.incomingProfile
   );
 
-  const effectivePreset = resolveEffectiveDjPreset(
-    requestedPreset,
-    bpmDeltaPct,
-    harmonicScore,
-    Math.abs(energyOut - energyIn),
-    tempoLocked
-  );
-  const effectiveBars =
-    requestedBars !== 'auto'
-      ? requestedBars
-      : crossGenreJump || policy.family === 'rap_hiphop'
-        ? 2
-        : policy.family === 'electronic_dance' && bpmDeltaPct <= 6 && harmonicScore >= 0.82
-          ? 8
-          : resolveEffectiveBars(requestedBars, bpmDeltaPct, harmonicScore);
-
-  const recommendedStrategy: FlowStrategyId =
-    policy.family === 'rap_hiphop' || crossGenreJump
-      ? tempoLocked && bpmDeltaPct <= 4.5
-        ? 'drop_handover'
-        : 'echo_out'
-      : policy.family === 'slow_rnb_ballad'
-        ? tempoLocked && bpmDeltaPct <= 5
-          ? 'vocal_relay'
-          : 'echo_out'
-        : policy.family === 'electronic_dance'
-          ? harmonicScore >= 0.8 && tempoLocked
-            ? 'harmonic_bridge'
-            : tempoLocked
-              ? 'bass_exchange'
-              : 'dissolve'
-          : tempoLocked
-            ? bpmDeltaPct <= 4.5
-              ? 'rhythm_lock'
-              : 'drop_handover'
-            : 'echo_out';
-
+  const auto = chooseAutoMix({
+    ...options.evidence,
+    heavyBass: options.evidence?.heavyBass ||
+      (outCues.outroBassEnergy !== undefined && inCues.introBassEnergy !== undefined &&
+       Math.min(outCues.outroBassEnergy, inCues.introBassEnergy) >= 0.58),
+    openingVocal: options.evidence?.openingVocal || (incoming.firstLyricMs !== undefined && incoming.firstLyricMs <= 2000),
+    family: policy.family,
+    crossGenre: crossGenreJump,
+    matched, measured,
+    halfTime: Math.max(outgoingBpm, incomingBpm) / Math.min(outgoingBpm, incomingBpm) > 1.8,
+    harmony: harmonicScore,
+    energyOut,
+    energyIn,
+    levelDeltaDb: options.evidence?.levelDeltaDb ?? levelDeltaDb,
+    energyChange: hasEnergyPair ? energyIn - energyOut : undefined,
+    tags: [outgoing, incoming].flatMap(t => [t.title, t.vibeTag, t.flowAnalysis?.genre, t.flowAnalysis?.mood]).join(' '),
+  });
   const manualStrategy: Record<EffectiveDjPresetId, FlowStrategyId> = {
     bass_swap: 'bass_exchange', cut_in_fade_out: 'percussive_handoff',
     filter_sweep: 'dissolve', fade: 'continuity',
   };
-  const strategy = requestedPreset === 'auto' ? recommendedStrategy : manualStrategy[requestedPreset];
+  const strategy = requestedPreset === 'auto' ? auto.strategy : manualStrategy[requestedPreset];
+  const definition = getStrategyDefinition(strategy);
+  const tempoLocked = requestedPreset === 'auto'
+    ? matched && definition.allowsTimeStretch && !options.evidence?.volumeOnly
+    : measured && match.tempoLocked;
+  const rateIncoming = tempoLocked ? clampRateWithinStretchCap(match.rateIncoming) : 1;
+  const effectivePreset = resolveEffectiveDjPreset(
+    requestedPreset, bpmDeltaPct, harmonicScore, Math.abs(energyOut - energyIn), tempoLocked
+  );
+  const effectiveBars = requestedBars !== 'auto' ? requestedBars :
+    policy.family === 'electronic_dance' && strategy === 'harmonic_bridge' ? 8 :
+    requestedPreset === 'auto' ? (definition.defaultOverlapBars >= 4 ? 4 : 2) :
+    resolveEffectiveBars(requestedBars, bpmDeltaPct, harmonicScore);
+
   // The outgoing deck runs at 1x throughout the overlap and owns the clock.
   const beatMs = 60_000 / outgoingBpm;
   const barMs = beatMs * 4;
@@ -781,20 +839,22 @@ export function computeSmartDjTransition(
   const durOutMs = Math.max(0, outgoing.durationMs || 180_000);
   const maxSafeFade =
     durOutMs > 30_000
-      ? DEFAULT_FLOW_PRESET.maxCrossfadeMs
+      ? Math.min(DEFAULT_FLOW_PRESET.maxCrossfadeMs, requestedPreset === 'auto' ? definition.maxDurationMs : Infinity)
       : Math.max(1200, Math.min(4000, Math.round(durOutMs * 0.35)));
   const minSafeFade = durOutMs > 30_000 ? 1800 : Math.min(1200, maxSafeFade);
   const barsThatFit = Math.floor((maxSafeFade + 0.5) / barMs);
   const phraseCap = barsThatFit > 0 ? Math.round(barsThatFit * barMs) : maxSafeFade;
-  const durationMs = Math.max(minSafeFade, Math.min(phraseCap, targetFadeMs));
+  const fastVocal = requestedPreset === 'auto' && strategy === 'vocal_relay' && (incoming.firstLyricMs ?? Infinity) <= 2000;
+  const durationMs = Math.max(minSafeFade, Math.min(phraseCap, targetFadeMs, fastVocal ? Math.round(barMs) : Infinity));
 
-  let skipOutMs = smartSkip && durOutMs >= 65_000
+  const autoMix = requestedPreset === 'auto';
+  let skipOutMs = smartSkip && durOutMs >= 65_000 && (!autoMix || outCues.source === 'decoded')
     ? Math.min(Math.round(durOutMs * 0.22), Math.max(0, outCues.outroTrimMs))
     : 0;
   if (typeof outgoing.lastLyricMs === 'number' && outgoing.lastLyricMs > 0) {
     const safePostVocalSkip = Math.max(0, durOutMs - (outgoing.lastLyricMs + 2200));
     skipOutMs = Math.min(skipOutMs, safePostVocalSkip);
-    if (smartSkip && safePostVocalSkip >= 8_000 && outCues.source === 'heuristic') {
+    if (!autoMix && smartSkip && safePostVocalSkip >= 8_000 && outCues.source === 'heuristic') {
       skipOutMs = Math.min(Math.round(durOutMs * 0.22), safePostVocalSkip);
     }
   }
@@ -805,14 +865,14 @@ export function computeSmartDjTransition(
   );
 
   const durInMs = Math.max(0, incoming.durationMs || 180_000);
-  let cueInMs = smartSkip && durInMs >= 65_000
+  let cueInMs = smartSkip && durInMs >= 65_000 && (!autoMix || inCues.source === 'decoded')
     ? Math.min(inCues.source === 'decoded' ? 28_000 : 4_000, Math.round(durInMs * 0.18), Math.max(0, inCues.introCueMs))
     : 0;
   // Preserve iconic hooks/vocals right at the opening ("best part at starting")
   if (typeof incoming.firstLyricMs === 'number' && incoming.firstLyricMs >= 0) {
     if (incoming.firstLyricMs <= policy.preserveHookIntroWindowMs) {
       cueInMs = 0;
-    } else if (inCues.source === 'heuristic') {
+    } else {
       cueInMs = Math.min(cueInMs, Math.max(0, incoming.firstLyricMs - 1500));
     }
   }
@@ -825,11 +885,18 @@ export function computeSmartDjTransition(
   if (outCues.outroBeatFromEndMs !== undefined) {
     const tailBeat = durOutMs - outCues.outroBeatFromEndMs;
     const phase = (ms: number) => ((ms % beatMs) + beatMs) % beatMs;
-    if (tempoLocked && smartSkip && inCues.introBeatMs !== undefined && skipOutMs >= beatMs) {
+    if (tempoLocked && smartSkip && inCues.introBeatMs !== undefined) {
       const firstIn = (inCues.introBeatMs - cueInMs) / rateIncoming;
       const shift = phase(tailBeat - firstIn - cueOutMs);
-      cueOutMs = Math.min(maxCueOut, Math.round(cueOutMs + shift));
-      skipOutMs = maxCueOut - cueOutMs;
+      if (skipOutMs >= beatMs) {
+        cueOutMs = Math.min(maxCueOut, Math.round(cueOutMs + shift));
+        skipOutMs = maxCueOut - cueOutMs;
+      } else if (shift > 15 && beatMs - shift > 15 && cueOutMs >= beatMs) {
+        // When ending is loud (skipOutMs = 0), step slightly earlier within 1 beat so kicks phase-lock cleanly.
+        const backShift = beatMs - shift;
+        cueOutMs = Math.max(0, Math.round(cueOutMs - backShift));
+        skipOutMs = maxCueOut - cueOutMs;
+      }
     }
     beatOffsetMs = phase(tailBeat - cueOutMs);
   }
@@ -865,7 +932,9 @@ export function computeSmartDjTransition(
     tempoLocked,
     cueSource: inCues.source === 'decoded' || outCues.source === 'decoded' ? 'decoded' : 'heuristic',
     strategy,
-    strategyLabel: getStrategyDefinition(strategy).label,
+    strategyLabel: definition.label,
+    strategyReason: requestedPreset === 'auto' ? auto.reason : undefined,
+    levelDeltaDb,
     beatOffsetMs,
     genreFamily: policy.family,
     outgoingWave: { mid: outCues.midWave, bass: outCues.bassWave },

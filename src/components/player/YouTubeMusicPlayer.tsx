@@ -11,19 +11,16 @@ import {
   DEFAULT_FLOW_PRESET,
   DjPlanningClock,
   TransitionStateMachine,
-  computeSmartDjTransition,
-  evaluateStrategyDspFrame,
+  createLiveMixPlanner,
+  evaluateLiveMixFrame,
+  liveMixTelemetry,
+  updateLiveMix,
+  type LiveMix,
   type DeckDspFrame,
-  type DjAudioCueData,
-  getCachedTrackAudioCues,
   getSharedFlowScheduler,
   registerSessionAnalysisStatusUpdater,
   registerSessionStreamUrl,
   scheduleSessionLookahead,
-  type DjMixPresetId,
-  type DjTransitionBars,
-  type DjTrackInput,
-  type DjTransitionSummary,
   type TransitionPlan,
 } from '@/engine/flow';
 import {
@@ -31,7 +28,7 @@ import {
   findExactJioSaavnFallback,
   resolveNextPreloadTrack,
 } from '@/engine/catalog/streamFallback';
-import { isFeatureEntitledForCurrentIdentity } from '@/lib/account/entitlements';
+import type { GatekeepTrack } from '@/engine/types/track';
 import { musicRequestHeaders } from '@/lib/account/client';
 import { alignYouTubeStreamWithAudioAnalysis } from '@/lib/audioSyncAligner';
 import { youtubeVideoId } from '@/lib/youtubeMusic';
@@ -64,39 +61,27 @@ interface DeckRuntime {
   loadSeq: number;
 }
 
-interface CrossfadeRuntime {
+interface CrossfadeRuntime extends LiveMix {
   status: 'PREPARING' | 'ARMED' | 'WAITING_STANDBY_START' | 'EXECUTING' | 'FAILED';
   outgoingSlot: DeckSlot;
   incomingSlot: DeckSlot;
   outgoingTrackId: string;
   incomingTrackId: string;
   incomingVideoId: string;
-  startTimeMs: number;
   waitStartWallMs: number;
-  durationMs: number;
-  outgoingCues?: DjAudioCueData;
-  incomingCues?: DjAudioCueData;
-  requestedPreset: DjMixPresetId;
-  requestedBars: DjTransitionBars;
-  requestedSmartSkip: boolean;
-  cueOutMs: number;
-  cueInMs: number;
-  rateIncoming: number;
-  outgoingTrack: DjTrackInput;
-  incomingTrack: DjTrackInput;
-  summary: DjTransitionSummary;
-  plan: TransitionPlan;
+  outgoingDurationMs: number;
+  incomingTrack: GatekeepTrack;
+  volumeOnly: boolean;
 }
 
-function evaluateDeckMix(cf: CrossfadeRuntime, progress: number) {
-  return evaluateStrategyDspFrame(cf.plan.strategy, progress, {
-    initialRateIncoming: cf.rateIncoming,
-    headroomDb: cf.plan.headroomDb,
-    durationMs: cf.durationMs,
-    outgoingBpm: cf.summary.outgoingBpm,
-    beatOffsetMs: cf.summary.beatOffsetMs === undefined ? undefined :
-      cf.summary.beatOffsetMs + cf.cueOutMs - cf.startTimeMs,
-  });
+// Play events, immediate starts and delayed stream starts all use the actual
+// remaining media time. Do not advance the visual handoff while buffering.
+function startDeckMix(cf: CrossfadeRuntime, timeMs: number) {
+  cf.status = 'EXECUTING';
+  cf.startTimeMs = timeMs;
+  const availableMs = Math.max(800, cf.outgoingDurationMs - timeMs - 150);
+  updateLiveMix(cf, cf.summary, Math.min(cf.durationMs, availableMs));
+  usePlayerStore.getState().setFlowLiveTelemetry(liveMixTelemetry(cf, evaluateLiveMixFrame(cf, 0), timeMs, cf.cueInMs));
 }
 
 const silence = { bass: 0, mid: 0, treble: 0, overall: 0, analysisAvailable: false } as const;
@@ -147,27 +132,6 @@ async function supportsDirectAudio(source: string, signal: AbortSignal): Promise
   if (!Number.isSafeInteger(size) || size < 1) return false;
   const last = size - 1;
   return last === 0 || (await probe(`bytes=${last}-${last}`)) === `bytes ${last}-${last}/${size}`;
-}
-
-function resolveAutonomousSettings(state: {
-  flowPreset: DjMixPresetId;
-  flowBars: DjTransitionBars;
-  flowSmartSkip: boolean;
-}) {
-  const isOwnerStudio = isFeatureEntitledForCurrentIdentity('djFlowConsole');
-  return {
-    effPreset: (isOwnerStudio ? state.flowPreset : 'auto') as DjMixPresetId,
-    effBars: (isOwnerStudio ? state.flowBars : 'auto') as DjTransitionBars,
-    effSmartSkip: isOwnerStudio ? state.flowSmartSkip : true,
-  };
-}
-
-function resolveCrossfadeMs(trackDurationMs: number, plannedMs: number): number {
-  if (!Number.isFinite(trackDurationMs) || trackDurationMs < 12_000) return 0;
-  if (trackDurationMs >= DEFAULT_FLOW_PRESET.minTrackDurationForCrossfadeMs) {
-    return Math.min(DEFAULT_FLOW_PRESET.maxCrossfadeMs, Math.max(2500, plannedMs || DEFAULT_FLOW_PRESET.defaultCrossfadeMs));
-  }
-  return Math.min(4500, Math.max(2000, Math.round(trackDurationMs * 0.22)));
 }
 
 function makeEmptyDeck(slot: DeckSlot): DeckRuntime {
@@ -302,6 +266,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
   const bridgeRef = useRef(new ThrottledReactBridge(RUNTIME_CONSTANTS.REACT_BRIDGE_INTERVAL_MS));
   const frameIndexRef = useRef(0);
   const planningClock = useRef(new DjPlanningClock());
+  const mixPlanner = useRef(createLiveMixPlanner());
   const clockMsRef = useRef(0);
   const lastTickMsRef = useRef(0);
   const trackRetryAttemptRef = useRef(0);
@@ -748,8 +713,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
             // Standby incoming embed deck started during DJ crossfade waiting window -> start mix sweep!
             const cf = crossfadeRef.current;
             if (cf && cf.incomingSlot === slot && cf.status === 'WAITING_STANDBY_START' && deck.ytPlaying) {
-              cf.status = 'EXECUTING';
-              cf.startTimeMs = getDeckCurrentTimeMs(cf.outgoingSlot);
+              startDeckMix(cf, getDeckCurrentTimeMs(cf.outgoingSlot));
               return;
             }
             // Some mobile browsers allow only one active embed. Finish the swap
@@ -1116,56 +1080,40 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
       // Autonomous Dual-Deck DJ Mix Automation Engine (works for BOTH <audio> SoundCore DSP & YT Embed!)
       const cf = crossfadeRef.current;
       if (cf) {
-        if (store.sleepTimer?.choice === 'end' || !store.isPlaying || store.mode !== 'demo' || store.currentTrack.id !== cf.outgoingTrackId) {
+        const next = resolveNextPreloadTrack(store.queue, store.queueIndex, store.repeatMode);
+        if (store.sleepTimer?.choice === 'end' || !store.isPlaying || store.mode !== 'demo' ||
+            store.currentTrack.id !== cf.outgoingTrackId || next?.id !== cf.incomingTrackId) {
           cancelActiveCrossfade();
         } else if (cf.status === 'ARMED') {
           if (deck.started && store.isPlaying && durMs >= 12_000) {
-            const { effPreset, effBars, effSmartSkip } = resolveAutonomousSettings(store);
-            // The standby stream may finish decoding after we arm. Plan once per
-            // new cue object and freeze timing when execution starts.
-            const outgoingCues = getCachedTrackAudioCues(cf.outgoingTrackId);
-            const incomingCues = getCachedTrackAudioCues(cf.incomingTrackId);
-            if (cf.requestedPreset !== effPreset || cf.requestedBars !== effBars || cf.requestedSmartSkip !== effSmartSkip ||
-                outgoingCues !== cf.outgoingCues || incomingCues !== cf.incomingCues) {
-              const updated = computeSmartDjTransition(
-                { ...cf.outgoingTrack, durationMs: durMs },
-                cf.incomingTrack,
-                {
-                  preset: effPreset,
-                  bars: effBars,
-                  smartSkip: effSmartSkip,
-                  outgoingCues, incomingCues,
-                  outgoingAlbumArt: store.currentTrack.albumArt,
-                  incomingAlbumArt: cf.summary.incomingAlbumArt,
+            const inDeck = decksRef.current[cf.incomingSlot];
+            const volumeOnly = deck.transport === 'yt-embed' || inDeck.transport === 'yt-embed' ||
+              !getSharedSoundCore().state.analysisAvailable;
+            if (timeMs >= (cf.nextReviewMs ?? 0) || cf.volumeOnly !== volumeOnly) {
+              cf.nextReviewMs = timeMs + 400;
+              cf.volumeOnly = volumeOnly;
+              const current = store.queue.find((t) => t.id === store.currentTrack.id) ?? store.queue[store.queueIndex];
+              const from = current?.id === store.currentTrack.id ? current : { ...store.currentTrack, provider: 'demo' };
+              const prevCueInMs = cf.cueInMs;
+              const updated = mixPlanner.current(from, next, durMs, store, volumeOnly);
+              if (updated !== cf.summary) {
+                updateLiveMix(cf, updated, updated.durationMs);
+                store.setFlowLiveTelemetry({ status: 'ARMED', progress: 0, plan: cf.summary });
+                if (inDeck.transport !== 'yt-embed' && updated.cueInMs !== prevCueInMs &&
+                    Math.abs(getDeckCurrentTimeMs(cf.incomingSlot) - updated.cueInMs) > 250) {
+                  seekDeckSec(cf.incomingSlot, updated.cueInMs / 1000);
                 }
-              );
-              cf.requestedPreset = effPreset;
-              cf.requestedBars = effBars;
-              cf.requestedSmartSkip = effSmartSkip;
-              cf.outgoingCues = outgoingCues;
-              cf.incomingCues = incomingCues;
-              cf.cueOutMs = updated.cueOutMs;
-              cf.cueInMs = updated.cueInMs;
-              cf.rateIncoming = updated.rateIncoming;
-              cf.durationMs = resolveCrossfadeMs(durMs, updated.durationMs);
-              cf.summary = updated;
-              cf.plan = { ...cf.plan, strategy: updated.strategy ?? 'continuity', durationMs: cf.durationMs,
-                cueInMs: cf.cueInMs, cueOutMs: cf.cueOutMs, rateIncoming: cf.rateIncoming };
-              store.setFlowLiveTelemetry({ status: 'ARMED', progress: 0, plan: updated });
-              if (Math.abs(getDeckCurrentTimeMs(cf.incomingSlot) - cf.cueInMs) > 100) {
-                seekDeckSec(cf.incomingSlot, updated.cueInMs / 1000);
               }
             }
 
             const remainingMs = durMs - timeMs;
-            const inDeck = decksRef.current[cf.incomingSlot];
             const leadMs = inDeck.transport === 'yt-embed' ? 1800 : 0;
             if (inDeck.started && !inDeck.failed && (timeMs + leadMs >= cf.cueOutMs || remainingMs <= cf.durationMs + leadMs)) {
               const execRes = flowFsmRef.current.beginExecution(store.queueRevision);
               if (execRes.valid) {
-                cf.durationMs = Math.max(1200, Math.min(cf.durationMs, Math.max(1200, remainingMs - 150)));
+                cf.outgoingDurationMs = durMs;
                 cf.startTimeMs = timeMs;
-                applyDeckMixFrame(cf.incomingSlot, evaluateDeckMix(cf, 0).incoming);
+                applyDeckMixFrame(cf.incomingSlot, evaluateLiveMixFrame(cf, 0).incoming);
                 const inAudio = getDeckAudio(cf.incomingSlot);
                 if (inAudio && inDeck.transport !== 'yt-embed') {
                   inAudio.playbackRate = cf.rateIncoming;
@@ -1176,18 +1124,14 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
                 }
                 playDeck(cf.incomingSlot, true);
                 cf.waitStartWallMs = Date.now();
-                cf.status = isDeckPlayingNow(cf.incomingSlot) ? 'EXECUTING' : 'WAITING_STANDBY_START';
-                if (cf.status === 'EXECUTING') {
-                  cf.startTimeMs = timeMs;
-                }
+                if (isDeckPlayingNow(cf.incomingSlot)) startDeckMix(cf, timeMs);
+                else cf.status = 'WAITING_STANDBY_START';
               }
             }
           }
         } else if (cf.status === 'WAITING_STANDBY_START') {
           if (isDeckPlayingNow(cf.incomingSlot)) {
-            cf.status = 'EXECUTING';
-            cf.startTimeMs = timeMs;
-            store.setFlowLiveTelemetry({ status: 'EXECUTING', progress: 0, plan: cf.summary });
+            startDeckMix(cf, timeMs);
           } else if (Date.now() - cf.waitStartWallMs > 7500) {
             cf.status = 'FAILED';
             flowFsmRef.current.triggerFallback('network_error');
@@ -1197,7 +1141,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
         } else if (cf.status === 'EXECUTING') {
           const elapsed = Math.max(0, timeMs - cf.startTimeMs);
           const progress = elapsed / Math.max(1, cf.durationMs);
-          const djFrame = evaluateDeckMix(cf, progress);
+          const djFrame = evaluateLiveMixFrame(cf, progress);
           applyDeckMixFrame(cf.outgoingSlot, djFrame.outgoing);
           applyDeckMixFrame(cf.incomingSlot, djFrame.incoming);
 
@@ -1210,7 +1154,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
           }
 
           if (frameIndexRef.current % 6 === 0) {
-            store.setFlowLiveTelemetry({ status: 'EXECUTING', progress: Math.max(0, Math.min(1, progress)), plan: cf.summary });
+            store.setFlowLiveTelemetry(liveMixTelemetry(cf, djFrame, timeMs, getDeckCurrentTimeMs(cf.incomingSlot)));
           }
 
           if (progress >= 1 || (durMs > 0 && durMs - timeMs <= 140)) {
@@ -1230,33 +1174,17 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
         const nextQ = resolveNextPreloadTrack(store.queue, store.queueIndex, store.repeatMode);
         const nextVid = youtubeVideoId(nextQ?.id);
         if (nextQ && nextVid && nextQ.id !== store.currentTrack.id) {
-          const lastLyric = store.lyrics.length ? store.lyrics[store.lyrics.length - 1] : undefined;
-          const firstLyric = store.lyrics.length ? store.lyrics[0] : undefined;
-          const current = store.queue[store.queueIndex];
-          const fromInput: DjTrackInput = {
-            ...(current?.id === store.currentTrack.id ? current : {}),
-            id: store.currentTrack.id,
-            title: store.currentTrack.title,
-            artist: store.currentTrack.artist,
-            durationMs: durMs,
-            firstLyricMs: firstLyric?.timeMs,
-            lastLyricMs: lastLyric ? lastLyric.timeMs + 2500 : undefined,
-          };
-          const { effPreset, effBars, effSmartSkip } = resolveAutonomousSettings(store);
-          const summary = computeSmartDjTransition(fromInput, nextQ, {
-            preset: effPreset,
-            bars: effBars,
-            smartSkip: effSmartSkip,
-            outgoingAlbumArt: store.currentTrack.albumArt,
-            incomingAlbumArt: nextQ.albumArt,
-          });
+          const current = store.queue.find((t) => t.id === store.currentTrack.id) ?? store.queue[store.queueIndex];
+          const fromInput = current?.id === store.currentTrack.id ? current : { ...store.currentTrack, provider: 'demo' };
+          const volumeOnly = deck.transport === 'yt-embed' || !getSharedSoundCore().state.analysisAvailable;
+          const summary = mixPlanner.current(fromInput, nextQ, durMs, store, volumeOnly);
           const ytArmLeadMs = Math.max(DEFAULT_FLOW_PRESET.armLeadMs, 22_000);
           const armTriggerMs = Math.max(8_000, summary.cueOutMs - ytArmLeadMs);
           if (timeMs >= armTriggerMs || durMs - timeMs <= ytArmLeadMs) {
             const targetSlot: DeckSlot = slot === 'A' ? 'B' : 'A';
             const nowMs = Date.now();
             const queueRev = store.queueRevision;
-            const fadeMs = resolveCrossfadeMs(durMs, summary.durationMs);
+            const fadeMs = summary.durationMs;
             const plan: TransitionPlan = {
               planId: `ytflow-${fromInput.id}-${nextQ.id}-${nowMs}`,
               queueRevision: queueRev,
@@ -1296,15 +1224,11 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
                   startTimeMs: 0,
                   waitStartWallMs: 0,
                   durationMs: fadeMs,
-                  outgoingCues: getCachedTrackAudioCues(fromInput.id),
-                  incomingCues: getCachedTrackAudioCues(nextQ.id),
-                  requestedPreset: effPreset,
-                  requestedBars: effBars,
-                  requestedSmartSkip: effSmartSkip,
+                  volumeOnly,
+                  outgoingDurationMs: durMs,
                   cueOutMs: summary.cueOutMs,
                   cueInMs: summary.cueInMs,
                   rateIncoming: summary.rateIncoming,
-                  outgoingTrack: fromInput,
                   incomingTrack: nextQ,
                   summary,
                   plan,
@@ -1503,8 +1427,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
       const deck = decksRef.current[slot];
       const cf = crossfadeRef.current;
       if (cf && cf.incomingSlot === slot && cf.status === 'WAITING_STANDBY_START') {
-        cf.status = 'EXECUTING';
-        cf.startTimeMs = getDeckCurrentTimeMs(cf.outgoingSlot);
+        startDeckMix(cf, getDeckCurrentTimeMs(cf.outgoingSlot));
       }
       if (activeSlotRef.current !== slot || !deck.started) return;
       deck.hasPlayed = true;

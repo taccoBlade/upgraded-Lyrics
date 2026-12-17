@@ -79,9 +79,9 @@ function createDeckAdapter(id) {
 }
 
 suite('Tier 1 (F104): FLOW Phase 4 Advanced DSP, Strategy Curves, Limiter & Rate Slew', () => {
-  test('T1.F104.1 evaluateStrategyDspFrame drives all 12 strategies with unity edges & smooth midpoint headroom', () => {
+  test('T1.F104.1 evaluateStrategyDspFrame drives all 18 strategies with unity edges & smooth midpoint headroom', () => {
     const strategies = Object.keys(FLOW_STRATEGY_LIBRARY);
-    expect(strategies.length).toBe(12);
+    expect(strategies.length).toBe(18);
 
     for (const s of strategies) {
       const start = evaluateStrategyDspFrame(s, 0, { initialRateIncoming: 1.03, headroomDb: -1.8 });
@@ -216,12 +216,17 @@ suite('Tier 1 (F104): FLOW Phase 4 Advanced DSP, Strategy Curves, Limiter & Rate
         gain: 0.85,
         bassGainDb: -16,
         midGainDb: -6,
+        highGainDb: -4,
         highpassHz: 220,
+        highpassQ: 1.2,
         lowpassHz: 4200,
+        pan: 0.1,
       });
 
       const diag1 = sc.getFlowDspDiagnostics();
       expect(diag1.deckFiltersInitialized).toBe(true);
+      const createdBiquads = ctx._createdNodes.filter((n) => n.nodeKind === 'biquad-filter');
+      expect(createdBiquads.some((f) => f.type === 'highshelf' && Math.round(f.frequency.value) === 5800 && Math.round(f.gain.value) === -4)).toBe(true);
 
       deckA.playbackRate = 1.03;
       sc.resetDeckDjFilters({ preservePlaybackRate: true });
