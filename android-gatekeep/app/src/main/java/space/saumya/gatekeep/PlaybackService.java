@@ -20,8 +20,10 @@ import android.media.MediaMetadata;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.IBinder;
 import android.os.PowerManager;
+import android.provider.MediaStore;
 
 public final class PlaybackService extends Service {
     static final String ACTION_CONTROL = "space.saumya.gatekeep.CONTROL";
@@ -127,6 +129,12 @@ public final class PlaybackService extends Service {
             @Override public void onSkipToNext() { control("next"); }
             @Override public void onSkipToPrevious() { control("previous"); }
             @Override public void onStop() { control("pause"); }
+            @Override public void onPlayFromSearch(String query, Bundle extras) {
+                dispatchControl(PlaybackService.this, "play_search", buildVoiceSearchQuery(query, extras));
+            }
+            @Override public void onPrepareFromSearch(String query, Bundle extras) {
+                dispatchControl(PlaybackService.this, "play_search", buildVoiceSearchQuery(query, extras));
+            }
         });
     }
 
@@ -192,6 +200,7 @@ public final class PlaybackService extends Service {
         session.setPlaybackState(new PlaybackState.Builder()
                 .setActions(PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PLAY_PAUSE
                         | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_STOP
+                        | PlaybackState.ACTION_PLAY_FROM_SEARCH | PlaybackState.ACTION_PREPARE_FROM_SEARCH
                         | (duration > 0 ? PlaybackState.ACTION_SEEK_TO : 0L))
                 .setState(playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
                         duration > 0 ? Math.min(position, duration) : position, playing ? 1f : 0f)
@@ -258,10 +267,33 @@ public final class PlaybackService extends Service {
         }
     }
 
+    static String buildVoiceSearchQuery(String query, Bundle extras) {
+        String base = query == null ? "" : query.trim();
+        if (extras != null) {
+            String title = extras.getString(MediaStore.EXTRA_MEDIA_TITLE, "").trim();
+            String artist = extras.getString(MediaStore.EXTRA_MEDIA_ARTIST, "").trim();
+            if (!title.isEmpty() && !artist.isEmpty()) {
+                if (base.isEmpty() || !base.toLowerCase(java.util.Locale.ROOT).contains(artist.toLowerCase(java.util.Locale.ROOT))) {
+                    base = title + " " + artist;
+                }
+            } else if (base.isEmpty()) {
+                if (!title.isEmpty()) base = title;
+                else if (!artist.isEmpty()) base = artist;
+            }
+        }
+        return base.replaceAll("[\\p{Cntrl}]+", " ").trim();
+    }
+
+    static void dispatchControl(Context context, String command, String query) {
+        Intent intent = new Intent(ACTION_CONTROL).setPackage(context.getPackageName())
+                .putExtra("control", command);
+        if (query != null) intent.putExtra("query", query);
+        context.sendBroadcast(intent, CONTROL_PERMISSION);
+    }
+
     private void control(String command) {
-        if (!"pause".equals(command) && !"favorite".equals(command) && inCall(audio.getMode())) return;
-        sendBroadcast(new Intent(ACTION_CONTROL).setPackage(getPackageName())
-                .putExtra("control", command), CONTROL_PERMISSION);
+        if (!"pause".equals(command) && !"favorite".equals(command) && !"play_search".equals(command) && inCall(audio.getMode())) return;
+        dispatchControl(this, command, null);
     }
 
     @Override public IBinder onBind(Intent intent) { return null; }

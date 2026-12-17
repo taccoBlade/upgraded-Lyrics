@@ -12,6 +12,10 @@ import {
   buildAndroidClockUpdate,
   serializeAndroidVisualSnapshot,
 } from '@/lib/androidVisualBridge';
+import {
+  consumePendingAndroidVoiceSearch,
+  handleAndroidPlaySearch,
+} from '@/lib/androidVoiceSearch';
 import { MediaSessionManager } from '@/engine/playback/MediaSessionManager';
 
 function play() {
@@ -257,12 +261,18 @@ export function MediaSessionSync() {
         mapCurrentTrackToGatekeepTrack(state.currentTrack);
       void useLibraryStore.getState().toggleFavourite(gkTrack);
     };
+    const playSearch = (event: Event) => {
+      const detail = (event as CustomEvent<string>).detail;
+      void handleAndroidPlaySearch(typeof detail === 'string' ? detail : '');
+    };
     window.addEventListener('gatekeep-android-seek', seek);
     window.addEventListener('gatekeep-android-play', play);
     window.addEventListener('gatekeep-android-next', next);
     window.addEventListener('gatekeep-android-previous', previous);
     window.addEventListener('gatekeep-android-pause', pause);
     window.addEventListener('gatekeep-android-favorite', favorite);
+    window.addEventListener('gatekeep-android-play-search', playSearch);
+    void consumePendingAndroidVoiceSearch();
     const interrupt = () => {
       const state = usePlayerStore.getState();
       if (state.mode === 'demo' && state.isPlaying) pause();
@@ -290,6 +300,7 @@ export function MediaSessionSync() {
       window.removeEventListener('gatekeep-android-previous', previous);
       window.removeEventListener('gatekeep-android-pause', pause);
       window.removeEventListener('gatekeep-android-favorite', favorite);
+      window.removeEventListener('gatekeep-android-play-search', playSearch);
       window.removeEventListener('gatekeep-audio-interrupted', interrupt);
       audioSession?.removeEventListener('statechange', onSessionChange);
       window.removeEventListener('gatekeep-mediasession-reclaim', onVisibility);

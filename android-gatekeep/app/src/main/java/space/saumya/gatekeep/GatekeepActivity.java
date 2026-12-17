@@ -2,6 +2,7 @@ package space.saumya.gatekeep;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.SearchManager;
 import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -12,6 +13,7 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.MediaStore;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowInsets;
@@ -40,6 +42,8 @@ public final class GatekeepActivity extends Activity {
     private boolean fullscreen = true;
     private final AppUpdate update = new AppUpdate(this);
     private SharedPreferences signIn;
+    private String pendingVoiceSearch;
+    private boolean hasPendingVoiceSearch;
     private boolean controlReceiverRegistered;
     private final BroadcastReceiver controlReceiver = new BroadcastReceiver() {
         @Override
@@ -51,9 +55,13 @@ public final class GatekeepActivity extends Activity {
                     long position = intent.getLongExtra("position", -1);
                     if (position >= 0) player.evaluateJavascript(
                             "window.dispatchEvent(new CustomEvent('gatekeep-android-seek',{detail:" + position + "}))", null);
+                } else if ("play_search".equals(action)) {
+                    dispatchVoiceSearch(intent.getStringExtra("query"));
                 } else if (action != null && action.matches("play|pause|next|previous|favorite")) {
                     player.evaluateJavascript("window.dispatchEvent(new Event('gatekeep-android-" + action + "'))", null);
                 }
+            } else if ("play_search".equals(intent.getStringExtra("control"))) {
+                pendingVoiceQuery(sanitizeVoiceQuery(intent.getStringExtra("query")));
             }
         }
     };
@@ -169,6 +177,12 @@ public final class GatekeepActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 if (view.getAlpha() == 0f) view.setAlpha(1f);
+                if (hasPendingVoiceSearch && url != null && isGatekeep(Uri.parse(url))) {
+                    String query = pendingVoiceSearch;
+                    hasPendingVoiceSearch = false;
+                    pendingVoiceSearch = null;
+                    dispatchVoiceSearch(query);
+                }
             }
 
             @Override
@@ -192,9 +206,53 @@ public final class GatekeepActivity extends Activity {
         else registerReceiver(controlReceiver, controlFilter, PlaybackService.CONTROL_PERMISSION, null);
         controlReceiverRegistered = true;
         setContentView(player);
+        captureVoiceSearchIntent(getIntent(), false);
         if (!finishSignIn(getIntent()) && (savedInstanceState == null || player.restoreState(savedInstanceState) == null)) {
             player.loadUrl(ORIGIN);
         }
+    }
+
+    private void captureVoiceSearchIntent(Intent intent, boolean immediateIfReady) {
+        if (intent == null) return;
+        String action = intent.getAction();
+        Uri uri = intent.getData();
+        boolean isVoiceAction = MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH.equals(action);
+        boolean isDeepLinkPlay = Intent.ACTION_VIEW.equals(action)
+                && uri != null && "gatekeepapp".equals(uri.getScheme()) && "play".equals(uri.getHost());
+        if (!isVoiceAction && !isDeepLinkPlay) return;
+
+        String rawQuery = isDeepLinkPlay
+                ? uri.getQueryParameter("q")
+                : PlaybackService.buildVoiceSearchQuery(intent.getStringExtra(SearchManager.QUERY), intent.getExtras());
+        String safeQuery = sanitizeVoiceQuery(rawQuery);
+
+        String url = player == null ? null : player.getUrl();
+        if (immediateIfReady && url != null && isGatekeep(Uri.parse(url))) {
+            dispatchVoiceSearch(safeQuery);
+        } else {
+            pendingVoiceQuery(safeQuery);
+        }
+    }
+
+    private void pendingVoiceQuery(String safeQuery) {
+        pendingVoiceSearch = safeQuery;
+        hasPendingVoiceSearch = true;
+    }
+
+    private static String sanitizeVoiceQuery(String raw) {
+        if (raw == null) return "";
+        String cleaned = raw.replaceAll("[\\p{Cntrl}]+", " ").trim();
+        return cleaned.length() > 160 ? cleaned.substring(0, 160).trim() : cleaned;
+    }
+
+    private void dispatchVoiceSearch(String rawQuery) {
+        if (player == null) return;
+        String safeQuery = sanitizeVoiceQuery(rawQuery);
+        String quoted = JSONObject.quote(safeQuery);
+        player.evaluateJavascript(
+                "window.__gatekeepPendingVoiceSearch=" + quoted + ";"
+                        + "window.dispatchEvent(new CustomEvent('gatekeep-android-play-search',{detail:" + quoted + "}))",
+                null);
     }
 
     private static boolean isGatekeep(Uri uri) {
@@ -323,7 +381,14 @@ public final class GatekeepActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        if (player != null) finishSignIn(intent);
+        setIntent(intent);
+        if (player != null) {
+            if (!finishSignIn(intent)) {
+                captureVoiceSearchIntent(intent, true);
+            }
+        } else {
+            captureVoiceSearchIntent(intent, false);
+        }
     }
 
     @Override

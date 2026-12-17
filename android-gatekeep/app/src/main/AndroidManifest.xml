@@ -20,6 +20,13 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback"
             android:stopWithTask="true" />
+        <service android:name=".GatekeepMediaBrowserService"
+            android:exported="true"
+            android:label="Gatekeep">
+            <intent-filter>
+                <action android:name="android.media.browse.MediaBrowserService" />
+            </intent-filter>
+        </service>
         <receiver android:name=".GatekeepWidgetProvider"
             android:exported="true"
             android:label="Gatekeep · Compact">
@@ -49,10 +56,15 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
             <intent-filter>
+                <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="gatekeepapp" android:host="auth" android:path="/complete" />
+                <data android:scheme="gatekeepapp" android:host="play" />
             </intent-filter>
         </activity>
     </application>

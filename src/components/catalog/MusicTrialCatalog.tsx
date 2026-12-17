@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, BookmarkPlus, Check, Heart, Play } from 'lucide-react';
 import { getMusicPage, type MusicPage } from '@/lib/youtubeMusic';
+import { resolveGenreVoiceIntent } from '@/lib/voiceGenreCatalog';
 import {
   curatedHomeConfig, curatedSections, findCuratedSection, getCuratedPlaylistPage,
   getCuratedPlaylistTracks, seasonalHolidaySection, extendShelfPlaylist, PLAYLIST_MINIMUM, type MusicRegion,
@@ -19,6 +20,15 @@ const mergeTracks = (...groups: GatekeepTrack[][]) =>
 
 const mergeAlbums = (...groups: readonly MonochromeRelease[][]) =>
   [...new Map(groups.flat().map(album => [album.id, album])).values()];
+
+const catalogReleaseIndex = new Map<string, MonochromeRelease>(
+  [
+    ...curatedSections.English.flatMap(s => s.playlists),
+    ...curatedSections.Hindi.flatMap(s => s.playlists),
+    ...curatedHomeConfig.English.playlists.flatMap(s => s.items),
+    ...curatedHomeConfig.Hindi.playlists.flatMap(s => s.items),
+  ].map(item => [item.id, item]),
+);
 
 async function loadPlaylist(browse: string, signal: AbortSignal) {
   const result = await getMusicPage({ browse }, signal);
@@ -102,13 +112,30 @@ export function MusicTrialCatalog({
           const result = await loadPlaylist(collection.id, controller.signal);
           if (!controller.signal.aborted) setPage(result);
         } else if (searching) {
-          const [songs, playlists] = await Promise.all([
-            getMusicPage({ q: query }, controller.signal),
-            getMusicPage({ q: query, type: 'playlists' }, controller.signal),
+          const genreIntent = resolveGenreVoiceIntent(query, { defaultRegion: region });
+          const songQuery = genreIntent ? genreIntent.liveSongQuery : query;
+          const playlistQuery = genreIntent ? genreIntent.livePlaylistQuery : query;
+          const curatedBrowse =
+            genreIntent?.kind === 'genre' && genreIntent.playlistIds[0]
+              ? loadPlaylist(genreIntent.playlistIds[0], controller.signal).catch(() => null)
+              : Promise.resolve(null);
+          const [songs, playlists, curatedLive] = await Promise.all([
+            getMusicPage({ q: songQuery }, controller.signal),
+            getMusicPage({ q: playlistQuery, type: 'playlists' }, controller.signal),
+            curatedBrowse,
           ]);
+          const matchedCards = genreIntent
+            ? [...genreIntent.playlistIds, ...genreIntent.curatedIds]
+                .map(id => catalogReleaseIndex.get(id))
+                .filter((item): item is MonochromeRelease => Boolean(item))
+            : [];
+          const presetTracks = genreIntent
+            ? genreIntent.curatedIds.flatMap(id => getCuratedPlaylistTracks(id))
+            : [];
           if (!controller.signal.aborted) setPage({
             ...songs,
-            albums: mergeAlbums(playlists.albums, songs.albums),
+            tracks: genreIntent ? mergeTracks(curatedLive?.tracks ?? [], songs.tracks, presetTracks).slice(0, 60) : songs.tracks,
+            albums: mergeAlbums(matchedCards, playlists.albums, songs.albums),
           });
         } else if (category) {
           const curatedTracks = category.curatedId ? getCuratedPlaylistTracks(category.curatedId) : [];

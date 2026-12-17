@@ -9,6 +9,15 @@ import {
   serializeAndroidVisualSnapshot,
 } from '../../src/lib/androidVisualBridge.ts';
 import {
+  arrangeGenreQueueTracks,
+  isFavouritesVoiceQuery,
+  isGenericMusicRequest,
+  normalizeVoiceSearchQuery,
+  pickMatchingPlaylist,
+  pickVoiceSearchTrack,
+} from '../../src/lib/androidVoiceSearch.ts';
+import { resolveGenreVoiceIntent } from '../../src/lib/voiceGenreCatalog.ts';
+import {
   ANALYSIS_EXTRACTOR_VERSION,
   FLOW_CONFIG_VERSION,
   getSharedAnalysisProfileCache,
@@ -314,5 +323,137 @@ suite('Tier 1 (F109): Android Home Screen Widgets, Cinema Active-Theme Capture &
     expect(bridge).not.toContain('REQ_RECORD_AUDIO');
     expect(activity).toContain('play|pause|next|previous|favorite');
     expect(activity).toContain('seqTimeMs');
+  });
+
+  test('T1.F109.6 Android Google Assistant / MediaBrowser voice search normalizes queries, matches playlists, prefers clean studio tracks, and wires native hooks', () => {
+    expect(normalizeVoiceSearchQuery('  "Play Date" on Gatekeep  ')).toBe('Play Date');
+    expect(normalizeVoiceSearchQuery('Blinding Lights\nby The Weeknd in Gatekeep app')).toBe(
+      'Blinding Lights by The Weeknd'
+    );
+    expect(isGenericMusicRequest('music')).toBe(true);
+    expect(isGenericMusicRequest('Music Sounds Better With You')).toBe(false);
+    expect(isFavouritesVoiceQuery('my liked songs playlist')).toBe(true);
+    expect(isFavouritesVoiceQuery('Blinding Lights')).toBe(false);
+
+    const playlists = [
+      { id: 'pl-1', title: 'Night Drive', trackCount: 12, createdAt: 1, updatedAt: 1 },
+      { id: 'pl-2', title: 'Love & HipHop', trackCount: 8, createdAt: 1, updatedAt: 1 },
+    ];
+    expect(pickMatchingPlaylist(playlists, 'Night Drive')?.id).toBe('pl-1');
+    expect(pickMatchingPlaylist(playlists, 'my night drive playlist')?.id).toBe('pl-1');
+    expect(pickMatchingPlaylist(playlists, 'Love')).toBe(null);
+    expect(pickMatchingPlaylist(playlists, 'love hiphop playlist')?.id).toBe('pl-2');
+
+    const baseTrack = {
+      album: 'After Hours',
+      albumArt: '',
+      durationMs: 200_000,
+      palette: ['#000000', '#111111', '#222222', '#333333'],
+      audioSrc: '/api/music/stream?videoId=abc12345678',
+    };
+    const remixFirst = [
+      { ...baseTrack, id: 'ytmusic:demo1', title: 'Blinding Lights', artist: 'The Weeknd', provider: 'demo' },
+      { ...baseTrack, id: 'ytmusic:remix1', title: 'Blinding Lights (Remix)', artist: 'DJ Test', provider: 'monochrome' },
+      { ...baseTrack, id: 'ytmusic:clean1', title: 'Blinding Lights', artist: 'The Weeknd', provider: 'monochrome' },
+    ];
+    expect(pickVoiceSearchTrack(remixFirst, 'Blinding Lights The Weeknd')?.id).toBe('ytmusic:clean1');
+    expect(pickVoiceSearchTrack(remixFirst, 'Blinding Lights Remix')?.id).toBe('ytmusic:remix1');
+
+    const manifest = fs.readFileSync(path.join(root, 'android-gatekeep/app/src/main/AndroidManifest.xml'), 'utf8');
+    const browser = fs.readFileSync(
+      path.join(root, 'android-gatekeep/app/src/main/java/space/saumya/gatekeep/GatekeepMediaBrowserService.java'),
+      'utf8'
+    );
+    const playback = fs.readFileSync(
+      path.join(root, 'android-gatekeep/app/src/main/java/space/saumya/gatekeep/PlaybackService.java'),
+      'utf8'
+    );
+    const activity = fs.readFileSync(
+      path.join(root, 'android-gatekeep/app/src/main/java/space/saumya/gatekeep/GatekeepActivity.java'),
+      'utf8'
+    );
+    const mediaSessionSync = fs.readFileSync(
+      path.join(root, 'src/components/player/MediaSessionSync.tsx'),
+      'utf8'
+    );
+
+    expect(manifest).toContain('android.media.browse.MediaBrowserService');
+    expect(manifest).toContain('android.media.action.MEDIA_PLAY_FROM_SEARCH');
+    expect(manifest).toContain('gatekeepapp');
+    expect(browser).toContain('GatekeepMediaBrowserService');
+    expect(browser).toContain('onPlayFromSearch');
+    expect(browser).toContain('onPlayFromMediaId');
+    expect(playback).toContain('ACTION_PLAY_FROM_SEARCH');
+    expect(playback).toContain('buildVoiceSearchQuery');
+    expect(activity).toContain('gatekeep-android-play-search');
+    expect(activity).toContain('__gatekeepPendingVoiceSearch');
+    expect(mediaSessionSync).toContain('gatekeep-android-play-search');
+    expect(mediaSessionSync).toContain('consumePendingAndroidVoiceSearch');
+  });
+
+  test('T1.F109.7 Genre voice search resolves Indian/global genres, eras, moods, typos, and artist-type mixes without hijacking exact song titles', () => {
+    expect(normalizeVoiceSearchQuery('play mordern hindi songs on gatekeep')).toBe('mordern hindi songs');
+    expect(normalizeVoiceSearchQuery('Play modern hindi songs')).toBe('modern hindi songs');
+    expect(normalizeVoiceSearchQuery('Play Date')).toBe('Play Date');
+
+    const modernHindi = resolveGenreVoiceIntent('mordern hindi songs');
+    expect(modernHindi?.kind).toBe('genre');
+    expect(modernHindi?.region).toBe('hindi');
+    expect(modernHindi?.era).toBe('modern');
+    expect(modernHindi?.playlistIds[0]).toBe('VLRDCLAK5uy_nNhhgRET3NcJ4SJBvqhAIJ6t7vjsQYowc');
+
+    const ninetiesRomance = resolveGenreVoiceIntent('90s bollywood romantic songs');
+    expect(ninetiesRomance?.region).toBe('hindi');
+    expect(ninetiesRomance?.era).toBe('90s');
+    expect(ninetiesRomance?.genre).toBe('romance');
+    expect(ninetiesRomance?.playlistIds[0]).toBe('VLRDCLAK5uy_lnm4v4arFrmL63NUzIdoXJe-E7G4_sriU');
+
+    expect(resolveGenreVoiceIntent('sad punjabi songs')?.playlistIds[0]).toBe(
+      'VLRDCLAK5uy_nPA2dRGnLrSkGeZi-MvxC4QOBucg7_bOE'
+    );
+    expect(resolveGenreVoiceIntent('desi hip hop')?.genre).toBe('hiphop');
+    expect(resolveGenreVoiceIntent('hindi lofi')?.genre).toBe('lofi');
+    expect(resolveGenreVoiceIntent('sufi songs')?.genre).toBe('sufi');
+    expect(resolveGenreVoiceIntent('ghazals')?.genre).toBe('ghazal');
+    expect(resolveGenreVoiceIntent('krishna bhajan')?.playlistIds[0]).toBe(
+      'VLRDCLAK5uy_kxopCbV9vQsLvgkV9_ndMAQkEqAcQ6D3I'
+    );
+    expect(resolveGenreVoiceIntent('coke studio india')?.genre).toBe('coke_studio');
+    expect(resolveGenreVoiceIntent('tamil hits')?.region).toBe('tamil');
+    expect(resolveGenreVoiceIntent('telugu songs')?.region).toBe('telugu');
+    expect(resolveGenreVoiceIntent('gujarati garba')?.region).toBe('gujarati');
+    expect(resolveGenreVoiceIntent('rajasthani folk songs')?.region).toBe('rajasthani');
+    expect(resolveGenreVoiceIntent('modern pop songs')?.era).toBe('modern');
+    expect(resolveGenreVoiceIntent('late night drive songs')?.genre).toBe('travel');
+
+    const similar = resolveGenreVoiceIntent('arijit singh type songs');
+    expect(similar?.kind).toBe('similar_artist');
+    expect(similar?.artistQuery).toBe('arijit singh');
+
+    // Exact track titles must fall through to song search instead of matching genres.
+    expect(resolveGenreVoiceIntent('Play Date')).toBe(null);
+    expect(resolveGenreVoiceIntent('kesariya hindi song')).toBe(null);
+    expect(resolveGenreVoiceIntent('Party Rock Anthem')).toBe(null);
+    expect(resolveGenreVoiceIntent('Lover')).toBe(null);
+    expect(resolveGenreVoiceIntent('Sad')).toBe(null);
+
+    const queue = arrangeGenreQueueTracks(
+      [
+        { id: 'demo:1', title: 'Demo', artist: 'Demo', album: '', albumArt: '', durationMs: 1000, palette: ['#000', '#111', '#222', '#333'], provider: 'demo' },
+        { id: 'ytmusic:a1', title: 'Song A1', artist: 'Arijit Singh', album: 'A', albumArt: '', durationMs: 200_000, palette: ['#000', '#111', '#222', '#333'], provider: 'youtube-music' },
+        { id: 'ytmusic:a2', title: 'Song A2', artist: 'Arijit Singh', album: 'A', albumArt: '', durationMs: 200_000, palette: ['#000', '#111', '#222', '#333'], provider: 'youtube-music' },
+        { id: 'ytmusic:rmx', title: 'Song (Slowed + Reverb)', artist: 'Someone', album: 'R', albumArt: '', durationMs: 200_000, palette: ['#000', '#111', '#222', '#333'], provider: 'youtube-music' },
+        { id: 'ytmusic:b1', title: 'Song B1', artist: 'Pritam', album: 'B', albumArt: '', durationMs: 200_000, palette: ['#000', '#111', '#222', '#333'], provider: 'youtube-music' },
+      ],
+      'modern hindi songs',
+      () => 0
+    );
+    expect(queue.map((t) => t.id)).toEqual(['ytmusic:a1', 'ytmusic:b1', 'ytmusic:a2']);
+
+    const voiceSrc = fs.readFileSync(path.join(root, 'src/lib/androidVoiceSearch.ts'), 'utf8');
+    expect(voiceSrc).toContain('getMusicPage');
+    expect(voiceSrc).toContain('resolveGenreVoiceIntent');
+    expect(voiceSrc).toContain('waitForIdentityReady');
+    expect(voiceSrc).not.toContain("source: 'monochrome'");
   });
 });
