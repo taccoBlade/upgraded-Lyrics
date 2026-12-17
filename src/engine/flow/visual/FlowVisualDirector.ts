@@ -96,6 +96,32 @@ function mixMotion(t: number, plan: VisualMixPlan, frame: DjLiveFrame) {
     const repeat = beats >= 4 ? clampUnit(1 - Math.abs(beat - returnBeat) / 0.5) : 0;
     strength = 0.48 + 0.48 * clampUnit(frame.echoSend) + 0.23 * repeat * repeat;
   }
+
+  // Pulse visualizers cleanly with live Pro-DJ stage, stutter rolls, fakeout breaths, and reverb tails.
+  const stutter = clampUnit(frame.stutterWet ?? 0);
+  const reverb = clampUnit(frame.reverbSend ?? 0);
+  const stage = frame.stageName;
+  const tapeSpin = frame.outgoingTapeRate !== undefined ? clampUnit(1 - frame.outgoingTapeRate) : 0;
+
+  if (stage === 'loop_roll' || stutter > 0.02) {
+    const rollOsc = beats >= 4 ? 0.5 + 0.5 * Math.cos(4 * Math.PI * beat) : 0.5;
+    strength += (0.16 + 0.24 * rollOsc) * Math.max(stutter, stage === 'loop_roll' ? 0.55 : 0);
+  }
+  if (stage === 'fakeout') {
+    strength *= Math.max(0.32, 0.58 - 0.22 * tapeSpin);
+  } else if (stage === 'impact') {
+    strength += (soft ? 0.08 : 0.24) + 0.14 * reverb;
+  } else if (stage === 'vocal_layer') {
+    const phraseGlow = Math.sin(Math.PI * clampUnit(glide));
+    strength = Math.max(0.36, strength * (0.85 + 0.2 * phraseGlow));
+  } else if (stage === 'tail') {
+    strength += 0.22 * reverb;
+  } else if (stage === 'build') {
+    strength += 0.16 * reverb;
+  } else if (reverb > 0.02) {
+    strength += 0.18 * reverb;
+  }
+
   return { blend: handoff, accent: clampUnit(bell * strength) };
 }
 

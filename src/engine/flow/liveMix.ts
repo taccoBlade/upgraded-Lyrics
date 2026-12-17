@@ -28,6 +28,10 @@ export interface DjLiveFrame {
   echoSend: number;
   incomingPositionMs: number;
   outgoingPositionMs: number;
+  stageName?: string;
+  outgoingTapeRate?: number;
+  reverbSend?: number;
+  stutterWet?: number;
 }
 
 interface PairContext {
@@ -182,7 +186,15 @@ export function updateLiveMix(mix: LiveMix, summary: DjTransitionSummary, durati
   mix.cueInMs = summary.cueInMs;
   mix.rateIncoming = summary.rateIncoming;
   mix.durationMs = durationMs;
-  mix.summary = durationMs === summary.durationMs ? summary : { ...summary, durationMs };
+  const scale = summary.durationMs > 0 && durationMs !== summary.durationMs
+    ? durationMs / summary.durationMs
+    : 1;
+  mix.summary = durationMs === summary.durationMs ? summary : {
+    ...summary,
+    durationMs,
+    incomingHoldMs: summary.incomingHoldMs ? Math.round(summary.incomingHoldMs * scale) : summary.incomingHoldMs,
+    setupDurationMs: summary.setupDurationMs ? Math.round(summary.setupDurationMs * scale) : summary.setupDurationMs,
+  };
   mix.plan = {
     ...mix.plan, strategy: summary.strategy ?? 'continuity', durationMs,
     cueOutMs: summary.cueOutMs, cueInMs: summary.cueInMs, rateIncoming: summary.rateIncoming,
@@ -196,6 +208,11 @@ export function evaluateLiveMixFrame(mix: LiveMix, progress: number): StrategyDs
     durationMs: mix.durationMs, outgoingBpm: summary.outgoingBpm,
     beatOffsetMs: summary.beatOffsetMs === undefined ? undefined :
       summary.beatOffsetMs + mix.cueOutMs - mix.startTimeMs,
+    choreographyStyle: summary.choreographyStyle,
+    fxHints: summary.fxHints,
+    incomingHoldMs: summary.incomingHoldMs,
+    setupDurationMs: summary.setupDurationMs,
+    vocalProtected: summary.vocalProtected,
   });
   // Ease the louder recording down only inside the overlap. Never amplify
   // quiet masters, touch the listener's volume or leave a trim after handoff.
@@ -213,6 +230,10 @@ export function liveMixTelemetry(mix: LiveMix, frame: StrategyDspEvaluation, out
       outgoingGain: frame.outgoing.gain, incomingGain: frame.incoming.gain,
       impactProgress: frame.impactProgress, echoSend: frame.outgoing.echoSend ?? 0,
       outgoingPositionMs, incomingPositionMs,
+      stageName: frame.stageName,
+      outgoingTapeRate: frame.outgoingTapeRate,
+      reverbSend: frame.outgoing.reverbSend ?? 0,
+      stutterWet: frame.outgoing.stutterWet ?? 0,
     },
   };
 }
