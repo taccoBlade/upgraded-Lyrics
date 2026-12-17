@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import type Hls from 'hls.js';
 import { getSharedFrameBus, clampDeltaTime, RUNTIME_CONSTANTS, ThrottledReactBridge } from '@/engine/runtime';
 import { playbackInBackground } from '@/lib/playbackVisibility';
+import { fetchLyrics } from '@/lib/lrclib';
 import { getSharedSoundCore } from '@/engine/sound';
 import { registerSoundCore } from '@/lib/audioAnalysis';
 import { SyncCore } from '@/engine/sync';
@@ -266,7 +267,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
   const bridgeRef = useRef(new ThrottledReactBridge(RUNTIME_CONSTANTS.REACT_BRIDGE_INTERVAL_MS));
   const frameIndexRef = useRef(0);
   const planningClock = useRef(new DjPlanningClock());
-  const mixPlanner = useRef(createLiveMixPlanner());
+  const mixPlanner = useRef(createLiveMixPlanner(fetchLyrics));
   const clockMsRef = useRef(0);
   const lastTickMsRef = useRef(0);
   const trackRetryAttemptRef = useRef(0);
@@ -1061,10 +1062,10 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
       if (!isHidden || store.isMiniOpen) {
         const sync = syncCoreRef.current;
         const core = getSharedSoundCore();
-        const pulse =
-          deck.transport !== 'yt-embed' && core.state.isInitialized && core.state.analysisAvailable
-            ? core.getAudioEnergy()
-            : silence;
+        // A silent lead-in or a suspended context can temporarily hide the
+        // analyser. SoundCore needs another reading to detect recovery.
+        const energy = deck.transport !== 'yt-embed' && core.state.isInitialized ? core.getAudioEnergy() : silence;
+        const pulse = core.state.analysisAvailable ? energy : silence;
         getSharedFrameBus().broadcast({
           timeMs,
           pulse,
@@ -1130,7 +1131,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
                       !inAudio.seeking &&
                       (inAudio.readyState >= 3 || (inAudio.readyState >= 2 && remainingMs <= cf.durationMs + 600))
                   );
-            if (timeMs + leadMs >= cf.cueOutMs || remainingMs <= cf.durationMs + leadMs) {
+            if (remainingMs <= 40_000 && (timeMs + leadMs >= cf.cueOutMs || remainingMs <= cf.durationMs + leadMs)) {
               if (standbyReady) {
                 const execRes = flowFsmRef.current.beginExecution(store.queueRevision);
                 if (execRes.valid) {
@@ -1204,10 +1205,15 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
         if (nextQ && nextVid && nextQ.id !== store.currentTrack.id) {
           const current = store.queue.find((t) => t.id === store.currentTrack.id) ?? store.queue[store.queueIndex];
           const fromInput = current?.id === store.currentTrack.id ? current : { ...store.currentTrack, provider: 'demo' };
-          const volumeOnly = deck.transport === 'yt-embed' || !getSharedSoundCore().state.analysisAvailable;
+          const core = getSharedSoundCore();
+          if (isHidden && deck.transport !== 'yt-embed' && core.state.isInitialized && !core.state.analysisAvailable) {
+            core.getAudioEnergy();
+          }
+          const volumeOnly = deck.transport === 'yt-embed' || !core.state.analysisAvailable;
           const summary = mixPlanner.current(fromInput, nextQ, durMs, store, volumeOnly);
           const ytArmLeadMs = Math.max(DEFAULT_FLOW_PRESET.armLeadMs, 26_000);
-          const armTriggerMs = Math.max(8_000, summary.cueOutMs - ytArmLeadMs);
+          // The standby URL (and therefore its PCM) is only available once armed.
+          const armTriggerMs = Math.max(8_000, Math.min(summary.cueOutMs - ytArmLeadMs, durMs - 55_000));
           if (timeMs >= armTriggerMs || durMs - timeMs <= ytArmLeadMs) {
             const targetSlot: DeckSlot = slot === 'A' ? 'B' : 'A';
             const nowMs = Date.now();

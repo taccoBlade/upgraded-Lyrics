@@ -18,6 +18,71 @@ const rap = track('verse', 'rap', 96, 0.7);
 const dance = track('club', 'house', 120, 0.8, '8A');
 
 suite('Tier 1 (F112): Automatic track-pair mixing', () => {
+  test('Searches the whole final 40s and opening 30s, including full-volume instrumentals', () => {
+    const steady = Array(48).fill(0.7);
+    const edge = { level: steady, bass: steady, durationMs: 40000, phrasesMs: [2000, 10000, 18000] };
+    const options = {
+      outgoingCues: { source: 'decoded', outroTrimMs: 0, outroEdge: edge },
+      incomingCues: { source: 'decoded', introCueMs: 0, introEdge: { ...edge, phrasesMs: [8000, 16000, 24000] } },
+    };
+    const next = { ...dance, id: 'next', firstLyricMs: 39000 };
+    const mix = computeSmartDjTransition({ ...dance, lastLyricMs: 146000 }, next, options);
+    expect(mix.cueOutMs).toBe(142000);
+    expect(mix.cueInMs).toBe(24000);
+    expect(mix.cueInMs + mix.durationMs * 0.8).toBeLessThan(next.firstLyricMs);
+    const limit = computeSmartDjTransition({ ...dance, lastLyricMs: 110000 },
+      { ...next, firstLyricMs: 62000, introOffsetMs: 48000 });
+    expect(limit.cueOutMs).toBe(140000);
+    expect(limit.cueInMs).toBe(30000);
+    const climax = computeSmartDjTransition(dance, { ...next, firstLyricMs: 900 }, options);
+    expect(climax.cueInMs).toBe(0);
+    expect(climax.cueOutMs + climax.durationMs).toBe(180000);
+    expect(climax.durationMs).toBeLessThanOrEqual(2500);
+    const verses = computeSmartDjTransition({ ...rap, lastLyricMs: 149000 },
+      { ...rap, id: 'reply', firstLyricMs: 33000 });
+    expect(verses.strategy).toBe('rhythm_lock');
+    expect(verses.durationMs).toBe(10000);
+    expect(verses.cueInMs).toBeGreaterThan(23000);
+  });
+
+  test('Finds an earlier measured fade without lyrics but never reads the intro as the tail', () => {
+    const sr = 8000;
+    const pcm = Float32Array.from({ length: 40 * sr }, (_, i) =>
+      (i < 10 * sr ? 0.6 : 0.12) * Math.sin(i * Math.PI / 20));
+    const { edge } = analyzeDecodedPcmCues('fade', pcm, sr, 40, 'outro');
+    const cues = { source: 'decoded', outroTrimMs: 0, introEdge: edge };
+    const mix = outgoingCues => computeSmartDjTransition(dance, { ...dance, id: 'b' }, { outgoingCues });
+    expect(mix(cues).skipOutSec).toBe(0);
+    expect(mix({ ...cues, outroEdge: edge }).skipOutSec).toBeGreaterThan(12);
+  });
+
+  test('Replans for real lyric timings on volume-only decks and rejects stale replies and estimates', async () => {
+    const requests = [];
+    const plan = createLiveMixPlanner(() => new Promise(resolve => requests.push(resolve)));
+    const state = { ...context, currentTimeMs: 105000, lyrics: [
+      { text: 'Last note', timeMs: 140000, words: [{ endMs: 150000 }] },
+      { text: 'Credits: someone', timeMs: 176000 },
+    ] };
+    const mix = id => plan(dance, { ...dance, id }, 180000, state, true);
+    mix('old');
+    const before = mix('new');
+    expect(before.cueOutMs).toBeGreaterThan(147000);
+    expect(before.cueOutMs).toBeLessThan(150000);
+    expect(before.rateIncoming).toBe(1);
+    requests[0]({ synced: [{ text: 'Stale', timeMs: 35000 }] });
+    await Promise.resolve();
+    expect(mix('new')).toBe(before);
+    requests[1]({ synced: [
+      { text: 'Music by A', timeMs: 0 }, { text: 'Estimated', timeMs: 5000, isEstimated: true },
+      { text: 'Real first line', timeMs: 34000 },
+    ] });
+    await Promise.resolve();
+    expect(mix('new').cueInMs).toBeGreaterThan(24000);
+    expect(requests.length).toBe(2);
+    const estimated = plan(dance, rap, 180000, { ...context, lyrics: [{ text: 'Approx', timeMs: 132000, isEstimated: true }] }, true);
+    expect(estimated.skipOutSec).toBe(0);
+  });
+
   test('Changes strategy with the incoming song, independent of theme and saved Studio preferences', () => {
     const plan = createLiveMixPlanner();
     const owner = { ...context, flowPreset: 'fade', flowBars: 8, flowSmartSkip: false, visualizerMode: 'type-garden' };

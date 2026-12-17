@@ -1,5 +1,7 @@
 'use client';
 
+import { fetchLyrics } from '@/lib/lrclib';
+
 import { useEffect, useRef, useCallback } from 'react';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
@@ -210,7 +212,7 @@ export function AudioController() {
   const nativeAudioRef = useRef<HTMLAudioElement | null>(null);
   const preloadAudioRef = useRef<HTMLAudioElement | null>(null);
   const flowFsmRef = useRef<TransitionStateMachine>(new TransitionStateMachine());
-  const mixPlanner = useRef(createLiveMixPlanner());
+  const mixPlanner = useRef(createLiveMixPlanner(fetchLyrics));
   const crossfadeRef = useRef<LiveMix & {
     status: 'CHECKING_CORS' | 'ARMED' | 'EXECUTING' | 'FAILED';
     outgoingTrackId: string;

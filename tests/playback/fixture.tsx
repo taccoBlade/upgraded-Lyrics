@@ -16,6 +16,9 @@ core.setDeckDjState = (slot, frame) => {
 };
 Object.assign(window, {
   GatekeepAndroidPlayback: { postMessage: (message: string) => messages.push(message) },
+  setLastLine(timeMs: number) {
+    store.getState().setLyrics([{ timeMs, text: 'Last sung phrase' }], 'loaded');
+  },
   signalPeak() {
     const meter = core.getAnalyserNode();
     if (!meter) return 0;
@@ -30,6 +33,8 @@ Object.assign(window, {
     return {
       effects, duration: audio?.duration, mix: state.flowLiveTelemetry.status,
       strategy: state.flowLiveTelemetry.plan?.strategy,
+      cueIn: state.flowLiveTelemetry.plan?.cueInMs,
+      cueOut: state.flowLiveTelemetry.plan?.cueOutMs,
       frame: state.flowLiveTelemetry.frame, progress: state.flowLiveTelemetry.progress,
       activeStreams: streams.filter(el => !el.paused && el.currentTime > 0).length,
       transition: state.lastTransitionKind,

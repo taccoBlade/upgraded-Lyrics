@@ -7,6 +7,7 @@ export interface MixEvidence {
   heavyBass?: boolean;
   vocalOverlap?: boolean;
   openingVocal?: boolean;
+  instrumentalRoom?: boolean;
   percussionDensity?: number;
   levelDeltaDb?: number;
   /** Suggestion from a pair of analyzed audio profiles. */
@@ -38,6 +39,11 @@ export function chooseAutoMix(pair: Pair) {
     return pick('vocal_relay', 'Make room for the next voice before the bass changes hands.');
   }
   if (matched && pair.halfTime) return pick('half_double_time', 'The two grooves line up every other beat.');
+  if (pair.instrumentalRoom && family === 'rap_hiphop') {
+    return matched && harmony >= 0.55
+      ? pick('rhythm_lock', 'Blend the backing beats between verses and clear the mix for the first line.')
+      : pick('dissolve', 'Let the outgoing beat soften beneath the next instrumental before the first line.');
+  }
   if (family === 'rap_hiphop') {
     if (!matched || harmony < 0.5) return pick('echo_out', 'A short echo separates the two flows.');
     if (candidate === 'stutter_drop' || /\b(drill|bhangra|rage|phonk|banger)\b/i.test(tags) ||

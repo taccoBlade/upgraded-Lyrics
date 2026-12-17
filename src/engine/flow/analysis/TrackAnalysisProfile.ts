@@ -7,7 +7,7 @@ import { DEFAULT_FLOW_PRESET } from '../config/defaults';
 import { extractTrackContextProfile, type TrackContextProfile } from '../context/ContextRanker';
 import { musicalKeyToCamelot, type DjAudioCueData } from '../djMixEngine';
 
-export const ANALYSIS_EXTRACTOR_VERSION = '2.0.0-mir.1';
+export const ANALYSIS_EXTRACTOR_VERSION = '2.0.0-mir.2';
 
 export type AnalysisMethod =
   | 'pcm_tempogram_v2'

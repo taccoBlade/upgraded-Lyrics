@@ -1,0 +1,95 @@
+export const OUTRO_WINDOW_MS = 40_000;
+export const INTRO_WINDOW_MS = 30_000;
+
+/** Times are local to the decoded slice. The outro slice ends at media end. */
+export interface MixEdge {
+  durationMs: number;
+  phrasesMs: number[];
+  level: number[];
+  bass: number[];
+}
+
+function sample(edge: MixEdge | undefined, ms: number, band: 'level' | 'bass') {
+  if (!edge || ms < 0 || ms >= edge.durationMs) return undefined;
+  const bins = edge[band];
+  return bins[Math.floor(ms * bins.length / edge.durationMs)];
+}
+
+function candidates(edge: MixEdge | undefined, origin: number, min: number, max: number, target: number) {
+  const points = new Set([min, max, Math.round(Math.min(max, Math.max(min, target)))]);
+  if (edge) {
+    for (const ms of edge.phrasesMs) {
+      const point = Math.round(origin + ms);
+      if (point >= min && point <= max) points.add(point);
+    }
+    // Include section changes even when there is no reliable pulse.
+    for (let i = 1; i < edge.level.length; i++) {
+      const point = Math.round(origin + i * edge.durationMs / edge.level.length);
+      if (point >= min && point <= max && Math.abs(edge.level[i] - edge.level[i - 1]) > 0.16) points.add(point);
+    }
+  }
+  return [...points];
+}
+
+/** Choose the two needle positions together. The search window includes the overlap. */
+export function chooseMixWindow(input: {
+  end: number; nextDuration: number; overlap: number; rate: number;
+  outgoing: { source: string; outroTrimMs: number; outroEdge?: MixEdge };
+  incoming: { source: string; introCueMs: number; introEdge?: MixEdge };
+  lastVoice?: number; firstVoice?: number; preserveHookMs: number;
+}) {
+  const { end, nextDuration, overlap, rate, outgoing, incoming, lastVoice, firstVoice } = input;
+  const tail = outgoing.outroEdge;
+  const head = incoming.introEdge;
+  const origin = end - (tail?.durationMs ?? 0);
+  const latest = end - overlap;
+  const earliest = Math.min(latest, Math.max(end - OUTRO_WINDOW_MS, Math.ceil(end * 0.55)));
+  const trim = outgoing.source === 'decoded' ? outgoing.outroTrimMs || 0 : 0;
+  const exit = latest - trim;
+  // Let the last syllable ring while the other deck is still very low.
+  const safeStart = lastVoice ? Math.round(lastVoice - overlap * 0.28) : undefined;
+  const minOut = Math.min(latest, Math.max(earliest, safeStart ?? Math.min(exit, origin)));
+  const targetOut = safeStart ?? exit;
+  const opening = incoming.source === 'decoded' ? incoming.introCueMs || 0 : 0;
+  const protectHook = firstVoice !== undefined && firstVoice <= input.preserveHookMs;
+  const maxIn = protectHook ? 0 : Math.max(0, Math.floor(Math.min(
+    INTRO_WINDOW_MS, nextDuration * 0.35, nextDuration - overlap * rate - 4000,
+    // Without a vocal timestamp only skip a measured quiet prelude.
+    firstVoice === undefined ? opening : firstVoice - overlap * rate * 0.8
+  )));
+  const targetIn = firstVoice === undefined ? opening : firstVoice - overlap * rate * 0.88;
+  const outs = candidates(tail, origin, minOut, latest, targetOut);
+  const ins = candidates(head, 0, Math.min(maxIn, opening), maxIn, targetIn);
+  let best = { cueOutMs: latest, cueInMs: 0, cost: Infinity };
+  for (const out of outs) {
+    const local = out - origin;
+    const before = sample(tail, local + overlap * 0.2, 'level');
+    const after = sample(tail, local + overlap * 0.85, 'level');
+    const decline = (before ?? 0) - (after ?? before ?? 0);
+    // A steady loud ending without lyric evidence is music, not a disposable outro.
+    if (safeStart === undefined && out < exit) {
+      if (!tail || before === undefined || decline < 0.26) continue;
+      const rest = Math.floor((local + overlap) / tail.durationMs * tail.level.length);
+      if (tail.level.slice(rest).some(level => level > before * 0.8)) continue;
+    }
+    const phraseOut = tail?.phrasesMs.some(t => Math.round(t) === local);
+    for (const start of ins) {
+      const phraseIn = head?.phrasesMs.some(t => Math.round(t) === start);
+      let cost = Math.abs(out - targetOut) / (safeStart === undefined ? 24_000 : 8500)
+        + Math.abs(start - targetIn) / 4500 - (phraseOut ? 0.52 : 0) - (phraseIn ? 0.55 : 0);
+      cost -= Math.max(0, decline) * 1.6;
+      // Favor complementary envelopes and one strong bass line at the crossover.
+      for (const t of [0.3, 0.5, 0.7]) {
+        const a = local + overlap * t, b = start + overlap * rate * t;
+        const left = sample(tail, a, 'level'), right = sample(head, b, 'level');
+        if (left !== undefined && right !== undefined) {
+          const power = left ** 2 * (1 - t) + right ** 2 * t;
+          cost += Math.max(0, 0.18 - power) * 4 + Math.abs(left - right) * 0.18;
+          cost += (sample(tail, a, 'bass') ?? 0) * (sample(head, b, 'bass') ?? 0) * 0.24;
+        }
+      }
+      if (cost < best.cost) best = { cueOutMs: out, cueInMs: start, cost };
+    }
+  }
+  return { cueOutMs: best.cueOutMs, cueInMs: best.cueInMs, minOut: safeStart === undefined ? earliest : minOut };
+}

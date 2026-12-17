@@ -153,6 +153,36 @@ try {
       throw error;
     }
   }
+  await page.route('https://lrclib.net/api/get?**', route => route.fulfill({
+    headers: { 'Access-Control-Allow-Origin': '*' },
+    json: {
+      trackName: 'Track 2 (Live)', artistName: 'Gatekeep test', duration: 120,
+      syncedLyrics: '[00:32.00]First sung phrase\n[00:36.00]Second sung phrase',
+    },
+  }));
+  await page.goto('http://localhost:34777/?genre=rap');
+  await page.addScriptTag({ content: bundle.outputFiles[0].text });
+  await advancing(first);
+  await page.evaluate(time => window.setLastLine(time), endMs - 39000);
+  await send('seek', endMs - 42000);
+  try {
+    await page.waitForFunction(() => {
+      const s = window.snapshot();
+      return s.mix === 'EXECUTING' && s.activeStreams === 2 && s.progress > 0.25 && window.signalPeak() > 0.001;
+    });
+    const early = await read();
+    assert.ok(early.cueOut >= endMs - 40000 && early.cueOut <= endMs - 30000);
+    assert.ok(early.cueIn >= 20000 && early.cueIn <= 30000);
+    assert.ok(early.frame.incomingPositionMs > early.cueIn);
+    assert.ok(early.time * 1000 < endMs - 25000);
+    await advancing(second, 20);
+    assert.equal((await read()).activeStreams, 1);
+    assert.deepEqual(errors, []);
+    console.log('PASS early lyric-guided handoff', { secondsLeft: (endMs - early.cueOut) / 1000, entry: early.cueIn / 1000 });
+  } catch (error) {
+    console.error(await read(), errors);
+    throw error;
+  }
 } finally {
   await browser.close();
 }

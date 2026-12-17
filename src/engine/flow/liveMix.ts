@@ -1,4 +1,5 @@
 import { DEFAULT_FLOW_PRESET } from './config/defaults';
+import { isCreditOrMetadataLine, type fetchLyrics, type LyricLine } from '../../lib/lrclib';
 import type { GatekeepTrack } from '../types/track';
 import type { TrackAnalysisProfile } from './analysis/TrackAnalysisProfile';
 import { getSharedAnalysisProfileCache, resolveTrackSourceVersion } from './cache/AnalysisProfileCache';
@@ -31,7 +32,13 @@ export interface DjLiveFrame {
 
 interface PairContext {
   queueRevision: number;
-  lyrics: readonly { timeMs: number }[];
+  currentTimeMs?: number;
+  lyrics: readonly LyricLine[];
+}
+
+function sungLine(line: LyricLine) {
+  return !line.isEstimated && Number.isFinite(line.timeMs) && line.timeMs >= 0 &&
+    !isCreditOrMetadataLine(line.text) && /[\p{L}\p{N}]/u.test(line.text);
 }
 
 function enrich(track: GatekeepTrack, profile: TrackAnalysisProfile | null, edge: 'outro' | 'intro') {
@@ -52,31 +59,52 @@ function enrich(track: GatekeepTrack, profile: TrackAnalysisProfile | null, edge
 }
 
 /** Each player keeps one memoized pair. No profile lookup in the render or DSP loop. */
-export function createLiveMixPlanner() {
+export function createLiveMixPlanner(loadLyrics?: typeof fetchLyrics) {
   let last: DjTransitionSummary | undefined;
   let previous: readonly unknown[] = [];
+  let pending: { key: string; controller: AbortController; first?: number } | undefined;
   return (from: GatekeepTrack, to: GatekeepTrack, durationMs: number, state: PairContext, volumeOnly = false) => {
+    // Fetch the next opening before arming. Never replace the playing track's lyrics.
+    const key = resolveTrackSourceVersion(to);
+    if (pending && pending.key !== key) {
+      pending.controller.abort();
+      pending = undefined;
+    }
+    const remaining = durationMs - (state.currentTimeMs ?? 0);
+    if (loadLyrics && !pending && remaining <= 85_000 && remaining > 6000 && (state.currentTimeMs ?? 0) >= 1500) {
+      const request = { key, controller: new AbortController() };
+      pending = request;
+      void loadLyrics(to.title, to.artist, to.durationMs ? to.durationMs / 1000 : undefined, request.controller.signal)
+        .then(result => {
+          if (pending !== request || !result || result.source === 'lrclib-plain-estimated') return;
+          const first = result.synced.find(sungLine);
+          if (first) pending.first = Math.max(0, first.timeMs - (result.introOffsetMs ?? 0));
+        }).catch(() => undefined);
+    }
     const cache = getSharedAnalysisProfileCache();
     const outProfile = cache.getSync(from.id, resolveTrackSourceVersion(from));
-    const inProfile = cache.getSync(to.id, resolveTrackSourceVersion(to));
+    const inProfile = cache.getSync(to.id, key);
     const outCues = outProfile?.mixCues ?? getCachedTrackAudioCues(from.id);
     const inCues = inProfile?.mixCues ?? getCachedTrackAudioCues(to.id);
     const inputs = [from.id, to.id, from.flowAnalysis, to.flowAnalysis, from.albumArt, to.albumArt,
       Math.round(durationMs), to.durationMs, state.queueRevision, state.lyrics, volumeOnly,
-      outProfile, inProfile, outCues, inCues];
+      outProfile, inProfile, outCues, inCues, pending?.first];
     if (last && inputs.every((value, i) => previous[i] === value)) return last;
     previous = inputs;
 
     const outgoing = enrich(from, outProfile, 'outro');
     const incoming = enrich(to, inProfile, 'intro');
-    const lyric = state.lyrics[state.lyrics.length - 1];
-    const lastLyricMs = lyric && lyric.timeMs > 0 ? lyric.timeMs + 2500 : undefined;
+    const lyric = state.lyrics.findLast(sungLine);
+    const word = lyric?.words?.at(-1);
+    const lastLyricMs = lyric && lyric.timeMs > 0
+      ? word && !word.isEstimated && word.endMs > lyric.timeMs ? word.endMs : lyric.timeMs + 3500
+      : undefined;
     // An intro-only probe cannot tell us where the last sung note ends.
     const coversTail = Boolean(outProfile && outProfile.windowEndMs >= durationMs - 1000);
     const hasTailCues = Boolean(outCues?.source === 'decoded' && outCues.outroLevelDb !== undefined);
     const lastVocal = coversTail ? outProfile!.vocalSegmentsMs.at(-1)?.endMs : undefined;
-    const endOfVoice = Math.max(lastLyricMs ?? 0, lastVocal ?? 0);
-    const opening = inProfile?.vocalSegmentsMs[0]?.startMs;
+    const endOfVoice = lastLyricMs ?? lastVocal ?? 0;
+    const opening = pending?.first ?? (inProfile?.windowStartMs === 0 ? inProfile.vocalSegmentsMs[0]?.startMs : undefined);
     const openingVocal = opening !== undefined && opening <= 2000;
     const vocalOverlap = endOfVoice > durationMs - 6000 && opening !== undefined && opening < 6000;
     // Use feature scoring where it has coverage. Keep the live outro grid and
@@ -99,8 +127,8 @@ export function createLiveMixPlanner() {
       phraseBoundariesMs: outCues?.outroBeatFromEndMs !== undefined
         ? [Math.max(0, durationMs - outCues.outroBeatFromEndMs)]
         : [],
-      midWave: outCues?.midWave.length ? outCues.midWave : outProfile.midWave,
-      bassWave: outCues?.bassWave.length ? outCues.bassWave : outProfile.bassWave,
+      midWave: outCues?.outroEdge?.level ?? [],
+      bassWave: outCues?.outroEdge?.bass ?? [],
     } : null;
     const ranked = !volumeOnly && outroTailProfile && inProfile && inProfile.windowStartMs === 0
       ? planTransition({ outgoingTrack: outgoing, incomingTrack: incoming, outgoingProfile: outroTailProfile,

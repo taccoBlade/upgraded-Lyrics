@@ -56,6 +56,12 @@ function ease(x: number): number {
   return t * t * (3 - 2 * t);
 }
 
+// Keep frame quantization numeric. Formatting every control as a string and
+// parsing it back creates garbage on the audio automation path.
+function quantize(value: number, scale: number): number {
+  return Math.round(value * scale) / scale;
+}
+
 function resolveTiming(strategy: FlowStrategyId, options: StrategyDspOptions) {
   const bpm = Math.max(60, Math.min(195, options.outgoingBpm || 116));
   const beatMs = 60_000 / bpm;
@@ -85,7 +91,7 @@ export function computeSlewedTransitionRate(initialRate: number, progress: numbe
   if (Math.abs(safeInitial - 1) <= 0.001) return 1;
   const t = clampUnit(progress);
   const blend = t <= 0.5 ? 0 : Math.min(1, (t - 0.5) * 2);
-  return Number((safeInitial + (1 - safeInitial) * blend).toFixed(4));
+  return quantize(safeInitial + (1 - safeInitial) * blend, 10_000);
 }
 
 /**
@@ -104,14 +110,16 @@ export function evaluateStrategyDspFrame(
   const beat = t * beats - impact;
   // Center the equal-power takeover on the same transient that triggers the visual.
   const blend = t < impactProgress ? 0.5 * t / impactProgress : 0.5 + 0.5 * (t - impactProgress) / (1 - impactProgress);
-  const eq = computeEqualPowerGainPair(blend);
+  // Ease the edges of a plain two-deck blend so a new texture comes in
+  // gradually, with the same equal-power balance at the handoff beat.
+  const eq = computeEqualPowerGainPair(strategy === 'continuity' ? ease(blend) : blend);
   const headroomDb = Number.isFinite(options.headroomDb) ? Math.max(-6, Math.min(0, options.headroomDb!)) : -1.5;
-  const headroomDbApplied = Number((headroomDb * Math.sin(Math.PI * t)).toFixed(3));
+  const headroomDbApplied = quantize(headroomDb * Math.sin(Math.PI * t), 1000);
   const headroomScale = dbToLinear(headroomDbApplied);
   const rateIncoming = computeSlewedTransitionRate(options.initialRateIncoming ?? 1, t);
   // Dub repeats land a full beat later, stutter captures land on the eighth, dotted-eighth throws clear the downbeat.
-  const echoDelaySec = Number(
-    (beatMs / 1000 * (strategy === 'dub_bridge' ? 1 : strategy === 'stutter_drop' ? 0.5 : 0.75)).toFixed(4)
+  const echoDelaySec = quantize(
+    beatMs / 1000 * (strategy === 'dub_bridge' ? 1 : strategy === 'stutter_drop' ? 0.5 : 0.75), 10_000
   );
 
   let outGain = eq.outgoingGain;
@@ -532,36 +540,36 @@ export function evaluateStrategyDspFrame(
     progress: t,
     impactProgress,
     outgoing: {
-      gain: Number((clampUnit(outGain) * headroomScale).toFixed(5)),
-      bassGainDb: Number(outBass.toFixed(2)),
-      midGainDb: Number(outMid.toFixed(2)),
-      highGainDb: Number(outHigh.toFixed(2)),
+      gain: quantize(clampUnit(outGain) * headroomScale, 100_000),
+      bassGainDb: quantize(outBass, 100),
+      midGainDb: quantize(outMid, 100),
+      highGainDb: quantize(outHigh, 100),
       highpassHz: Math.round(outHpf),
-      highpassQ: Number(outHpfQ.toFixed(3)),
+      highpassQ: quantize(outHpfQ, 1000),
       lowpassHz: Math.round(outLpf),
-      lowpassQ: Number(outLpfQ.toFixed(3)),
-      echoSend: Number(clampUnit(outEchoSend).toFixed(4)),
+      lowpassQ: quantize(outLpfQ, 1000),
+      echoSend: quantize(clampUnit(outEchoSend), 10_000),
       echoDelaySec,
       echoFeedback: outEchoFeedback,
-      echoReturnGain: Number(clampUnit(echoReturnGain).toFixed(4)),
-      pan: Number(outPan.toFixed(4)),
+      echoReturnGain: quantize(clampUnit(echoReturnGain), 10_000),
+      pan: quantize(outPan, 10_000),
     },
     incoming: {
-      gain: Number((clampUnit(inGain) * headroomScale).toFixed(5)),
-      bassGainDb: Number(inBass.toFixed(2)),
-      midGainDb: Number(inMid.toFixed(2)),
-      highGainDb: Number(inHigh.toFixed(2)),
+      gain: quantize(clampUnit(inGain) * headroomScale, 100_000),
+      bassGainDb: quantize(inBass, 100),
+      midGainDb: quantize(inMid, 100),
+      highGainDb: quantize(inHigh, 100),
       highpassHz: Math.round(inHpf),
-      highpassQ: Number(inHpfQ.toFixed(3)),
+      highpassQ: quantize(inHpfQ, 1000),
       lowpassHz: Math.round(inLpf),
-      lowpassQ: Number(inLpfQ.toFixed(3)),
+      lowpassQ: quantize(inLpfQ, 1000),
       echoSend: 0,
       echoDelaySec,
       echoFeedback: 0,
-      pan: Number(inPan.toFixed(4)),
+      pan: quantize(inPan, 10_000),
     },
     rateIncoming,
-    headroomScale: Number(headroomScale.toFixed(5)),
+    headroomScale: quantize(headroomScale, 100_000),
     headroomDbApplied,
   };
 }
