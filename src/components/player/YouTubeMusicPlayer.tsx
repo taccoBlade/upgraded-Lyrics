@@ -453,6 +453,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
     const cf = crossfadeRef.current;
     if (!cf) return;
     crossfadeRef.current = null;
+    planningClock.current = new DjPlanningClock();
     flowFsmRef.current.cancel('pause');
     flowFsmRef.current.resetToIdle();
     const activeSlot = activeSlotRef.current;
@@ -524,7 +525,16 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
       void core.resumeContext().catch(() => {});
     }
     void audio.play().catch((err) => {
-      if (disposedRef.current || activeSlotRef.current !== slot) return;
+      if (disposedRef.current) return;
+      const cf = crossfadeRef.current;
+      if (cf && cf.incomingSlot === slot && activeSlotRef.current !== slot) {
+        cf.status = 'FAILED';
+        flowFsmRef.current.triggerFallback('network_error');
+        flowFsmRef.current.resetToIdle();
+        usePlayerStore.getState().setFlowLiveTelemetry({ status: 'IDLE', progress: 0, plan: null });
+        return;
+      }
+      if (activeSlotRef.current !== slot) return;
       if (err?.name === 'NotAllowedError' && !suppressAutoplayBlock) {
         usePlayerStore.setState({ isPlaying: false, isBuffering: false, isAutoplayBlocked: true });
       }
@@ -1000,6 +1010,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
     flowFsmRef.current.complete();
     flowFsmRef.current.resetToIdle();
     crossfadeRef.current = null;
+    planningClock.current = new DjPlanningClock();
     usePlayerStore.getState().setFlowLiveTelemetry({ status: 'IDLE', progress: 0, plan: null });
 
     usePlayerStore.getState().nextTrack({ seamlessHandover: true, incomingTimeMs });
@@ -1108,24 +1119,41 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
 
             const remainingMs = durMs - timeMs;
             const leadMs = inDeck.transport === 'yt-embed' ? 1800 : 0;
-            if (inDeck.started && !inDeck.failed && (timeMs + leadMs >= cf.cueOutMs || remainingMs <= cf.durationMs + leadMs)) {
-              const execRes = flowFsmRef.current.beginExecution(store.queueRevision);
-              if (execRes.valid) {
-                cf.outgoingDurationMs = durMs;
-                cf.startTimeMs = timeMs;
-                applyDeckMixFrame(cf.incomingSlot, evaluateLiveMixFrame(cf, 0).incoming);
-                const inAudio = getDeckAudio(cf.incomingSlot);
-                if (inAudio && inDeck.transport !== 'yt-embed') {
-                  inAudio.playbackRate = cf.rateIncoming;
+            const inAudio = getDeckAudio(cf.incomingSlot);
+            const standbyReady =
+              inDeck.transport === 'yt-embed'
+                ? Boolean(inDeck.started && !inDeck.failed && inDeck.ytReady && inDeck.ytPlayer)
+                : Boolean(
+                    inDeck.started &&
+                      !inDeck.failed &&
+                      inAudio &&
+                      !inAudio.seeking &&
+                      (inAudio.readyState >= 3 || (inAudio.readyState >= 2 && remainingMs <= cf.durationMs + 600))
+                  );
+            if (timeMs + leadMs >= cf.cueOutMs || remainingMs <= cf.durationMs + leadMs) {
+              if (standbyReady) {
+                const execRes = flowFsmRef.current.beginExecution(store.queueRevision);
+                if (execRes.valid) {
+                  cf.outgoingDurationMs = durMs;
+                  cf.startTimeMs = timeMs;
+                  applyDeckMixFrame(cf.incomingSlot, evaluateLiveMixFrame(cf, 0).incoming);
+                  if (inAudio && inDeck.transport !== 'yt-embed') {
+                    inAudio.playbackRate = cf.rateIncoming;
+                  }
+                  const targetStartSec = cf.cueInMs / 1000;
+                  if (inDeck.transport !== 'yt-embed' || Math.abs(inDeck.cuedStartSec - targetStartSec) > 1.5) {
+                    seekDeckSec(cf.incomingSlot, targetStartSec);
+                  }
+                  playDeck(cf.incomingSlot, true);
+                  cf.waitStartWallMs = Date.now();
+                  if (isDeckPlayingNow(cf.incomingSlot)) startDeckMix(cf, timeMs);
+                  else cf.status = 'WAITING_STANDBY_START';
                 }
-                const targetStartSec = cf.cueInMs / 1000;
-                if (inDeck.transport !== 'yt-embed' || Math.abs(inDeck.cuedStartSec - targetStartSec) > 1.5) {
-                  seekDeckSec(cf.incomingSlot, targetStartSec);
-                }
-                playDeck(cf.incomingSlot, true);
-                cf.waitStartWallMs = Date.now();
-                if (isDeckPlayingNow(cf.incomingSlot)) startDeckMix(cf, timeMs);
-                else cf.status = 'WAITING_STANDBY_START';
+              } else if (remainingMs <= 400) {
+                cf.status = 'FAILED';
+                flowFsmRef.current.triggerFallback('network_error');
+                flowFsmRef.current.resetToIdle();
+                store.setFlowLiveTelemetry({ status: 'IDLE', progress: 0, plan: null });
               }
             }
           }

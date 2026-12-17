@@ -292,6 +292,14 @@ suite('Tier 1 (F112): Automatic track-pair mixing', () => {
     expect(controllerSrc).toContain('!soundCore.state.analysisAvailable');
     expect(controllerSrc).toContain('!standbyEl.seeking');
     expect(controllerSrc).toContain('standbyEl.readyState >= 3');
+    expect(controllerSrc).not.toContain('activeAudio !== nativeAudioRef.current &&\n      soundCore.state.analysisAvailable');
+
+    const ytSrc = fs.readFileSync(
+      path.resolve('src/components/player/YouTubeMusicPlayer.tsx'),
+      'utf8'
+    );
+    expect(ytSrc).toContain('inAudio.readyState >= 3');
+    expect(ytSrc).toContain('planningClock.current = new DjPlanningClock()');
   });
 
   test('Preserves 44.1kHz PCM bass discrimination and EDM harmonic/bass strategy when intro profiles are cached', async () => {

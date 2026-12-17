@@ -1414,7 +1414,6 @@ export function AudioController() {
       playerState.mode === 'demo' &&
       activeAudio &&
       activeAudio !== nativeAudioRef.current &&
-      soundCore.state.analysisAvailable &&
       playerState.repeatMode !== 'track' &&
       planningClock.current.shouldPlan(playerState.currentTrack.id, playerState.queueRevision, timeMs)
     ) {
