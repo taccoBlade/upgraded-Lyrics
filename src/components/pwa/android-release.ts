@@ -1,1 +1,1 @@
-export default { version: '1.0.1', code: 16 } as const;
+export default { version: '1.0.2', code: 17 } as const;
