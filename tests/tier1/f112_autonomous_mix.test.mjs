@@ -300,6 +300,16 @@ suite('Tier 1 (F112): Automatic track-pair mixing', () => {
     );
     expect(ytSrc).toContain('inAudio.readyState >= 3');
     expect(ytSrc).toContain('planningClock.current = new DjPlanningClock()');
+
+    // Deep 8-bar seamless blend + post-vocal silence trim + incoming vocal drop alignment
+    const deepMix = computeSmartDjTransition(
+      { ...track('houseA', 'house', 124, 0.75, '8A'), durationMs: 210_000, lastLyricMs: 184_000 },
+      { ...track('houseB', 'house', 124, 0.78, '8B'), durationMs: 210_000, firstLyricMs: 22_000 },
+      { preset: 'auto', bars: 'auto', smartSkip: true }
+    );
+    expect(deepMix.durationMs).toBeGreaterThanOrEqual(12_000);
+    expect(deepMix.skipOutSec).toBeGreaterThanOrEqual(15);
+    expect(deepMix.cueInMs).toBeGreaterThanOrEqual(8_000);
   });
 
   test('Preserves 44.1kHz PCM bass discrimination and EDM harmonic/bass strategy when intro profiles are cached', async () => {

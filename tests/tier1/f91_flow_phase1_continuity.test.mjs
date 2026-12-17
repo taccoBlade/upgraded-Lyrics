@@ -111,7 +111,7 @@ suite('Tier 1 (F91): FLOW Phase 1 Shared Dual-Deck Continuity & State Machine', 
   test('TransitionPlan validation rejects out-of-bounds duration, stale revision, and expired plans', () => {
     const now = 1_000_000;
     expect(validateTransitionPlan(makePlan({ createdAtMs: now, expiresAtMs: now + 5000 }), 1, now).valid).toBe(true);
-    expect(validateTransitionPlan(makePlan({ durationMs: 15_000, createdAtMs: now, expiresAtMs: now + 5000 }), 1, now).valid).toBe(false);
+    expect(validateTransitionPlan(makePlan({ durationMs: DEFAULT_FLOW_PRESET.maxCrossfadeMs + 1, createdAtMs: now, expiresAtMs: now + 5000 }), 1, now).valid).toBe(false);
     expect(validateTransitionPlan(makePlan({ durationMs: -1, createdAtMs: now, expiresAtMs: now + 5000 }), 1, now).valid).toBe(false);
     expect(validateTransitionPlan(makePlan({ createdAtMs: now, expiresAtMs: now + 5000 }), 2, now).valid).toBe(false);
     expect(validateTransitionPlan(makePlan({ createdAtMs: now - 10_000, expiresAtMs: now - 1 }), 1, now).valid).toBe(false);

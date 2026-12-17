@@ -1206,7 +1206,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
           const fromInput = current?.id === store.currentTrack.id ? current : { ...store.currentTrack, provider: 'demo' };
           const volumeOnly = deck.transport === 'yt-embed' || !getSharedSoundCore().state.analysisAvailable;
           const summary = mixPlanner.current(fromInput, nextQ, durMs, store, volumeOnly);
-          const ytArmLeadMs = Math.max(DEFAULT_FLOW_PRESET.armLeadMs, 22_000);
+          const ytArmLeadMs = Math.max(DEFAULT_FLOW_PRESET.armLeadMs, 26_000);
           const armTriggerMs = Math.max(8_000, summary.cueOutMs - ytArmLeadMs);
           if (timeMs >= armTriggerMs || durMs - timeMs <= ytArmLeadMs) {
             const targetSlot: DeckSlot = slot === 'A' ? 'B' : 'A';

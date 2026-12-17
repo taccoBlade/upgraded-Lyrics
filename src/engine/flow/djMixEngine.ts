@@ -826,9 +826,9 @@ export function computeSmartDjTransition(
   const effectivePreset = resolveEffectiveDjPreset(
     requestedPreset, bpmDeltaPct, harmonicScore, Math.abs(energyOut - energyIn), tempoLocked
   );
-  const effectiveBars = requestedBars !== 'auto' ? requestedBars :
-    policy.family === 'electronic_dance' && strategy === 'harmonic_bridge' ? 8 :
-    requestedPreset === 'auto' ? (definition.defaultOverlapBars >= 4 ? 4 : 2) :
+  const effectiveBars: 2 | 4 | 8 = requestedBars !== 'auto' ? requestedBars :
+    policy.family === 'rap_hiphop' && strategy !== 'rhythm_lock' ? 2 :
+    requestedPreset === 'auto' ? (definition.defaultOverlapBars >= 6 ? 8 : definition.defaultOverlapBars >= 4 ? 4 : 2) :
     resolveEffectiveBars(requestedBars, bpmDeltaPct, harmonicScore);
 
   // The outgoing deck runs at 1x throughout the overlap and owns the clock.
@@ -848,13 +848,14 @@ export function computeSmartDjTransition(
   const durationMs = Math.max(minSafeFade, Math.min(phraseCap, targetFadeMs, fastVocal ? Math.round(barMs) : Infinity));
 
   const autoMix = requestedPreset === 'auto';
-  let skipOutMs = smartSkip && durOutMs >= 65_000 && (!autoMix || outCues.source === 'decoded')
+  let skipOutMs = smartSkip && durOutMs >= 45_000 && (!autoMix || outCues.source === 'decoded')
     ? Math.min(Math.round(durOutMs * 0.22), Math.max(0, outCues.outroTrimMs))
     : 0;
   if (typeof outgoing.lastLyricMs === 'number' && outgoing.lastLyricMs > 0) {
     const safePostVocalSkip = Math.max(0, durOutMs - (outgoing.lastLyricMs + 2200));
-    skipOutMs = Math.min(skipOutMs, safePostVocalSkip);
-    if (!autoMix && smartSkip && safePostVocalSkip >= 8_000 && outCues.source === 'heuristic') {
+    if (outCues.source === 'decoded') {
+      skipOutMs = Math.min(skipOutMs, safePostVocalSkip);
+    } else if (smartSkip && durOutMs >= 45_000 && safePostVocalSkip >= 6_000) {
       skipOutMs = Math.min(Math.round(durOutMs * 0.22), safePostVocalSkip);
     }
   }
@@ -865,15 +866,18 @@ export function computeSmartDjTransition(
   );
 
   const durInMs = Math.max(0, incoming.durationMs || 180_000);
-  let cueInMs = smartSkip && durInMs >= 65_000 && (!autoMix || inCues.source === 'decoded')
-    ? Math.min(inCues.source === 'decoded' ? 28_000 : 4_000, Math.round(durInMs * 0.18), Math.max(0, inCues.introCueMs))
+  let cueInMs = smartSkip && durInMs >= 45_000 && (!autoMix || inCues.source === 'decoded')
+    ? Math.min(inCues.source === 'decoded' ? 28_000 : 4_000, Math.round(durInMs * 0.22), Math.max(0, inCues.introCueMs))
     : 0;
-  // Preserve iconic hooks/vocals right at the opening ("best part at starting")
+  // Preserve iconic hooks right at the opening, or land long instrumental intros right into the first vocal
   if (typeof incoming.firstLyricMs === 'number' && incoming.firstLyricMs >= 0) {
     if (incoming.firstLyricMs <= policy.preserveHookIntroWindowMs) {
       cueInMs = 0;
     } else {
-      cueInMs = Math.min(cueInMs, Math.max(0, incoming.firstLyricMs - 1500));
+      const vocalDropCueIn = Math.max(0, incoming.firstLyricMs - Math.round(durationMs * 0.72));
+      cueInMs = smartSkip
+        ? Math.min(28_000, Math.round(durInMs * 0.22), Math.max(cueInMs, vocalDropCueIn))
+        : Math.min(cueInMs, Math.max(0, incoming.firstLyricMs - 1500));
     }
   }
   if (typeof incoming.introOffsetMs === 'number' && incoming.introOffsetMs > 1500) {

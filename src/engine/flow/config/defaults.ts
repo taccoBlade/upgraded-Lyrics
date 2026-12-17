@@ -30,10 +30,10 @@ export interface FlowPublicPreset {
 export const DEFAULT_FLOW_PRESET: FlowPublicPreset = Object.freeze({
   configVersion: FLOW_CONFIG_VERSION,
   minCrossfadeMs: 0,
-  maxCrossfadeMs: 12_000,
-  defaultCrossfadeMs: 6_000,
+  maxCrossfadeMs: 18_000,
+  defaultCrossfadeMs: 10_000,
   minTrackDurationForCrossfadeMs: 30_000,
-  armLeadMs: 14_000,
+  armLeadMs: 24_000,
   planExpiryMs: 45_000,
   equalPowerCurveSamples: 64,
   maxAutoplayPoolSize: 12,
