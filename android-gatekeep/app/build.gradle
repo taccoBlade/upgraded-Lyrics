@@ -10,8 +10,8 @@ android {
         applicationId 'space.saumya.gatekeep'
         minSdk 26
         targetSdk 34
-        versionCode 18
-        versionName '1.0.3'
+        versionCode 19
+        versionName '1.0.4'
     }
 
     buildFeatures { buildConfig true }
