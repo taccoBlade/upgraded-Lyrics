@@ -456,9 +456,12 @@ export function analyzeDecodedPcmCues(
     bassWave.push(Number(Math.max(0.05, Math.min(1, (rawBass[b] / maxRms) * 1.45)).toFixed(3)));
   }
 
-  // Estimate representative body RMS from active bins so climaxes at start/end aren't accidentally cropped
+  // Estimate representative body RMS and bass from active bins so slow ambient openings
+  // advance straight to the beat drop while immediate openings stay at 0ms.
   const activeMid = rawMid.filter((v) => v >= 0.025).sort((a, b) => a - b);
   const medianBodyRms = activeMid.length > 0 ? activeMid[Math.floor(activeMid.length * 0.65)] : maxRms * 0.5;
+  const activeBassBins = rawBass.filter((_, b) => rawMid[b] >= 0.025).sort((a, b) => a - b);
+  const medianBodyBass = activeBassBins.length > 0 ? activeBassBins[Math.floor(activeBassBins.length * 0.65)] : 0;
   let sumMidSq = 0;
   let sumBassSq = 0;
   for (let b = 0; b < bins; b++) {
@@ -472,24 +475,29 @@ export function analyzeDecodedPcmCues(
 
   let cueOffsetMs = 0;
   if (mode === 'intro') {
-    // Preserve iconic/energetic openings: if first ~4.5s already hold body energy, start at 0ms
+    // Preserve iconic/energetic openings: if first ~4.5s already hold body & bass punch, start at 0ms.
     const openingSlices = Math.max(3, Math.floor(bins * 0.16));
     let earlyEnergySum = 0;
-    for (let b = 0; b < openingSlices; b++) earlyEnergySum += rawMid[b];
+    let earlyBassSum = 0;
+    for (let b = 0; b < openingSlices; b++) {
+      earlyEnergySum += rawMid[b];
+      earlyBassSum += rawBass[b];
+    }
     const earlyMeanRms = earlyEnergySum / openingSlices;
+    const earlyMeanBass = earlyBassSum / openingSlices;
+    const hasEarlyBody = earlyMeanRms >= Math.max(0.035, medianBodyRms * 0.65);
+    const hasEarlyBass = medianBodyBass <= 1e-4 || earlyMeanBass >= medianBodyBass * 0.45;
 
-    if (earlyMeanRms >= Math.max(0.035, medianBodyRms * 0.52)) {
+    if (hasEarlyBody && (hasEarlyBass || earlyMeanRms >= medianBodyRms * 0.85)) {
       cueOffsetMs = 0;
     } else {
-      // Scan first 75% of intro slice for where sustained beat/body enters
+      // Scan intro slice for where sustained beat/bass body ("the moment") enters.
       let firstBeatBin = 0;
       for (let b = 0; b < bins - 2; b++) {
         const aboveNoiseFloor = rawMid[b] >= 0.028;
-        if (
-          aboveNoiseFloor &&
-          midWave[b] >= 0.44 &&
-          (bassWave[b] >= 0.36 || midWave[b + 1] >= 0.44)
-        ) {
+        const steadyEnergy = midWave[b] >= 0.48 && (midWave[b + 1] ?? 0) >= 0.45;
+        const bassPresent = medianBodyBass <= 1e-4 || bassWave[b] >= 0.38 || (bassWave[b + 1] ?? 0) >= 0.42;
+        if (aboveNoiseFloor && steadyEnergy && bassPresent) {
           firstBeatBin = b;
           break;
         }
@@ -601,7 +609,7 @@ export async function probeTrackAudioCues(
       if (buf.byteLength < 8192) return null;
       ctx = new AudioCtx();
       const decoded = await ctx.decodeAudioData(buf.slice(0));
-      const ch0 = decoded.getChannelData(0).subarray(0, decoded.sampleRate * 32);
+      const ch0 = decoded.getChannelData(0).subarray(0, decoded.sampleRate * 38);
       const headSeconds = ch0.length / decoded.sampleRate;
       if (externalSignal?.aborted) return null;
       const beatGrid = extractBeatGridFromPcm(ch0, decoded.sampleRate);
@@ -981,6 +989,12 @@ export function computeSmartDjTransition(
     incomingAlbumArt?: string;
     /** Optional vocal gap / phrase break timestamps (ms) for mid-track DJ exits. */
     outgoingPhraseBreaksMs?: readonly number[];
+    /** Clean instrumental pauses right after a finished chorus/hook. */
+    outgoingPostHookBreaksMs?: readonly number[];
+    /** Zones where exiting would cut into or right before a chorus/hook. */
+    outgoingProtectedZones?: readonly { readonly startMs: number; readonly endMs: number }[];
+    /** Optional meaningful lyric word-match bridge anchored across outgoing/incoming phrases. */
+    wordBridge?: { readonly word: string; readonly cueOutMs: number; readonly cueInMs: number } | null;
   } = {}
 ): DjTransitionSummary {
   const requestedPreset = options.preset ?? 'auto';
@@ -1045,9 +1059,19 @@ export function computeSmartDjTransition(
     options.evidence?.energyRatio ??
     (hasEnergyPair ? Number((energyIn / Math.max(0.08, energyOut)).toFixed(3)) : undefined);
 
+  const slowIncomingIntro = Boolean(
+    options.evidence?.slowIncomingIntro ||
+      ((inCues.introCueMs ?? 0) < 1500 &&
+        energyIn < 0.42 &&
+        energyOut >= 0.56 &&
+        energyIn <= energyOut - 0.14)
+  );
+
   const auto = chooseAutoMix({
     ...options.evidence,
     instrumentalRoom,
+    slowIncomingIntro,
+    wordBridgeWord: options.wordBridge?.word,
     heavyBass: options.evidence?.heavyBass ||
       (outCues.outroBassEnergy !== undefined && inCues.introBassEnergy !== undefined &&
        Math.min(outCues.outroBassEnergy, inCues.introBassEnergy) >= 0.58),
@@ -1143,6 +1167,8 @@ export function computeSmartDjTransition(
       preserveHookMs: policy.preserveHookIntroWindowMs,
       continuousSet: useContinuousWindow,
       phraseBreaksMs: options.outgoingPhraseBreaksMs,
+      postHookBreaksMs: options.outgoingPostHookBreaksMs,
+      protectedZones: options.outgoingProtectedZones,
     });
     if (durOutMs >= 45_000) {
       cueOutMs = window.cueOutMs;
@@ -1156,8 +1182,23 @@ export function computeSmartDjTransition(
     if (durInMs >= 45_000) cueInMs = Math.min(inCues.source === 'decoded' ? INTRO_WINDOW_MS : 4000,
       durInMs * 0.22, inCues.introCueMs || 0);
   }
-  if (first !== undefined) cueInMs = first <= policy.preserveHookIntroWindowMs ? 0 :
-    Math.min(cueInMs, Math.max(0, first - 1500));
+  const hasWordBridge = Boolean(
+    useContinuousWindow &&
+      options.wordBridge &&
+      options.wordBridge.cueOutMs >= minOut &&
+      options.wordBridge.cueOutMs <= maxCueOut &&
+      options.wordBridge.cueInMs <= Math.max(0, durInMs - durationMs * rateIncoming - 4000)
+  );
+  if (hasWordBridge && options.wordBridge) {
+    cueOutMs = options.wordBridge.cueOutMs;
+    cueInMs = options.wordBridge.cueInMs;
+  }
+  const hookLockMs = (inCues.introCueMs ?? 0) >= 8_000
+    ? Math.min(policy.preserveHookIntroWindowMs, 3_500)
+    : policy.preserveHookIntroWindowMs;
+  if (!hasWordBridge && first !== undefined) {
+    cueInMs = first <= hookLockMs ? 0 : Math.min(cueInMs, Math.max(0, first - 1500));
+  }
   // An explicit video pre-roll precedes the song's lyric timeline.
   if (smartSkip && durInMs >= 45_000 && (incoming.introOffsetMs ?? 0) > 1500) {
     cueInMs = Math.max(cueInMs, Math.min(INTRO_WINDOW_MS, durInMs * 0.3, incoming.introOffsetMs!));
@@ -1201,7 +1242,9 @@ export function computeSmartDjTransition(
   ) {
     const hasVocalGapSnap = Boolean(
       useContinuousWindow &&
-        options.outgoingPhraseBreaksMs?.some((b) => Math.abs(b - cueOutMs) < 120)
+        (hasWordBridge ||
+          options.outgoingPostHookBreaksMs?.some((b) => Math.abs(b - cueOutMs) < 120) ||
+          options.outgoingPhraseBreaksMs?.some((b) => Math.abs(b - cueOutMs) < 120))
     );
     const halfPhraseBars = hasVocalGapSnap ? 1 : phraseBars / 2;
     const phraseStepMs = barMs * halfPhraseBars;

@@ -52,7 +52,7 @@ suite('Tier 1 (F112): Automatic track-pair mixing', () => {
       { ...next, firstLyricMs: 62000, introOffsetMs: 48000 });
     expect(limit.cueOutMs).toBeGreaterThanOrEqual(80000);
     expect(limit.cueOutMs).toBeLessThanOrEqual(142000);
-    expect(limit.cueInMs).toBe(30000);
+    expect(limit.cueInMs).toBe(38000);
     const climax = computeSmartDjTransition(dance, { ...next, firstLyricMs: 900 }, options);
     expect(climax.cueInMs).toBe(0);
     expect(climax.cueOutMs).toBeGreaterThanOrEqual(80000);

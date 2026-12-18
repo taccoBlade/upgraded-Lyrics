@@ -17,6 +17,7 @@ import {
 } from '../../src/engine/flow/dsp/FlowDjFxWorklet.ts';
 import { SoundCore } from '../../src/engine/sound/SoundCore.ts';
 import {
+  analyzeDecodedPcmCues,
   computeBeatmatchRate,
   computeSmartDjTransition,
   createLiveMixPlanner,
@@ -27,6 +28,10 @@ import {
   liveMixTelemetry,
   updateLiveMix,
 } from '../../src/engine/flow/index.ts';
+import {
+  analyzeOutgoingLyricStructure,
+  findMeaningfulWordBridge,
+} from '../../src/engine/flow/planning/LyricStructure.ts';
 import { chooseAutoMix } from '../../src/engine/flow/strategies/AutoMix.ts';
 import { createM8MockWebAudioEnvironment, createMockMediaElement } from '../helpers/sound-mocks.mjs';
 
@@ -766,17 +771,138 @@ suite('Tier 1 (F114): Pro-DJ mixing engine, AudioWorklet FX & multi-stage choreo
       queueRevision: 9,
       currentTimeMs: 12_000,
       lyrics: [
-        { text: 'Chorus ending now', timeMs: 118_000 },
-        { text: 'Second verse starts after instrumental', timeMs: 129_000 },
-        { text: 'Second verse bar two', timeMs: 132_000 },
-        { text: 'Second verse bar three', timeMs: 135_000 },
-        { text: 'Second verse bar four', timeMs: 138_000 },
-        { text: 'Bridge continues', timeMs: 141_000 },
+        { text: 'Chorus ending now', timeMs: 126_000 },
+        { text: 'Second verse starts after instrumental', timeMs: 136_000 },
+        { text: 'Second verse bar two', timeMs: 140_000 },
+        { text: 'Second verse bar three', timeMs: 144_000 },
+        { text: 'Second verse bar four', timeMs: 148_000 },
+        { text: 'Bridge continues', timeMs: 152_000 },
+        { text: 'Bridge tail line', timeMs: 156_000 },
         { text: 'Outro line near end', timeMs: 196_000 },
       ],
     });
-    expect(withPhraseGap.cueOutMs).toBeGreaterThanOrEqual(118_000);
-    expect(withPhraseGap.cueOutMs).toBeLessThanOrEqual(129_000);
+    expect(withPhraseGap.cueOutMs).toBeGreaterThanOrEqual(126_000);
+    expect(withPhraseGap.cueOutMs).toBeLessThanOrEqual(136_000);
     expect(withPhraseGap.durationMs).toBeGreaterThanOrEqual(10_000);
+  });
+
+  test('Protects repeated hooks/choruses, skips slow beatless intros to the drop, rescues slow starts via bass-swap, and executes meaningful word-match cuts', async () => {
+    // 1) Chorus / Hook protection: pre-hook pause at 114s must NOT chop incoming hook (118s-138s); exit picks post-hook pause at ~138s
+    const chorusLyrics = [
+      { text: 'First verse opening', timeMs: 24_000 },
+      { text: 'Shine bright under the city lights', timeMs: 60_000 },
+      { text: 'Dance all night till we touch the sky', timeMs: 65_000 },
+      { text: 'Hold this moment in our hands', timeMs: 70_000 },
+      { text: 'Second verse slows down', timeMs: 92_000 },
+      { text: 'Waiting for the pre-hook breather', timeMs: 110_000 },
+      // 5s breather right before Chorus 2 -> OLD logic would cut at ~113s right before the hook!
+      { text: 'Shine bright under the city lights', timeMs: 118_000 },
+      { text: 'Dance all night till we touch the sky', timeMs: 123_000 },
+      { text: 'Hold this moment in our hands', timeMs: 135_000 },
+      // Clean post-hook pause after Chorus 2 finishes (~138s -> 146s)
+      { text: 'Final bridge winding down', timeMs: 147_000 },
+      { text: 'Final bridge last words', timeMs: 151_000 },
+      { text: 'Outro fade', timeMs: 190_000 },
+    ];
+    const hookStruct = analyzeOutgoingLyricStructure(chorusLyrics, 200_000);
+    expect(hookStruct.hookWindows.length).toBeGreaterThanOrEqual(2);
+    expect(hookStruct.protectedZones.some((z) => z.startMs <= 113_000 && z.endMs >= 134_000)).toBe(true);
+    expect(hookStruct.postHookBreaksMs.some((ms) => ms >= 137_000 && ms <= 145_000)).toBe(true);
+
+    const planner = createLiveMixPlanner();
+    const songA = makeTrack('hook-a', 'pop', 120, 0.78, '8A', { durationMs: 200_000 });
+    const songB = makeTrack('hook-b', 'pop', 120, 0.76, '8A', { durationMs: 200_000 });
+    const hookSafePlan = planner(songA, songB, 200_000, {
+      queueRevision: 10,
+      currentTimeMs: 30_000,
+      lyrics: chorusLyrics,
+    });
+    expect(hookSafePlan.cueOutMs).toBeGreaterThanOrEqual(136_500);
+
+    // 2) Slow beatless opening ("moment" detector): 18s of soft high chord without bass, then full 80Hz bass drop
+    const sr = 8000;
+    const totalSec = 32;
+    const slowIntroPcm = new Float32Array(sr * totalSec);
+    for (let i = 0; i < slowIntroPcm.length; i++) {
+      const sec = i / sr;
+      if (sec < 18) {
+        // Audible soft chord at 880Hz (~0.18 amp, zero bass)
+        slowIntroPcm[i] = 0.18 * Math.sin((2 * Math.PI * 880 * i) / sr);
+      } else {
+        // Real beat/bass drop enters at 18s (~0.45 amp with strong 75Hz kick/sub)
+        slowIntroPcm[i] =
+          0.32 * Math.sin((2 * Math.PI * 75 * i) / sr) +
+          0.25 * Math.sin((2 * Math.PI * 440 * i) / sr);
+      }
+    }
+    const introMoment = analyzeDecodedPcmCues('slow-moment', slowIntroPcm, sr, totalSec, 'intro');
+    expect(introMoment.cueOffsetMs).toBeGreaterThanOrEqual(15_000);
+    expect(introMoment.cueOffsetMs).toBeLessThanOrEqual(21_000);
+
+    // 3) Slow-intro rescue when incoming still enters soft at 0ms: hold outgoing groove via bass_exchange / wash
+    const highOut = makeTrack('high-out', 'pop', 122, 0.80, '8A', { durationMs: 200_000 });
+    const softIn = makeTrack('soft-in', 'pop', 122, 0.36, '8A', { durationMs: 200_000 });
+    const matchedRescue = computeSmartDjTransition(highOut, softIn, {
+      incomingCues: { source: 'decoded', introCueMs: 0, introEnergy: 0.35, introBassEnergy: 0.22, midWave: [], bassWave: [] },
+    });
+    expect(matchedRescue.strategy).toBe('bass_exchange');
+
+    const unmatchedSoftIn = makeTrack('soft-unmatched', 'pop', 102, 0.36, '4A', { durationMs: 200_000 });
+    const washRescue = computeSmartDjTransition(highOut, unmatchedSoftIn, {
+      incomingCues: { source: 'decoded', introCueMs: 0, introEnergy: 0.35, introBassEnergy: 0.22, midWave: [], bassWave: [] },
+    });
+    expect(washRescue.strategy).toBe('filter_echo_wash');
+
+    // 4) Meaningful word-match bridge vs stopword rejection
+    const outWordLyrics = [
+      { text: 'Walking through the empty street', timeMs: 112_000 },
+      { text: 'Wait until the midnight thunder', timeMs: 126_000 },
+      { text: 'Nothing left to say anymore', timeMs: 132_000 },
+    ];
+    const inWordLyrics = [
+      { text: 'Softly breathing in the dark', timeMs: 5_000 },
+      { text: 'Chasing every midnight thunder', timeMs: 18_000 },
+    ];
+    const meaningfulMatch = findMeaningfulWordBridge({
+      outgoingLyrics: outWordLyrics,
+      incomingLyrics: inWordLyrics,
+      minOutMs: 108_000,
+      maxOutMs: 160_000,
+      maxInMs: 38_000,
+      protectedZones: [],
+      preferredOutMs: 140_000,
+    });
+    expect(Boolean(meaningfulMatch)).toBe(true);
+    if (!meaningfulMatch) throw new Error('Expected meaningful word bridge');
+    expect(['midnight', 'thunder']).toContain(meaningfulMatch.word);
+    expect(meaningfulMatch.cueOutMs).toBeGreaterThanOrEqual(126_000);
+    expect(meaningfulMatch.cueOutMs).toBeLessThanOrEqual(130_000);
+    expect(meaningfulMatch.cueInMs).toBeGreaterThanOrEqual(17_000);
+    expect(meaningfulMatch.cueInMs).toBeLessThanOrEqual(18_000);
+
+    // Stopword-only overlap ("with", "your", "just") must NOT force a fake word cut
+    const junkMatch = findMeaningfulWordBridge({
+      outgoingLyrics: [{ text: 'Just with your own time right now', timeMs: 126_000 }],
+      incomingLyrics: [{ text: 'Right now with your time just go', timeMs: 12_000 }],
+      minOutMs: 108_000,
+      maxOutMs: 160_000,
+      maxInMs: 38_000,
+      protectedZones: [],
+    });
+    expect(junkMatch).toBe(null);
+
+    // Verify async createLiveMixPlanner resolves incoming lyrics & wires word bridge into summary
+    const lyricPlanner = createLiveMixPlanner(async () => ({
+      source: 'lrclib-synced',
+      synced: inWordLyrics,
+      introOffsetMs: 0,
+    }));
+    lyricPlanner(songA, songB, 200_000, { queueRevision: 15, currentTimeMs: 40_000, lyrics: outWordLyrics });
+    await new Promise((r) => setTimeout(r, 10));
+    const bridged = lyricPlanner(songA, songB, 200_000, { queueRevision: 15, currentTimeMs: 41_000, lyrics: outWordLyrics });
+    expect(bridged.cueOutMs).toBeGreaterThanOrEqual(125_500);
+    expect(bridged.cueOutMs).toBeLessThanOrEqual(130_000);
+    expect(bridged.cueInMs).toBeGreaterThanOrEqual(17_000);
+    expect(bridged.strategyReason.toLowerCase()).toContain('word');
   });
 });

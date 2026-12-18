@@ -1,9 +1,10 @@
 import { DEFAULT_FLOW_PRESET } from './config/defaults';
-import { isCreditOrMetadataLine, type fetchLyrics, type LyricLine } from '../../lib/lrclib';
+import { type fetchLyrics, type LyricLine } from '../../lib/lrclib';
 import type { GatekeepTrack } from '../types/track';
 import type { TrackAnalysisProfile } from './analysis/TrackAnalysisProfile';
 import { getSharedAnalysisProfileCache, resolveTrackSourceVersion } from './cache/AnalysisProfileCache';
 import { computeSmartDjTransition, getCachedTrackAudioCues, type DjTransitionSummary } from './djMixEngine';
+import { analyzeOutgoingLyricStructure, findMeaningfulWordBridge, isSungLyricLine } from './planning/LyricStructure';
 import { recordTransitionPlanSnapshot } from './diagnostics/FlowLabDiagnostics';
 import { dbToLinear } from './dsp/CrossfadeCurves';
 import { evaluateStrategyDspFrame, type StrategyDspEvaluation } from './dsp/StrategyDspEvaluator';
@@ -40,11 +41,6 @@ interface PairContext {
   lyrics: readonly LyricLine[];
 }
 
-function sungLine(line: LyricLine) {
-  return !line.isEstimated && Number.isFinite(line.timeMs) && line.timeMs >= 0 &&
-    !isCreditOrMetadataLine(line.text) && /[\p{L}\p{N}]/u.test(line.text);
-}
-
 function enrich(track: GatekeepTrack, profile: TrackAnalysisProfile | null, edge: 'outro' | 'intro') {
   const cues = profile?.mixCues;
   if (!profile && !cues) return track;
@@ -62,13 +58,20 @@ function enrich(track: GatekeepTrack, profile: TrackAnalysisProfile | null, edge
   };
 }
 
+interface PendingLyricFetch {
+  key: string;
+  controller: AbortController;
+  first?: number;
+  synced?: readonly LyricLine[];
+}
+
 /** Each player keeps one memoized pair. No profile lookup in the render or DSP loop. */
 export function createLiveMixPlanner(loadLyrics?: typeof fetchLyrics) {
   let last: DjTransitionSummary | undefined;
   let previous: readonly unknown[] = [];
-  let pending: { key: string; controller: AbortController; first?: number } | undefined;
+  let pending: PendingLyricFetch | undefined;
   return (from: GatekeepTrack, to: GatekeepTrack, durationMs: number, state: PairContext, volumeOnly = false) => {
-    // Fetch the next opening before arming. Never replace the playing track's lyrics.
+    // Fetch the next opening & lyric structure before arming. Never replace the playing track's lyrics.
     const key = resolveTrackSourceVersion(to);
     if (pending && pending.key !== key) {
       pending.controller.abort();
@@ -76,13 +79,14 @@ export function createLiveMixPlanner(loadLyrics?: typeof fetchLyrics) {
     }
     const remaining = durationMs - (state.currentTimeMs ?? 0);
     if (loadLyrics && !pending && (state.currentTimeMs ?? 0) >= 6000 && remaining > 6000) {
-      const request = { key, controller: new AbortController() };
+      const request: PendingLyricFetch = { key, controller: new AbortController() };
       pending = request;
       void loadLyrics(to.title, to.artist, to.durationMs ? to.durationMs / 1000 : undefined, request.controller.signal)
         .then(result => {
           if (pending !== request || !result || result.source === 'lrclib-plain-estimated') return;
-          const first = result.synced.find(sungLine);
-          if (first) pending.first = Math.max(0, first.timeMs - (result.introOffsetMs ?? 0));
+          request.synced = result.synced;
+          const first = result.synced.find(isSungLyricLine);
+          if (first) request.first = Math.max(0, first.timeMs - (result.introOffsetMs ?? 0));
         }).catch(() => undefined);
     }
     const cache = getSharedAnalysisProfileCache();
@@ -92,31 +96,32 @@ export function createLiveMixPlanner(loadLyrics?: typeof fetchLyrics) {
     const inCues = inProfile?.mixCues ?? getCachedTrackAudioCues(to.id);
     const inputs = [from.id, to.id, from.flowAnalysis, to.flowAnalysis, from.albumArt, to.albumArt,
       Math.round(durationMs), to.durationMs, state.queueRevision, state.lyrics, volumeOnly,
-      outProfile, inProfile, outCues, inCues, pending?.first];
+      outProfile, inProfile, outCues, inCues, pending?.first, pending?.synced];
     if (last && inputs.every((value, i) => previous[i] === value)) return last;
     previous = inputs;
 
     const outgoing = enrich(from, outProfile, 'outro');
     const incoming = enrich(to, inProfile, 'intro');
-    const outgoingPhraseBreaksMs: number[] = [];
-    const sungLines = state.lyrics.filter(sungLine);
-    for (let i = 0; i < sungLines.length - 1; i++) {
-      const curr = sungLines[i];
-      const next = sungLines[i + 1];
-      const currWordEnd = curr.words?.at(-1);
-      const currEndMs =
-        currWordEnd && !currWordEnd.isEstimated && currWordEnd.endMs > curr.timeMs
-          ? currWordEnd.endMs
-          : Math.min(next.timeMs, curr.timeMs + 2800);
-      if (next.timeMs - currEndMs >= 1800) {
-        outgoingPhraseBreaksMs.push(currEndMs + 250);
-      }
-    }
+    const lyricStruct = analyzeOutgoingLyricStructure(state.lyrics, durationMs);
+    const sungLines = state.lyrics.filter(isSungLyricLine);
     const lyric = sungLines.at(-1);
     const word = lyric?.words?.at(-1);
     const lastLyricMs = lyric && lyric.timeMs > 0
       ? word && !word.isEstimated && word.endMs > lyric.timeMs ? word.endMs : lyric.timeMs + 3500
       : undefined;
+    const minOutBound = Math.max(68_000, Math.min(114_000, Math.round(durationMs * 0.54)));
+    const maxOutBound = Math.min(durationMs - 14_000, Math.max(92_000, Math.min(172_000, Math.round(durationMs * 0.80))));
+    const wordBridge = !volumeOnly && durationMs >= 75_000 && pending?.synced?.length
+      ? findMeaningfulWordBridge({
+          outgoingLyrics: state.lyrics,
+          incomingLyrics: pending.synced,
+          minOutMs: minOutBound,
+          maxOutMs: maxOutBound,
+          maxInMs: 38_000,
+          protectedZones: lyricStruct.protectedZones,
+          preferredOutMs: Math.min(maxOutBound, Math.max(minOutBound, Math.round(durationMs * 0.70))),
+        })
+      : null;
     // An intro-only probe cannot tell us where the last sung note ends.
     const coversTail = Boolean(outProfile && outProfile.windowEndMs >= durationMs - 1000);
     const hasTailCues = Boolean(outCues?.source === 'decoded' && outCues.outroLevelDb !== undefined);
@@ -165,7 +170,10 @@ export function createLiveMixPlanner(loadLyrics?: typeof fetchLyrics) {
         outgoingProfile: outroTailProfile ?? outProfile,
         incomingProfile: inProfile,
         outgoingAlbumArt: from.albumArt, incomingAlbumArt: to.albumArt,
-        outgoingPhraseBreaksMs: outgoingPhraseBreaksMs.length > 0 ? outgoingPhraseBreaksMs : undefined,
+        outgoingPhraseBreaksMs: lyricStruct.phraseBreaksMs.length > 0 ? lyricStruct.phraseBreaksMs : undefined,
+        outgoingPostHookBreaksMs: lyricStruct.postHookBreaksMs.length > 0 ? lyricStruct.postHookBreaksMs : undefined,
+        outgoingProtectedZones: lyricStruct.protectedZones.length > 0 ? lyricStruct.protectedZones : undefined,
+        wordBridge,
         evidence: {
           volumeOnly, openingVocal, vocalOverlap,
           heavyBass: Math.min(bassOut, bassIn) >= 0.62,

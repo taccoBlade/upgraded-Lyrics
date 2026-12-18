@@ -24,6 +24,10 @@ export interface MixEvidence {
   hasEnergyCues?: boolean;
   /** True when real lyric/vocal timestamps exist. */
   hasLyricCues?: boolean;
+  /** True when incoming enters softly/slowly without skipping past a prelude. */
+  slowIncomingIntro?: boolean;
+  /** Matched anchor word when outgoing and incoming share a meaningful lyric bridge. */
+  wordBridgeWord?: string;
   /** Suggestion from a pair of analyzed audio profiles. */
   candidate?: FlowStrategyId;
 }
@@ -160,6 +164,17 @@ export function chooseAutoMix(pair: Pair) {
       (isDubLike && matched) ||
       (!matched && (isEnergeticWashTag || family === 'rap_hiphop' || family === 'electronic_dance')));
 
+  if (pair.wordBridgeWord) {
+    return matched && harmony >= 0.55
+      ? pick('vocal_relay', `Word-bridge cut on "${pair.wordBridgeWord}" directly into the matching incoming phrase.`)
+      : pick('echo_out', `Echo-out word bridge on "${pair.wordBridgeWord}" straight into the matching incoming line.`);
+  }
+  if (pair.slowIncomingIntro && (energyOut ?? 0.55) >= 0.52) {
+    if (matched) {
+      return pick('bass_exchange', 'Keep the outgoing bass groove rolling through the slow intro until the clean swap.');
+    }
+    return pick('filter_echo_wash', 'Carry the outgoing groove with an echo wash until the slow intro opens up.');
+  }
   if (pair.vocalOverlap || candidate === 'vocal_relay' || (hasEarlyVocal && !allowBuildupOverOpeningVocal)) {
     return pick('vocal_relay', 'Make room for the next voice before the bass changes hands.');
   }
