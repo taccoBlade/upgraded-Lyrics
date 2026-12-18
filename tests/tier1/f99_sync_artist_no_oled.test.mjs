@@ -230,14 +230,22 @@ suite('Tier 1 - F99: YouTube Lyric Alignment, Artist Dock Label & Permanent OLED
     store.applyAutonomousAudioAlignment('youtube');
     expect(usePlayerStore.getState().trackLyricShiftMs).toBe(5800);
 
-    // Vocal-safe DJ transition never cuts inside sung lyrics
+    // Continuous DJ set transitions mix mid-track with Auto Skip on, and preserve late vocal ending when Auto Skip is off
     const plan = computeSmartDjTransition(
       { id: 'ytmusic:a', title: 'Song A', artist: 'A', durationMs: 200_000, lastLyricMs: 194_000 },
       { id: 'ytmusic:b', title: 'Song B', artist: 'B', durationMs: 200_000, firstLyricMs: 4000, introOffsetMs: 6000 },
       { preset: 'auto', bars: 4, smartSkip: true }
     );
-    expect(plan.skipOutSec).toBeLessThanOrEqual(4);
+    expect(plan.cueOutMs).toBeGreaterThanOrEqual(80_000);
+    expect(plan.cueOutMs).toBeLessThanOrEqual(156_000);
     expect(plan.cueInMs).toBeGreaterThanOrEqual(4000);
+
+    const latePlan = computeSmartDjTransition(
+      { id: 'ytmusic:a', title: 'Song A', artist: 'A', durationMs: 200_000, lastLyricMs: 194_000 },
+      { id: 'ytmusic:b', title: 'Song B', artist: 'B', durationMs: 200_000, firstLyricMs: 4000, introOffsetMs: 6000 },
+      { preset: 'auto', bars: 4, smartSkip: false }
+    );
+    expect(latePlan.skipOutSec).toBeLessThanOrEqual(4);
 
     const root = process.cwd();
     const pageSrc = fs.readFileSync(path.join(root, 'src/app/page.tsx'), 'utf-8');

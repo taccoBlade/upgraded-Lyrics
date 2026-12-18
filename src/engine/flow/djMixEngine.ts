@@ -979,6 +979,8 @@ export function computeSmartDjTransition(
     incomingProfile?: GenreClassifierProfileHint | null;
     outgoingAlbumArt?: string;
     incomingAlbumArt?: string;
+    /** Optional vocal gap / phrase break timestamps (ms) for mid-track DJ exits. */
+    outgoingPhraseBreaksMs?: readonly number[];
   } = {}
 ): DjTransitionSummary {
   const requestedPreset = options.preset ?? 'auto';
@@ -1109,6 +1111,7 @@ export function computeSmartDjTransition(
   const phraseCap = snappedBars > 0 && !freeTiming ? Math.round(snappedBars * barMs) : maxSafeFade;
   const autoMix = requestedPreset === 'auto';
 
+  const useContinuousWindow = smartSkip && durOutMs >= 75_000;
   // Decouple incoming opening-vocal clamping from multi-bar buildup strategies:
   // tight vocal_relay / percussive_handoff / energy_reset still shorten cleanly,
   // while buildup/FX strategies retain a 4-8 bar setup and hold incoming silent until the drop.
@@ -1123,7 +1126,8 @@ export function computeSmartDjTransition(
           ? Math.min(barMs, 2500)
           : first / rateIncoming
       : Infinity;
-  const outVocalLimit = autoMix && last ? Math.max(2200, (durOutMs - last) / 0.72) : Infinity;
+  const outVocalLimit =
+    autoMix && last && !useContinuousWindow ? Math.max(2200, (durOutMs - last) / 0.72) : Infinity;
   const vocalLimit = Math.min(inVocalLimit, outVocalLimit);
   const durationMs = Math.round(Math.max(minSafeFade, Math.min(
     phraseCap, targetFadeMs, vocalLimit, durInMs * 0.4 / rateIncoming
@@ -1132,11 +1136,13 @@ export function computeSmartDjTransition(
   let cueOutMs = maxCueOut;
   let cueInMs = 0;
   let minOut = Math.max(0, durOutMs - OUTRO_WINDOW_MS);
-  if (smartSkip && autoMix) {
+  if (smartSkip && (autoMix || useContinuousWindow)) {
     const window = chooseMixWindow({
       end: durOutMs, nextDuration: durInMs, overlap: durationMs, rate: rateIncoming,
       outgoing: outCues, incoming: inCues, firstVoice: first, lastVoice: last,
       preserveHookMs: policy.preserveHookIntroWindowMs,
+      continuousSet: useContinuousWindow,
+      phraseBreaksMs: options.outgoingPhraseBreaksMs,
     });
     if (durOutMs >= 45_000) {
       cueOutMs = window.cueOutMs;
@@ -1178,34 +1184,49 @@ export function computeSmartDjTransition(
   }
   cueOutMs = Math.max(minOut, cueOutMs);
 
-  // Snap un-pinned multi-bar outro trims onto genre-aware phrase grids before fine beat-phase locking.
+  // Snap un-pinned multi-bar outro/mid-track trims onto genre-aware phrase grids before fine beat-phase locking.
+  const phraseBeatAnchor =
+    outCues.outroBeatFromEndMs !== undefined
+      ? durOutMs - outCues.outroBeatFromEndMs
+      : useContinuousWindow
+        ? outCues.introBeatMs
+        : undefined;
   if (
     smartSkip &&
     measured &&
-    last === undefined &&
+    (last === undefined || useContinuousWindow) &&
     !outCues.outroEdge?.phrasesMs?.length &&
-    outCues.outroBeatFromEndMs !== undefined &&
-    maxCueOut - cueOutMs >= barMs * 4
+    phraseBeatAnchor !== undefined &&
+    maxCueOut - cueOutMs >= barMs * 2
   ) {
-    const tailBeat = durOutMs - outCues.outroBeatFromEndMs;
-    const halfPhraseBars = phraseBars / 2;
+    const hasVocalGapSnap = Boolean(
+      useContinuousWindow &&
+        options.outgoingPhraseBreaksMs?.some((b) => Math.abs(b - cueOutMs) < 120)
+    );
+    const halfPhraseBars = hasVocalGapSnap ? 1 : phraseBars / 2;
     const phraseStepMs = barMs * halfPhraseBars;
-    const offsetFromTail = tailBeat - cueOutMs;
-    const k = Math.max(1, Math.round(offsetFromTail / phraseStepMs));
-    const snappedOut = Math.round(tailBeat - k * phraseStepMs);
-    if (snappedOut >= minOut && snappedOut <= maxCueOut && Math.abs(snappedOut - cueOutMs) <= barMs * 2) {
+    const offsetFromAnchor = phraseBeatAnchor - cueOutMs;
+    const k = Math.round(offsetFromAnchor / phraseStepMs);
+    const snappedOut = Math.round(phraseBeatAnchor - k * phraseStepMs);
+    const snapTolerance = hasVocalGapSnap ? barMs * 0.75 : barMs * 2;
+    if (snappedOut >= minOut && snappedOut <= maxCueOut && Math.abs(snappedOut - cueOutMs) <= snapTolerance) {
       cueOutMs = snappedOut;
     }
   }
 
   // Match beat phase by moving the overlap, leaving opening vocals and offsets intact.
   let beatOffsetMs: number | undefined;
-  if (outCues.outroBeatFromEndMs !== undefined) {
-    const tailBeat = durOutMs - outCues.outroBeatFromEndMs;
+  const fineAnchor =
+    outCues.outroBeatFromEndMs !== undefined
+      ? durOutMs - outCues.outroBeatFromEndMs
+      : useContinuousWindow
+        ? outCues.introBeatMs
+        : undefined;
+  if (fineAnchor !== undefined) {
     const phase = (ms: number) => ((ms % beatMs) + beatMs) % beatMs;
     if (tempoLocked && smartSkip && inCues.introBeatMs !== undefined) {
       const firstIn = (inCues.introBeatMs - cueInMs) / rateIncoming;
-      const shift = phase(tailBeat - firstIn - cueOutMs);
+      const shift = phase(fineAnchor - firstIn - cueOutMs);
       if (maxCueOut - cueOutMs >= shift) {
         cueOutMs = Math.min(maxCueOut, Math.round(cueOutMs + shift));
       } else if (shift > 15 && beatMs - shift > 15 && cueOutMs >= beatMs) {
@@ -1214,7 +1235,7 @@ export function computeSmartDjTransition(
         cueOutMs = Math.max(minOut, Math.round(cueOutMs - backShift));
       }
     }
-    beatOffsetMs = phase(tailBeat - cueOutMs);
+    beatOffsetMs = phase(fineAnchor - cueOutMs);
   }
 
   const beats = durationMs / beatMs;

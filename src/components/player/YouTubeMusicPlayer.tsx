@@ -1542,7 +1542,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
                       !inAudio.seeking &&
                       (inAudio.readyState >= 3 || (inAudio.readyState >= 2 && remainingMs <= cf.durationMs + 600))
                   );
-            if (remainingMs <= 40_000 && (timeMs + leadMs >= cf.cueOutMs || remainingMs <= cf.durationMs + leadMs)) {
+            if (timeMs + leadMs >= cf.cueOutMs || remainingMs <= cf.durationMs + leadMs) {
               if (standbyReady) {
                 const execRes = flowFsmRef.current.beginExecution(store.queueRevision);
               if (execRes.valid) {

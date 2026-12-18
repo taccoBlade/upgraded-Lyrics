@@ -30,7 +30,7 @@ export interface FlowPublicPreset {
 export const DEFAULT_FLOW_PRESET: FlowPublicPreset = Object.freeze({
   configVersion: FLOW_CONFIG_VERSION,
   minCrossfadeMs: 0,
-  maxCrossfadeMs: 18_000,
+  maxCrossfadeMs: 28_000,
   defaultCrossfadeMs: 10_000,
   minTrackDurationForCrossfadeMs: 30_000,
   armLeadMs: 24_000,

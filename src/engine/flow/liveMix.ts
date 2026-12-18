@@ -75,7 +75,7 @@ export function createLiveMixPlanner(loadLyrics?: typeof fetchLyrics) {
       pending = undefined;
     }
     const remaining = durationMs - (state.currentTimeMs ?? 0);
-    if (loadLyrics && !pending && remaining <= 85_000 && remaining > 6000 && (state.currentTimeMs ?? 0) >= 1500) {
+    if (loadLyrics && !pending && (state.currentTimeMs ?? 0) >= 6000 && remaining > 6000) {
       const request = { key, controller: new AbortController() };
       pending = request;
       void loadLyrics(to.title, to.artist, to.durationMs ? to.durationMs / 1000 : undefined, request.controller.signal)
@@ -98,7 +98,21 @@ export function createLiveMixPlanner(loadLyrics?: typeof fetchLyrics) {
 
     const outgoing = enrich(from, outProfile, 'outro');
     const incoming = enrich(to, inProfile, 'intro');
-    const lyric = state.lyrics.findLast(sungLine);
+    const outgoingPhraseBreaksMs: number[] = [];
+    const sungLines = state.lyrics.filter(sungLine);
+    for (let i = 0; i < sungLines.length - 1; i++) {
+      const curr = sungLines[i];
+      const next = sungLines[i + 1];
+      const currWordEnd = curr.words?.at(-1);
+      const currEndMs =
+        currWordEnd && !currWordEnd.isEstimated && currWordEnd.endMs > curr.timeMs
+          ? currWordEnd.endMs
+          : Math.min(next.timeMs, curr.timeMs + 2800);
+      if (next.timeMs - currEndMs >= 1800) {
+        outgoingPhraseBreaksMs.push(currEndMs + 250);
+      }
+    }
+    const lyric = sungLines.at(-1);
     const word = lyric?.words?.at(-1);
     const lastLyricMs = lyric && lyric.timeMs > 0
       ? word && !word.isEstimated && word.endMs > lyric.timeMs ? word.endMs : lyric.timeMs + 3500
@@ -151,6 +165,7 @@ export function createLiveMixPlanner(loadLyrics?: typeof fetchLyrics) {
         outgoingProfile: outroTailProfile ?? outProfile,
         incomingProfile: inProfile,
         outgoingAlbumArt: from.albumArt, incomingAlbumArt: to.albumArt,
+        outgoingPhraseBreaksMs: outgoingPhraseBreaksMs.length > 0 ? outgoingPhraseBreaksMs : undefined,
         evidence: {
           volumeOnly, openingVocal, vocalOverlap,
           heavyBass: Math.min(bassOut, bassIn) >= 0.62,

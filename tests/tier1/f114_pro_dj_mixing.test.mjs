@@ -739,5 +739,44 @@ suite('Tier 1 (F114): Pro-DJ mixing engine, AudioWorklet FX & multi-stage choreo
     expect(ytPlayerSrc).toContain('async function probeHlsCuesForTrack(');
     expect(ytPlayerSrc).toContain('triggerDeckCueLookahead');
     expect(ytPlayerSrc).toContain('scheduleSessionLookahead(');
+    // Mid-track execution is not blocked to final 40s in YouTubeMusicPlayer
+    expect(ytPlayerSrc).not.toContain('remainingMs <= 40_000 &&');
+  });
+
+  test('Continuous DJ set window mixes 6-minute tracks mid-song with full 8-bar transitions and lyric phrase-break snapping', () => {
+    // 1) 6-minute (360s) Hindi/Pop 96 BPM tracks mix seamlessly in ~1:45-2:45 with full 8-bar (20s) transitions
+    const sixMinA = makeTrack('six-a', 'bollywood', 96, 0.72, '8A', {
+      durationMs: 360_000,
+      lastLyricMs: 355_000,
+    });
+    const sixMinB = makeTrack('six-b', 'bollywood', 97, 0.75, '8A', {
+      durationMs: 240_000,
+    });
+    const longPlan = computeSmartDjTransition(sixMinA, sixMinB);
+    expect(longPlan.cueOutMs).toBeGreaterThanOrEqual(100_000);
+    expect(longPlan.cueOutMs).toBeLessThanOrEqual(165_000);
+    expect(longPlan.durationMs).toBeGreaterThanOrEqual(15_000);
+    expect(longPlan.effectiveBars).toBe(8);
+
+    // 2) Live mixer snaps cueOutMs onto clean instrumental gaps between synced lyric lines
+    const planner = createLiveMixPlanner();
+    const threeMinHouseA = makeTrack('gap-a', 'house', 120, 0.75, '8A', { durationMs: 200_000 });
+    const threeMinHouseB = makeTrack('gap-b', 'house', 120, 0.78, '8A', { durationMs: 200_000 });
+    const withPhraseGap = planner(threeMinHouseA, threeMinHouseB, 200_000, {
+      queueRevision: 9,
+      currentTimeMs: 12_000,
+      lyrics: [
+        { text: 'Chorus ending now', timeMs: 118_000 },
+        { text: 'Second verse starts after instrumental', timeMs: 129_000 },
+        { text: 'Second verse bar two', timeMs: 132_000 },
+        { text: 'Second verse bar three', timeMs: 135_000 },
+        { text: 'Second verse bar four', timeMs: 138_000 },
+        { text: 'Bridge continues', timeMs: 141_000 },
+        { text: 'Outro line near end', timeMs: 196_000 },
+      ],
+    });
+    expect(withPhraseGap.cueOutMs).toBeGreaterThanOrEqual(118_000);
+    expect(withPhraseGap.cueOutMs).toBeLessThanOrEqual(129_000);
+    expect(withPhraseGap.durationMs).toBeGreaterThanOrEqual(10_000);
   });
 });

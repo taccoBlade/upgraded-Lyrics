@@ -1588,7 +1588,7 @@ export function AudioController() {
                   registerSessionStreamUrl(next.id, nextSrc);
                 }
                 void scheduleSessionLookahead(playerState.queue, playerState.queueIndex, playerState.queueRevision,
-                  Math.max(0, trackDurMs - timeMs)).catch(() => undefined);
+                  Math.max(0, Math.min(trackDurMs - timeMs, initialSummary.cueOutMs - timeMs))).catch(() => undefined);
               }
             } else {
               lookaheadAbortRef.current?.abort();
@@ -1642,7 +1642,7 @@ export function AudioController() {
                   latest.queue,
                   latest.queueIndex,
                   queueRev,
-                  Math.max(0, liveDurMs - liveTimeMs)
+                  Math.max(0, Math.min(liveDurMs - liveTimeMs, initialSummary.cueOutMs - liveTimeMs))
                 ).catch(() => undefined);
               })();
             }

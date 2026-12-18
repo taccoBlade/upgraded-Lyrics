@@ -171,7 +171,7 @@ try {
       return s.mix === 'EXECUTING' && s.activeStreams === 2 && s.progress > 0.25 && window.signalPeak() > 0.001;
     });
     const early = await read();
-    assert.ok(early.cueOut >= endMs - 40000 && early.cueOut <= endMs - 30000);
+    assert.ok(early.cueOut >= Math.round(endMs * 0.45) && early.cueOut <= endMs - 30000);
     assert.ok(early.cueIn >= 20000 && early.cueIn <= 30000);
     assert.ok(early.frame.incomingPositionMs > early.cueIn);
     assert.ok(early.time * 1000 < endMs - 25000);

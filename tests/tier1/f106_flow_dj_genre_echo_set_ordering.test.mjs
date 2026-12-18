@@ -112,7 +112,7 @@ suite('Tier 1 (F106): Genre-Aware DJ Policies, Climax Preservation, Echo-Out Bus
     const deadRes = analyzeDecodedPcmCues('dead-outro', deadOutro, sr, durSec, 'outro');
     expect(deadRes.cueOffsetMs).toBeGreaterThanOrEqual(8_000);
 
-    // 4. Lyric cues preserve opening hook (firstLyricMs <= 8.5s) and final vocal climax
+    // 4. Lyric cues preserve opening hook (firstLyricMs <= 8.5s) while engaging continuous mid-track mix
     const smart = computeSmartDjTransition(
       {
         id: 't-climax',
@@ -131,7 +131,9 @@ suite('Tier 1 (F106): Genre-Aware DJ Policies, Climax Preservation, Echo-Out Bus
       { preset: 'auto', bars: 'auto', smartSkip: true }
     );
     expect(smart.cueInMs).toBe(0);
-    expect(smart.cueOutMs + smart.durationMs).toBeGreaterThan(172_000);
+    expect(smart.cueOutMs).toBeGreaterThanOrEqual(80_000);
+    expect(smart.cueOutMs).toBeLessThanOrEqual(142_000);
+    expect(smart.durationMs).toBeGreaterThanOrEqual(4_000);
   });
 
   test('T1.F106.2 Dispatches genre-appropriate DJ merge policies (Rap tight cut vs EDM blend vs Slow R&B relay)', () => {
