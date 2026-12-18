@@ -90,7 +90,8 @@ async function loadSuites() {
       import('./tier1/f110_dj_theme_response.test.mjs'),
       import('./tier1/f111_dj_impact.test.mjs'),
       import('./tier1/f112_autonomous_mix.test.mjs'),
-      import('./tier1/f113_owner_admin_console.test.mjs')
+      import('./tier1/f113_owner_admin_console.test.mjs'),
+      import('./tier1/f114_pro_dj_mixing.test.mjs')
     );
   }
 
