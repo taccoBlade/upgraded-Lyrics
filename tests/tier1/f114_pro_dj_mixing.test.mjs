@@ -33,6 +33,7 @@ import {
   findMeaningfulWordBridge,
 } from '../../src/engine/flow/planning/LyricStructure.ts';
 import { chooseAutoMix } from '../../src/engine/flow/strategies/AutoMix.ts';
+import { usePlayerStore } from '../../src/stores/usePlayerStore.ts';
 import { createM8MockWebAudioEnvironment, createMockMediaElement } from '../helpers/sound-mocks.mjs';
 
 const makeTrack = (id, genre, bpm, energy, musicalKey, extra = {}) => ({
@@ -904,5 +905,24 @@ suite('Tier 1 (F114): Pro-DJ mixing engine, AudioWorklet FX & multi-stage choreo
     expect(bridged.cueOutMs).toBeLessThanOrEqual(130_000);
     expect(bridged.cueInMs).toBeGreaterThanOrEqual(17_000);
     expect(bridged.strategyReason.toLowerCase()).toContain('word');
+  });
+
+  test('DJ Mix defaults off (not always on), toggles cleanly via store, and gates player mixing', () => {
+    usePlayerStore.getState().setDjMixEnabled(false);
+    expect(usePlayerStore.getState().djMixEnabled).toBe(false);
+    usePlayerStore.getState().toggleDjMixEnabled();
+    expect(usePlayerStore.getState().djMixEnabled).toBe(true);
+    usePlayerStore.getState().toggleDjMixEnabled();
+    expect(usePlayerStore.getState().djMixEnabled).toBe(false);
+
+    const storeSrc = fs.readFileSync(path.resolve('src/stores/usePlayerStore.ts'), 'utf8');
+    expect(storeSrc).toContain('djMixEnabled: false');
+
+    const audioControllerSrc = fs.readFileSync(path.resolve('src/components/player/AudioController.tsx'), 'utf8');
+    const ytPlayerSrc = fs.readFileSync(path.resolve('src/components/player/YouTubeMusicPlayer.tsx'), 'utf8');
+    expect(audioControllerSrc).toContain('!playerState.djMixEnabled');
+    expect(audioControllerSrc).toContain('playerState.djMixEnabled &&');
+    expect(ytPlayerSrc).toContain('!store.djMixEnabled');
+    expect(ytPlayerSrc).toContain('store.djMixEnabled &&');
   });
 });

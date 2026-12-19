@@ -195,7 +195,7 @@
     gap: 8px;
   }
 
-  .sleepWrap { grid-column: 1; justify-self: start; }
+  .leftUtilityGroup { grid-column: 1; justify-self: start; }
 
   .transportGroup {
     grid-column: 2;
@@ -231,10 +231,17 @@
   transition: opacity 240ms linear;
 }
 
-.sleepWrap { position: relative; order: 2; }
+.leftUtilityGroup {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  order: 2;
+  flex-shrink: 0;
+}
+.sleepWrap { position: relative; }
 .transportGroup { order: 1; }
 .utilityGroup { order: 3; }
-.moon {
+.moon, .mixBtn {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -245,14 +252,17 @@
   border-radius: 16px;
   font-size: 10px;
   font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: color 150ms ease, background 150ms ease;
 }
-.moon:hover, .morePanel button:hover, .presets button:hover { color: white; background: #ffffff10; }
-.moon[data-active="true"], .presets button[aria-pressed="true"] {
+.mixBtn { padding: 0 7px; font-weight: 500; letter-spacing: 0.01em; }
+.moon:hover, .mixBtn:hover, .morePanel button:hover, .presets button:hover { color: white; background: #ffffff10; }
+.moon[data-active="true"], .mixBtn[data-active="true"], .presets button[aria-pressed="true"] {
   color: color-mix(in srgb, var(--cover-accent) 45%, white);
   background: color-mix(in srgb, var(--cover-muted) 18%, #111318);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cover-start) 38%, transparent);
 }
-.moon[data-active="true"] { padding: 0 8px; }
+.moon[data-active="true"], .mixBtn[data-active="true"] { padding: 0 8px; }
 .sleepPanel, .morePanel {
   position: absolute;
   z-index: 60;
@@ -288,17 +298,18 @@
 }
 .morePanel button > span:last-child:not(:first-child) { margin-left: auto; }
 @container dock (max-width: 510px) {
-  .sleepWrap { order: 0; }
+  .leftUtilityGroup { order: 0; }
   .sleepPanel { right: auto; left: 0; }
-  .moon { min-width: 36px; min-height: 36px; }
+  .moon, .mixBtn { min-width: 36px; min-height: 36px; }
   .controlsCluster { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
 }
 @container dock (max-width: 460px) {
   .utilityGroup { gap: 2px; }
   .trackSection { padding-bottom: 4px; border-bottom: 1px solid #ffffff0d; }
 }
-@container dock (max-width: 310px) {
-  .moon span { display: none; }
+@container dock (max-width: 380px) {
+  .moon span, .mixBtn span { display: none; }
+  .mixBtn { padding: 0; }
   .transportGroup { gap: 3px; }
   .controlsCluster { gap: 2px; }
 }

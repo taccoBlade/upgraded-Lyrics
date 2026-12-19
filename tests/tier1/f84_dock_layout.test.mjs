@@ -63,6 +63,15 @@ suite('Tier 1 (F84): Floating Playback Dock Responsive Layout & Proportion', () 
     expect(floraSrc).toContain('gardenSpecRef.current = null');
     expect(floraSrc).toContain('blooms.clear()');
   });
+
+  test('Places dual-deck crossfader MixToggleButton beside SleepButton on left side without Shuffle arrows', () => {
+    expect(dockSrc).toMatch(/leftUtilityGroup[\s\S]*?<SleepButton\s*\/>\s*<MixToggleButton\s*\/>/);
+    expect(dockSrc).toContain('function DjMixIcon(');
+    expect(dockSrc).toContain('<span>Mix</span>');
+    expect(dockSrc).not.toMatch(/MixToggleButton[\s\S]*?Shuffle/);
+    expect(dockCss).toContain('.leftUtilityGroup');
+    expect(dockCss).toContain('.mixBtn');
+  });
 });
 
 suite('Sleep timer', () => {

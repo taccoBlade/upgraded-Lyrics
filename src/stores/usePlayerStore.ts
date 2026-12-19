@@ -641,6 +641,7 @@ export interface PlayerState {
   flowPreset: DjMixPresetId;
   flowBars: DjTransitionBars;
   flowSmartSkip: boolean;
+  djMixEnabled: boolean;
   isFlowDrawerOpen: boolean;
   flowLiveTelemetry: {
     frame?: DjLiveFrame;
@@ -712,6 +713,8 @@ export interface PlayerState {
   setFlowPreset: (preset: DjMixPresetId) => void;
   setFlowBars: (bars: DjTransitionBars) => void;
   setFlowSmartSkip: (enabled: boolean) => void;
+  setDjMixEnabled: (enabled: boolean) => void;
+  toggleDjMixEnabled: () => void;
   setIsFlowDrawerOpen: (open: boolean) => void;
   toggleFlowDrawer: () => void;
   setFlowLiveTelemetry: (telemetry: {
@@ -890,6 +893,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   flowPreset: 'auto',
   flowBars: 'auto',
   flowSmartSkip: true,
+  djMixEnabled: false,
   isFlowDrawerOpen: false,
   flowLiveTelemetry: { status: 'IDLE', progress: 0, plan: null },
   lastTransitionKind: 'direct',
@@ -1663,6 +1667,24 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   setFlowPreset: (flowPreset) => set({ flowPreset }),
   setFlowBars: (flowBars) => set({ flowBars }),
   setFlowSmartSkip: (flowSmartSkip) => set({ flowSmartSkip }),
+  setDjMixEnabled: (djMixEnabled) => {
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('gatekeep_dj_mix_enabled_v1', djMixEnabled ? '1' : '0');
+      } catch {}
+    }
+    set({ djMixEnabled });
+  },
+  toggleDjMixEnabled: () =>
+    set((state) => {
+      const next = !state.djMixEnabled;
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.setItem('gatekeep_dj_mix_enabled_v1', next ? '1' : '0');
+        } catch {}
+      }
+      return { djMixEnabled: next };
+    }),
   setIsFlowDrawerOpen: (isFlowDrawerOpen) => set({ isFlowDrawerOpen }),
   toggleFlowDrawer: () => set((state) => ({ isFlowDrawerOpen: !state.isFlowDrawerOpen })),
   setFlowLiveTelemetry: (flowLiveTelemetry) => set({ flowLiveTelemetry }),

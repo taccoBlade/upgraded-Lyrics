@@ -1504,7 +1504,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
       const cf = crossfadeRef.current;
       if (cf) {
         const next = resolveNextPreloadTrack(store.queue, store.queueIndex, store.repeatMode);
-        if (store.sleepTimer?.choice === 'end' || !store.isPlaying || store.mode !== 'demo' ||
+        if (!store.djMixEnabled || store.sleepTimer?.choice === 'end' || !store.isPlaying || store.mode !== 'demo' ||
             store.currentTrack.id !== cf.outgoingTrackId || next?.id !== cf.incomingTrackId) {
           cancelActiveCrossfade();
         } else if (cf.status === 'ARMED') {
@@ -1619,6 +1619,7 @@ export function YouTubeMusicPlayer({ videoId }: { videoId: string }) {
           }
         }
       } else if (
+        store.djMixEnabled &&
         store.sleepTimer?.choice !== 'end' && store.isPlaying &&
         store.mode === 'demo' &&
         deck.started &&

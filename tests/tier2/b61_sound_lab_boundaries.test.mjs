@@ -687,6 +687,7 @@ suite('Tier 2 (B61): Sound Lab Boundaries & Adversarial Guards', () => {
       palette: ['#000', '#111', '#222', '#333'], durationMs: 180000, audioSrc: '/demo/' + id + '.mp3',
     });
     try {
+      store.setDjMixEnabled(true);
       store.clearQueue();
       store.playGatekeepTrack(track('mix-a'));
       store.addToQueue(track('mix-b'));
@@ -746,6 +747,7 @@ suite('Tier 2 (B61): Sound Lab Boundaries & Adversarial Guards', () => {
       }
       root.unmount();
       await flushMicrotasks();
+      store.setDjMixEnabled(false);
       store.clearQueue();
       store.setIsPlaying(false);
       store.setMode('spotify');

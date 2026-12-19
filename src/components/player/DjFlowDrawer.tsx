@@ -283,6 +283,9 @@ export function DjFlowDrawer({ isOpen, onClose }: DjFlowDrawerProps) {
     if (!summary) return;
     triggerHaptic('medium');
     playMechanicalClick();
+    if (!usePlayerStore.getState().djMixEnabled) {
+      usePlayerStore.getState().setDjMixEnabled(true);
+    }
     if (!isPlaying) togglePlay();
     // Jump right before cueOutMs so AudioController immediately executes the DJ transition
     const previewPosMs = Math.max(0, summary.cueOutMs - 2200);

@@ -297,6 +297,77 @@ const StreamFormat = React.memo(function StreamFormat({ src }: { src?: string })
   return label ? <span className="ml-2 text-[10px] text-neutral-400" aria-label={`Audio format ${label}`}>{label}</span> : null;
 });
 
+function DjMixIcon({ active }: { active: boolean }) {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {/* Dual DJ decks + horizontal crossfader slider (clearly Mix, never Shuffle) */}
+      <circle cx="7.5" cy="9" r="4.75" />
+      <circle cx="7.5" cy="9" r="1.25" fill="currentColor" stroke="none" />
+      <circle cx="16.5" cy="9" r="4.75" />
+      <circle cx="16.5" cy="9" r="1.25" fill="currentColor" stroke="none" />
+      <path d="M4.5 18.5h15" />
+      <rect
+        x={active ? '10.25' : '6.25'}
+        y="16.35"
+        width="3.5"
+        height="4.3"
+        rx="1"
+        fill="currentColor"
+        stroke="none"
+      />
+    </svg>
+  );
+}
+
+function MixToggleButton() {
+  const djMixEnabled = usePlayerStore((s) => s.djMixEnabled);
+  const toggleDjMixEnabled = usePlayerStore((s) => s.toggleDjMixEnabled);
+  const mixStatus = usePlayerStore((s) => s.flowLiveTelemetry.status);
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem('gatekeep_dj_mix_enabled_v1') === '1') {
+        usePlayerStore.setState({ djMixEnabled: true });
+      }
+    } catch {}
+  }, []);
+
+  const title = djMixEnabled
+    ? mixStatus === 'EXECUTING'
+      ? 'DJ Mix · Mixing now (tap to turn off)'
+      : 'DJ Mix · On (tap to turn off)'
+    : 'DJ Mix · Off (tap to enable seamless DJ transitions)';
+
+  return (
+    <button
+      type="button"
+      aria-label={title}
+      title={title}
+      aria-pressed={djMixEnabled}
+      data-active={djMixEnabled ? 'true' : 'false'}
+      className={dockStyles.mixBtn}
+      onClick={() => {
+        triggerHaptic('light');
+        playMechanicalClick();
+        toggleDjMixEnabled();
+      }}
+    >
+      <DjMixIcon active={djMixEnabled} />
+      <span>Mix</span>
+    </button>
+  );
+}
+
 export function PersistentPlaybackDock() {
   const lite = useLiteMode();
   const currentTrack = usePlayerStore((s) => s.currentTrack);
@@ -777,7 +848,10 @@ export function PersistentPlaybackDock() {
 
                     {/* Controls Container */}
                     <div className={dockStyles.controlsCluster}>
-                      <SleepButton />
+                      <div className={dockStyles.leftUtilityGroup}>
+                        <SleepButton />
+                        <MixToggleButton />
+                      </div>
                       {/* Transport Controls (Centered on Mobile / First on Desktop) */}
                       <div className={`${dockStyles.transportGroup} sm:order-1`}>
                         <button

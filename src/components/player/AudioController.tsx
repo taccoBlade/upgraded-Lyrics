@@ -1383,6 +1383,7 @@ export function AudioController() {
     if (activeCf) {
       const nextExpected = resolveNextPreloadTrack(playerState.queue, playerState.queueIndex, playerState.repeatMode);
       if (
+        !playerState.djMixEnabled ||
         playerState.sleepTimer?.choice === 'end' || !playerState.isPlaying ||
         playerState.mode !== 'demo' ||
         playerState.currentTrack.id !== activeCf.outgoingTrackId ||
@@ -1521,6 +1522,7 @@ export function AudioController() {
         }
       }
     } else if (
+      playerState.djMixEnabled &&
       playerState.sleepTimer?.choice !== 'end' &&
       isActivelyAudible &&
       playerState.mode === 'demo' &&

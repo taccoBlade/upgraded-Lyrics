@@ -70,7 +70,7 @@ const track = (index: number) => ({
   provider: 'demo' as const,
 });
 
-store.setState({ mode: 'demo' });
+store.setState({ mode: 'demo', djMixEnabled: true });
 store.getState().playGatekeepTrack(track(1));
 store.getState().addToQueue(track(2));
 createRoot(document.getElementById('app')!).render(<App />);
