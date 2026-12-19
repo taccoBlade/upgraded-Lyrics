@@ -1,6 +1,8 @@
 export const OUTRO_WINDOW_MS = 40_000;
 export const INTRO_WINDOW_MS = 38_000;
 
+export type DjMixIntensity = 'crossfade' | 'light' | 'heavy';
+
 /** Times are local to the decoded slice. The outro slice ends at media end. */
 export interface MixEdge {
   durationMs: number;
@@ -37,6 +39,8 @@ export function chooseMixWindow(input: {
   outgoing: { source: string; outroTrimMs: number; outroEdge?: MixEdge };
   incoming: { source: string; introCueMs: number; introEdge?: MixEdge };
   lastVoice?: number; firstVoice?: number; preserveHookMs: number;
+  /** Intensity mode governing how early mid-track DJ transitions occur. */
+  intensity?: DjMixIntensity;
   /** Allow seamless mid-track DJ transitions instead of waiting for the final 40s. */
   continuousSet?: boolean;
   /** Optional post-hook pauses (highest priority) and mid-track stanza breaks. */
@@ -46,6 +50,7 @@ export function chooseMixWindow(input: {
   protectedZones?: readonly { readonly startMs: number; readonly endMs: number }[];
 }) {
   const { end, nextDuration, overlap, rate, outgoing, incoming, lastVoice, firstVoice, continuousSet, phraseBreaksMs, postHookBreaksMs, protectedZones } = input;
+  const intensity: DjMixIntensity = input.intensity ?? 'heavy';
   const tail = outgoing.outroEdge;
   const head = incoming.introEdge;
   const origin = end - (tail?.durationMs ?? 0);
@@ -53,33 +58,53 @@ export function chooseMixWindow(input: {
   const trim = outgoing.source === 'decoded' ? outgoing.outroTrimMs || 0 : 0;
   const exit = Math.max(0, latest - trim);
 
-  const allowContinuous = Boolean(continuousSet && end >= 75_000 && latest >= 60_000);
-  // Keep continuous DJ sets engaging without chopping Verse 2 / Chorus 2 drops before they land.
-  const earliest = allowContinuous
-    ? Math.min(latest, Math.max(68_000, Math.min(114_000, Math.round(end * 0.54))))
-    : Math.min(latest, Math.max(end - OUTRO_WINDOW_MS, Math.ceil(end * 0.55)));
-  const continuousMaxOut = Math.max(92_000, Math.min(172_000, Math.round(end * 0.80)));
-  const searchLatest = allowContinuous ? Math.max(earliest, Math.min(latest, continuousMaxOut)) : latest;
+  if (intensity === 'crossfade') {
+    // 9-12s edge crossfade on both sides: stay at the end (trim only dead silent outro tail if decoded).
+    const crossfadeOut = trim >= 3_500 ? Math.max(Math.max(0, latest - Math.min(8_000, trim)), 0) : latest;
+    const crossfadeIn = incoming.source === 'decoded' && incoming.introCueMs >= 2_500
+      ? Math.min(6_000, incoming.introCueMs)
+      : 0;
+    return { cueOutMs: crossfadeOut, cueInMs: crossfadeIn, minOut: crossfadeOut };
+  }
 
-  // Let the last syllable ring in tail mode; continuous DJ sets exit on clean mid-track/post-hook phrases.
+  const allowContinuous = Boolean(continuousSet && end >= 75_000 && latest >= 60_000);
+  // Light Mix: exits cleanly inside the last ~1 min (45-65s from end).
+  // Heavy Mix: exits anywhere optimal from ~42% up to 2:00 (120s) max play per song.
+  let earliest: number;
+  let searchLatest: number;
+  let baseTargetOut: number;
+  if (allowContinuous && intensity === 'light') {
+    earliest = Math.min(latest, Math.max(Math.round(end * 0.52), end - 65_000));
+    searchLatest = latest;
+    baseTargetOut = Math.min(searchLatest, Math.max(earliest, end - 45_000));
+  } else if (allowContinuous) {
+    earliest = Math.min(latest, Math.max(55_000, Math.min(78_000, Math.round(end * 0.42))));
+    const heavyCapOut = Math.max(75_000, Math.min(120_000, Math.round(end * 0.78)));
+    searchLatest = Math.max(earliest, Math.min(latest, heavyCapOut));
+    baseTargetOut = Math.min(searchLatest, Math.max(earliest, Math.min(104_000, Math.round(end * 0.62))));
+  } else {
+    earliest = Math.min(latest, Math.max(end - OUTRO_WINDOW_MS, Math.ceil(end * 0.55)));
+    searchLatest = latest;
+    baseTargetOut = lastVoice ? Math.round(lastVoice - overlap * 0.28) : exit;
+  }
+
+  // Let the last syllable ring in tail mode; Light & Heavy DJ sets exit on clean mid-track/post-hook phrases.
   const safeStart = !allowContinuous && lastVoice ? Math.round(lastVoice - overlap * 0.28) : undefined;
   const minOut = allowContinuous
     ? earliest
     : Math.min(searchLatest, Math.max(earliest, safeStart ?? Math.min(exit, origin)));
-  const baseTargetOut = allowContinuous
-    ? Math.min(searchLatest, Math.max(earliest, Math.min(148_000, Math.round(end * 0.70))))
-    : (safeStart ?? exit);
   // If default target lands inside an approaching/active hook, prefer right after the hook ends.
   const blockingHook = allowContinuous && protectedZones?.find((z) => baseTargetOut >= z.startMs && baseTargetOut <= z.endMs);
   const targetOut = blockingHook
-    ? Math.min(searchLatest, Math.max(earliest, blockingHook.endMs + 1600))
+    ? Math.min(searchLatest, Math.max(earliest, blockingHook.endMs + 1200))
     : baseTargetOut;
 
+  const introSkipCap = intensity === 'light' ? 24_000 : INTRO_WINDOW_MS;
   const opening = incoming.source === 'decoded' ? incoming.introCueMs || 0 : 0;
   const hookLockMs = opening >= 8_000 ? Math.min(input.preserveHookMs, 3_500) : input.preserveHookMs;
   const protectHook = firstVoice !== undefined && firstVoice <= hookLockMs;
   const maxIn = protectHook ? 0 : Math.max(0, Math.floor(Math.min(
-    INTRO_WINDOW_MS, nextDuration * 0.35, nextDuration - overlap * rate - 4000,
+    introSkipCap, nextDuration * 0.35, nextDuration - overlap * rate - 4000,
     // Without a vocal timestamp only skip a measured quiet prelude or slow drop arrival.
     firstVoice === undefined ? opening : Math.max(opening, firstVoice - overlap * rate * 0.8)
   )));

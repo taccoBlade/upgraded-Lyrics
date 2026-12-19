@@ -6,6 +6,7 @@ import { youtubeVideoId } from '@/lib/youtubeMusic';
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePlayerStore, type VisualizerMode } from '@/stores/usePlayerStore';
+import type { DjMixIntensity } from '@/engine/flow';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
 import { useFullscreen } from '@/hooks/useFullscreen';
 import { triggerHaptic } from '@/lib/haptics';
@@ -24,6 +25,7 @@ import {
   Minimize2,
   Music,
   X,
+  Check,
   ListMusic,
   Disc3,
   Loader2,
@@ -297,7 +299,26 @@ const StreamFormat = React.memo(function StreamFormat({ src }: { src?: string })
   return label ? <span className="ml-2 text-[10px] text-neutral-400" aria-label={`Audio format ${label}`}>{label}</span> : null;
 });
 
-function DjMixIcon({ active }: { active: boolean }) {
+const MIX_INTENSITY_OPTIONS: ReadonlyArray<{
+  id: 'off' | DjMixIntensity;
+  label: string;
+  badge: string;
+  detail: string;
+}> = [
+  { id: 'off', label: 'Off', badge: 'Off', detail: 'Play full songs without DJ mixing' },
+  { id: 'crossfade', label: 'Crossfade', badge: '9–12s', detail: 'Smooth 9–12 sec blend on both sides' },
+  { id: 'light', label: 'Light Mix', badge: '1 min', detail: 'Pro-DJ transition inside the final minute' },
+  { id: 'heavy', label: 'Heavy Mix', badge: '≤ 2 min', detail: 'Mix anywhere at best moments, 2 min max' },
+];
+
+function DjMixIcon({ active, intensity }: { active: boolean; intensity: DjMixIntensity }) {
+  const knobX = !active
+    ? '5.75'
+    : intensity === 'crossfade'
+      ? '8.25'
+      : intensity === 'light'
+        ? '10.25'
+        : '11.5';
   return (
     <svg
       width="16"
@@ -317,7 +338,7 @@ function DjMixIcon({ active }: { active: boolean }) {
       <circle cx="16.5" cy="9" r="1.25" fill="currentColor" stroke="none" />
       <path d="M4.5 18.5h15" />
       <rect
-        x={active ? '10.25' : '6.25'}
+        x={knobX}
         y="16.35"
         width="3.5"
         height="4.3"
@@ -331,40 +352,144 @@ function DjMixIcon({ active }: { active: boolean }) {
 
 function MixToggleButton() {
   const djMixEnabled = usePlayerStore((s) => s.djMixEnabled);
-  const toggleDjMixEnabled = usePlayerStore((s) => s.toggleDjMixEnabled);
+  const djMixIntensity = usePlayerStore((s) => s.djMixIntensity);
+  const setDjMixEnabled = usePlayerStore((s) => s.setDjMixEnabled);
+  const setDjMixIntensity = usePlayerStore((s) => s.setDjMixIntensity);
   const mixStatus = usePlayerStore((s) => s.flowLiveTelemetry.status);
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     try {
-      if (localStorage.getItem('gatekeep_dj_mix_enabled_v1') === '1') {
-        usePlayerStore.setState({ djMixEnabled: true });
+      const enabled = localStorage.getItem('gatekeep_dj_mix_enabled_v1') === '1';
+      const savedIntensity = localStorage.getItem('gatekeep_dj_mix_intensity_v1');
+      const patch: Partial<{ djMixEnabled: boolean; djMixIntensity: DjMixIntensity }> = {};
+      if (enabled) patch.djMixEnabled = true;
+      if (savedIntensity === 'crossfade' || savedIntensity === 'light' || savedIntensity === 'heavy') {
+        patch.djMixIntensity = savedIntensity;
       }
+      if (Object.keys(patch).length > 0) usePlayerStore.setState(patch);
     } catch {}
   }, []);
 
-  const title = djMixEnabled
-    ? mixStatus === 'EXECUTING'
-      ? 'DJ Mix · Mixing now (tap to turn off)'
-      : 'DJ Mix · On (tap to turn off)'
-    : 'DJ Mix · Off (tap to enable seamless DJ transitions)';
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: PointerEvent) => {
+      if (!wrap.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false);
+        trigger.current?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [open]);
+
+  const activeId: 'off' | DjMixIntensity = djMixEnabled ? djMixIntensity : 'off';
+  const shortLabel =
+    !djMixEnabled
+      ? 'Mix'
+      : djMixIntensity === 'crossfade'
+        ? 'Fade'
+        : djMixIntensity === 'light'
+          ? 'Light'
+          : 'Heavy';
+
+  const title = !djMixEnabled
+    ? 'DJ Mix · Off (tap to choose Crossfade, Light, or Heavy mix)'
+    : mixStatus === 'EXECUTING'
+      ? `DJ Mix (${shortLabel}) · Mixing now`
+      : `DJ Mix · ${shortLabel}`;
+
+  const choose = (choice: 'off' | DjMixIntensity) => {
+    triggerHaptic('light');
+    playMechanicalClick();
+    if (choice === 'off') {
+      setDjMixEnabled(false);
+    } else {
+      setDjMixIntensity(choice);
+      setDjMixEnabled(true);
+    }
+    setOpen(false);
+    trigger.current?.focus();
+  };
 
   return (
-    <button
-      type="button"
-      aria-label={title}
-      title={title}
-      aria-pressed={djMixEnabled}
-      data-active={djMixEnabled ? 'true' : 'false'}
-      className={dockStyles.mixBtn}
-      onClick={() => {
-        triggerHaptic('light');
-        playMechanicalClick();
-        toggleDjMixEnabled();
-      }}
-    >
-      <DjMixIcon active={djMixEnabled} />
-      <span>Mix</span>
-    </button>
+    <div ref={wrap} className={dockStyles.mixWrap}>
+      <button
+        type="button"
+        ref={trigger}
+        aria-label={title}
+        title={title}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        aria-pressed={djMixEnabled}
+        data-active={djMixEnabled ? 'true' : 'false'}
+        className={dockStyles.mixBtn}
+        onClick={() => {
+          triggerHaptic('light');
+          playMechanicalClick();
+          setOpen((v) => !v);
+        }}
+      >
+        <DjMixIcon active={djMixEnabled} intensity={djMixIntensity} />
+        <span>{shortLabel}</span>
+      </button>
+
+      {open && (
+        <div role="dialog" aria-label="DJ Mix intensity" className={dockStyles.mixPanel}>
+          <div className="flex items-center justify-between">
+            <strong className="text-sm font-medium text-white">DJ Mix Intensity</strong>
+            <button
+              type="button"
+              aria-label="Close DJ Mix selector"
+              className="p-1 text-neutral-400 hover:text-white cursor-pointer"
+              onClick={() => {
+                setOpen(false);
+                trigger.current?.focus();
+              }}
+            >
+              <X size={15} />
+            </button>
+          </div>
+          <p className="text-[11px] text-neutral-400 mt-1">
+            {djMixEnabled ? `Active: ${MIX_INTENSITY_OPTIONS.find((o) => o.id === activeId)?.detail}` : 'Choose how aggressively DJ mode blends tracks.'}
+          </p>
+          <div className={dockStyles.mixOptions}>
+            {MIX_INTENSITY_OPTIONS.map((opt) => {
+              const selected = activeId === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={selected}
+                  className={dockStyles.mixOption}
+                  onClick={() => choose(opt.id)}
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-medium flex items-center gap-1.5">
+                      <span>{opt.label}</span>
+                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/10 text-neutral-300">
+                        {opt.badge}
+                      </span>
+                    </div>
+                    <div className="text-[10px] text-neutral-400 truncate mt-0.5">{opt.detail}</div>
+                  </div>
+                  {selected && <Check size={14} className="shrink-0" />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 

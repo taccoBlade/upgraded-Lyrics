@@ -67,10 +67,16 @@ suite('Tier 1 (F84): Floating Playback Dock Responsive Layout & Proportion', () 
   test('Places dual-deck crossfader MixToggleButton beside SleepButton on left side without Shuffle arrows', () => {
     expect(dockSrc).toMatch(/leftUtilityGroup[\s\S]*?<SleepButton\s*\/>\s*<MixToggleButton\s*\/>/);
     expect(dockSrc).toContain('function DjMixIcon(');
-    expect(dockSrc).toContain('<span>Mix</span>');
+    expect(dockSrc).toContain('MIX_INTENSITY_OPTIONS');
+    expect(dockSrc).toContain("id: 'crossfade'");
+    expect(dockSrc).toContain("id: 'light'");
+    expect(dockSrc).toContain("id: 'heavy'");
+    expect(dockSrc).toContain('aria-label="DJ Mix intensity"');
+    expect(dockSrc).toContain('<span>{shortLabel}</span>');
     expect(dockSrc).not.toMatch(/MixToggleButton[\s\S]*?Shuffle/);
     expect(dockCss).toContain('.leftUtilityGroup');
     expect(dockCss).toContain('.mixBtn');
+    expect(dockCss).toContain('.mixPanel');
   });
 });
 

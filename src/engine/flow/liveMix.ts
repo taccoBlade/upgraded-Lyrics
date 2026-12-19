@@ -3,7 +3,7 @@ import { type fetchLyrics, type LyricLine } from '../../lib/lrclib';
 import type { GatekeepTrack } from '../types/track';
 import type { TrackAnalysisProfile } from './analysis/TrackAnalysisProfile';
 import { getSharedAnalysisProfileCache, resolveTrackSourceVersion } from './cache/AnalysisProfileCache';
-import { computeSmartDjTransition, getCachedTrackAudioCues, type DjTransitionSummary } from './djMixEngine';
+import { computeSmartDjTransition, getCachedTrackAudioCues, type DjMixIntensity, type DjTransitionSummary } from './djMixEngine';
 import { analyzeOutgoingLyricStructure, findMeaningfulWordBridge, isSungLyricLine } from './planning/LyricStructure';
 import { recordTransitionPlanSnapshot } from './diagnostics/FlowLabDiagnostics';
 import { dbToLinear } from './dsp/CrossfadeCurves';
@@ -38,6 +38,7 @@ export interface DjLiveFrame {
 interface PairContext {
   queueRevision: number;
   currentTimeMs?: number;
+  djMixIntensity?: DjMixIntensity;
   lyrics: readonly LyricLine[];
 }
 
@@ -95,13 +96,14 @@ export function createLiveMixPlanner(loadLyrics?: typeof fetchLyrics) {
     const outCues = outProfile?.mixCues ?? getCachedTrackAudioCues(from.id);
     const inCues = inProfile?.mixCues ?? getCachedTrackAudioCues(to.id);
     const inputs = [from.id, to.id, from.flowAnalysis, to.flowAnalysis, from.albumArt, to.albumArt,
-      Math.round(durationMs), to.durationMs, state.queueRevision, state.lyrics, volumeOnly,
+      Math.round(durationMs), to.durationMs, state.queueRevision, state.djMixIntensity, state.lyrics, volumeOnly,
       outProfile, inProfile, outCues, inCues, pending?.first, pending?.synced];
     if (last && inputs.every((value, i) => previous[i] === value)) return last;
     previous = inputs;
 
     const outgoing = enrich(from, outProfile, 'outro');
     const incoming = enrich(to, inProfile, 'intro');
+    const intensity: DjMixIntensity = state.djMixIntensity ?? 'heavy';
     const lyricStruct = analyzeOutgoingLyricStructure(state.lyrics, durationMs);
     const sungLines = state.lyrics.filter(isSungLyricLine);
     const lyric = sungLines.at(-1);
@@ -109,17 +111,23 @@ export function createLiveMixPlanner(loadLyrics?: typeof fetchLyrics) {
     const lastLyricMs = lyric && lyric.timeMs > 0
       ? word && !word.isEstimated && word.endMs > lyric.timeMs ? word.endMs : lyric.timeMs + 3500
       : undefined;
-    const minOutBound = Math.max(68_000, Math.min(114_000, Math.round(durationMs * 0.54)));
-    const maxOutBound = Math.min(durationMs - 14_000, Math.max(92_000, Math.min(172_000, Math.round(durationMs * 0.80))));
-    const wordBridge = !volumeOnly && durationMs >= 75_000 && pending?.synced?.length
+    const minOutBound = intensity === 'light'
+      ? Math.max(Math.round(durationMs * 0.52), durationMs - 65_000)
+      : Math.max(55_000, Math.min(78_000, Math.round(durationMs * 0.42)));
+    const maxOutBound = intensity === 'light'
+      ? Math.max(minOutBound, durationMs - 14_000)
+      : Math.min(durationMs - 14_000, Math.max(75_000, Math.min(120_000, Math.round(durationMs * 0.78))));
+    const wordBridge = !volumeOnly && intensity !== 'crossfade' && durationMs >= 75_000 && pending?.synced?.length
       ? findMeaningfulWordBridge({
           outgoingLyrics: state.lyrics,
           incomingLyrics: pending.synced,
           minOutMs: minOutBound,
           maxOutMs: maxOutBound,
-          maxInMs: 38_000,
+          maxInMs: intensity === 'light' ? 24_000 : 38_000,
           protectedZones: lyricStruct.protectedZones,
-          preferredOutMs: Math.min(maxOutBound, Math.max(minOutBound, Math.round(durationMs * 0.70))),
+          preferredOutMs: intensity === 'light'
+            ? Math.min(maxOutBound, Math.max(minOutBound, durationMs - 45_000))
+            : Math.min(maxOutBound, Math.max(minOutBound, Math.min(104_000, Math.round(durationMs * 0.62)))),
         })
       : null;
     // An intro-only probe cannot tell us where the last sung note ends.
@@ -170,6 +178,7 @@ export function createLiveMixPlanner(loadLyrics?: typeof fetchLyrics) {
         outgoingProfile: outroTailProfile ?? outProfile,
         incomingProfile: inProfile,
         outgoingAlbumArt: from.albumArt, incomingAlbumArt: to.albumArt,
+        intensity,
         outgoingPhraseBreaksMs: lyricStruct.phraseBreaksMs.length > 0 ? lyricStruct.phraseBreaksMs : undefined,
         outgoingPostHookBreaksMs: lyricStruct.postHookBreaksMs.length > 0 ? lyricStruct.postHookBreaksMs : undefined,
         outgoingProtectedZones: lyricStruct.protectedZones.length > 0 ? lyricStruct.protectedZones : undefined,

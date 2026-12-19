@@ -32,6 +32,7 @@ import {
   recordContextRankingSnapshot,
   registerSessionProfileAnalyzedUpdater,
   resolveTrackSourceVersion,
+  type DjMixIntensity,
   type DjMixPresetId,
   type DjTransitionBars,
   type DjTransitionSummary,
@@ -642,6 +643,7 @@ export interface PlayerState {
   flowBars: DjTransitionBars;
   flowSmartSkip: boolean;
   djMixEnabled: boolean;
+  djMixIntensity: DjMixIntensity;
   isFlowDrawerOpen: boolean;
   flowLiveTelemetry: {
     frame?: DjLiveFrame;
@@ -714,6 +716,7 @@ export interface PlayerState {
   setFlowBars: (bars: DjTransitionBars) => void;
   setFlowSmartSkip: (enabled: boolean) => void;
   setDjMixEnabled: (enabled: boolean) => void;
+  setDjMixIntensity: (intensity: DjMixIntensity) => void;
   toggleDjMixEnabled: () => void;
   setIsFlowDrawerOpen: (open: boolean) => void;
   toggleFlowDrawer: () => void;
@@ -894,6 +897,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   flowBars: 'auto',
   flowSmartSkip: true,
   djMixEnabled: false,
+  djMixIntensity: 'heavy',
   isFlowDrawerOpen: false,
   flowLiveTelemetry: { status: 'IDLE', progress: 0, plan: null },
   lastTransitionKind: 'direct',
@@ -1674,6 +1678,14 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       } catch {}
     }
     set({ djMixEnabled });
+  },
+  setDjMixIntensity: (djMixIntensity) => {
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('gatekeep_dj_mix_intensity_v1', djMixIntensity);
+      } catch {}
+    }
+    set({ djMixIntensity });
   },
   toggleDjMixEnabled: () =>
     set((state) => {

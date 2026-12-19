@@ -210,7 +210,7 @@
   }
 }
 
-.surface, .sleepPanel, .morePanel {
+.surface, .sleepPanel, .mixPanel, .morePanel {
   position: relative;
   pointer-events: auto;
   background: linear-gradient(160deg, #181a20f5, #090a0df7);
@@ -238,7 +238,7 @@
   order: 2;
   flex-shrink: 0;
 }
-.sleepWrap { position: relative; }
+.sleepWrap, .mixWrap { position: relative; }
 .transportGroup { order: 1; }
 .utilityGroup { order: 3; }
 .moon, .mixBtn {
@@ -263,7 +263,7 @@
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cover-start) 38%, transparent);
 }
 .moon[data-active="true"], .mixBtn[data-active="true"] { padding: 0 8px; }
-.sleepPanel, .morePanel {
+.sleepPanel, .mixPanel, .morePanel {
   position: absolute;
   z-index: 60;
   bottom: calc(100% + 20px);
@@ -273,6 +273,28 @@
   max-height: calc(100dvh - 165px);
   overflow-y: auto;
   text-align: left;
+}
+.mixPanel { width: min(278px, 100vw - 44px); padding: 14px; }
+.mixOptions { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.mixOption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: 11px;
+  background: #ffffff09;
+  color: #e1e2e6;
+  text-align: left;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+.mixOption:hover { color: white; background: #ffffff14; }
+.mixOption[aria-pressed="true"] {
+  color: color-mix(in srgb, var(--cover-accent) 45%, white);
+  background: color-mix(in srgb, var(--cover-muted) 20%, #111318);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cover-start) 40%, transparent);
 }
 .presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .presets button, .morePanel button {
@@ -299,7 +321,7 @@
 .morePanel button > span:last-child:not(:first-child) { margin-left: auto; }
 @container dock (max-width: 510px) {
   .leftUtilityGroup { order: 0; }
-  .sleepPanel { right: auto; left: 0; }
+  .sleepPanel, .mixPanel { right: auto; left: 0; }
   .moon, .mixBtn { min-width: 36px; min-height: 36px; }
   .controlsCluster { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
 }

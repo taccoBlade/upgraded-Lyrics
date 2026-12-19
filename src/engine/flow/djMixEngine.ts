@@ -1,6 +1,7 @@
 import { chooseAutoMix, type MixEvidence } from './strategies/AutoMix';
 import { extractBeatGridFromPcm } from './analysis/BeatGrid';
-import { chooseMixWindow, INTRO_WINDOW_MS, OUTRO_WINDOW_MS, type MixEdge } from './planning/MixWindow';
+import { chooseMixWindow, INTRO_WINDOW_MS, OUTRO_WINDOW_MS, type DjMixIntensity, type MixEdge } from './planning/MixWindow';
+export type { DjMixIntensity } from './planning/MixWindow';
 import { getStrategyDefinition } from './strategies/StrategyLibrary';
 import { DEFAULT_FLOW_PRESET } from './config/defaults';
 import { clampRateWithinStretchCap, clampUnit, computeEqualPowerGainPair } from './dsp/CrossfadeCurves';
@@ -144,6 +145,8 @@ export interface DjTransitionSummary {
   vocalProtected?: boolean;
   /** Lightweight Pro-FX activation telemetry for downstream DSP & visual directors. */
   fxHints?: DjFxHints;
+  /** Active DJ mix intensity mode (`crossfade` 9-12s, `light` ~1m, `heavy` <=2m). */
+  mixIntensity?: DjMixIntensity;
   outgoingWave: { mid: number[]; bass: number[] };
   incomingWave: { mid: number[]; bass: number[] };
 }
@@ -995,11 +998,14 @@ export function computeSmartDjTransition(
     outgoingProtectedZones?: readonly { readonly startMs: number; readonly endMs: number }[];
     /** Optional meaningful lyric word-match bridge anchored across outgoing/incoming phrases. */
     wordBridge?: { readonly word: string; readonly cueOutMs: number; readonly cueInMs: number } | null;
+    /** DJ intensity setting: `crossfade` (9-12s edges), `light` (last ~1m), or `heavy` (anywhere <=2m). */
+    intensity?: DjMixIntensity;
   } = {}
 ): DjTransitionSummary {
   const requestedPreset = options.preset ?? 'auto';
   const requestedBars = options.bars ?? 'auto';
   const smartSkip = options.smartSkip ?? true;
+  const intensity: DjMixIntensity = options.intensity ?? 'heavy';
 
   const outCues = options.outgoingCues ?? getCachedTrackAudioCues(outgoing.id) ?? buildHeuristicCueData(outgoing);
   const inCues = options.incomingCues ?? getCachedTrackAudioCues(incoming.id) ?? buildHeuristicCueData(incoming);
@@ -1098,7 +1104,12 @@ export function computeSmartDjTransition(
     bass_swap: 'bass_exchange', cut_in_fade_out: 'percussive_handoff',
     filter_sweep: 'dissolve', fade: 'continuity',
   };
-  const strategy = requestedPreset === 'auto' ? auto.strategy : manualStrategy[requestedPreset];
+  const strategy: FlowStrategyId =
+    intensity === 'crossfade' && requestedPreset === 'auto'
+      ? (matched ? 'rhythm_lock' : (energyOut < 0.5 && energyIn < 0.5 ? 'velvet_blend' : 'continuity'))
+      : requestedPreset === 'auto'
+        ? auto.strategy
+        : manualStrategy[requestedPreset];
   const definition = getStrategyDefinition(strategy);
   const tempoLocked = requestedPreset === 'auto'
     ? matched && definition.allowsTimeStretch && !options.evidence?.volumeOnly
@@ -1124,24 +1135,33 @@ export function computeSmartDjTransition(
   const targetFadeMs = freeTiming && strategy === 'continuity' ? DEFAULT_FLOW_PRESET.defaultCrossfadeMs
     : freeTiming && strategy === 'filter_echo_wash' ? 14_000
     : Math.round(barMs * effectiveBars);
-  // Keep the overlap within the strategy and short-track limits.
+  // Keep the overlap within the strategy, mix intensity mode, and short-track limits.
+  const intensityMaxMs =
+    intensity === 'crossfade'
+      ? 12_000
+      : intensity === 'light'
+        ? 18_000
+        : DEFAULT_FLOW_PRESET.maxCrossfadeMs;
   const maxSafeFade =
     durOutMs > 30_000
-      ? Math.min(DEFAULT_FLOW_PRESET.maxCrossfadeMs, requestedPreset === 'auto' ? definition.maxDurationMs : Infinity)
+      ? Math.min(intensityMaxMs, requestedPreset === 'auto' ? definition.maxDurationMs : Infinity)
       : Math.max(1200, Math.min(4000, Math.round(durOutMs * 0.35)));
-  const minSafeFade = durOutMs > 30_000 ? 1800 : Math.min(1200, maxSafeFade);
+  const minSafeFade =
+    durOutMs > 30_000
+      ? (intensity === 'crossfade' ? Math.min(9_000, maxSafeFade) : 1800)
+      : Math.min(1200, maxSafeFade);
   const rawBarsThatFit = Math.floor((maxSafeFade + 0.5) / barMs);
   const snappedBars = quantizePhraseBarCount(rawBarsThatFit);
   const phraseCap = snappedBars > 0 && !freeTiming ? Math.round(snappedBars * barMs) : maxSafeFade;
   const autoMix = requestedPreset === 'auto';
 
-  const useContinuousWindow = smartSkip && durOutMs >= 75_000;
+  const useContinuousWindow = smartSkip && durOutMs >= 75_000 && intensity !== 'crossfade';
   // Decouple incoming opening-vocal clamping from multi-bar buildup strategies:
   // tight vocal_relay / percussive_handoff / energy_reset still shorten cleanly,
   // while buildup/FX strategies retain a 4-8 bar setup and hold incoming silent until the drop.
   const isTightVocalOrCut =
     strategy === 'vocal_relay' || strategy === 'percussive_handoff' || strategy === 'energy_reset';
-  const inVocalLimit = !autoMix
+  const inVocalLimit = !autoMix || intensity === 'crossfade'
     ? Infinity
     : isTightVocalOrCut
       ? first === undefined
@@ -1151,20 +1171,30 @@ export function computeSmartDjTransition(
           : first / rateIncoming
       : Infinity;
   const outVocalLimit =
-    autoMix && last && !useContinuousWindow ? Math.max(2200, (durOutMs - last) / 0.72) : Infinity;
+    autoMix && last && !useContinuousWindow && intensity !== 'crossfade'
+      ? Math.max(2200, (durOutMs - last) / 0.72)
+      : Infinity;
   const vocalLimit = Math.min(inVocalLimit, outVocalLimit);
+  const crossfadeTargetMs =
+    intensity === 'crossfade' && durOutMs > 30_000
+      ? Math.max(9_000, Math.min(12_000, Math.round(barMs * (Math.round(10_500 / barMs) || 4))))
+      : targetFadeMs;
   const durationMs = Math.round(Math.max(minSafeFade, Math.min(
-    phraseCap, targetFadeMs, vocalLimit, durInMs * 0.4 / rateIncoming
+    intensity === 'crossfade' ? 12_000 : phraseCap,
+    intensity === 'crossfade' ? crossfadeTargetMs : targetFadeMs,
+    vocalLimit,
+    durInMs * 0.4 / rateIncoming
   )));
   const maxCueOut = Math.max(0, durOutMs - durationMs);
   let cueOutMs = maxCueOut;
   let cueInMs = 0;
   let minOut = Math.max(0, durOutMs - OUTRO_WINDOW_MS);
-  if (smartSkip && (autoMix || useContinuousWindow)) {
+  if (smartSkip && (autoMix || useContinuousWindow || intensity === 'crossfade')) {
     const window = chooseMixWindow({
       end: durOutMs, nextDuration: durInMs, overlap: durationMs, rate: rateIncoming,
       outgoing: outCues, incoming: inCues, firstVoice: first, lastVoice: last,
       preserveHookMs: policy.preserveHookIntroWindowMs,
+      intensity,
       continuousSet: useContinuousWindow,
       phraseBreaksMs: options.outgoingPhraseBreaksMs,
       postHookBreaksMs: options.outgoingPostHookBreaksMs,
@@ -1196,11 +1226,11 @@ export function computeSmartDjTransition(
   const hookLockMs = (inCues.introCueMs ?? 0) >= 8_000
     ? Math.min(policy.preserveHookIntroWindowMs, 3_500)
     : policy.preserveHookIntroWindowMs;
-  if (!hasWordBridge && first !== undefined) {
+  if (!hasWordBridge && first !== undefined && intensity !== 'crossfade') {
     cueInMs = first <= hookLockMs ? 0 : Math.min(cueInMs, Math.max(0, first - 1500));
   }
   // An explicit video pre-roll precedes the song's lyric timeline.
-  if (smartSkip && durInMs >= 45_000 && (incoming.introOffsetMs ?? 0) > 1500) {
+  if (smartSkip && intensity !== 'crossfade' && durInMs >= 45_000 && (incoming.introOffsetMs ?? 0) > 1500) {
     cueInMs = Math.max(cueInMs, Math.min(INTRO_WINDOW_MS, durInMs * 0.3, incoming.introOffsetMs!));
   }
   // Snap un-pinned instrumental intro skips cleanly onto 4-bar half-phrase boundaries when BPM is measured.
@@ -1379,6 +1409,7 @@ export function computeSmartDjTransition(
     incomingIntroLoopMs,
     tempoRatioMode: match.tempoRatioMode,
     vocalProtected,
+    mixIntensity: intensity,
     ...choreography,
     outgoingWave: { mid: outCues.outroEdge?.level ?? outCues.midWave, bass: outCues.outroEdge?.bass ?? outCues.bassWave },
     incomingWave: inWave,

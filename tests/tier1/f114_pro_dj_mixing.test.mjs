@@ -759,56 +759,56 @@ suite('Tier 1 (F114): Pro-DJ mixing engine, AudioWorklet FX & multi-stage choreo
       durationMs: 240_000,
     });
     const longPlan = computeSmartDjTransition(sixMinA, sixMinB);
-    expect(longPlan.cueOutMs).toBeGreaterThanOrEqual(100_000);
-    expect(longPlan.cueOutMs).toBeLessThanOrEqual(165_000);
+    expect(longPlan.cueOutMs).toBeGreaterThanOrEqual(78_000);
+    expect(longPlan.cueOutMs).toBeLessThanOrEqual(120_000);
     expect(longPlan.durationMs).toBeGreaterThanOrEqual(15_000);
     expect(longPlan.effectiveBars).toBe(8);
 
-    // 2) Live mixer snaps cueOutMs onto clean instrumental gaps between synced lyric lines
+    // 2) Live mixer snaps cueOutMs onto clean instrumental gaps inside active intensity window
     const planner = createLiveMixPlanner();
     const threeMinHouseA = makeTrack('gap-a', 'house', 120, 0.75, '8A', { durationMs: 200_000 });
     const threeMinHouseB = makeTrack('gap-b', 'house', 120, 0.78, '8A', { durationMs: 200_000 });
     const withPhraseGap = planner(threeMinHouseA, threeMinHouseB, 200_000, {
       queueRevision: 9,
       currentTimeMs: 12_000,
+      djMixIntensity: 'heavy',
       lyrics: [
-        { text: 'Chorus ending now', timeMs: 126_000 },
-        { text: 'Second verse starts after instrumental', timeMs: 136_000 },
-        { text: 'Second verse bar two', timeMs: 140_000 },
-        { text: 'Second verse bar three', timeMs: 144_000 },
-        { text: 'Second verse bar four', timeMs: 148_000 },
-        { text: 'Bridge continues', timeMs: 152_000 },
-        { text: 'Bridge tail line', timeMs: 156_000 },
+        { text: 'Chorus ending now', timeMs: 96_000 },
+        { text: 'Second verse starts after instrumental', timeMs: 106_000 },
+        { text: 'Second verse bar two', timeMs: 110_000 },
+        { text: 'Second verse bar three', timeMs: 114_000 },
+        { text: 'Second verse bar four', timeMs: 118_000 },
+        { text: 'Bridge continues', timeMs: 122_000 },
         { text: 'Outro line near end', timeMs: 196_000 },
       ],
     });
-    expect(withPhraseGap.cueOutMs).toBeGreaterThanOrEqual(126_000);
-    expect(withPhraseGap.cueOutMs).toBeLessThanOrEqual(136_000);
+    expect(withPhraseGap.cueOutMs).toBeGreaterThanOrEqual(96_000);
+    expect(withPhraseGap.cueOutMs).toBeLessThanOrEqual(106_000);
     expect(withPhraseGap.durationMs).toBeGreaterThanOrEqual(10_000);
   });
 
   test('Protects repeated hooks/choruses, skips slow beatless intros to the drop, rescues slow starts via bass-swap, and executes meaningful word-match cuts', async () => {
-    // 1) Chorus / Hook protection: pre-hook pause at 114s must NOT chop incoming hook (118s-138s); exit picks post-hook pause at ~138s
+    // 1) Chorus / Hook protection: pre-hook pause at 89s must NOT chop incoming hook (94s-112s); exit picks post-hook pause at ~112s
     const chorusLyrics = [
-      { text: 'First verse opening', timeMs: 24_000 },
-      { text: 'Shine bright under the city lights', timeMs: 60_000 },
-      { text: 'Dance all night till we touch the sky', timeMs: 65_000 },
-      { text: 'Hold this moment in our hands', timeMs: 70_000 },
-      { text: 'Second verse slows down', timeMs: 92_000 },
-      { text: 'Waiting for the pre-hook breather', timeMs: 110_000 },
-      // 5s breather right before Chorus 2 -> OLD logic would cut at ~113s right before the hook!
-      { text: 'Shine bright under the city lights', timeMs: 118_000 },
-      { text: 'Dance all night till we touch the sky', timeMs: 123_000 },
-      { text: 'Hold this moment in our hands', timeMs: 135_000 },
-      // Clean post-hook pause after Chorus 2 finishes (~138s -> 146s)
-      { text: 'Final bridge winding down', timeMs: 147_000 },
-      { text: 'Final bridge last words', timeMs: 151_000 },
+      { text: 'First verse opening', timeMs: 20_000 },
+      { text: 'Shine bright under the city lights', timeMs: 48_000 },
+      { text: 'Dance all night till we touch the sky', timeMs: 53_000 },
+      { text: 'Hold this moment in our hands', timeMs: 58_000 },
+      { text: 'Second verse slows down', timeMs: 74_000 },
+      { text: 'Waiting for the pre-hook breather', timeMs: 85_000 },
+      // 6s breather right before Chorus 2 -> must NOT cut right before the hook drops
+      { text: 'Shine bright under the city lights', timeMs: 94_000 },
+      { text: 'Dance all night till we touch the sky', timeMs: 99_000 },
+      { text: 'Hold this moment in our hands', timeMs: 109_000 },
+      // Clean post-hook pause after Chorus 2 finishes (~112s -> 119s)
+      { text: 'Final bridge winding down', timeMs: 120_000 },
+      { text: 'Final bridge last words', timeMs: 124_000 },
       { text: 'Outro fade', timeMs: 190_000 },
     ];
     const hookStruct = analyzeOutgoingLyricStructure(chorusLyrics, 200_000);
     expect(hookStruct.hookWindows.length).toBeGreaterThanOrEqual(2);
-    expect(hookStruct.protectedZones.some((z) => z.startMs <= 113_000 && z.endMs >= 134_000)).toBe(true);
-    expect(hookStruct.postHookBreaksMs.some((ms) => ms >= 137_000 && ms <= 145_000)).toBe(true);
+    expect(hookStruct.protectedZones.some((z) => z.startMs <= 89_000 && z.endMs >= 108_000)).toBe(true);
+    expect(hookStruct.postHookBreaksMs.some((ms) => ms >= 111_000 && ms <= 118_000)).toBe(true);
 
     const planner = createLiveMixPlanner();
     const songA = makeTrack('hook-a', 'pop', 120, 0.78, '8A', { durationMs: 200_000 });
@@ -818,7 +818,8 @@ suite('Tier 1 (F114): Pro-DJ mixing engine, AudioWorklet FX & multi-stage choreo
       currentTimeMs: 30_000,
       lyrics: chorusLyrics,
     });
-    expect(hookSafePlan.cueOutMs).toBeGreaterThanOrEqual(136_500);
+    expect(hookSafePlan.cueOutMs).toBeGreaterThanOrEqual(110_500);
+    expect(hookSafePlan.cueOutMs).toBeLessThanOrEqual(120_000);
 
     // 2) Slow beatless opening ("moment" detector): 18s of soft high chord without bass, then full 80Hz bass drop
     const sr = 8000;
@@ -856,9 +857,9 @@ suite('Tier 1 (F114): Pro-DJ mixing engine, AudioWorklet FX & multi-stage choreo
 
     // 4) Meaningful word-match bridge vs stopword rejection
     const outWordLyrics = [
-      { text: 'Walking through the empty street', timeMs: 112_000 },
-      { text: 'Wait until the midnight thunder', timeMs: 126_000 },
-      { text: 'Nothing left to say anymore', timeMs: 132_000 },
+      { text: 'Walking through the empty street', timeMs: 88_000 },
+      { text: 'Wait until the midnight thunder', timeMs: 102_000 },
+      { text: 'Nothing left to say anymore', timeMs: 112_000 },
     ];
     const inWordLyrics = [
       { text: 'Softly breathing in the dark', timeMs: 5_000 },
@@ -867,26 +868,26 @@ suite('Tier 1 (F114): Pro-DJ mixing engine, AudioWorklet FX & multi-stage choreo
     const meaningfulMatch = findMeaningfulWordBridge({
       outgoingLyrics: outWordLyrics,
       incomingLyrics: inWordLyrics,
-      minOutMs: 108_000,
-      maxOutMs: 160_000,
+      minOutMs: 78_000,
+      maxOutMs: 120_000,
       maxInMs: 38_000,
       protectedZones: [],
-      preferredOutMs: 140_000,
+      preferredOutMs: 104_000,
     });
     expect(Boolean(meaningfulMatch)).toBe(true);
     if (!meaningfulMatch) throw new Error('Expected meaningful word bridge');
     expect(['midnight', 'thunder']).toContain(meaningfulMatch.word);
-    expect(meaningfulMatch.cueOutMs).toBeGreaterThanOrEqual(126_000);
-    expect(meaningfulMatch.cueOutMs).toBeLessThanOrEqual(130_000);
+    expect(meaningfulMatch.cueOutMs).toBeGreaterThanOrEqual(102_000);
+    expect(meaningfulMatch.cueOutMs).toBeLessThanOrEqual(106_000);
     expect(meaningfulMatch.cueInMs).toBeGreaterThanOrEqual(17_000);
     expect(meaningfulMatch.cueInMs).toBeLessThanOrEqual(18_000);
 
     // Stopword-only overlap ("with", "your", "just") must NOT force a fake word cut
     const junkMatch = findMeaningfulWordBridge({
-      outgoingLyrics: [{ text: 'Just with your own time right now', timeMs: 126_000 }],
+      outgoingLyrics: [{ text: 'Just with your own time right now', timeMs: 102_000 }],
       incomingLyrics: [{ text: 'Right now with your time just go', timeMs: 12_000 }],
-      minOutMs: 108_000,
-      maxOutMs: 160_000,
+      minOutMs: 78_000,
+      maxOutMs: 120_000,
       maxInMs: 38_000,
       protectedZones: [],
     });
@@ -901,22 +902,55 @@ suite('Tier 1 (F114): Pro-DJ mixing engine, AudioWorklet FX & multi-stage choreo
     lyricPlanner(songA, songB, 200_000, { queueRevision: 15, currentTimeMs: 40_000, lyrics: outWordLyrics });
     await new Promise((r) => setTimeout(r, 10));
     const bridged = lyricPlanner(songA, songB, 200_000, { queueRevision: 15, currentTimeMs: 41_000, lyrics: outWordLyrics });
-    expect(bridged.cueOutMs).toBeGreaterThanOrEqual(125_500);
-    expect(bridged.cueOutMs).toBeLessThanOrEqual(130_000);
+    expect(bridged.cueOutMs).toBeGreaterThanOrEqual(101_500);
+    expect(bridged.cueOutMs).toBeLessThanOrEqual(106_000);
     expect(bridged.cueInMs).toBeGreaterThanOrEqual(17_000);
     expect(bridged.strategyReason.toLowerCase()).toContain('word');
   });
 
-  test('DJ Mix defaults off (not always on), toggles cleanly via store, and gates player mixing', () => {
-    usePlayerStore.getState().setDjMixEnabled(false);
+  test('DJ Mix defaults off (not always on), toggles cleanly via store, and enforces Crossfade / Light / Heavy durations', () => {
+    const store = usePlayerStore.getState();
+    store.setDjMixEnabled(false);
     expect(usePlayerStore.getState().djMixEnabled).toBe(false);
-    usePlayerStore.getState().toggleDjMixEnabled();
+    store.toggleDjMixEnabled();
     expect(usePlayerStore.getState().djMixEnabled).toBe(true);
-    usePlayerStore.getState().toggleDjMixEnabled();
-    expect(usePlayerStore.getState().djMixEnabled).toBe(false);
+    store.setDjMixIntensity('crossfade');
+    expect(usePlayerStore.getState().djMixIntensity).toBe('crossfade');
+    store.setDjMixIntensity('light');
+    expect(usePlayerStore.getState().djMixIntensity).toBe('light');
+    store.setDjMixIntensity('heavy');
+    expect(usePlayerStore.getState().djMixIntensity).toBe('heavy');
+    store.setDjMixEnabled(false);
+
+    const longTrackA = makeTrack('int-a', 'pop', 108, 0.72, '8A', { durationMs: 360_000 });
+    const longTrackB = makeTrack('int-b', 'pop', 109, 0.74, '8A', { durationMs: 240_000 });
+
+    // Crossfade: 9-12s on both sides at the end of the track
+    const cfPlan = computeSmartDjTransition(longTrackA, longTrackB, { intensity: 'crossfade' });
+    expect(cfPlan.mixIntensity).toBe('crossfade');
+    expect(cfPlan.durationMs).toBeGreaterThanOrEqual(9_000);
+    expect(cfPlan.durationMs).toBeLessThanOrEqual(12_000);
+    expect(cfPlan.cueOutMs).toBe(360_000 - cfPlan.durationMs);
+    expect(cfPlan.cueInMs).toBe(0);
+
+    // Light Mix: exits cleanly inside the last ~1 min
+    const lightPlan = computeSmartDjTransition(longTrackA, longTrackB, { intensity: 'light' });
+    expect(lightPlan.mixIntensity).toBe('light');
+    expect(lightPlan.cueOutMs).toBeGreaterThanOrEqual(295_000);
+    expect(lightPlan.cueOutMs).toBeLessThanOrEqual(350_000);
+    expect(lightPlan.durationMs).toBeGreaterThanOrEqual(8_000);
+    expect(lightPlan.durationMs).toBeLessThanOrEqual(18_000);
+
+    // Heavy Mix: mixes anywhere optimal up to 2 min (120s) max
+    const heavyPlan = computeSmartDjTransition(longTrackA, longTrackB, { intensity: 'heavy' });
+    expect(heavyPlan.mixIntensity).toBe('heavy');
+    expect(heavyPlan.cueOutMs).toBeGreaterThanOrEqual(75_000);
+    expect(heavyPlan.cueOutMs).toBeLessThanOrEqual(120_000);
+    expect(heavyPlan.durationMs).toBeGreaterThanOrEqual(15_000);
 
     const storeSrc = fs.readFileSync(path.resolve('src/stores/usePlayerStore.ts'), 'utf8');
     expect(storeSrc).toContain('djMixEnabled: false');
+    expect(storeSrc).toContain('setDjMixIntensity');
 
     const audioControllerSrc = fs.readFileSync(path.resolve('src/components/player/AudioController.tsx'), 'utf8');
     const ytPlayerSrc = fs.readFileSync(path.resolve('src/components/player/YouTubeMusicPlayer.tsx'), 'utf8');
