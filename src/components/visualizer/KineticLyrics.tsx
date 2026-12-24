@@ -20,6 +20,7 @@ const OverworldTheme = React.lazy(() => import('./themes/Overworld/OverworldThem
 const TypeGardenTheme = React.lazy(() => import('./themes/TypeGardenTheme').then(module => ({ default: module.TypeGardenTheme })));
 import { DepthFlowTheme } from './themes/DepthFlowTheme';
 const UnsentTheme = React.lazy(() => import('./themes/UnsentTheme').then(module => ({ default: module.UnsentTheme })));
+const VandalTheme = React.lazy(() => import('./themes/VandalTheme').then(module => ({ default: module.VandalTheme })));
 const CinematicOglStage = React.lazy(() => import('./director/CinematicOglStage').then(module => ({ default: module.CinematicOglStage })));
 import { VocalAnticipationCue } from './VocalAnticipationCue';
 import { FlowWorldStageOverlay } from './flow/FlowWorldStageOverlay';
@@ -215,6 +216,7 @@ export function KineticLyrics({
             {activeMode === 'type-garden' && <TypeGardenTheme lyrics={lyrics} />}
             {activeMode === 'depth-flow' && <DepthFlowTheme lyrics={lyrics} />}
             {activeMode === 'unsent' && <UnsentTheme lyrics={lyrics} />}
+            {activeMode === 'vandal' && <VandalTheme lyrics={lyrics} />}
             </React.Suspense>
           </motion.div>
         </AnimatePresence>

@@ -19,6 +19,7 @@ const THEME_ACCENTS: Record<VisualizerMode, string> = {
   'type-garden': '#FF1400',
   'depth-flow': '#E2E8F0',
   unsent: '#2B7FFF',
+  vandal: '#FF1E8A',
 };
 
 const BAR_COUNT = 16;

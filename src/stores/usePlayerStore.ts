@@ -53,7 +53,8 @@ export type VisualizerMode =
   | 'xerox-89'
   | 'type-garden'
   | 'depth-flow'
-  | 'unsent';
+  | 'unsent'
+  | 'vandal';
 
 export const THEME_MODES: VisualizerMode[] = [
   'constellation',
@@ -67,6 +68,7 @@ export const THEME_MODES: VisualizerMode[] = [
   'type-garden',
   'depth-flow',
   'unsent',
+  'vandal',
 ];
 
 export const TESTING_THEME_MODES: VisualizerMode[] = [];

@@ -23,9 +23,10 @@ const ALL_ACTIVE_THEMES = [
   'type-garden',
   'depth-flow',
   'unsent',
+  'vandal',
 ];
 
-suite('Tier 1 (F107): FLOW Cinematic Visual Transition Director (All 11 Themes, Lyrics, Artwork & Timeline)', () => {
+suite('Tier 1 (F107): FLOW Cinematic Visual Transition Director (All 12 Themes, Lyrics, Artwork & Timeline)', () => {
   test('T1.F107.1 Every active GATEKEEP theme has a distinct authored transition director and non-repeating variants', () => {
     const artworkStyles = new Set();
     const envStyles = new Set();

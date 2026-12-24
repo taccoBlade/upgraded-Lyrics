@@ -135,6 +135,16 @@ export const VISUALIZER_THEMES: ThemeMeta[] = [
     accentColor: '#2B7FFF',
     bgPreviewClass: 'bg-[#04050A] border border-blue-500/35',
   },
+  {
+    id: 'vandal',
+    previewImage: '/themes/previews/vandal.svg',
+    name: 'VANDAL',
+    category: 'Experimental',
+    tagline: 'Hot-pink graffiti, ransom cutouts & pop-punk zine chaos',
+    exhibitionNote: 'Loud ink on a ripped wall.',
+    accentColor: '#FF1E8A',
+    bgPreviewClass: 'bg-[#0E0D12] border border-pink-500/50',
+  },
 ];
 
 export const TESTING_VISUALIZER_THEMES: ThemeMeta[] = [];

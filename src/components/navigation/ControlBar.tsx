@@ -230,7 +230,28 @@ export function ControlBar() {
         {/* TOP LEFT: Brand — always visible */}
         <div className="pointer-events-auto flex items-center gap-2 sm:gap-3">
           <div data-flora-hud="logo" className="h-9 flex items-center gap-1.5 sm:gap-2">
-            <span className="relative winter-frost-logo text-[11px] sm:text-xs font-mono font-bold tracking-[0.25em] text-white leading-none">GATEKEEP.<FloraTrim part="logo" /></span>
+            {visualizerMode === 'vandal' ? (
+              <span
+                className="relative inline-flex items-baseline px-2.5 py-1.5 bg-[#EDE8DD] text-[#0A0A0C] border-2 border-[#0A0A0C] -rotate-[2.5deg] leading-none"
+                style={{
+                  fontFamily: '"Archivo", "Arial Black", sans-serif',
+                  fontWeight: 900,
+                  fontStyle: 'italic',
+                  letterSpacing: '0.06em',
+                  boxShadow: '3px 3px 0px #FF1683, 6px 6px 0px #0A0A0C',
+                  clipPath: 'polygon(1.2% 4%, 48% 0%, 99% 5%, 98.2% 96%, 52% 100%, 0.6% 94%)',
+                }}
+              >
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -top-1.5 right-1 w-6 h-2.5 bg-[#EDE8DD]/55 border border-[#0A0A0C]/25 rotate-[14deg]"
+                />
+                <span className="text-[12px] sm:text-[14px]">GATEKEEP</span>
+                <span className="text-[#FF1683] text-[15px] sm:text-[17px] leading-none ml-[1px]">.</span>
+              </span>
+            ) : (
+              <span className="relative winter-frost-logo text-[11px] sm:text-xs font-mono font-bold tracking-[0.25em] text-white leading-none">GATEKEEP.<FloraTrim part="logo" /></span>
+            )}
           </div>
         </div>
 

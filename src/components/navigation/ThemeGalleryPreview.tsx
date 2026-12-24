@@ -346,6 +346,94 @@ function renderThemeMicroScene(
       break;
     }
 
+    case 'vandal': {
+      ctx.fillStyle = '#0A0A0C';
+      ctx.fillRect(0, 0, w, h);
+
+      // Subtle hot-pink halftone edge dots only
+      ctx.fillStyle = 'rgba(255, 22, 131, 0.25)';
+      for (let gx = 8; gx < w; gx += 12) {
+        for (let gy = 8; gy < h; gy += 12) {
+          if (Math.hypot(gx - w * 0.5, gy - h * 0.5) > w * 0.28) {
+            ctx.beginPath();
+            ctx.arc(gx, gy, 1.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+
+      // Misregistered screenprint ghost text
+      const slip = 4 + Math.sin(t * 4.2) * 3;
+      ctx.save();
+      ctx.translate(w * 0.44, h * 0.54);
+      ctx.rotate(-0.11);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = 'italic 900 44px sans-serif';
+      ctx.strokeStyle = 'rgba(237, 232, 221, 0.16)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeText('LOUD', 0, 0);
+      ctx.strokeStyle = 'rgba(255, 22, 131, 0.36)';
+      ctx.strokeText('LOUD', slip, slip * 0.6);
+      ctx.restore();
+
+      // Strikethrough prev strip
+      ctx.save();
+      ctx.translate(w * 0.1, h * 0.26);
+      ctx.rotate(-0.03);
+      ctx.fillStyle = 'rgba(237, 232, 221, 0.12)';
+      ctx.fillRect(0, 0, w * 0.46, 12);
+      ctx.fillStyle = '#FF1683';
+      ctx.fillRect(-4, 5, w * 0.5, 2.5);
+      ctx.restore();
+
+      // Bone paper + Hot-pink hero cutout
+      ctx.save();
+      ctx.translate(w * 0.22, h * 0.55);
+      ctx.rotate(-0.05);
+      ctx.fillStyle = '#0A0A0C';
+      ctx.fillRect(-20, -12, 46, 26);
+      ctx.fillStyle = '#EDE8DD';
+      ctx.fillRect(-23, -15, 46, 26);
+      ctx.fillStyle = '#0A0A0C';
+      ctx.font = '900 14px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('NOT', 0, -2);
+      ctx.restore();
+
+      ctx.save();
+      ctx.translate(w * 0.52, h * 0.56);
+      ctx.rotate(0.04);
+      const pulse = Math.sin(t * 5) > 0.35 ? 1.1 : 1;
+      ctx.scale(pulse, pulse);
+      ctx.fillStyle = '#0A0A0C';
+      ctx.font = 'italic 900 28px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('OK!', 3, 3);
+      ctx.fillStyle = '#FF1683';
+      ctx.fillText('OK!', 0, 0);
+      ctx.restore();
+
+      // Tiny right halftone card silhouette
+      ctx.save();
+      ctx.translate(w * 0.81, h * 0.5);
+      ctx.rotate(0.07);
+      ctx.fillStyle = '#FF1683';
+      ctx.fillRect(-24, -26, 44, 48);
+      ctx.fillStyle = '#EDE8DD';
+      ctx.fillRect(-21, -23, 44, 48);
+      ctx.fillStyle = '#0A0A0C';
+      ctx.fillRect(-17, -19, 36, 36);
+      ctx.fillStyle = '#EDE8DD';
+      ctx.beginPath();
+      ctx.arc(1, -1, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      break;
+    }
+
     default: {
       ctx.fillStyle = accentColor;
       ctx.fillRect(0, 0, 2, h);

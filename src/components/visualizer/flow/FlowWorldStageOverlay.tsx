@@ -154,6 +154,17 @@ export function FlowWorldStageOverlay({ mode }: FlowWorldStageOverlayProps) {
         />
       )}
 
+      {envStyle === 'spray-vandal-tear' && (
+        <div
+          ref={sweepRef}
+          className="absolute inset-y-0 left-1/2 w-[44vw] -skew-x-12"
+          style={{
+            background:
+              'linear-gradient(90deg, transparent 0%, rgba(255,30,138,0.42) 32%, rgba(255,230,0,0.28) 54%, rgba(140,255,0,0.28) 72%, transparent 100%)',
+          }}
+        />
+      )}
+
       {(envStyle === 'dusk-mist' ||
         envStyle === 'optical-haze' ||
         envStyle === 'amber-spotlight' ||

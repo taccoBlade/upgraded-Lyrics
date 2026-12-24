@@ -83,6 +83,7 @@ export function ParticleDust({ className = '' }: { className?: string }) {
         'type-garden',
         'depth-flow',
         'unsent',
+        'vandal',
       ].includes(activeMode);
 
       if (isBespoke) {

@@ -208,6 +208,25 @@ export const THEME_FLOW_DIRECTORS: Readonly<Record<string, ThemeFlowDirectorSpec
       { id: 'mist-horizon-descend', label: 'Upper Haze Emergence', cameraDirection: 'vertical', maskAngleDeg: 0, warpBias: 0.7 },
     ],
   },
+  vandal: {
+    themeId: 'vandal',
+    displayName: 'VANDAL',
+    visualDna: 'Hot-pink graffiti, acid-lime checkerboard tape, xerox halftone grit & ransom-note paper cutouts.',
+    accentColor: '#FF1E8A',
+    artworkStyle: 'ripped-poster-collage',
+    lyricStyle: 'ransom-slam',
+    environmentStyle: 'spray-vandal-tear',
+    manualSkipMs: 1_150,
+    departureWindowMs: 4_800,
+    arrivalWindowMs: 2_000,
+    mobileBudgetMode: 'single-canvas',
+    reducedMotionMode: 'opacity-crossdissolve',
+    variants: [
+      { id: 'ripped-poster-tear', label: 'Ripped Poster Tear', cameraDirection: 'lateral', maskAngleDeg: -8, warpBias: 0.92 },
+      { id: 'spray-bomb-wipe', label: 'Hot-Pink Spray Wipe', cameraDirection: 'outward', maskAngleDeg: 14, warpBias: 1.0 },
+      { id: 'warning-tape-slam', label: 'Hazard Tape Slam', cameraDirection: 'vertical', maskAngleDeg: -4, warpBias: 0.86 },
+    ],
+  },
 });
 
 export function getThemeFlowDirector(themeId: string): ThemeFlowDirectorSpec {

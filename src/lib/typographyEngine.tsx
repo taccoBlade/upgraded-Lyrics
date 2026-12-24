@@ -216,6 +216,19 @@ export const THEME_TYPOGRAPHY_CONFIG: Partial<Record<VisualizerMode, ThemeTypogr
     textTransform: 'none',
     description: 'Minimal late-night conversational bubbles driven by playback & silence',
   },
+  vandal: {
+    id: 'vandal',
+    name: 'VANDAL',
+    lyricsFont: 'Archivo',
+    metadataFont: 'Space Mono',
+    fontWeight: 900,
+    fontStyle: 'italic',
+    letterSpacing: '-0.02em',
+    wordSpacing: '0.04em',
+    lineHeight: '1.08',
+    textTransform: 'uppercase',
+    description: 'Hot-pink graffiti, ransom cutouts & pop-punk zine chaos',
+  },
 };
 
 export const SCRIPT_REGEX_MAP: Array<[SupportedScript, RegExp]> = [

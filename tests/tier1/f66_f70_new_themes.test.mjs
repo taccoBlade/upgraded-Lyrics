@@ -91,6 +91,7 @@ suite('Master Expansion: Decommissioned Themes Removed & ThemeRegistry Active', 
       'xerox-89',
       'depth-flow',
       'unsent',
+      'vandal',
     ];
     for (const id of requiredThemes) {
       expect(THEME_MODES).toContain(id);
@@ -106,8 +107,8 @@ suite('Master Expansion: Decommissioned Themes Removed & ThemeRegistry Active', 
       visited.add(usePlayerStore.getState().visualizerMode);
       store.cycleTheme();
     }
-    expect(THEME_MODES).toHaveLength(11);
-    expect(visited.size).toBe(11);
+    expect(THEME_MODES).toHaveLength(12);
+    expect(visited.size).toBe(12);
     expect(VISUALIZER_THEMES.map((theme) => theme.id)).toEqual(THEME_MODES);
     expect(usePlayerStore.getState().visualizerMode).toBe(THEME_MODES[0]);
   });

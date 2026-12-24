@@ -282,6 +282,7 @@ export function AmbientShader() {
         'type-garden',
         'depth-flow',
         'unsent',
+        'vandal',
       ].includes(activeMode);
 
       if (isBespoke) {

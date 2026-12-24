@@ -1,0 +1,483 @@
+.stage {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background-color: #0a0a0c;
+  color: #ede8dd;
+  user-select: none;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+/* Monochrome xerox concrete wall (kills rainbow plate edges, preserves raw paper tear grit) */
+.wallPlate {
+  position: absolute;
+  inset: -2%;
+  width: 104%;
+  height: 104%;
+  object-fit: cover;
+  filter: grayscale(1) contrast(1.62) brightness(0.36);
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+/* Faint hot-pink misregistered halftone edge bleed (strictly restrained!) */
+.halftoneBleed {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.2;
+  background-image: radial-gradient(rgba(255, 22, 131, 0.72) 1.25px, transparent 1.6px);
+  background-size: 13px 13px;
+  mask-image: radial-gradient(ellipse at 50% 50%, transparent 32%, rgba(0, 0, 0, 0.92) 96%);
+}
+
+/* Xerox toner streak & paper fiber grain */
+.xeroxGrain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.22;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.92' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at 46% 48%, rgba(10, 10, 12, 0.08) 0%, rgba(10, 10, 12, 0.54) 68%, rgba(4, 4, 6, 0.9) 100%);
+}
+
+/* Vertical photocopy roller scratch streaks */
+.rollerLines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.08;
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0px,
+    transparent 118px,
+    rgba(237, 232, 221, 0.6) 118px,
+    rgba(237, 232, 221, 0.6) 119px,
+    transparent 119px,
+    transparent 264px,
+    rgba(255, 22, 131, 0.85) 264px,
+    rgba(255, 22, 131, 0.85) 265px
+  );
+}
+
+/* Massive misregistered screenprint ghost word behind lyrics */
+.ghostBackdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.ghostWordWrap {
+  position: relative;
+  display: inline-block;
+  transform: rotate(-7deg);
+  will-change: transform;
+}
+
+.ghostWordBase {
+  font-family: 'Archivo', 'Arial Black', sans-serif;
+  font-style: italic;
+  font-weight: 900;
+  text-transform: uppercase;
+  font-size: clamp(6rem, 23vw, 21rem);
+  line-height: 0.82;
+  letter-spacing: -0.05em;
+  color: transparent;
+  -webkit-text-stroke: 2px rgba(237, 232, 221, 0.11);
+  white-space: nowrap;
+}
+
+.ghostWordPink {
+  position: absolute;
+  inset: 0;
+  font-family: 'Archivo', 'Arial Black', sans-serif;
+  font-style: italic;
+  font-weight: 900;
+  text-transform: uppercase;
+  font-size: clamp(6rem, 23vw, 21rem);
+  line-height: 0.82;
+  letter-spacing: -0.05em;
+  color: transparent;
+  -webkit-text-stroke: 2.5px rgba(255, 22, 131, 0.24);
+  white-space: nowrap;
+  transform: translate3d(8px, 6px, 0);
+  will-change: transform;
+}
+
+.inkCanvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.cameraRig {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  z-index: 10;
+  pointer-events: none;
+  will-change: transform;
+}
+
+/* Safe 2-column layout grid so lyrics NEVER collide with the album flyer! */
+.zineGrid {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 236px;
+  gap: 2.5rem;
+  align-items: center;
+  padding: 84px 48px 116px 68px;
+}
+
+.lyricColumn {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.railColumn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  position: relative;
+}
+
+/* Bootleg Halftone Flyer Print */
+.printFrame {
+  position: relative;
+  width: 196px;
+  padding: 9px 9px 10px 9px;
+  background: #ede8dd;
+  border: 2.5px solid #0a0a0c;
+  box-shadow: 7px 7px 0px #0a0a0c, -3px -3px 0px #ff1683;
+  clip-path: polygon(1% 0.8%, 52% 0%, 99% 1.1%, 100% 48%, 99% 99%, 47% 100%, 0.6% 98.8%, 0% 54%);
+  will-change: transform;
+}
+
+.printMedia {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  border: 2px solid #0a0a0c;
+  background: #0a0a0c;
+}
+
+.printFallbackBw {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: grayscale(1) contrast(1.9) brightness(0.96);
+}
+
+.printFallbackPink {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: grayscale(1) contrast(2.2);
+  mix-blend-mode: screen;
+  opacity: 0.42;
+  transform: translate3d(3px, 2px, 0);
+  pointer-events: none;
+}
+
+.printPinkTint {
+  position: absolute;
+  inset: 0;
+  background: #ff1683;
+  mix-blend-mode: multiply;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Translucent frosted masking tape (NOT cartoon yellow!) */
+.frostedTape {
+  position: absolute;
+  height: 16px;
+  width: 66px;
+  background: rgba(237, 232, 221, 0.42);
+  border: 1px solid rgba(237, 232, 221, 0.25);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(2px);
+  clip-path: polygon(2% 0%, 98% 6%, 94% 48%, 99% 94%, 1% 100%, 5% 48%);
+  pointer-events: none;
+}
+
+.barcodePaper {
+  width: 184px;
+  background: #ede8dd;
+  padding: 9px 10px 12px 10px;
+  border: 2px solid #0a0a0c;
+  box-shadow: 5px 5px 0 #0a0a0c;
+  transform: rotate(-3.2deg);
+  clip-path: polygon(
+    0% 0%, 100% 0%, 100% 94%,
+    92% 100%, 84% 94%, 76% 100%, 68% 94%, 60% 100%, 52% 94%, 44% 100%, 36% 94%, 28% 100%, 20% 94%, 12% 100%, 4% 94%, 0% 98%
+  );
+}
+
+/* Vertical editorial zine spine tucked along left margin */
+.verticalSpine {
+  position: absolute;
+  left: 16px;
+  top: 50%;
+  transform: translateY(-50%) rotate(-180deg);
+  writing-mode: vertical-rl;
+  font-family: 'Space Mono', monospace;
+  font-size: 9px;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: rgba(237, 232, 221, 0.46);
+  pointer-events: none;
+  z-index: 12;
+  white-space: nowrap;
+}
+
+/* Previous line crossed out by animated pink dry-brush strikethrough */
+.prevStripWrap {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  margin-bottom: 1.55rem;
+  transform: rotate(-1.2deg);
+  opacity: 0.72;
+}
+
+.prevStripText {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0.34rem 0.85rem;
+  background: rgba(10, 10, 12, 0.88);
+  border: 1px solid rgba(237, 232, 221, 0.28);
+  color: rgba(237, 232, 221, 0.82);
+  font-family: 'Special Elite', 'Courier Prime', monospace;
+  font-size: clamp(0.75rem, 1.3vw, 0.96rem);
+  line-height: 1.25;
+  letter-spacing: 0.04em;
+  clip-path: polygon(0.5% 4%, 52% 0%, 99.5% 5%, 99% 96%, 48% 100%, 0.4% 94%);
+}
+
+.prevStrike {
+  position: absolute;
+  left: -3%;
+  right: -3%;
+  top: 50%;
+  height: 3.5px;
+  background: #ff1683;
+  transform-origin: left center;
+  transform: translateY(-50%) rotate(-1.4deg) scaleX(1);
+  box-shadow: 0 2px 0 #0a0a0c;
+}
+
+/* Ransom cutout words */
+.wordWrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0.95;
+  transform-origin: center center;
+  will-change: transform, color, background-color;
+  transition:
+    transform 105ms cubic-bezier(0.22, 1.35, 0.36, 1),
+    background-color 85ms linear,
+    color 85ms linear;
+}
+
+.wordPaper {
+  padding: 0.11em 0.24em 0.13em;
+  border: 2px solid #0a0a0c;
+}
+
+.wordHollow {
+  padding: 0.06em 0.14em;
+  border: none;
+  color: transparent !important;
+  -webkit-text-stroke: 2px #ede8dd;
+}
+
+.wordHero {
+  font-size: 1.36em;
+  padding: 0.08em 0.24em 0.1em;
+  margin: 0.1em 0.38em;
+  border: none;
+  letter-spacing: -0.04em;
+  text-shadow: 5px 5px 0 #0a0a0c, -2px -2px 0 rgba(255, 22, 131, 0.38);
+}
+
+.wordUnderline {
+  position: absolute;
+  left: -4%;
+  right: -4%;
+  bottom: -6px;
+  height: 5px;
+  background: #ff1683;
+  transform-origin: left center;
+  transform: scaleX(0) rotate(-1.4deg);
+  pointer-events: none;
+  box-shadow: 2px 2px 0 #0a0a0c;
+}
+
+.heroCircle {
+  position: absolute;
+  inset: -18% -10%;
+  width: 120%;
+  height: 136%;
+  pointer-events: none;
+  z-index: 12;
+}
+
+.nextStrip {
+  margin-top: 1.75rem;
+  max-width: min(100%, 36rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: rotate(1deg);
+  padding: 0.28rem 0.8rem;
+  background: rgba(237, 232, 221, 0.92);
+  color: #0a0a0c;
+  font-family: 'Space Mono', monospace;
+  font-weight: 700;
+  font-size: clamp(0.68rem, 1.1vw, 0.85rem);
+  letter-spacing: 0.04em;
+  border: 1.5px solid #0a0a0c;
+  box-shadow: 4px 4px 0 #0a0a0c;
+  clip-path: polygon(0.8% 3%, 48% 0%, 99% 5%, 98.5% 96%, 54% 100%, 1% 94%);
+  opacity: 0.56;
+}
+
+.spinSlow {
+  animation: vandalSealSpin 22s linear infinite;
+}
+
+@keyframes vandalSealSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* Diagonal jagged pink/bone/black paper-tear curtain for track/FLOW transitions */
+.flowCurtain {
+  position: fixed;
+  inset: -12%;
+  z-index: 26;
+  pointer-events: none;
+  opacity: 0;
+  background:
+    repeating-linear-gradient(
+      -18deg,
+      #0a0a0c 0px,
+      #0a0a0c 46px,
+      #ff1683 46px,
+      #ff1683 68px,
+      #ede8dd 68px,
+      #ede8dd 78px
+    );
+  clip-path: polygon(0% 10%, 16% 5%, 34% 12%, 52% 4%, 70% 11%, 88% 4%, 100% 9%, 100% 93%, 82% 88%, 62% 96%, 44% 88%, 24% 95%, 6% 89%, 0% 94%);
+  transform: translate3d(-118%, 0, 0);
+  will-change: transform, opacity;
+}
+
+/* Mobile / Portrait clean stack (zero overlap with ControlBar or Dock!) */
+@media (max-width: 900px) {
+  .zineGrid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    gap: 1.1rem;
+    padding: 74px 22px 124px 22px;
+    align-content: center;
+  }
+  .wordHero {
+    font-size: 1.24em;
+    margin: 0.08em 0.18em;
+  }
+  .railColumn {
+    order: -1;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 12px;
+  }
+  .printFrame {
+    width: 82px;
+    padding: 5px;
+    box-shadow: 4px 4px 0 #0a0a0c, -2px -2px 0 #ff1683;
+  }
+  .barcodePaper {
+    width: 152px;
+    padding: 6px 8px 9px;
+  }
+  .lyricColumn {
+    align-items: center;
+  }
+  .verticalSpine {
+    display: none;
+  }
+  .ghostWordBase,
+  .ghostWordPink {
+    font-size: clamp(4.2rem, 25vw, 9rem);
+  }
+}
+
+.vuBox {
+  border: 1.5px solid rgba(237, 232, 221, 0.32);
+  background: rgba(10, 10, 12, 0.78);
+  padding: 6px 8px;
+  box-shadow: 4px 4px 0 #0a0a0c;
+}
+
+.vuBar {
+  width: 5px;
+  background: #ff1683;
+  transform-origin: bottom center;
+  transform: scaleY(0.18);
+  transition: transform 80ms linear;
+}
+
+.propFloatLayer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+  overflow: hidden;
+}
+
+.spinReverse {
+  animation: vandalSealSpin 14s linear infinite reverse;
+}
+
+.spinReel {
+  animation: vandalSealSpin 4.2s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinSlow,
+  .spinReverse,
+  .spinReel { animation: none; }
+  .wordWrap { transition: none; }
+}

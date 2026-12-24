@@ -108,6 +108,13 @@ export const THEME_COVER_TRANSITIONS: Record<VisualizerMode, ThemeCoverTransitio
     dockVariant: 'default',
     accentColor: '#2B7FFF',
   },
+  vandal: {
+    exitDurationMs: 260,
+    enterDurationMs: 420,
+    bgBehavior: 'none',
+    dockVariant: 'default',
+    accentColor: '#FF1E8A',
+  },
 };
 
 /**

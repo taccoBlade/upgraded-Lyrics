@@ -21,6 +21,7 @@ export function ThemeBackgroundCover() {
     'type-garden',
     'depth-flow',
     'unsent',
+    'vandal',
   ].includes(displayedMode);
 
   const albumArt = displayedTrack?.albumArt;
@@ -34,7 +35,8 @@ export function ThemeBackgroundCover() {
       displayedMode === 'thermal-flir' ||
       displayedMode === 'type-garden' ||
       displayedMode === 'depth-flow' ||
-      displayedMode === 'unsent'
+      displayedMode === 'unsent' ||
+      displayedMode === 'vandal'
     ) {
       return 0; // Handled exclusively by bespoke environment canvas / shaders
     }
