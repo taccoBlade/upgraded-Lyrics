@@ -1,7 +1,17 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Copy, Download, Share2, Square, Upload, Video, X } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Download,
+  Share2,
+  Square,
+  Upload,
+  Video,
+  X,
+} from 'lucide-react';
 import { accountsEnabled } from '@/lib/account/client';
 import { useIdentity } from '@/lib/account/session';
 import { OWNER_EMAIL } from '@/lib/account/ownerAuth';
@@ -11,9 +21,18 @@ import { computeLineWordTimings } from '@/lib/wordSyncEngine';
 import { getLyricAnalyser } from '@/lib/audioAnalysis';
 import { youtubeVideoId } from '@/lib/youtubeMusic';
 import { checkCreative, creativeToken, nativeCreative, postNative, useCreative } from './creativeAccess';
+import {
+  CREATOR_DM_TEMPLATE,
+  EXCEL_HANDOVER_PROMPT,
+  REDDIT_DRAFTS,
+  STORY_POLL_IDEAS,
+  buildYouTubePack,
+  type DurationPreset,
+  type PlatformPreset,
+} from './productionKit';
 import styles from './OwnerCreative.module.css';
 
-type DurationPreset = '15' | '30' | 'full' | 'manual';
+type StudioTab = 'record' | 'queue' | 'promote';
 
 type CsvSong = {
   id: string;
@@ -27,26 +46,6 @@ type CsvSong = {
 };
 
 const CHECKLIST_STORAGE_KEY = 'gatekeep.cinema-checklist.v1';
-
-const EXCEL_HANDOVER_PROMPT = `You are building a content & recording pack for GATEKEEP. (https://gatekeep.saumya.space) — a visual synced-lyric player & DJ companion (web + Android, connects with Spotify or local files). Position it strictly as a visual lyric player & DJ companion, never piracy or unreleased downloads.
-
-Create TWO files in ./recorder/:
-1. songs-trending.csv (UTF-8, RFC-4180 quoted fields) — directly uploadable into Gatekeep Cinema's CSV Checklist.
-2. gatekeep-30-songs.xlsx — styled Excel workbook (bold dark header #141418 with white text, frozen row 1, auto-filter, zebra fill #F6F5F2, wrapped text, generous column widths, row height ~56).
-
-Songs (30 total: 15 Global + 15 India):
-- Pick 15 trending Global Instagram Reels songs + 15 trending India (Bollywood, Punjabi, Hindi Indie, Desi) Reels songs for the current month/year.
-- Verify real synced lyric timestamps against https://lrclib.net/api/search?q=<title>+<artist> before picking start_sec (0.3-1.0s before the chorus/hook hits). Never guess timestamps.
-
-Exact Live Theme Names (use ONLY these 13):
-STELLAR, JS TERMINAL, THERMAL, EDITORIAL, VOID, VINYL, TYPEWRITER, CRAFT WORLD, FLORA, DEPTH, LEFT ON READ, PUNK, ATLAS
-
-Exact Columns (in order):
-id, region, title, artist, start_sec, duration_sec (10-14s), themes (pipe-delimited offsetSec:THEME starting at 0:), spray (yes/no), audio_file (blank), ig_audio_start (m:ss.s), ig_hook (3-9 words), ig_caption (2 short human lines, conversation starter, no em dashes), ig_hashtags (EXACTLY 5 hashtags starting with #), ig_full_post (caption + blank line + 5 hashtags), pinned_comment (natural 1-liner: Made in Gatekeep, free web + Android, link in bio), plus Excel tracking columns: status (TODO), views, shares, saves, notes.
-
-Validate before finishing: exactly 30 rows (15 global, 15 india), unique ids, valid theme names starting at 0:, exactly 5 hashtags per row, real LRCLIB timestamps, and confirm the .xlsx opens cleanly.
-
-Recording handover: Open Gatekeep (owner login) -> Profile/Settings -> Gatekeep Cinema -> Load Song CSV -> pick a song row -> Record Live Tab (HD + Audio) with "This Tab" + "Also share tab audio" checked -> check it off -> click Cap to copy caption + 5 hashtags -> upload manually.`;
 
 function close() {
   useCreative.setState({ panel: null });
@@ -139,6 +138,17 @@ function pickRecorderMime(hasAudio: boolean) {
   return candidates.find((t) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(t)) || '';
 }
 
+function triggerDownload(file: File) {
+  const dlUrl = URL.createObjectURL(file);
+  const link = document.createElement('a');
+  link.href = dlUrl;
+  link.download = file.name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(dlUrl), 3000);
+}
+
 export function OwnerCreative() {
   const user = useIdentity((s) => s.user);
   const ready = useIdentity((s) => s.ready);
@@ -148,7 +158,8 @@ export function OwnerCreative() {
   const [native, setNative] = useState(false);
   const [message, setMessage] = useState('');
   const [liveState, setLiveState] = useState<{ active: boolean; elapsedSec: number; stop: () => void } | null>(null);
-  const [pendingClip, setPendingClip] = useState<{ file: File; hasAudio: boolean } | null>(null);
+  const liveStopRef = useRef<(() => void) | null>(null);
+  const [pendingClip, setPendingClip] = useState<{ file: File; hasAudio: boolean; autoDownloaded: boolean } | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
 
   // Listen to Android native bridge replies for Cinema authorization.
@@ -181,6 +192,8 @@ export function OwnerCreative() {
       setNative(false);
     }
     if (!id) {
+      liveStopRef.current?.();
+      liveStopRef.current = null;
       lockCinema();
       postNative(!isSignedIn && accountsEnabled ? 'logout' : 'lock');
       return;
@@ -228,19 +241,20 @@ export function OwnerCreative() {
     };
   }, [id, ready, isSignedIn]);
 
-  // Clean up any active live capture if owner signs out or unmounts.
+  // Clean up any active live capture only on unmount (not on elapsedSec ticks).
   useEffect(() => {
     return () => {
-      liveState?.stop();
+      liveStopRef.current?.();
+      liveStopRef.current = null;
     };
-  }, [liveState]);
+  }, []);
 
   useEffect(() => {
     setMessage('');
     if (panel === 'cinema' && dialog.current && !dialog.current.open) dialog.current.showModal();
   }, [panel]);
 
-  // Minimal floating stop control while recording live tab with audio (keeps stage completely clean!).
+  // Minimal floating stop pill while recording live tab with audio (keeps stage clean!).
   if (liveState?.active && id && owner === id) {
     return (
       <button
@@ -271,7 +285,7 @@ export function OwnerCreative() {
       <section>
         <header>
           <div>
-            <small>GATEKEEP / PRIVATE</small>
+            <small>GATEKEEP / PRODUCTION HOUSE</small>
             <h2 id="creative-heading">Gatekeep Cinema</h2>
           </div>
           <button aria-label="Close" onClick={close}>
@@ -284,18 +298,21 @@ export function OwnerCreative() {
           pendingClip={pendingClip}
           onClearPending={() => setPendingClip(null)}
           onLiveStart={(stop) => {
+            liveStopRef.current = stop;
             setLiveState({ active: true, elapsedSec: 0, stop });
             close();
           }}
           onLiveTick={(elapsedSec) => {
             setLiveState((prev) => (prev ? { ...prev, elapsedSec } : prev));
           }}
-          onLiveFinish={(file, hasAudio) => {
+          onLiveFinish={(file, hasAudio, autoDownloaded) => {
+            liveStopRef.current = null;
             setLiveState(null);
-            setPendingClip({ file, hasAudio });
+            setPendingClip({ file, hasAudio, autoDownloaded });
             useCreative.setState({ panel: 'cinema' });
           }}
           onLiveError={(msg) => {
+            liveStopRef.current = null;
             setLiveState(null);
             setMessage(msg);
             useCreative.setState({ panel: 'cinema' });
@@ -344,22 +361,27 @@ function Cinema({
 }: {
   id: string;
   native: boolean;
-  pendingClip: { file: File; hasAudio: boolean } | null;
+  pendingClip: { file: File; hasAudio: boolean; autoDownloaded: boolean } | null;
   onClearPending: () => void;
   onLiveStart: (stop: () => void) => void;
   onLiveTick: (elapsedSec: number) => void;
-  onLiveFinish: (file: File, hasAudio: boolean) => void;
+  onLiveFinish: (file: File, hasAudio: boolean, autoDownloaded: boolean) => void;
   onLiveError: (msg: string) => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const cancel = useRef<(() => void) | null>(null);
   const csvInput = useRef<HTMLInputElement>(null);
+  const [tab, setTab] = useState<StudioTab>('record');
   const [engine, setEngine] = useState<CinemaModule>();
   const [clip, setClip] = useState<File>();
   const [clipHasAudio, setClipHasAudio] = useState<boolean | null>(null);
+  const [autoDownloadedFlag, setAutoDownloadedFlag] = useState(false);
   const [url, setUrl] = useState('');
   const [seconds, setSeconds] = useState<number | null>(null);
-  const [durationPreset, setDurationPreset] = useState<DurationPreset>('full');
+  const [platform, setPlatform] = useState<PlatformPreset>('ig');
+  const [durationPreset, setDurationPreset] = useState<DurationPreset>('15');
+  const [autoCrop916, setAutoCrop916] = useState(true);
+  const [autoDownload, setAutoDownload] = useState(true);
   const [audio, setAudio] = useState(true);
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
@@ -376,6 +398,31 @@ function Cinema({
   const [csvFilter, setCsvFilter] = useState<'all' | 'pending' | 'done'>('all');
   const [copied, setCopied] = useState('');
 
+  const playing = usePlayerStore((s) => s.isPlaying && !s.isBuffering);
+  const enough = usePlayerStore((s) => s.durationMs - s.currentTimeMs >= 15000);
+  const trackTitle = usePlayerStore((s) => s.currentTrack.title);
+  const trackArtist = usePlayerStore((s) => s.currentTrack.artist);
+  const visualizerMode = usePlayerStore((s) => s.visualizerMode);
+  const activeThemeName = getThemeMeta(visualizerMode)?.name || visualizerMode;
+  const recording = seconds !== null;
+  const canLiveTab =
+    typeof navigator !== 'undefined' &&
+    Boolean(navigator.mediaDevices?.getDisplayMedia) &&
+    typeof MediaRecorder !== 'undefined';
+  const alive = useRef(true);
+
+  const selectPlatform = (next: PlatformPreset) => {
+    setPlatform(next);
+    if (next === 'ig') {
+      setDurationPreset('15');
+      setAutoCrop916(true);
+    } else if (next === 'youtube') {
+      setDurationPreset('full');
+    } else {
+      setDurationPreset('30');
+    }
+  };
+
   useEffect(() => {
     try {
       if (csvSongs.length) localStorage.setItem(CHECKLIST_STORAGE_KEY, JSON.stringify(csvSongs));
@@ -383,20 +430,12 @@ function Cinema({
     } catch {}
   }, [csvSongs]);
 
-  const playing = usePlayerStore((s) => s.isPlaying && !s.isBuffering);
-  const enough = usePlayerStore((s) => s.durationMs - s.currentTimeMs >= 15000);
-  const trackTitle = usePlayerStore((s) => s.currentTrack.title);
-  const visualizerMode = usePlayerStore((s) => s.visualizerMode);
-  const activeThemeName = getThemeMeta(visualizerMode)?.name || visualizerMode;
-  const recording = seconds !== null;
-  const canLiveTab = typeof navigator !== 'undefined' && Boolean(navigator.mediaDevices?.getDisplayMedia) && typeof MediaRecorder !== 'undefined';
-  const alive = useRef(true);
-
-  // Hydrate completed live-tab recording after modal reopens.
   useEffect(() => {
     if (pendingClip) {
+      setTab('record');
       setClip(pendingClip.file);
       setClipHasAudio(pendingClip.hasAudio);
+      setAutoDownloadedFlag(pendingClip.autoDownloaded);
       setError(
         pendingClip.hasAudio
           ? ''
@@ -435,13 +474,13 @@ function Cinema({
       setUrl(result);
       return () => URL.revokeObjectURL(result);
     }
-    if (!engine || !canvas.current) return;
+    if (tab !== 'record' || !engine || !canvas.current) return;
     try {
       return engine.createScene(canvas.current, usePlayerStore.getState, computeLineWordTimings);
     } catch {
       setError('Preview unavailable on this device.');
     }
-  }, [engine, clip]);
+  }, [engine, clip, tab]);
 
   const copyText = useCallback(async (label: string, value: string) => {
     try {
@@ -459,7 +498,7 @@ function Cinema({
       return;
     }
     setError('');
-    let stream: MediaStream;
+    let displayStream: MediaStream;
     try {
       const displayOpts = {
         video: {
@@ -476,7 +515,7 @@ function Cinema({
         selfBrowserSurface: 'include',
         systemAudio: 'include',
       } as DisplayMediaStreamOptions;
-      stream = await navigator.mediaDevices.getDisplayMedia(displayOpts);
+      displayStream = await navigator.mediaDevices.getDisplayMedia(displayOpts);
     } catch (e) {
       if (!(e instanceof DOMException && e.name === 'AbortError')) {
         setError('Screen capture was canceled or denied.');
@@ -484,23 +523,62 @@ function Cinema({
       return;
     }
 
-    const hasAudio = stream.getAudioTracks().length > 0;
+    const hasAudio = displayStream.getAudioTracks().length > 0;
     const mimeType = pickRecorderMime(hasAudio);
     if (!mimeType) {
-      stream.getTracks().forEach((t) => t.stop());
+      displayStream.getTracks().forEach((t) => t.stop());
       setError('No compatible HD video encoder in this browser.');
       return;
+    }
+
+    // Optional live 9:16 center-crop for IG Reels when recording from a landscape desktop tab.
+    let recordStream = displayStream;
+    let cropRaf = 0;
+    let cropVideo: HTMLVideoElement | null = null;
+    let cropStream: MediaStream | null = null;
+    const rawVideoTrack = displayStream.getVideoTracks()[0];
+    const vSettings = rawVideoTrack?.getSettings();
+    const srcW = vSettings?.width ?? 0;
+    const srcH = vSettings?.height ?? 0;
+    const shouldCrop = platform === 'ig' && autoCrop916 && srcW > 0 && srcH > 0 && srcW / srcH > 0.72;
+
+    if (shouldCrop) {
+      const cropCanvas = document.createElement('canvas');
+      cropCanvas.width = 1080;
+      cropCanvas.height = 1920;
+      const ctx = cropCanvas.getContext('2d', { alpha: false });
+      cropVideo = document.createElement('video');
+      cropVideo.srcObject = new MediaStream([rawVideoTrack]);
+      cropVideo.muted = true;
+      cropVideo.playsInline = true;
+      await cropVideo.play().catch(() => {});
+      const drawCrop = () => {
+        if (!cropVideo || !ctx) return;
+        const vw = cropVideo.videoWidth || srcW;
+        const vh = cropVideo.videoHeight || srcH;
+        const cropW = Math.min(vw, (vh * 9) / 16);
+        const sx = Math.max(0, (vw - cropW) / 2);
+        ctx.drawImage(cropVideo, sx, 0, cropW, vh, 0, 0, 1080, 1920);
+        cropRaf = requestAnimationFrame(drawCrop);
+      };
+      drawCrop();
+      cropStream = cropCanvas.captureStream(60);
+      recordStream = new MediaStream([
+        ...cropStream.getVideoTracks(),
+        ...displayStream.getAudioTracks(),
+      ]);
     }
 
     const chunks: BlobPart[] = [];
     const startTrackId = usePlayerStore.getState().currentTrack.id;
     const startWall = performance.now();
-    const limitSec =
-      durationPreset === '15' ? 15 : durationPreset === '30' ? 30 : null;
+    const limitSec = durationPreset === '15' ? 15 : durationPreset === '30' ? 30 : null;
     const ext = mimeType.startsWith('video/mp4') ? 'mp4' : 'webm';
-    const fileName = `${slugFile(trackTitle || 'gatekeep')}-${slugFile(activeThemeName)}.${ext}`;
+    const platTag = platform === 'ig' ? 'ig-reel' : platform === 'youtube' ? 'youtube' : 'reddit';
+    const labelName = csvSongs[csvIdx]?.title || trackTitle || 'gatekeep';
+    const fileName = `${slugFile(labelName)}-${slugFile(activeThemeName)}-${platTag}.${ext}`;
 
-    const recorder = new MediaRecorder(stream, {
+    const recorder = new MediaRecorder(recordStream, {
       mimeType,
       videoBitsPerSecond: 12_000_000,
       ...(hasAudio ? { audioBitsPerSecond: 192_000 } : {}),
@@ -509,14 +587,28 @@ function Cinema({
     let stopped = false;
     let tickTimer: ReturnType<typeof setInterval>;
 
+    function cleanupMedia() {
+      cancelAnimationFrame(cropRaf);
+      if (cropVideo) {
+        cropVideo.pause();
+        cropVideo.srcObject = null;
+        cropVideo = null;
+      }
+      cropStream?.getTracks().forEach((t) => t.stop());
+      displayStream.getTracks().forEach((t) => t.stop());
+    }
+
     function stopAll() {
       if (stopped) return;
       stopped = true;
       clearInterval(tickTimer);
       try {
-        if (recorder.state !== 'inactive') recorder.stop();
+        if (recorder.state !== 'inactive') {
+          recorder.stop();
+          return;
+        }
       } catch {}
-      stream.getTracks().forEach((t) => t.stop());
+      cleanupMedia();
     }
 
     recorder.ondataavailable = (e) => {
@@ -528,18 +620,24 @@ function Cinema({
     };
     recorder.onstop = () => {
       clearInterval(tickTimer);
-      stream.getTracks().forEach((t) => t.stop());
+      cleanupMedia();
       if (!chunks.length) {
         onLiveError('No video data was captured.');
         return;
       }
       const blob = new Blob(chunks, { type: mimeType.split(';')[0] });
-      onLiveFinish(new File([blob], fileName, { type: blob.type }), hasAudio);
+      const file = new File([blob], fileName, { type: blob.type });
+      let didDownload = false;
+      if (autoDownload && !nativeCreative()) {
+        try {
+          triggerDownload(file);
+          didDownload = true;
+        } catch {}
+      }
+      onLiveFinish(file, hasAudio, didDownload);
     };
 
-    // Stop cleanly if the user clicks Chrome's native "Stop sharing" button.
-    stream.getVideoTracks()[0]?.addEventListener('ended', stopAll, { once: true });
-
+    rawVideoTrack?.addEventListener('ended', stopAll, { once: true });
     recorder.start(1000);
     onLiveStart(stopAll);
 
@@ -564,7 +662,7 @@ function Cinema({
     const input = audio ? audioSource() : null;
     if (audio && !input) {
       setAudio(false);
-      setError('Audio unavailable for this source on Canvas mode — try Live Tab (HD + Audio) instead.');
+      setError('Audio unavailable on Canvas mode — use Record Live Tab (HD + Audio).');
       return;
     }
     setError('');
@@ -594,8 +692,10 @@ function Cinema({
         (blob) => {
           clear();
           const extension = blob.type === 'video/mp4' ? 'mp4' : 'webm';
+          const file = new File([blob], `${slugFile(trackTitle || 'Gatekeep-Cinema')}.${extension}`, { type: blob.type });
           setClipHasAudio(Boolean(input));
-          setClip(new File([blob], `${slugFile(trackTitle || 'Gatekeep-Cinema')}.${extension}`, { type: blob.type }));
+          setAutoDownloadedFlag(false);
+          setClip(file);
         },
         (reason) => {
           clear();
@@ -647,260 +747,404 @@ function Cinema({
   }
 
   const activeCsvSong = csvSongs[csvIdx];
+  const ytPack = buildYouTubePack(activeCsvSong?.title || trackTitle, activeCsvSong?.artist || trackArtist, activeThemeName);
 
   return (
     <>
-      <div className={styles.frame}>
-        {clip ? <video src={url} playsInline controls /> : <canvas ref={canvas} aria-label="Live clip preview" />}
+      <div className={styles.tabs} role="tablist" aria-label="Production House tabs">
+        {([
+          ['record', 'Record'],
+          ['queue', `Queue${csvSongs.length ? ` (${csvSongs.filter((s) => s.done).length}/${csvSongs.length})` : ''}`],
+          ['promote', 'Promote'],
+        ] as const).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={tab === key}
+            className={tab === key ? styles.tabActive : ''}
+            onClick={() => setTab(key)}
+          >
+            {label}
+          </button>
+        ))}
       </div>
 
-      {clip ? (
+      {tab === 'record' && (
         <>
-          <p>
-            {clip.name} · {(clip.size / 1024 / 1024).toFixed(1)} MB ·{' '}
-            {clipHasAudio ? 'Audio included ✓' : 'Silent (no audio track)'}
-          </p>
-          <div className={styles.row}>
-            <button className={styles.primary} disabled={sending || !url} onClick={() => void send(false)}>
-              <Download size={16} />
-              Save clip
-            </button>
-            {(nativeCreative() || navigator.canShare?.({ files: [clip] })) && (
-              <button disabled={sending} onClick={() => void send(true)}>
-                <Share2 size={16} />
-                Share
-              </button>
-            )}
+          <div className={styles.frame}>
+            {clip ? <video src={url} playsInline controls /> : <canvas ref={canvas} aria-label="Live clip preview" />}
           </div>
-          <button
-            disabled={sending}
-            onClick={() => {
-              setClip(undefined);
-              setClipHasAudio(null);
-              setUrl('');
-              setError('');
-            }}
-          >
-            New take
-          </button>
-        </>
-      ) : (
-        <>
-          <div className={styles.presets} role="group" aria-label="Recording duration">
-            {([
-              ['15', '15s'],
-              ['30', '30s'],
-              ['full', 'Full song'],
-              ['manual', 'Manual'],
-            ] as const).map(([val, label]) => (
+
+          {clip ? (
+            <>
+              <p>
+                {clip.name} · {(clip.size / 1024 / 1024).toFixed(1)} MB ·{' '}
+                {clipHasAudio ? 'Audio ✓' : 'Silent'}
+                {autoDownloadedFlag ? ' · Auto-saved' : ''}
+              </p>
+              <div className={styles.row}>
+                <button className={styles.primary} disabled={sending || !url} onClick={() => void send(false)}>
+                  <Download size={16} />
+                  {autoDownloadedFlag ? 'Save again' : 'Save clip'}
+                </button>
+                {(nativeCreative() || navigator.canShare?.({ files: [clip] })) && (
+                  <button disabled={sending} onClick={() => void send(true)}>
+                    <Share2 size={16} />
+                    Share
+                  </button>
+                )}
+              </div>
+              {platform === 'ig' && activeCsvSong?.fullPost && (
+                <button type="button" onClick={() => void copyText('after-ig', activeCsvSong.fullPost)}>
+                  <Copy size={14} />
+                  {copied === 'after-ig' ? 'IG Caption Copied!' : 'Copy IG Caption + 5 Hashtags'}
+                </button>
+              )}
+              {platform === 'youtube' && (
+                <button type="button" onClick={() => void copyText('after-yt', ytPack)}>
+                  <Copy size={14} />
+                  {copied === 'after-yt' ? 'YouTube Pack Copied!' : 'Copy YouTube Title + Description'}
+                </button>
+              )}
               <button
-                key={val}
-                type="button"
-                className={durationPreset === val ? styles.presetActive : ''}
-                disabled={recording}
-                onClick={() => setDurationPreset(val)}
+                disabled={sending}
+                onClick={() => {
+                  setClip(undefined);
+                  setClipHasAudio(null);
+                  setAutoDownloadedFlag(false);
+                  setUrl('');
+                  setError('');
+                }}
               >
-                {label}
+                New take
               </button>
+            </>
+          ) : (
+            <>
+              <div className={styles.platformRow} role="group" aria-label="Target platform">
+                {([
+                  ['ig', 'IG Reel · 9:16'],
+                  ['youtube', 'YouTube · 16:9'],
+                  ['reddit', 'Reddit · 30s'],
+                ] as const).map(([val, label]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    className={platform === val ? styles.presetActive : ''}
+                    disabled={recording}
+                    onClick={() => selectPlatform(val)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <div className={styles.presets} role="group" aria-label="Recording duration">
+                {([
+                  ['15', '15s'],
+                  ['30', '30s'],
+                  ['full', 'Full song'],
+                  ['manual', 'Manual'],
+                ] as const).map(([val, label]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    className={durationPreset === val ? styles.presetActive : ''}
+                    disabled={recording}
+                    onClick={() => setDurationPreset(val)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <div className={styles.checksRow}>
+                {platform === 'ig' && (
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={autoCrop916}
+                      onChange={(e) => setAutoCrop916(e.target.checked)}
+                    />
+                    Auto-crop 9:16
+                  </label>
+                )}
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={autoDownload}
+                    onChange={(e) => setAutoDownload(e.target.checked)}
+                  />
+                  Auto-download
+                </label>
+              </div>
+
+              {canLiveTab && (
+                <>
+                  <button
+                    className={styles.primary}
+                    disabled={recording}
+                    onClick={() => void startLiveTabCapture()}
+                  >
+                    <Video size={16} />
+                    Record {platform === 'ig' ? 'IG Reel' : platform === 'youtube' ? 'YouTube Full' : 'Reddit Clip'} (HD + Audio)
+                  </button>
+                  <p className={styles.hint}>
+                    Pick <strong>This Tab</strong> + check <strong>Also share tab audio</strong>. 12 Mbps HD + 192 kbps
+                    real music; auto-saves on stop.
+                  </p>
+                </>
+              )}
+
+              <p>
+                {recording
+                  ? `Recording ${activeThemeName} · ${seconds}s left`
+                  : !playing
+                    ? 'Start playback before recording.'
+                    : !enough
+                      ? 'Choose a point with at least 15 seconds left.'
+                      : `${activeThemeName} · Canvas fallback · 15s · 720 × 1280`}
+              </p>
+              {audioSource() || !canLiveTab ? (
+                <label>
+                  <input
+                    type="checkbox"
+                    disabled={recording}
+                    checked={audio}
+                    onChange={(e) => setAudio(e.target.checked)}
+                  />
+                  Include audio I have permission to use
+                </label>
+              ) : null}
+              <button
+                className={!canLiveTab ? styles.primary : ''}
+                disabled={!recording && (!engine || !playing || !enough)}
+                onClick={() => (recording ? cancel.current?.() : captureCanvas())}
+              >
+                {recording ? 'Cancel take' : 'Quick Canvas Take (15s)'}
+              </button>
+            </>
+          )}
+        </>
+      )}
+
+      {tab === 'queue' && (
+        <div className={styles.csvBox}>
+          <div className={styles.csvTopRow}>
+            <input
+              ref={csvInput}
+              type="file"
+              accept=".csv,text/csv"
+              hidden
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (!file) return;
+                const parsed = parseCsvSongs(await file.text());
+                if (!parsed.length) {
+                  setError('No valid rows found in CSV.');
+                  return;
+                }
+                setCsvSongs((prev) => {
+                  const doneMap = new Map(prev.map((s) => [s.id, Boolean(s.done)]));
+                  return parsed.map((s) => ({ ...s, done: doneMap.get(s.id) ?? false }));
+                });
+                setCsvIdx(0);
+                setError('');
+              }}
+            />
+            <button type="button" onClick={() => csvInput.current?.click()}>
+              <Upload size={14} />
+              {csvSongs.length ? 'Replace CSV' : 'Load Song CSV'}
+            </button>
+            <button type="button" onClick={() => void copyText('prompt', EXCEL_HANDOVER_PROMPT)}>
+              <Copy size={14} />
+              {copied === 'prompt' ? 'Prompt copied!' : 'Copy Excel Prompt'}
+            </button>
+          </div>
+
+          {csvSongs.length > 0 ? (
+            <>
+              <div className={styles.csvToolbar}>
+                <span>
+                  {csvSongs.filter((s) => s.done).length} / {csvSongs.length} done
+                </span>
+                <div className={styles.csvFilters}>
+                  {(['all', 'pending', 'done'] as const).map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      className={csvFilter === f ? styles.presetActive : ''}
+                      onClick={() => setCsvFilter(f)}
+                    >
+                      {f === 'all' ? 'All' : f === 'pending' ? 'Left' : 'Done'}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCsvSongs([]);
+                      setCsvIdx(0);
+                    }}
+                  >
+                    Clear
+                  </button>
+                </div>
+              </div>
+
+              {activeCsvSong && (
+                <div className={styles.csvHead}>
+                  <strong>
+                    {csvIdx + 1} / {csvSongs.length}: {activeCsvSong.title}
+                  </strong>
+                  <span>
+                    {activeCsvSong.artist} · {activeCsvSong.startLabel}
+                    {activeCsvSong.themes ? ` · ${activeCsvSong.themes}` : ''}
+                  </span>
+                </div>
+              )}
+
+              <div className={styles.csvTableWrap}>
+                {csvSongs
+                  .map((song, idx) => ({ song, idx }))
+                  .filter(({ song }) =>
+                    csvFilter === 'all' ? true : csvFilter === 'done' ? Boolean(song.done) : !song.done
+                  )
+                  .map(({ song, idx }) => (
+                    <div
+                      key={song.id}
+                      className={`${styles.csvRow} ${idx === csvIdx ? styles.csvRowActive : ''} ${song.done ? styles.csvRowDone : ''}`}
+                      onClick={() => setCsvIdx(idx)}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={Boolean(song.done)}
+                        aria-label={`Mark ${song.title} done`}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={(e) =>
+                          setCsvSongs((prev) =>
+                            prev.map((item, i) => (i === idx ? { ...item, done: e.target.checked } : item))
+                          )
+                        }
+                      />
+                      <div className={styles.csvMeta}>
+                        <strong>{song.title}</strong>
+                        <span>
+                          {song.artist} · {song.startLabel}
+                        </span>
+                      </div>
+                      <div className={styles.csvActions} onClick={(e) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          onClick={() => void copyText(`q-${song.id}`, `${song.title} ${song.artist}`)}
+                        >
+                          {copied === `q-${song.id}` ? '✓' : 'Song'}
+                        </button>
+                        {song.fullPost && (
+                          <button type="button" onClick={() => void copyText(`c-${song.id}`, song.fullPost)}>
+                            {copied === `c-${song.id}` ? '✓' : 'Cap'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+              </div>
+
+              <div className={styles.row}>
+                <button type="button" onClick={() => setCsvIdx((i) => Math.max(0, i - 1))} disabled={csvIdx === 0}>
+                  <ChevronLeft size={15} />
+                  Prev
+                </button>
+                <button type="button" className={styles.primary} onClick={() => setTab('record')}>
+                  Record selected
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCsvIdx((i) => Math.min(csvSongs.length - 1, i + 1))}
+                  disabled={csvIdx >= csvSongs.length - 1}
+                >
+                  Next
+                  <ChevronRight size={15} />
+                </button>
+              </div>
+            </>
+          ) : (
+            <p className={styles.hint}>
+              Upload your 30-song CSV to track checked songs, copy titles, and copy IG captions + 5 hashtags in one
+              place. Checkmarks stay saved in this browser.
+            </p>
+          )}
+        </div>
+      )}
+
+      {tab === 'promote' && (
+        <div className={styles.promoteList}>
+          <div className={styles.promoCard}>
+            <div className={styles.csvHead}>
+              <strong>YouTube Title + Description</strong>
+              <span>Auto-filled for {activeCsvSong?.title || trackTitle || 'active track'} ({activeThemeName})</span>
+            </div>
+            <button type="button" onClick={() => void copyText('yt-pack', ytPack)}>
+              <Copy size={13} />
+              {copied === 'yt-pack' ? 'Copied!' : 'Copy YouTube Pack'}
+            </button>
+          </div>
+
+          <div className={styles.promoCard}>
+            <div className={styles.csvHead}>
+              <strong>Reddit Launch Posts (space 3+ days apart)</strong>
+              <span>Watch 60-min comment velocity · reply fast to every comment</span>
+            </div>
+            {REDDIT_DRAFTS.map((r) => (
+              <div key={r.id} className={styles.redditRow}>
+                <div className={styles.csvMeta}>
+                  <strong>{r.sub}</strong>
+                  <span>{r.timing}</span>
+                </div>
+                <div className={styles.csvActions}>
+                  <button type="button" onClick={() => void copyText(`rt-${r.id}`, r.title)}>
+                    {copied === `rt-${r.id}` ? '✓' : 'Title'}
+                  </button>
+                  <button type="button" onClick={() => void copyText(`rb-${r.id}`, r.body)}>
+                    {copied === `rb-${r.id}` ? '✓' : 'Body'}
+                  </button>
+                  <button type="button" onClick={() => void copyText(`rc-${r.id}`, r.firstComment)}>
+                    {copied === `rc-${r.id}` ? '✓' : '1st'}
+                  </button>
+                </div>
+              </div>
             ))}
           </div>
 
-          {canLiveTab && (
-            <>
-              <button
-                className={styles.primary}
-                disabled={recording}
-                onClick={() => void startLiveTabCapture()}
-              >
-                <Video size={16} />
-                Record Live Tab (HD + Audio)
-              </button>
-              <p className={styles.hint}>
-                Pick <strong>This Tab</strong> and check <strong>Also share tab audio</strong>. Captures exact live
-                visuals (12 Mbps HD, real music) for YouTube, Spotify, or local tracks.
-              </p>
-            </>
-          )}
-
-          <p>
-            {recording
-              ? 'Recording ' + activeThemeName + ' · ' + seconds + 's left'
-              : !playing
-                ? 'Start playback before recording.'
-                : !enough
-                  ? 'Choose a point with at least 15 seconds left.'
-                  : activeThemeName + ' · Canvas fallback · 15s · 720 × 1280'}
-          </p>
-          {audioSource() || !canLiveTab ? (
-            <label>
-              <input
-                type="checkbox"
-                disabled={recording}
-                checked={audio}
-                onChange={(e) => setAudio(e.target.checked)}
-              />
-              Include audio I have permission to use
-            </label>
-          ) : null}
-          <button
-            className={!canLiveTab ? styles.primary : ''}
-            disabled={!recording && (!engine || !playing || !enough)}
-            onClick={() => (recording ? cancel.current?.() : captureCanvas())}
-          >
-            {recording ? 'Cancel take' : 'Quick Canvas Take (15s)'}
-          </button>
-
-          <div className={styles.csvBox}>
-            <div className={styles.csvTopRow}>
-              <input
-                ref={csvInput}
-                type="file"
-                accept=".csv,text/csv"
-                hidden
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = '';
-                  if (!file) return;
-                  const parsed = parseCsvSongs(await file.text());
-                  if (!parsed.length) {
-                    setError('No valid rows found in CSV.');
-                    return;
-                  }
-                  // Preserve checked status for any matching song id on re-upload.
-                  setCsvSongs((prev) => {
-                    const doneMap = new Map(prev.map((s) => [s.id, Boolean(s.done)]));
-                    return parsed.map((s) => ({ ...s, done: doneMap.get(s.id) ?? false }));
-                  });
-                  setCsvIdx(0);
-                  setError('');
-                }}
-              />
-              <button type="button" onClick={() => csvInput.current?.click()}>
-                <Upload size={14} />
-                {csvSongs.length ? 'Replace CSV' : 'Load Song CSV'}
-              </button>
-              <button
-                type="button"
-                onClick={() => void copyText('prompt', EXCEL_HANDOVER_PROMPT)}
-              >
-                <Copy size={14} />
-                {copied === 'prompt' ? 'Prompt copied!' : 'Copy Excel Prompt'}
-              </button>
+          <div className={styles.promoCard}>
+            <div className={styles.csvHead}>
+              <strong>Creator DM (5k–100k lyric-edit pages)</strong>
+              <span>Attach a 10s custom clip of a song they posted</span>
             </div>
-
-            {csvSongs.length > 0 && (
-              <>
-                <div className={styles.csvToolbar}>
-                  <span>
-                    {csvSongs.filter((s) => s.done).length} / {csvSongs.length} done
-                  </span>
-                  <div className={styles.csvFilters}>
-                    {(['all', 'pending', 'done'] as const).map((f) => (
-                      <button
-                        key={f}
-                        type="button"
-                        className={csvFilter === f ? styles.presetActive : ''}
-                        onClick={() => setCsvFilter(f)}
-                      >
-                        {f === 'all' ? 'All' : f === 'pending' ? 'Left' : 'Done'}
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCsvSongs([]);
-                        setCsvIdx(0);
-                      }}
-                    >
-                      Clear
-                    </button>
-                  </div>
-                </div>
-
-                {activeCsvSong && (
-                  <div className={styles.csvHead}>
-                    <strong>
-                      {csvIdx + 1} / {csvSongs.length}: {activeCsvSong.title}
-                    </strong>
-                    <span>
-                      {activeCsvSong.artist} · {activeCsvSong.startLabel}
-                      {activeCsvSong.themes ? ` · ${activeCsvSong.themes}` : ''}
-                    </span>
-                  </div>
-                )}
-
-                <div className={styles.csvTableWrap}>
-                  {csvSongs
-                    .map((song, idx) => ({ song, idx }))
-                    .filter(({ song }) =>
-                      csvFilter === 'all' ? true : csvFilter === 'done' ? Boolean(song.done) : !song.done
-                    )
-                    .map(({ song, idx }) => (
-                      <div
-                        key={song.id}
-                        className={`${styles.csvRow} ${idx === csvIdx ? styles.csvRowActive : ''} ${song.done ? styles.csvRowDone : ''}`}
-                        onClick={() => setCsvIdx(idx)}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={Boolean(song.done)}
-                          aria-label={`Mark ${song.title} done`}
-                          onClick={(e) => e.stopPropagation()}
-                          onChange={(e) =>
-                            setCsvSongs((prev) =>
-                              prev.map((item, i) => (i === idx ? { ...item, done: e.target.checked } : item))
-                            )
-                          }
-                        />
-                        <div className={styles.csvMeta}>
-                          <strong>{song.title}</strong>
-                          <span>
-                            {song.artist} · {song.startLabel}
-                          </span>
-                        </div>
-                        <div className={styles.csvActions} onClick={(e) => e.stopPropagation()}>
-                          <button
-                            type="button"
-                            onClick={() => void copyText(`q-${song.id}`, `${song.title} ${song.artist}`)}
-                          >
-                            {copied === `q-${song.id}` ? '✓' : 'Song'}
-                          </button>
-                          {song.fullPost && (
-                            <button
-                              type="button"
-                              onClick={() => void copyText(`c-${song.id}`, song.fullPost)}
-                            >
-                              {copied === `c-${song.id}` ? '✓' : 'Cap'}
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                </div>
-
-                <div className={styles.row}>
-                  <button
-                    type="button"
-                    onClick={() => setCsvIdx((i) => Math.max(0, i - 1))}
-                    disabled={csvIdx === 0}
-                  >
-                    <ChevronLeft size={15} />
-                    Prev
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCsvIdx((i) => Math.min(csvSongs.length - 1, i + 1))}
-                    disabled={csvIdx >= csvSongs.length - 1}
-                  >
-                    Next
-                    <ChevronRight size={15} />
-                  </button>
-                </div>
-              </>
-            )}
+            <button type="button" onClick={() => void copyText('dm', CREATOR_DM_TEMPLATE)}>
+              <Copy size={13} />
+              {copied === 'dm' ? 'Copied!' : 'Copy DM Template'}
+            </button>
           </div>
-        </>
+
+          <div className={styles.promoCard}>
+            <div className={styles.csvHead}>
+              <strong>IG Story Polls (target &gt;2–3% shares+saves/view)</strong>
+              <span>1-click copy ideas</span>
+            </div>
+            <div className={styles.pollList}>
+              {STORY_POLL_IDEAS.map((idea, idx) => (
+                <button key={idea} type="button" onClick={() => void copyText(`poll-${idx}`, idea)}>
+                  {copied === `poll-${idx}` ? 'Copied! ' : ''}
+                  {idea}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
       )}
+
       {error && <p role="alert">{error}</p>}
     </>
   );
