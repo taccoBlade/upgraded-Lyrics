@@ -94,6 +94,7 @@ function clamp01(v: number): number {
 const defaultTrack = usePlayerStore.getState().currentTrack;
 const defaultMode = usePlayerStore.getState().visualizerMode;
 const defaultDirector = getThemeFlowDirector(defaultMode);
+const INITIAL_EMPTY_LYRICS: LyricLine[] = [];
 
 const INITIAL_FLOW_VISUAL_STATE: FlowVisualState = {
   phase: 'idle',
@@ -179,7 +180,7 @@ export function ThemeTransitionOrchestrator({ children }: ThemeTransitionOrchest
     index: 0,
     id: getThemeFlowDirector(visualizerMode).variants[0].id,
   });
-  const [incomingLyrics, setIncomingLyrics] = useState<LyricLine[]>([]);
+  const [prefetched, setPrefetched] = useState<{ id: string; lines: LyricLine[] } | null>(null);
   const [outgoingLastLyric, setOutgoingLastLyric] = useState<string>('');
   const [incomingArtReady, setIncomingArtReady] = useState<boolean>(false);
   const lastSpokenRef = useRef<{ trackId: string; text: string }>({ trackId: '', text: '' });
@@ -194,7 +195,6 @@ export function ThemeTransitionOrchestrator({ children }: ThemeTransitionOrchest
   const isInitializedRef = useRef(false);
   const lastVariantByThemeRef = useRef<Record<string, number>>({});
   const preloadedArtRef = useRef<string>('');
-  const preloadedLyricsIdRef = useRef<string>('');
   const activeSkipRef = useRef<{
     kind: FlowTransitionKind;
     active: boolean;
@@ -250,6 +250,7 @@ export function ThemeTransitionOrchestrator({ children }: ThemeTransitionOrchest
   const upcomingTrackId = telemetryPlan?.incomingTrackId || '';
   const upcomingTitle = telemetryPlan?.incomingTitle || '';
   const upcomingArtist = telemetryPlan?.incomingArtist || '';
+  const incomingLyrics = prefetched?.id === upcomingTrackId ? prefetched.lines : INITIAL_EMPTY_LYRICS;
 
   useEffect(() => {
     if (!upcomingArtUrl || typeof Image === 'undefined') {
@@ -279,11 +280,10 @@ export function ThemeTransitionOrchestrator({ children }: ThemeTransitionOrchest
   }, [upcomingArtUrl]);
 
   useEffect(() => {
-    if (!upcomingTrackId || !upcomingTitle || preloadedLyricsIdRef.current === upcomingTrackId) {
+    if (!upcomingTrackId || !upcomingTitle) {
       return;
     }
     let cancelled = false;
-    preloadedLyricsIdRef.current = upcomingTrackId;
     const queue = usePlayerStore.getState().queue;
     const queuedTrack = queue.find((q) => q.id === upcomingTrackId);
     const durSec = queuedTrack?.durationMs ? queuedTrack.durationMs / 1000 : undefined;
@@ -291,10 +291,10 @@ export function ThemeTransitionOrchestrator({ children }: ThemeTransitionOrchest
     fetchLyrics(upcomingTitle, upcomingArtist, durSec)
       .then((res) => {
         if (cancelled) return;
-        setIncomingLyrics(res?.synced ?? []);
+        setPrefetched({ id: upcomingTrackId, lines: res?.synced ?? [] });
       })
       .catch(() => {
-        if (!cancelled) setIncomingLyrics([]);
+        if (!cancelled) setPrefetched(null);
       });
 
     return () => {
@@ -346,7 +346,7 @@ export function ThemeTransitionOrchestrator({ children }: ThemeTransitionOrchest
     ) {
       setFlowPhase('idle');
       setPhase('idle');
-      setIncomingLyrics([]);
+      setPrefetched(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flowLiveTelemetry.status, flowLiveTelemetry.plan, displayedMode]);
@@ -417,7 +417,7 @@ export function ThemeTransitionOrchestrator({ children }: ThemeTransitionOrchest
         setFlowPhase('arriving');
         setPhase('enter');
         setTransitionCounter((c) => c + 1);
-        setIncomingLyrics([]);
+        setPrefetched(null);
         return;
       }
 

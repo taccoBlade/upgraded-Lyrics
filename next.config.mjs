@@ -4,7 +4,7 @@ import path from 'node:path';
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
-  outputFileTracingIncludes: { '/api/owner/creative': ['./src/owner/cinema.mjs', './src/owner/reading-room.mjs'] },
+  outputFileTracingIncludes: { '/api/owner/creative': ['./src/owner/cinema.mjs', './src/owner/generated/*.mjs'] },
   env: { NEXT_PUBLIC_GATEKEEP_BUILD: process.env.VERCEL_GIT_COMMIT_SHA || 'local' },
   async headers() {
     const security = [
@@ -98,4 +98,10 @@ const nextConfig = {
   },
 };
 
-export default nextConfig;
+export default async function configure(phase) {
+  if (phase === 'phase-development-server' || phase === 'phase-production-build') {
+    const { buildOwnerThemes } = await import('./scripts/build-owner-themes.mjs');
+    await buildOwnerThemes();
+  }
+  return nextConfig;
+}

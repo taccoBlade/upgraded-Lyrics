@@ -1,5 +1,6 @@
 # Next.js
 .next/
+/src/owner/generated/
 out/
 
 # Dependencies

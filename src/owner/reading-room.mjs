@@ -1,4 +1,5 @@
 // Delivered only after the server verifies the primary owner. The scene reads the lyric clock.
+import incursionThumbnail from './incursion/thumbnail.webp';
 const paper = 'marginalia';
 const stack = 'afterimage';
 const prose = [
@@ -252,6 +253,7 @@ function thumb(id) {
 export const themes = [
   { id: paper, name: 'Marginalia', thumbnail: thumb(paper) },
   { id: stack, name: 'Afterimage', thumbnail: thumb(stack) },
+  { id: 'incursion', name: 'INCURSION', thumbnail: incursionThumbnail, live: true },
 ];
 
 export function mount(canvas, theme, input) {

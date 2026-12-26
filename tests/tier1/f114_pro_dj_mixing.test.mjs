@@ -956,7 +956,12 @@ suite('Tier 1 (F114): Pro-DJ mixing engine, AudioWorklet FX & multi-stage choreo
     const ytPlayerSrc = fs.readFileSync(path.resolve('src/components/player/YouTubeMusicPlayer.tsx'), 'utf8');
     expect(audioControllerSrc).toContain('!playerState.djMixEnabled');
     expect(audioControllerSrc).toContain('playerState.djMixEnabled &&');
+    expect(audioControllerSrc).toContain('standbyEl.readyState >= 2 && !standbyEl.seeking');
+    expect(audioControllerSrc).toContain('pastCueFallback && standbyEl.readyState >= 1');
     expect(ytPlayerSrc).toContain('!store.djMixEnabled');
     expect(ytPlayerSrc).toContain('store.djMixEnabled &&');
+    expect(ytPlayerSrc).toContain('inAudio.readyState >= 2 && !inAudio.seeking');
+    expect(ytPlayerSrc).toContain('pastCueFallback && inAudio.readyState >= 1');
+    expect(ytPlayerSrc).toContain('startPosition: opts.startSec > 0.2 ? opts.startSec : -1');
   });
 });

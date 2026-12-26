@@ -731,6 +731,34 @@ suite('Tier 2 (B61): Sound Lab Boundaries & Adversarial Guards', () => {
       store.setIsPlaying(true);
       await flushMicrotasks();
       expect(core.getActiveElement().paused).toBe(false);
+
+      // Verify mid-track marker execution even when standby readyState === 2 and queueRevision bumps while ARMED
+      const midActive = core.getActiveElement();
+      const midStandby = core.getDeckElement(core.getActiveDspSlot() === 'A' ? 'B' : 'A');
+      midStandby.readyState = 2;
+      store.setIsBuffering(false);
+      midActive.currentTime = 95;
+      tick();
+      await flushMicrotasks();
+      expect(usePlayerStore.getState().flowLiveTelemetry.status).toBe('ARMED');
+      const armedCueMs = usePlayerStore.getState().flowLiveTelemetry.plan.cueOutMs;
+      store.addToQueue(track('mix-d'));
+      midActive.currentTime = armedCueMs / 1000 + 0.5;
+      tick();
+      expect(usePlayerStore.getState().flowLiveTelemetry.status).toBe('EXECUTING');
+      expect(midStandby.paused).toBe(false);
+      expect(usePlayerStore.getState().flowLiveTelemetry.plan.incomingTrackId).toBe('mix-c');
+      // End this overlap before the independent repeat-mode scenario. Jumping
+      // the mock clock to 173s while mixing would complete the handoff to C.
+      store.setIsPlaying(false);
+      await flushMicrotasks();
+      expect(usePlayerStore.getState().flowLiveTelemetry.status).toBe('IDLE');
+      expect(midStandby.paused).toBe(true);
+      expect(usePlayerStore.getState().currentTrack.id).toBe('mix-b');
+      for (const el of createdAudioElements) el.readyState = 4;
+      store.setIsPlaying(true);
+      await flushMicrotasks();
+
       await startMix();
       while (usePlayerStore.getState().repeatMode !== 'track') {
         store.cycleRepeatMode();

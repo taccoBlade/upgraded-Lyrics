@@ -12,6 +12,15 @@ type CreativeState = {
 
 export const useCreative = create<CreativeState>(() => ({ owner: null, panel: null }));
 
+export function primaryUserId(state: ReturnType<typeof useIdentity.getState>) {
+  const user = state.user;
+  return state.ready && user?.email?.trim().toLowerCase() === OWNER_EMAIL ? user.id : null;
+}
+
+export function isCurrentOwner(id: string) {
+  return useCreative.getState().owner === id && primaryUserId(useIdentity.getState()) === id;
+}
+
 export async function creativeToken(id: string) {
   const { data, error } = await accountClient().auth.getSession();
   const session = data.session;
@@ -20,9 +29,9 @@ export async function creativeToken(id: string) {
   return session.access_token;
 }
 
-export async function checkCreative(id: string, method: 'GET' | 'POST', signal?: AbortSignal, asset?: 'themes') {
+export async function checkCreative(id: string, method: 'GET' | 'POST', signal?: AbortSignal, asset?: 'themes' | 'live') {
   const token = await creativeToken(id);
-  const response = await fetch(asset ? '/api/owner/creative?asset=themes' : '/api/owner/creative', {
+  const response = await fetch(asset ? '/api/owner/creative?asset=' + asset : '/api/owner/creative', {
     method, signal, cache: 'no-store', redirect: 'error', headers: { Authorization: 'Bearer ' + token },
   });
   if (!response.ok || useIdentity.getState().user?.id !== id ||
@@ -31,6 +40,20 @@ export async function checkCreative(id: string, method: 'GET' | 'POST', signal?:
     throw new Error('Owner verification failed.');
   }
   return response;
+}
+
+export async function loadOwnerModule<T>(id: string, asset: 'themes' | 'live', signal: AbortSignal): Promise<T> {
+  const response = await checkCreative(id, 'POST', signal, asset);
+  const blob = await response.blob();
+  if (signal.aborted || !isCurrentOwner(id)) throw new Error('Owner session changed.');
+  const url = URL.createObjectURL(blob);
+  try {
+    const loaded = await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ url);
+    if (signal.aborted || !isCurrentOwner(id)) throw new Error('Owner session changed.');
+    return loaded as T;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 type NativeBridge = {

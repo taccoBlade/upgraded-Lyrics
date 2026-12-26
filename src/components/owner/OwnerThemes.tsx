@@ -6,9 +6,10 @@ import { useIdentity } from '@/lib/account/session';
 import { useLiteMode } from '@/lib/lightGraphics';
 import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngine';
 import { findActiveLineIndex, usePlayerStore } from '@/stores/usePlayerStore';
-import { checkCreative, useCreative } from './creativeAccess';
+import { isCurrentOwner, loadOwnerModule, primaryUserId, useCreative } from './creativeAccess';
+import { OwnerLiveTheme } from './OwnerLiveTheme';
 
-type Theme = { id: string; name: string; thumbnail: string };
+type Theme = { id: string; name: string; thumbnail: string; live?: boolean };
 type Renderer = {
   themes: Theme[];
   mount: (canvas: HTMLCanvasElement, theme: string, input: {
@@ -26,15 +27,14 @@ const storageKey = (id: string) => 'gatekeep.private-theme.' + id;
 
 export function useOwnerCollection() {
   const owner = useCreative(s => s.owner);
-  const id = useIdentity(s => s.user?.id);
+  const id = useIdentity(primaryUserId);
   const collection = useCollection(s => s.collection);
   return owner && owner === id && collection?.owner === owner ? collection : null;
 }
 
 export function selectOwnerTheme(id: string | null) {
   const { collection } = useCollection.getState();
-  if (!collection || collection.owner !== useCreative.getState().owner ||
-      collection.owner !== useIdentity.getState().user?.id) return;
+  if (!collection || !isCurrentOwner(collection.owner)) return;
   const selection = collection.renderer.themes.find(t => t.id === id) ?? null;
   if (id && !selection) return;
   useCollection.setState({ collection: { ...collection, selection } });
@@ -47,21 +47,17 @@ export function selectOwnerTheme(id: string | null) {
 
 export function OwnerThemeLoader() {
   const verified = useCreative(s => s.owner);
-  const id = useIdentity(s => s.user?.id);
+  const id = useIdentity(primaryUserId);
   useEffect(() => {
     if (!verified || verified !== id) return;
     const controller = new AbortController();
     let retry: ReturnType<typeof setTimeout>;
     async function load() {
-      const response = await checkCreative(verified!, 'POST', controller.signal, 'themes');
-      const url = URL.createObjectURL(await response.blob());
-      try {
-        const renderer = await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ url) as Renderer;
-        if (controller.signal.aborted || verified !== useCreative.getState().owner || verified !== useIdentity.getState().user?.id) return;
-        let saved = null;
-        try { saved = localStorage.getItem(storageKey(verified!)); } catch {}
-        useCollection.setState({ collection: { owner: verified!, renderer, selection: renderer.themes.find(t => t.id === saved) ?? null } });
-      } finally { URL.revokeObjectURL(url); }
+      const renderer = await loadOwnerModule<Renderer>(verified!, 'themes', controller.signal);
+      if (controller.signal.aborted || !isCurrentOwner(verified!)) return;
+      let saved = null;
+      try { saved = localStorage.getItem(storageKey(verified!)); } catch {}
+      useCollection.setState({ collection: { owner: verified!, renderer, selection: renderer.themes.find(t => t.id === saved) ?? null } });
     }
     function attempt() {
       if (!controller.signal.aborted) void load().catch(() => {
@@ -79,6 +75,17 @@ export function OwnerThemeLoader() {
 }
 
 export function OwnerThemeStage({ collection }: { collection: Collection }) {
+  if (collection.selection?.live) {
+    return <OwnerLiveTheme owner={collection.owner} theme={collection.selection} onUnavailable={clearSelection} />;
+  }
+  return <ReadingRoomStage collection={collection} />;
+}
+
+function clearSelection() {
+  selectOwnerTheme(null);
+}
+
+function ReadingRoomStage({ collection }: { collection: Collection }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const lite = useLiteMode();
   const { renderer, selection } = collection;

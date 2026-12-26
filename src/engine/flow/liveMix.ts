@@ -210,6 +210,16 @@ export interface LiveMix {
   cueOutMs: number;
   rateIncoming: number;
   nextReviewMs?: number;
+  /** First media position at which the loaded plan actually needed its standby deck. */
+  standbyRequestedMs?: number;
+}
+
+/** Keep the outgoing marker fixed near the cut, but let newly fetched vocals
+ * move the opening needle while the standby is still muted. */
+export function reviewArmedMix(mix: LiveMix, candidate: DjTransitionSummary, timeMs: number) {
+  if (timeMs < mix.cueOutMs - 4_500) return candidate;
+  if (candidate.cueInMs === mix.cueInMs) return mix.summary;
+  return { ...candidate, cueOutMs: mix.cueOutMs, durationMs: mix.durationMs };
 }
 
 /** Never change strategy during execution. Use the real overlap when a stream starts late. */

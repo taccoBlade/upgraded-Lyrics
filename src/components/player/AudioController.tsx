@@ -17,6 +17,7 @@ import {
   TransitionStateMachine,
   clampRateWithinStretchCap,
   createLiveMixPlanner,
+  reviewArmedMix,
   evaluateLiveMixFrame,
   liveMixTelemetry,
   updateLiveMix,
@@ -1413,7 +1414,8 @@ export function AudioController() {
               ({ ...playerState.currentTrack, durationMs: trackDurMs, provider: 'demo' as const });
             if (current.id === activeCf.outgoingTrackId && nextExpected?.id === activeCf.incomingTrackId) {
               const prevCueInMs = activeCf.cueInMs;
-              const updated = mixPlanner.current(current, nextExpected, trackDurMs, playerState, !soundCore.state.analysisAvailable);
+              const candidate = mixPlanner.current(current, nextExpected, trackDurMs, playerState, !soundCore.state.analysisAvailable);
+              const updated = reviewArmedMix(activeCf, candidate, timeMs);
               if (updated !== activeCf.summary) {
                 updateLiveMix(activeCf, updated, updated.durationMs);
                 if (standbyEl && standbyEl.readyState >= 1 && updated.cueInMs !== prevCueInMs &&
@@ -1427,13 +1429,35 @@ export function AudioController() {
 
           const remainingMs = trackDurMs - timeMs;
           if (timeMs >= activeCf.cueOutMs || remainingMs <= activeCf.durationMs) {
+            // A seek past an old cue is not time spent waiting for this load.
+            activeCf.standbyRequestedMs ??= timeMs;
+            const waitedMs = timeMs - activeCf.standbyRequestedMs;
+            const pastCueFallback = waitedMs >= 1_200;
             const standbyReady = Boolean(
               standbyEl &&
-              !standbyEl.seeking &&
-              (standbyEl.readyState >= 3 || (standbyEl.readyState >= 2 && remainingMs <= activeCf.durationMs + 600))
+              !standbyEl.error &&
+              ((standbyEl.readyState >= 3 || (standbyEl.readyState >= 2 && !standbyEl.seeking)) ||
+                (pastCueFallback && standbyEl.readyState >= 1))
             );
             if (standbyReady && standbyEl) {
-              const execRes = flowFsmRef.current.beginExecution(playerState.queueRevision);
+              const nowMs = Date.now();
+              let execRes = flowFsmRef.current.beginExecution(activeCf.plan.queueRevision, nowMs);
+              if (!execRes.valid) {
+                const syncedPlan: TransitionPlan = {
+                  ...activeCf.plan,
+                  queueRevision: playerState.queueRevision,
+                  expiresAtMs: nowMs + Math.max(DEFAULT_FLOW_PRESET.planExpiryMs, 90_000),
+                };
+                activeCf.plan = syncedPlan;
+                flowFsmRef.current.resetToIdle();
+                flowFsmRef.current.beginAnalysis();
+                if (
+                  flowFsmRef.current.setPlanned(syncedPlan, playerState.queueRevision, nowMs).valid &&
+                  flowFsmRef.current.arm(playerState.queueRevision, nowMs).valid
+                ) {
+                  execRes = flowFsmRef.current.beginExecution(playerState.queueRevision, nowMs);
+                }
+              }
               if (execRes.valid) {
                 activeCf.status = 'EXECUTING';
                 activeCf.startTimeMs = timeMs;
@@ -1463,14 +1487,15 @@ export function AudioController() {
                   cancelActiveCrossfade();
                 });
               } else {
-                activeCf.status = 'FAILED';
-                flowFsmRef.current.resetToIdle();
-                playerState.setFlowLiveTelemetry({ status: 'IDLE', progress: 0, plan: null });
+                // A transient queue-revision race must not discard an otherwise valid
+                // armed handover. Keep the plan armed and retry on the next frame.
+                playerState.setFlowLiveTelemetry({ status: 'ARMED', progress: 0, plan: activeCf.summary });
               }
-            } else if (remainingMs <= 400) {
-              activeCf.status = 'FAILED';
+            } else if (remainingMs <= 400 || waitedMs >= 12_000) {
+              stopAndClearDeck(standbyEl);
               flowFsmRef.current.triggerFallback('network_error');
               flowFsmRef.current.resetToIdle();
+              crossfadeRef.current = null;
               playerState.setFlowLiveTelemetry({ status: 'IDLE', progress: 0, plan: null });
             }
           }
@@ -1850,7 +1875,10 @@ export function AudioController() {
         lookaheadAbortRef.current = null;
         getSharedFlowScheduler().invalidate(state.queueRevision, 'queue_revision_changed');
         const activeCf = crossfadeRef.current;
-        if (activeCf && activeCf.plan.queueRevision !== state.queueRevision) {
+        // Appending behind the next track leaves the selected pair intact.
+        if (activeCf && activeCf.plan.queueRevision !== state.queueRevision &&
+          (state.currentTrack.id !== activeCf.outgoingTrackId ||
+            resolveNextPreloadTrack(state.queue, state.queueIndex, state.repeatMode)?.id !== activeCf.incomingTrackId)) {
           cancelActiveCrossfade();
         }
       }
