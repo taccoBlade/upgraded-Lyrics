@@ -190,7 +190,7 @@ function renderThemeMicroScene(
       ctx.fillRect(sweepX - 18, h * 0.47, 36, 3);
       ctx.fillStyle = '#F5F5F5';
       ctx.font = '700 18px Inter, Arial, sans-serif';
-      ctx.fillText('04 AXIOM', 22, h * 0.44);
+      ctx.fillText('04 EDITORIAL', 22, h * 0.44);
       break;
     }
 

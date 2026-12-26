@@ -14,6 +14,7 @@ const THEME_PALETTES = {
   'xerox-89': { bg: '#c9b69a', ink: '#30241f', accent: '#893e38', font: '500 30px "Courier New", monospace' },
   'spotify-card-3d': { bg: '#050608', ink: '#ffffff', accent: '#f3ede3', font: '700 34px "SF Pro", system-ui, sans-serif' },
   unsent: { bg: '#06080f', ink: '#f8fafc', accent: '#60a5fa', font: '600 30px -apple-system, system-ui, sans-serif' },
+  vandal: { bg: '#0A0A0C', ink: '#EDE8DD', accent: '#FF1683', font: 'italic 900 38px Archivo, "Arial Black", sans-serif' },
 };
 
 function makeFont(size, weight = 650, family = '"SF Pro", system-ui, sans-serif') {
@@ -627,10 +628,19 @@ export function record(canvas, audio, done, fail) {
       audio.connect(sink);
       stream.addTrack(sink.stream.getAudioTracks()[0]);
     }
-    const mimeType = ['video/mp4', 'video/webm;codecs=vp8' + (audio ? ',opus' : ''), 'video/webm']
-      .find(type => MediaRecorder.isTypeSupported(type));
+    const mimeType = [
+      'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+      'video/mp4',
+      'video/webm;codecs=vp9' + (audio ? ',opus' : ''),
+      'video/webm;codecs=vp8' + (audio ? ',opus' : ''),
+      'video/webm',
+    ].find(type => MediaRecorder.isTypeSupported(type));
     if (!mimeType) throw new Error('No compatible video encoder.');
-    recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 4500000 });
+    recorder = new MediaRecorder(stream, {
+      mimeType,
+      videoBitsPerSecond: 8000000,
+      ...(audio ? { audioBitsPerSecond: 192000 } : {}),
+    });
     recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
     recorder.onerror = () => {
       if (!cancelled) fail('Video encoding failed.');

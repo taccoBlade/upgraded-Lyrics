@@ -156,7 +156,7 @@ export function SpotifyCard3d({ lyrics: supplied, className = '' }: VisualizerTh
           <div className="flex flex-col items-center md:items-start gap-3">
             <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.26em] text-white/65">
               <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: accent }} />
-              <span>EUPHONIA · {hwScene.mode === 'GAP' ? 'INSTRUMENTAL BREAK' : 'LISTENING ROOM'}</span>
+              <span>VINYL · {hwScene.mode === 'GAP' ? 'INSTRUMENTAL BREAK' : 'LISTENING ROOM'}</span>
             </div>
 
             {hwScene.previousLyric && euphonicaObs.entryThoughtOpacity > 0.01 ? (

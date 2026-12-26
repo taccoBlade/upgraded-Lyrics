@@ -75,7 +75,7 @@ export const MONO_FALLBACK_STACK = [
 export const THEME_TYPOGRAPHY_CONFIG: Partial<Record<VisualizerMode, ThemeTypographySpec>> & { constellation: ThemeTypographySpec } = {
   constellation: {
     id: 'constellation',
-    name: 'ASTRAEUS',
+    name: 'STELLAR',
     lyricsFont: 'Space Grotesk',
     metadataFont: 'DM Mono',
     fontWeight: 700,
@@ -88,7 +88,7 @@ export const THEME_TYPOGRAPHY_CONFIG: Partial<Record<VisualizerMode, ThemeTypogr
   },
   'spotify-card-3d': {
     id: 'spotify-card-3d',
-    name: 'EUPHONIA',
+    name: 'VINYL',
     lyricsFont: 'Plus Jakarta Sans',
     metadataFont: 'Space Mono',
     fontWeight: 800,
@@ -101,7 +101,7 @@ export const THEME_TYPOGRAPHY_CONFIG: Partial<Record<VisualizerMode, ThemeTypogr
   },
   'swiss-editorial': {
     id: 'swiss-editorial',
-    name: 'AXIOMA',
+    name: 'EDITORIAL',
     lyricsFont: 'Archivo',
     metadataFont: 'IBM Plex Mono',
     fontWeight: 900,
@@ -114,7 +114,7 @@ export const THEME_TYPOGRAPHY_CONFIG: Partial<Record<VisualizerMode, ThemeTypogr
   },
   'js-terminal': {
     id: 'js-terminal',
-    name: 'DAEMON',
+    name: 'JS TERMINAL',
     lyricsFont: 'IBM Plex Mono',
     metadataFont: 'Fira Code',
     fontWeight: 700,
@@ -127,7 +127,7 @@ export const THEME_TYPOGRAPHY_CONFIG: Partial<Record<VisualizerMode, ThemeTypogr
   },
   'thermal-flir': {
     id: 'thermal-flir',
-    name: 'PYRAXIS',
+    name: 'THERMAL',
     lyricsFont: 'Rajdhani',
     metadataFont: 'Roboto Mono',
     fontWeight: 700,
@@ -140,7 +140,7 @@ export const THEME_TYPOGRAPHY_CONFIG: Partial<Record<VisualizerMode, ThemeTypogr
   },
   void: {
     id: 'void',
-    name: 'EREBOS',
+    name: 'VOID',
     lyricsFont: 'Grenze',
     metadataFont: 'Geist Mono',
     fontWeight: 300,
@@ -153,7 +153,7 @@ export const THEME_TYPOGRAPHY_CONFIG: Partial<Record<VisualizerMode, ThemeTypogr
   },
   'xerox-89': {
     id: 'xerox-89',
-    name: 'MNEMOSYNE',
+    name: 'TYPEWRITER',
     lyricsFont: 'Miskan',
     metadataFont: 'Courier Prime',
     fontWeight: 400,
@@ -166,7 +166,7 @@ export const THEME_TYPOGRAPHY_CONFIG: Partial<Record<VisualizerMode, ThemeTypogr
   },
   overworld: {
     id: 'overworld',
-    name: 'ONEIRIS',
+    name: 'CRAFT WORLD',
     lyricsFont: 'Minecraft',
     metadataFont: 'Minecraftia',
     fontWeight: 700,
@@ -205,7 +205,7 @@ export const THEME_TYPOGRAPHY_CONFIG: Partial<Record<VisualizerMode, ThemeTypogr
   },
   unsent: {
     id: 'unsent',
-    name: 'UNSENT.',
+    name: 'LEFT ON READ',
     lyricsFont: 'SF Pro',
     metadataFont: 'DM Mono',
     fontWeight: 500,
@@ -218,7 +218,7 @@ export const THEME_TYPOGRAPHY_CONFIG: Partial<Record<VisualizerMode, ThemeTypogr
   },
   vandal: {
     id: 'vandal',
-    name: 'VANDAL',
+    name: 'PUNK',
     lyricsFont: 'Archivo',
     metadataFont: 'Space Mono',
     fontWeight: 900,

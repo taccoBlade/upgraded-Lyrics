@@ -253,6 +253,8 @@ suite('Tier 1 (F109): Android Home Screen Widgets, Cinema Active-Theme Capture &
     expect(ocSrc).toContain('OWNER_EMAIL');
     expect(ocSrc).toContain("if (panel !== 'cinema' || !id || owner !== id) return null;");
     expect(ocSrc).toContain("postNative(!isSignedIn && accountsEnabled ? 'logout' : 'lock')");
+    expect(ocSrc).toContain('getDisplayMedia');
+    expect(ocSrc).toContain('audioBitsPerSecond: 192_000');
     expect(ocSrc).not.toContain('Live Sub-Bass FFT');
     expect(ocSrc).not.toContain('Double-tap gesture');
     expect(ocSrc).not.toContain('Living Lock Screen');

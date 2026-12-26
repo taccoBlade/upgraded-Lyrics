@@ -38,7 +38,7 @@ export const VISUALIZER_THEMES: ThemeMeta[] = [
   {
     id: 'js-terminal',
     previewImage: '/themes/previews/js-terminal.webp',
-    name: 'GHOST',
+    name: 'JS TERMINAL',
     category: 'Experimental',
     tagline: 'V8 execution trace & live developer console',
     exhibitionNote: 'A signal that refuses to die.',
@@ -48,7 +48,7 @@ export const VISUALIZER_THEMES: ThemeMeta[] = [
   {
     id: 'thermal-flir',
     previewImage: '/themes/previews/thermal-flir.webp',
-    name: 'PYRAXIS',
+    name: 'THERMAL',
     category: 'Atmospheric',
     tagline: 'Ironbow Luma WebGL shader & dissipation shockwaves',
     exhibitionNote: 'Sound under extreme heat.',
@@ -58,7 +58,7 @@ export const VISUALIZER_THEMES: ThemeMeta[] = [
   {
     id: 'swiss-editorial',
     previewImage: '/themes/previews/swiss-editorial.webp',
-    name: 'AXIOM',
+    name: 'EDITORIAL',
     category: 'Editorial',
     tagline: 'Asymmetric Modernist grid & vermillion accent',
     exhibitionNote: 'Precision in every word.',
@@ -78,7 +78,7 @@ export const VISUALIZER_THEMES: ThemeMeta[] = [
   {
     id: 'spotify-card-3d',
     previewImage: '/themes/previews/spotify-card-3d.webp',
-    name: 'EUPHONIA',
+    name: 'VINYL',
     category: 'Experimental',
     tagline: 'Foil record sleeve under album spotlight',
     exhibitionNote: 'The space between feelings.',
@@ -88,7 +88,7 @@ export const VISUALIZER_THEMES: ThemeMeta[] = [
   {
     id: 'xerox-89',
     previewImage: '/themes/previews/xerox-89.webp',
-    name: 'ECHO',
+    name: 'TYPEWRITER',
     category: 'Retro',
     tagline: 'Typewriter ink & weathered paper archive',
     exhibitionNote: 'Sound, preserved in memory.',
@@ -98,7 +98,7 @@ export const VISUALIZER_THEMES: ThemeMeta[] = [
   {
     id: 'overworld',
     previewImage: '/themes/previews/overworld.webp',
-    name: 'DREAM',
+    name: 'CRAFT WORLD',
     category: 'Atmospheric',
     tagline: 'Pixel lyrics overlooking the city',
     exhibitionNote: 'Somewhere between sleep and sound.',
@@ -128,7 +128,7 @@ export const VISUALIZER_THEMES: ThemeMeta[] = [
   {
     id: 'unsent',
     previewImage: '/themes/previews/unsent.svg',
-    name: 'UNSENT.',
+    name: 'LEFT ON READ',
     category: 'Minimal',
     tagline: 'Late-night synced messages unfolding through lyrics & silence',
     exhibitionNote: 'Some words were never sent.',
@@ -138,7 +138,7 @@ export const VISUALIZER_THEMES: ThemeMeta[] = [
   {
     id: 'vandal',
     previewImage: '/themes/previews/vandal.svg',
-    name: 'VANDAL',
+    name: 'PUNK',
     category: 'Experimental',
     tagline: 'Hot-pink graffiti, ransom cutouts & pop-punk zine chaos',
     exhibitionNote: 'Loud ink on a ripped wall.',

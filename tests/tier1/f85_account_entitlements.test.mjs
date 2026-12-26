@@ -62,7 +62,7 @@ suite('Tier 1 (F85): Account Feature Entitlements, AXIOM/EUPHONIA Hidden Worlds 
   test('AXIOM and EUPHONIA render 60 FPS CSS-var driven Hidden Worlds scenes', () => {
     expect(swissSrc).toContain('PLATE § 0');
     expect(swissSrc).toContain('--hw-osc');
-    expect(euphonicaSrc).toContain('EUPHONIA ·');
+    expect(euphonicaSrc).toContain('VINYL ·');
     expect(euphonicaSrc).toContain('--hw-sheen-pct');
   });
 

@@ -134,6 +134,14 @@ suite('Tier 1 (F97): UI Refinement, Zero-Control DJ Engine, Adaptive HUD & Owner
     expect((await verify(secondary, {}, false)).authorized).toBe(true);
   });
 
+  test('Retired owner paper themes stay removed while INCURSION remains intact', async () => {
+    const ownerThemesSrc = fs.readFileSync(path.join(root, 'src/owner/reading-room.mjs'), 'utf8');
+    expect(ownerThemesSrc.toLowerCase()).not.toContain("'marginalia'");
+    expect(ownerThemesSrc.toLowerCase()).not.toContain("'afterimage'");
+    expect(ownerThemesSrc).toContain("id: 'incursion'");
+    expect(ownerThemesSrc).toContain('export function mount()');
+  });
+
   test('Both players use the same automatic DJ planner for owners and guests regardless of old Studio settings', () => {
     for (const player of [audioCtrlSrc, ytPlayerSrc]) {
       expect(player).toContain('createLiveMixPlanner(');

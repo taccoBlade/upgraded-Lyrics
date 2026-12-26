@@ -65,7 +65,7 @@ export const THEME_FLOW_DIRECTORS: Readonly<Record<string, ThemeFlowDirectorSpec
   },
   unsent: {
     themeId: 'unsent',
-    displayName: 'UNSENT.',
+    displayName: 'LEFT ON READ',
     visualDna: '2 AM intimate late-night thread in cobalt blue and slate ink over analog grain.',
     accentColor: '#2B7FFF',
     artworkStyle: 'conversational-portrait',
@@ -84,7 +84,7 @@ export const THEME_FLOW_DIRECTORS: Readonly<Record<string, ThemeFlowDirectorSpec
   },
   'js-terminal': {
     themeId: 'js-terminal',
-    displayName: 'GHOST',
+    displayName: 'JS TERMINAL',
     visualDna: 'V8 phosphor console trace (#00FF66) on deep charcoal CRT scanlines.',
     accentColor: '#00FF66',
     artworkStyle: 'crt-scan-slice',
@@ -102,7 +102,7 @@ export const THEME_FLOW_DIRECTORS: Readonly<Record<string, ThemeFlowDirectorSpec
   },
   'thermal-flir': {
     themeId: 'thermal-flir',
-    displayName: 'PYRAXIS',
+    displayName: 'THERMAL',
     visualDna: 'Ironbow infrared WebGL heat map cooling through violet into explosive amber-white heat.',
     accentColor: '#FF7800',
     artworkStyle: 'thermal-cool-bloom',
@@ -120,7 +120,7 @@ export const THEME_FLOW_DIRECTORS: Readonly<Record<string, ThemeFlowDirectorSpec
   },
   'swiss-editorial': {
     themeId: 'swiss-editorial',
-    displayName: 'AXIOM',
+    displayName: 'EDITORIAL',
     visualDna: 'Asymmetric 12-column International Typographic grid with #FF3B30 vermillion Swiss rules.',
     accentColor: '#FF3B30',
     artworkStyle: 'editorial-shutter',
@@ -138,7 +138,7 @@ export const THEME_FLOW_DIRECTORS: Readonly<Record<string, ThemeFlowDirectorSpec
   },
   'spotify-card-3d': {
     themeId: 'spotify-card-3d',
-    displayName: 'EUPHONIA',
+    displayName: 'VINYL',
     visualDna: 'Warm listening room, turntable sleeve sheen under album-toned amber spotlight.',
     accentColor: '#1DB954',
     artworkStyle: 'vinyl-sleeve-pivot',
@@ -156,7 +156,7 @@ export const THEME_FLOW_DIRECTORS: Readonly<Record<string, ThemeFlowDirectorSpec
   },
   'xerox-89': {
     themeId: 'xerox-89',
-    displayName: 'ECHO',
+    displayName: 'TYPEWRITER',
     visualDna: 'Archival typewriter paper texture, tungsten lamp exposure pass, monochrome halftone proof sheets.',
     accentColor: '#F4F4F4',
     artworkStyle: 'photocopier-halftone',
@@ -174,7 +174,7 @@ export const THEME_FLOW_DIRECTORS: Readonly<Record<string, ThemeFlowDirectorSpec
   },
   overworld: {
     themeId: 'overworld',
-    displayName: 'DREAM',
+    displayName: 'CRAFT WORLD',
     visualDna: 'Pixel night cabin sky, gentle falling snow particles, glowing voxel block lyrics.',
     accentColor: '#55FF55',
     artworkStyle: 'horizon-veil',
@@ -210,7 +210,7 @@ export const THEME_FLOW_DIRECTORS: Readonly<Record<string, ThemeFlowDirectorSpec
   },
   vandal: {
     themeId: 'vandal',
-    displayName: 'VANDAL',
+    displayName: 'PUNK',
     visualDna: 'Hot-pink graffiti, acid-lime checkerboard tape, xerox halftone grit & ransom-note paper cutouts.',
     accentColor: '#FF1E8A',
     artworkStyle: 'ripped-poster-collage',

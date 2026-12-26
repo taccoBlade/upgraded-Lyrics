@@ -53,17 +53,17 @@ suite('HIDDEN WORLDS: Theme Registry & Naming Parity', () => {
     expect(THEME_MODES.length).toBe(13);
     expect(names).toEqual([
       'STELLAR',
-      'GHOST',
-      'PYRAXIS',
-      'AXIOM',
+      'JS TERMINAL',
+      'THERMAL',
+      'EDITORIAL',
       'VOID',
-      'EUPHONIA',
-      'ECHO',
-      'DREAM',
+      'VINYL',
+      'TYPEWRITER',
+      'CRAFT WORLD',
       'FLORA',
       'DEPTH',
-      'UNSENT.',
-      'VANDAL',
+      'LEFT ON READ',
+      'PUNK',
       'ATLAS',
     ]);
   });

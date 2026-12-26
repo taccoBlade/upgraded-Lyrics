@@ -83,7 +83,7 @@ suite('Tier 1: VANDAL Monochrome Xerox & Hot-Pink Zine Theme', () => {
 
   test('Theme assets, registry metadata and FLOW director are wired cleanly', () => {
     const meta = getThemeMeta('vandal');
-    expect(meta?.name).toBe('VANDAL');
+    expect(meta?.name).toBe('PUNK');
     expect(meta?.accentColor).toBe('#FF1E8A');
     expect(fs.existsSync(path.join(process.cwd(), 'public/themes/vandal/vandal-wall.jpg'))).toBe(true);
     expect(fs.existsSync(path.join(process.cwd(), 'public/themes/previews/vandal.svg'))).toBe(true);

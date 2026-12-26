@@ -46,11 +46,11 @@ test('ThemeRegistry: total theme count is 13 and getThemeMeta correctly looks up
   expect(atlas.accentColor).toBe('#FF3B2F');
   const vandal = getThemeMeta('vandal');
   expect(vandal).not.toBe(undefined);
-  expect(vandal.name).toBe('VANDAL');
+  expect(vandal.name).toBe('PUNK');
   expect(vandal.accentColor).toBe('#FF1E8A');
   const unsent = getThemeMeta('unsent');
   expect(unsent).not.toBe(undefined);
-  expect(unsent.name).toBe('UNSENT.');
+  expect(unsent.name).toBe('LEFT ON READ');
   expect(unsent.accentColor).toBe('#2B7FFF');
   const depth = getThemeMeta('depth-flow');
   expect(depth).not.toBe(undefined);
@@ -63,12 +63,12 @@ test('ThemeRegistry: total theme count is 13 and getThemeMeta correctly looks up
 
   const overworld = getThemeMeta('overworld');
   expect(overworld).not.toBe(undefined);
-  expect(overworld.name).toBe('DREAM');
+  expect(overworld.name).toBe('CRAFT WORLD');
   expect(overworld.accentColor).toBe('#55FF55');
 
   const swiss = getThemeMeta('swiss-editorial');
   expect(swiss).not.toBe(undefined);
-  expect(swiss.name).toBe('AXIOM');
+  expect(swiss.name).toBe('EDITORIAL');
   expect(swiss.accentColor).toBe('#FF3B30');
 
   const decommissioned = [

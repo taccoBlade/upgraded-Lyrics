@@ -595,7 +595,7 @@ export function VandalTheme({
 
       {/* Left Vertical Zine Spine */}
       <div className={styles.verticalSpine}>
-        <span>VANDAL PRESS · ISSUE 01 · </span>
+        <span>PUNK PRESS · ISSUE 01 · </span>
         <span ref={regReadoutRef} className="text-[#FF1683]">REG ±6PX</span>
         <span> · {userMarks > 0 ? `TAGS ×${userMarks}` : 'DRAG TO SPRAY'}</span>
       </div>

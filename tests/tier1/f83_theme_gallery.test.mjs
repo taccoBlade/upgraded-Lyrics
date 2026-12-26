@@ -38,17 +38,17 @@ suite('Tier 1 (F83): Cinematic Theme Gallery & Audition Architecture', () => {
   test('All 13 themes maintain exact order and artistic exhibition descriptions', () => {
     const expected = [
       ['constellation', 'STELLAR', 'Written in the stars.'],
-      ['js-terminal', 'GHOST', 'A signal that refuses to die.'],
-      ['thermal-flir', 'PYRAXIS', 'Sound under extreme heat.'],
-      ['swiss-editorial', 'AXIOM', 'Precision in every word.'],
+      ['js-terminal', 'JS TERMINAL', 'A signal that refuses to die.'],
+      ['thermal-flir', 'THERMAL', 'Sound under extreme heat.'],
+      ['swiss-editorial', 'EDITORIAL', 'Precision in every word.'],
       ['void', 'VOID', 'Nothing but the words.'],
-      ['spotify-card-3d', 'EUPHONIA', 'The space between feelings.'],
-      ['xerox-89', 'ECHO', 'Sound, preserved in memory.'],
-      ['overworld', 'DREAM', 'Somewhere between sleep and sound.'],
+      ['spotify-card-3d', 'VINYL', 'The space between feelings.'],
+      ['xerox-89', 'TYPEWRITER', 'Sound, preserved in memory.'],
+      ['overworld', 'CRAFT WORLD', 'Somewhere between sleep and sound.'],
       ['type-garden', 'FLORA', 'Where words come to life.'],
       ['depth-flow', 'DEPTH', 'Focus out of the haze.'],
-      ['unsent', 'UNSENT.', 'Some words were never sent.'],
-      ['vandal', 'VANDAL', 'Loud ink on a ripped wall.'],
+      ['unsent', 'LEFT ON READ', 'Some words were never sent.'],
+      ['vandal', 'PUNK', 'Loud ink on a ripped wall.'],
       ['atlas', 'ATLAS', 'Every record inhabits its own press.'],
     ];
 
