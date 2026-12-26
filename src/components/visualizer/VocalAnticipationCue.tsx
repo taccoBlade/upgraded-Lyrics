@@ -20,6 +20,7 @@ const THEME_ACCENTS: Record<VisualizerMode, string> = {
   'depth-flow': '#E2E8F0',
   unsent: '#2B7FFF',
   vandal: '#FF1E8A',
+  atlas: '#FF3B2F',
 };
 
 const BAR_COUNT = 16;

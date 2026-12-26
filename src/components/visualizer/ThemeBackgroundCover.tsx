@@ -22,6 +22,7 @@ export function ThemeBackgroundCover() {
     'depth-flow',
     'unsent',
     'vandal',
+    'atlas',
   ].includes(displayedMode);
 
   const albumArt = displayedTrack?.albumArt;
@@ -36,7 +37,8 @@ export function ThemeBackgroundCover() {
       displayedMode === 'type-garden' ||
       displayedMode === 'depth-flow' ||
       displayedMode === 'unsent' ||
-      displayedMode === 'vandal'
+      displayedMode === 'vandal' ||
+      displayedMode === 'atlas'
     ) {
       return 0; // Handled exclusively by bespoke environment canvas / shaders
     }

@@ -145,6 +145,16 @@ export const VISUALIZER_THEMES: ThemeMeta[] = [
     accentColor: '#FF1E8A',
     bgPreviewClass: 'bg-[#0E0D12] border border-pink-500/50',
   },
+  {
+    id: 'atlas',
+    previewImage: '/themes/previews/atlas.svg',
+    name: 'ATLAS',
+    category: 'Experimental',
+    tagline: 'Six morphing editorial worlds — RISO, NOIR, BLUE, ACID, DUSK & KINO',
+    exhibitionNote: 'Every record inhabits its own press.',
+    accentColor: '#FF3B2F',
+    bgPreviewClass: 'bg-[#162347] border border-red-400/50',
+  },
 ];
 
 export const TESTING_VISUALIZER_THEMES: ThemeMeta[] = [];

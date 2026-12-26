@@ -434,6 +434,40 @@ function renderThemeMicroScene(
       break;
     }
 
+    case 'atlas': {
+      const worlds = [
+        { bg: '#F2EAD8', acc: '#FF3B2F', ink: '#162347' },
+        { bg: '#08080A', acc: '#FF8A1F', ink: '#E6E0D3' },
+        { bg: '#072447', acc: '#44E5FF', ink: '#EAF4FF' },
+        { bg: '#060706', acc: '#B8FF00', ink: '#F3F5EF' },
+        { bg: '#1A1016', acc: '#FF9E5E', ink: '#F6E3CE' },
+        { bg: '#0B0A09', acc: '#E62429', ink: '#F0EAD8' },
+      ];
+      const sw = w / worlds.length;
+      const activeIdx = Math.floor(t * 0.9) % worlds.length;
+      worlds.forEach((wl, i) => {
+        ctx.fillStyle = wl.bg;
+        ctx.fillRect(i * sw, 0, sw + 1, h);
+        ctx.fillStyle = wl.acc;
+        ctx.globalAlpha = i === activeIdx ? 0.95 : 0.42;
+        ctx.beginPath();
+        ctx.arc(i * sw + sw * 0.5, h * 0.28, i === activeIdx ? 10 : 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      });
+      ctx.fillStyle = 'rgba(10,10,12,0.88)';
+      ctx.strokeStyle = worlds[activeIdx].acc;
+      ctx.lineWidth = 2;
+      ctx.fillRect(w * 0.16, h * 0.44, w * 0.68, h * 0.34);
+      ctx.strokeRect(w * 0.16, h * 0.44, w * 0.68, h * 0.34);
+      ctx.fillStyle = '#F2EAD8';
+      ctx.font = 'italic 900 22px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('ATLAS', w * 0.5, h * 0.61);
+      break;
+    }
+
     default: {
       ctx.fillStyle = accentColor;
       ctx.fillRect(0, 0, 2, h);

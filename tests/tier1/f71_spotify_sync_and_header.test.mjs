@@ -38,8 +38,12 @@ test('parseSpotifyUrl: successfully handles raw spotify: URI format', () => {
   expect(res.id).toBe('7qiZfU4dY1lWllzX7mPBI3');
 });
 
-test('ThemeRegistry: total theme count is 12 and getThemeMeta correctly looks up metadata', () => {
-  expect(VISUALIZER_THEMES).toHaveLength(12);
+test('ThemeRegistry: total theme count is 13 and getThemeMeta correctly looks up metadata', () => {
+  expect(VISUALIZER_THEMES).toHaveLength(13);
+  const atlas = getThemeMeta('atlas');
+  expect(atlas).not.toBe(undefined);
+  expect(atlas.name).toBe('ATLAS');
+  expect(atlas.accentColor).toBe('#FF3B2F');
   const vandal = getThemeMeta('vandal');
   expect(vandal).not.toBe(undefined);
   expect(vandal.name).toBe('VANDAL');

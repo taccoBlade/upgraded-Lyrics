@@ -283,6 +283,7 @@ export function AmbientShader() {
         'depth-flow',
         'unsent',
         'vandal',
+        'atlas',
       ].includes(activeMode);
 
       if (isBespoke) {

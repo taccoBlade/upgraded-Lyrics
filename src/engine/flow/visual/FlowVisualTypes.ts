@@ -27,7 +27,8 @@ export type ArtworkTransitionStyle =
   | 'photocopier-halftone'
   | 'horizon-veil'
   | 'depth-refocus'
-  | 'ripped-poster-collage';
+  | 'ripped-poster-collage'
+  | 'world-press-plate';
 
 export type LyricTransitionStyle =
   | 'starlight-scatter'
@@ -41,7 +42,8 @@ export type LyricTransitionStyle =
   | 'ink-fade'
   | 'pixel-drift'
   | 'z-depth-dissolve'
-  | 'ransom-slam';
+  | 'ransom-slam'
+  | 'world-press-shift';
 
 export type EnvironmentTransitionStyle =
   | 'starfield-convergence'
@@ -55,7 +57,8 @@ export type EnvironmentTransitionStyle =
   | 'tungsten-sweep'
   | 'dusk-mist'
   | 'optical-haze'
-  | 'spray-vandal-tear';
+  | 'spray-vandal-tear'
+  | 'atlas-shutter-wipe';
 
 export interface ThemeFlowVariant {
   readonly id: string;
