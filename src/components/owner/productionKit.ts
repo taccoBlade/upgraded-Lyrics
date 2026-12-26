@@ -33,7 +33,7 @@ id, region, title, artist, start_sec, duration_sec (10-15s), theme (ONE exact th
 
 Validate before finishing: exactly 30 rows (15 global, 15 india), unique ids, ONE valid theme name per row (no pipe-delimited multi-theme cues), exactly 5 hashtags per row, real LRCLIB timestamps, and confirm the .xlsx opens cleanly.
 
-Recording handover: Open Gatekeep (owner login) -> Profile/Settings -> Gatekeep Cinema -> Queue -> Load Song CSV -> pick a song row -> Record selected -> pick IG Reel (9:16) / YouTube (16:9) / Reddit (30s) -> Record Live Tab (HD + Audio) with "This Tab" + "Also share tab audio" checked. Cinema auto-loads the song, locks its single theme, starts 3s before start_sec, shows the 5s frosted-glass ig_hook at recording start, records for duration_sec, auto-downloads, and pauses playback automatically. Check it off in Queue and copy the caption/Reddit post from Queue or Promote.`;
+Recording handover: Open Gatekeep (owner login) -> Profile/Settings -> Gatekeep Cinema -> Queue -> Load Song CSV -> pick a song row -> Record selected. For IG Reels (9:16), open on your phone, start your phone's built-in Screen Recorder, and tap Start IG Stage (native full-screen 9:16, zero crop, zero REC watermark). For YouTube/Reddit (16:9), open on PC Chrome/Edge and click Record PC (16:9 HD + Audio) with "This Tab" + "Also share tab audio" checked. Cinema auto-loads the song, locks its single theme, starts 3s before start_sec, shows the 5s frosted-glass ig_hook at start, finishes cleanly, and pauses playback automatically.`;
 
 export type RedditDraft = {
   id: string;

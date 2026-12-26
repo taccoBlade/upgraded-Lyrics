@@ -54,6 +54,7 @@ type LiveCaptureState = {
   phase: 'loading' | 'preroll' | 'recording';
   label: string;
   hookText?: string;
+  phoneMode?: boolean;
   stop: () => void;
 };
 
@@ -340,8 +341,10 @@ export function OwnerCreative() {
     if (panel === 'cinema' && dialog.current && !dialog.current.open) dialog.current.showModal();
   }, [panel]);
 
-  // Minimal floating status/stop pill + optional 5s frosted-glass on-video hook baked into capture.
+  // Minimal floating status/stop pill + optional 5s frosted-glass on-video hook.
+  // On phone IG Stage mode, hide the pill while playing so phone screen recordings stay 100% clean.
   if (liveState?.active && id && owner === id) {
+    const hidePill = Boolean(liveState.phoneMode && liveState.phase === 'recording');
     return (
       <>
         {liveState.phase === 'recording' && liveState.hookText && (
@@ -355,19 +358,28 @@ export function OwnerCreative() {
             </div>
           </div>
         )}
-        <button
-          type="button"
-          className={styles.livePill}
-          onClick={liveState.stop}
-          aria-label={liveState.phase === 'recording' ? 'Stop recording' : 'Cancel auto-cue'}
-        >
-          <span
-            className={`${styles.liveDot} ${liveState.phase === 'recording' ? '' : styles.liveDotCue}`}
-            aria-hidden="true"
+        {hidePill ? (
+          <button
+            type="button"
+            className={styles.phoneTapStop}
+            onClick={liveState.stop}
+            aria-label="Exit IG Stage"
           />
-          <span>{liveState.label}</span>
-          {liveState.phase === 'recording' ? <Square size={12} fill="currentColor" /> : <X size={13} />}
-        </button>
+        ) : (
+          <button
+            type="button"
+            className={styles.livePill}
+            onClick={liveState.stop}
+            aria-label={liveState.phase === 'recording' ? 'Stop recording' : 'Cancel auto-cue'}
+          >
+            <span
+              className={`${styles.liveDot} ${liveState.phase === 'recording' ? '' : styles.liveDotCue}`}
+              aria-hidden="true"
+            />
+            <span>{liveState.label}</span>
+            {liveState.phase === 'recording' ? <Square size={12} fill="currentColor" /> : <X size={13} />}
+          </button>
+        )}
       </>
     );
   }
@@ -399,9 +411,9 @@ export function OwnerCreative() {
           native={native}
           pendingClip={pendingClip}
           onClearPending={() => setPendingClip(null)}
-          onLiveStart={(stop, phase, label, hookText) => {
+          onLiveStart={(stop, phase, label, hookText, phoneMode) => {
             liveStopRef.current = stop;
-            setLiveState({ active: true, phase, label, hookText, stop });
+            setLiveState({ active: true, phase, label, hookText, phoneMode, stop });
             close();
           }}
           onLiveStatus={(phase, label, hookText) => {
@@ -471,7 +483,13 @@ function Cinema({
   native: boolean;
   pendingClip: { file: File; hasAudio: boolean; autoDownloaded: boolean } | null;
   onClearPending: () => void;
-  onLiveStart: (stop: () => void, phase: LiveCaptureState['phase'], label: string, hookText?: string) => void;
+  onLiveStart: (
+    stop: () => void,
+    phase: LiveCaptureState['phase'],
+    label: string,
+    hookText?: string,
+    phoneMode?: boolean
+  ) => void;
   onLiveStatus: (phase: LiveCaptureState['phase'], label: string, hookText?: string) => void;
   onLiveFinish: (file: File, hasAudio: boolean, autoDownloaded: boolean) => void;
   onLiveCancel: () => void;
@@ -490,7 +508,6 @@ function Cinema({
   const [platform, setPlatform] = useState<PlatformPreset>('ig');
   const [durationPreset, setDurationPreset] = useState<DurationPreset>('15');
   const [autoCueCsv, setAutoCueCsv] = useState(true);
-  const [autoCrop916, setAutoCrop916] = useState(true);
   const [autoDownload, setAutoDownload] = useState(true);
   const [showHook, setShowHook] = useState(true);
   const [hookDraft, setHookDraft] = useState('');
@@ -528,7 +545,6 @@ function Cinema({
     setPlatform(next);
     if (next === 'ig') {
       setDurationPreset(csvSongs[csvIdx] ? 'csv' : '15');
-      setAutoCrop916(true);
     } else if (next === 'youtube') {
       setDurationPreset('full');
     } else {
@@ -605,115 +621,57 @@ function Cinema({
     }
   }, []);
 
-  async function startLiveTabCapture() {
-    if (!canLiveTab) {
-      setError('Live tab capture needs desktop Chrome, Edge, or Brave.');
-      return;
-    }
+  async function startLiveCapture(phoneMode: boolean) {
     setError('');
-    let displayStream: MediaStream;
-    try {
-      const displayOpts = {
-        video: {
-          frameRate: { ideal: 60, max: 60 },
-          width: { ideal: 1920 },
-          height: { ideal: 1080 },
-        },
-        audio: {
-          echoCancellation: false,
-          noiseSuppression: false,
-          autoGainControl: false,
-        },
-        preferCurrentTab: true,
-        selfBrowserSurface: 'include',
-        systemAudio: 'include',
-      } as DisplayMediaStreamOptions;
-      displayStream = await navigator.mediaDevices.getDisplayMedia(displayOpts);
-    } catch (e) {
-      if (!(e instanceof DOMException && e.name === 'AbortError')) {
-        setError('Screen capture was canceled or denied.');
+    let displayStream: MediaStream | null = null;
+    let hasAudio = false;
+    let mimeType = '';
+
+    if (!phoneMode) {
+      if (!canLiveTab) {
+        setError('PC 16:9 tab capture needs desktop Chrome, Edge, or Brave. Use IG · Mobile 9:16 on your phone.');
+        return;
       }
-      return;
+      try {
+        const displayOpts = {
+          video: {
+            frameRate: { ideal: 60, max: 60 },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 },
+          },
+          audio: {
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false,
+          },
+          preferCurrentTab: true,
+          selfBrowserSurface: 'include',
+          systemAudio: 'include',
+        } as DisplayMediaStreamOptions;
+        displayStream = await navigator.mediaDevices.getDisplayMedia(displayOpts);
+      } catch (e) {
+        if (!(e instanceof DOMException && e.name === 'AbortError')) {
+          setError('Screen capture was canceled or denied.');
+        }
+        return;
+      }
+
+      hasAudio = displayStream.getAudioTracks().length > 0;
+      mimeType = pickRecorderMime(hasAudio);
+      if (!mimeType) {
+        displayStream.getTracks().forEach((t) => t.stop());
+        setError('No compatible HD video encoder in this browser.');
+        return;
+      }
     }
 
-    const hasAudio = displayStream.getAudioTracks().length > 0;
-    const mimeType = pickRecorderMime(hasAudio);
-    if (!mimeType) {
-      displayStream.getTracks().forEach((t) => t.stop());
-      setError('No compatible HD video encoder in this browser.');
-      return;
-    }
-
-    // Clean recording stage: hide HUD & snap #lyrics-viewport to true 9:16 portrait when capturing IG Reels.
+    // Native full-screen stage: hide chrome cleanly with zero cropping or layout distortion.
     const prevHudVisible = usePlayerStore.getState().isHudVisible;
-    const rawVideoTrack = displayStream.getVideoTracks()[0];
-    const vSettings = rawVideoTrack?.getSettings();
-    const srcW = vSettings?.width ?? 0;
-    const srcH = vSettings?.height ?? 0;
-    const shouldCrop = platform === 'ig' && autoCrop916 && srcW > 0 && srcH > 0 && srcW / srcH > 0.72;
+    const rawVideoTrack = displayStream?.getVideoTracks()[0];
     const rootEl = document.documentElement;
     rootEl.dataset.cinemaRecording = '1';
-    if (shouldCrop) rootEl.dataset.cinemaCrop = '9x16';
     usePlayerStore.getState().setIsHudVisible(false);
     window.dispatchEvent(new Event('resize'));
-
-    let recordStream = displayStream;
-    let cropRaf = 0;
-    let cropVideo: HTMLVideoElement | null = null;
-    let cropStream: MediaStream | null = null;
-
-    if (shouldCrop) {
-      const cropCanvas = document.createElement('canvas');
-      cropCanvas.width = 1080;
-      cropCanvas.height = 1920;
-      const ctx = cropCanvas.getContext('2d', { alpha: false });
-      cropVideo = document.createElement('video');
-      cropVideo.srcObject = new MediaStream([rawVideoTrack]);
-      cropVideo.muted = true;
-      cropVideo.playsInline = true;
-      await cropVideo.play().catch(() => {});
-      const drawCrop = () => {
-        if (!cropVideo || !ctx) return;
-        const vw = cropVideo.videoWidth || srcW;
-        const vh = cropVideo.videoHeight || srcH;
-        const stage = document.getElementById('lyrics-viewport');
-        let sx = 0;
-        let sy = 0;
-        let sw = vw;
-        let sh = vh;
-        if (stage && window.innerWidth > 0 && window.innerHeight > 0) {
-          const rect = stage.getBoundingClientRect();
-          const scaleX = vw / window.innerWidth;
-          const scaleY = vh / window.innerHeight;
-          sx = Math.max(0, Math.round(rect.left * scaleX));
-          sy = Math.max(0, Math.round(rect.top * scaleY));
-          sw = Math.max(1, Math.min(vw - sx, Math.round(rect.width * scaleX)));
-          sh = Math.max(1, Math.min(vh - sy, Math.round(rect.height * scaleY)));
-        }
-        // Cover-fit exact stage rect into 1080x1920 with zero black bars or cropped lyrics.
-        const targetAspect = 1080 / 1920;
-        const srcAspect = sw / sh;
-        if (srcAspect > targetAspect) {
-          const nextW = sh * targetAspect;
-          sx += (sw - nextW) / 2;
-          sw = nextW;
-        } else if (srcAspect < targetAspect) {
-          const nextH = sw / targetAspect;
-          sy += (sh - nextH) / 2;
-          sh = nextH;
-        }
-        ctx.fillStyle = '#050608';
-        ctx.fillRect(0, 0, 1080, 1920);
-        ctx.drawImage(cropVideo, sx, sy, sw, sh, 0, 0, 1080, 1920);
-        cropRaf = requestAnimationFrame(drawCrop);
-      };
-      drawCrop();
-      cropStream = cropCanvas.captureStream(60);
-      recordStream = new MediaStream([
-        ...cropStream.getVideoTracks(),
-        ...displayStream.getAudioTracks(),
-      ]);
-    }
 
     const chunks: BlobPart[] = [];
     const selectedSong = autoCueCsv ? csvSongs[csvIdx] : undefined;
@@ -738,11 +696,14 @@ function Cinema({
     const labelName = selectedSong?.title || trackTitle || 'gatekeep';
     const fileName = `${slugFile(labelName)}-${slugFile(initialThemeName)}-${platTag}.${ext}`;
 
-    const recorder = new MediaRecorder(recordStream, {
-      mimeType,
-      videoBitsPerSecond: 12_000_000,
-      ...(hasAudio ? { audioBitsPerSecond: 192_000 } : {}),
-    });
+    const recorder =
+      displayStream && mimeType
+        ? new MediaRecorder(displayStream, {
+            mimeType,
+            videoBitsPerSecond: 12_000_000,
+            ...(hasAudio ? { audioBitsPerSecond: 192_000 } : {}),
+          })
+        : null;
 
     const loadAbort = new AbortController();
     let stopped = false;
@@ -750,16 +711,8 @@ function Cinema({
     let tickTimer: ReturnType<typeof setInterval> | undefined;
 
     function cleanupMedia() {
-      cancelAnimationFrame(cropRaf);
-      if (cropVideo) {
-        cropVideo.pause();
-        cropVideo.srcObject = null;
-        cropVideo = null;
-      }
-      cropStream?.getTracks().forEach((t) => t.stop());
-      displayStream.getTracks().forEach((t) => t.stop());
+      displayStream?.getTracks().forEach((t) => t.stop());
       delete rootEl.dataset.cinemaRecording;
-      delete rootEl.dataset.cinemaCrop;
       usePlayerStore.getState().setIsHudVisible(prevHudVisible);
       window.dispatchEvent(new Event('resize'));
     }
@@ -769,48 +722,57 @@ function Cinema({
       stopped = true;
       loadAbort.abort();
       if (tickTimer) clearInterval(tickTimer);
-      try {
-        if (phase === 'recording' && recorder.state !== 'inactive') {
-          recorder.stop();
-          return;
-        }
-      } catch {}
-      cleanupMedia();
-      if (isCancel) onLiveCancel();
-    }
-
-    recorder.ondataavailable = (e) => {
-      if (e.data.size > 0) chunks.push(e.data);
-    };
-    recorder.onerror = () => {
-      loadAbort.abort();
-      if (tickTimer) clearInterval(tickTimer);
-      cleanupMedia();
-      stopped = true;
-      onLiveError('Live recording failed while encoding.');
-    };
-    recorder.onstop = () => {
-      loadAbort.abort();
-      if (tickTimer) clearInterval(tickTimer);
-      cleanupMedia();
-      usePlayerStore.getState().setIsPlaying(false);
-      if (!chunks.length) {
-        onLiveError('No video data was captured.');
+      if (recorder) {
+        try {
+          if (phase === 'recording' && recorder.state !== 'inactive') {
+            recorder.stop();
+            return;
+          }
+        } catch {}
+        cleanupMedia();
+        if (isCancel) onLiveCancel();
         return;
       }
-      const blob = new Blob(chunks, { type: mimeType.split(';')[0] });
-      const file = new File([blob], fileName, { type: blob.type });
-      let didDownload = false;
-      if (autoDownload && !nativeCreative()) {
-        try {
-          triggerDownload(file);
-          didDownload = true;
-        } catch {}
+      cleanupMedia();
+      if (phase === 'recording' && !isCancel) {
+        usePlayerStore.getState().setIsPlaying(false);
       }
-      onLiveFinish(file, hasAudio, didDownload);
-    };
+      onLiveCancel();
+    }
 
-    rawVideoTrack?.addEventListener('ended', () => stopAll(phase !== 'recording'), { once: true });
+    if (recorder) {
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) chunks.push(e.data);
+      };
+      recorder.onerror = () => {
+        loadAbort.abort();
+        if (tickTimer) clearInterval(tickTimer);
+        cleanupMedia();
+        stopped = true;
+        onLiveError('Live recording failed while encoding.');
+      };
+      recorder.onstop = () => {
+        loadAbort.abort();
+        if (tickTimer) clearInterval(tickTimer);
+        cleanupMedia();
+        usePlayerStore.getState().setIsPlaying(false);
+        if (!chunks.length) {
+          onLiveError('No video data was captured.');
+          return;
+        }
+        const blob = new Blob(chunks, { type: mimeType.split(';')[0] });
+        const file = new File([blob], fileName, { type: blob.type });
+        let didDownload = false;
+        if (autoDownload && !nativeCreative()) {
+          try {
+            triggerDownload(file);
+            didDownload = true;
+          } catch {}
+        }
+        onLiveFinish(file, hasAudio, didDownload);
+      };
+      rawVideoTrack?.addEventListener('ended', () => stopAll(phase !== 'recording'), { once: true });
+    }
 
     let recStartWall = 0;
     let startTrackId = usePlayerStore.getState().currentTrack.id;
@@ -823,7 +785,7 @@ function Cinema({
       if (lockedTheme) {
         usePlayerStore.getState().setVisualizerMode(lockedTheme);
       }
-      recorder.start(1000);
+      recorder?.start(1000);
       onLiveStatus('recording', limitSec !== null ? `REC 0:00 / ${fmtElapsed(limitSec)}` : 'REC 0:00', resolvedHook);
       if (tickTimer) clearInterval(tickTimer);
       tickTimer = setInterval(() => {
@@ -850,12 +812,18 @@ function Cinema({
     }
 
     if (!selectedSong) {
-      onLiveStart(() => stopAll(false), 'recording', limitSec !== null ? `REC 0:00 / ${fmtElapsed(limitSec)}` : 'REC 0:00', resolvedHook);
+      onLiveStart(
+        () => stopAll(false),
+        'recording',
+        limitSec !== null ? `REC 0:00 / ${fmtElapsed(limitSec)}` : 'REC 0:00',
+        resolvedHook,
+        phoneMode
+      );
       beginRecording();
       return;
     }
 
-    onLiveStart(() => stopAll(phase !== 'recording'), 'loading', `Loading ${selectedSong.title}…`, resolvedHook);
+    onLiveStart(() => stopAll(phase !== 'recording'), 'loading', `Loading ${selectedSong.title}…`, resolvedHook, phoneMode);
 
     // Auto-load the selected CSV song, start 3s before start_sec, then record for duration needed.
     try {
@@ -1124,9 +1092,9 @@ function Cinema({
             <>
               <div className={styles.platformRow} role="group" aria-label="Target platform">
                 {([
-                  ['ig', 'IG Reel · 9:16'],
-                  ['youtube', 'YouTube · 16:9'],
-                  ['reddit', 'Reddit · 30s'],
+                  ['ig', 'IG · Mobile 9:16'],
+                  ['youtube', 'YT · PC 16:9'],
+                  ['reddit', 'Reddit · PC 16:9'],
                 ] as const).map(([val, label]) => (
                   <button
                     key={val}
@@ -1171,24 +1139,16 @@ function Cinema({
                     Auto-cue CSV
                   </label>
                 )}
-                {platform === 'ig' && (
+                {platform !== 'ig' && (
                   <label>
                     <input
                       type="checkbox"
-                      checked={autoCrop916}
-                      onChange={(e) => setAutoCrop916(e.target.checked)}
+                      checked={autoDownload}
+                      onChange={(e) => setAutoDownload(e.target.checked)}
                     />
-                    Auto-crop 9:16
+                    Auto-download
                   </label>
                 )}
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={autoDownload}
-                    onChange={(e) => setAutoDownload(e.target.checked)}
-                  />
-                  Auto-download
-                </label>
               </div>
 
               <div className={styles.hookControls}>
@@ -1240,28 +1200,48 @@ function Cinema({
                 </select>
               </div>
 
-              {canLiveTab && (
+              {platform === 'ig' ? (
                 <>
                   <button
                     className={styles.primary}
                     disabled={recording}
-                    onClick={() => void startLiveTabCapture()}
+                    onClick={() => void startLiveCapture(true)}
                   >
                     <Video size={16} />
-                    Record {platform === 'ig' ? 'IG Reel' : platform === 'youtube' ? 'YouTube Full' : 'Reddit Clip'} (HD + Audio)
+                    Start IG Stage (Phone · 9:16)
                   </button>
                   <p className={styles.hint}>
-                    {autoCueCsv && activeCsvSong
-                      ? (() => {
-                          const firstCue = parseThemeCues(activeCsvSong.themes)[0];
-                          const themeLabel = firstCue ? getThemeMeta(firstCue.mode)?.name || firstCue.mode : activeThemeName;
-                          return durationPreset === 'full'
-                            ? `Loads "${activeCsvSong.title}" at 0:00 · Theme: ${themeLabel} (locked) · full song → saves & pauses.`
-                            : `Loads "${activeCsvSong.title}" at ${fmtSec(Math.max(0, songStartSec(activeCsvSong) - PRE_ROLL_SEC))} (3s pre-roll) · Theme: ${themeLabel} (locked) · records from ${fmtSec(songStartSec(activeCsvSong))}${durationPreset === 'manual' ? ' until stop' : ` for ${durationPreset === 'csv' ? activeCsvSong.durationSec : durationPreset}s`} → saves & pauses.`;
-                        })()
-                      : `Theme: ${activeThemeName} (locked) · hides HUD & pauses automatically when saved.`}
+                    {(() => {
+                      const firstCue = activeCsvSong ? parseThemeCues(activeCsvSong.themes)[0] : undefined;
+                      const themeLabel = firstCue ? getThemeMeta(firstCue.mode)?.name || firstCue.mode : activeThemeName;
+                      return `Start your phone's Screen Recorder, then tap above — native 9:16, zero HUD, zero REC badge, ${themeLabel} (locked), 5s hook & auto-pause. Use YT / Reddit for PC 16:9.`;
+                    })()}
                   </p>
                 </>
+              ) : (
+                canLiveTab && (
+                  <>
+                    <button
+                      className={styles.primary}
+                      disabled={recording}
+                      onClick={() => void startLiveCapture(false)}
+                    >
+                      <Video size={16} />
+                      Record {platform === 'youtube' ? 'YouTube Full' : 'Reddit Clip'} (PC · 16:9 HD + Audio)
+                    </button>
+                    <p className={styles.hint}>
+                      {autoCueCsv && activeCsvSong
+                        ? (() => {
+                            const firstCue = parseThemeCues(activeCsvSong.themes)[0];
+                            const themeLabel = firstCue ? getThemeMeta(firstCue.mode)?.name || firstCue.mode : activeThemeName;
+                            return durationPreset === 'full'
+                              ? `Native 16:9 tab · loads "${activeCsvSong.title}" at 0:00 · ${themeLabel} (locked) · full song → saves & pauses.`
+                              : `Native 16:9 tab · loads "${activeCsvSong.title}" at ${fmtSec(Math.max(0, songStartSec(activeCsvSong) - PRE_ROLL_SEC))} (3s pre-roll) · ${themeLabel} (locked) · records from ${fmtSec(songStartSec(activeCsvSong))}${durationPreset === 'manual' ? ' until stop' : ` for ${durationPreset === 'csv' ? activeCsvSong.durationSec : durationPreset}s`} → saves & pauses.`;
+                          })()
+                        : `Native 16:9 tab · Theme: ${activeThemeName} (locked) · hides HUD, auto-downloads & pauses.`}
+                    </p>
+                  </>
+                )
               )}
 
               <p>

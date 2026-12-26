@@ -409,7 +409,7 @@ main[data-light-graphics] :is([role="dialog"], [role="menu"], [data-flora-hud]) 
   -webkit-backdrop-filter: none;
 }
 
-/* Gatekeep Cinema clean capture stage: hide chrome and trap fixed themes in 9:16 portrait. */
+/* Gatekeep Cinema clean capture stage: hide chrome while keeping native screen proportions. */
 html[data-cinema-recording] header,
 html[data-cinema-recording] footer,
 html[data-cinema-recording] [aria-label="Playback dock"] {
@@ -418,14 +418,5 @@ html[data-cinema-recording] [aria-label="Playback dock"] {
   pointer-events: none !important;
 }
 html[data-cinema-recording] #lyrics-viewport {
-  padding: 20px 28px !important;
-}
-html[data-cinema-crop="9x16"] #lyrics-viewport {
-  left: 50% !important;
-  right: auto !important;
-  width: min(100vw, calc(100dvh * 9 / 16)) !important;
-  height: 100dvh !important;
-  transform: translateX(-50%) !important;
-  padding: 20px 14px !important;
-  overflow: hidden !important;
+  padding: 20px 24px !important;
 }

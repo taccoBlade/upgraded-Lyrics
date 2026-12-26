@@ -206,11 +206,22 @@
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
   transition: opacity 0.2s ease;
 }
-:global(html[data-cinema-recording]:not([data-cinema-crop="9x16"])) .livePill {
-  opacity: 0.2;
+:global(html[data-cinema-recording]) .livePill {
+  opacity: 0.22;
 }
-:global(html[data-cinema-recording]:not([data-cinema-crop="9x16"])) .livePill:hover {
+:global(html[data-cinema-recording]) .livePill:hover {
   opacity: 1;
+}
+.phoneTapStop {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  width: 68px;
+  height: 68px;
+  z-index: 90;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
 }
 .liveDot { width: 8px; height: 8px; border-radius: 50%; background: #ff1683; flex: none; }
 .liveDotCue { background: #f5b942; }
