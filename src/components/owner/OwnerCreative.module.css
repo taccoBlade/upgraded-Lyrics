@@ -84,6 +84,93 @@
 .redditRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 7px 9px; border-radius: 10px; background: #0c0d13; border: 1px solid #ffffff10; text-align: left; }
 .pollList { display: grid; gap: 6px; }
 .pollList button { justify-content: flex-start; text-align: left; font-weight: 500; font-size: 11.5px; padding-block: 6px; }
+.hookControls { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.hookControls label { min-height: 32px !important; font-size: 12px !important; white-space: nowrap; }
+.hookInput {
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 18px;
+  border: 1px solid #ffffff20;
+  background: #0c0d13;
+  color: #faf9f6;
+  font-size: 12.5px;
+  width: 100% !important;
+  outline: none;
+}
+.hookInput:focus { border-color: #ff1683aa; }
+.hookControls button { min-height: 36px; width: 36px; padding: 0; flex: none; }
+.hookOverlayWrap {
+  position: fixed;
+  top: 10%;
+  left: 50%;
+  z-index: 80;
+  width: min(86vw, calc(100dvh * 9 / 16 * 0.84));
+  display: flex;
+  justify-content: center;
+  transform: translateX(-50%);
+  pointer-events: none;
+  user-select: none;
+}
+.hookGlass {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  padding: 12px 20px 13px;
+  border-radius: 20px;
+  background: linear-gradient(155deg, rgba(16, 17, 24, 0.56), rgba(6, 7, 12, 0.34));
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow:
+    0 18px 46px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  text-align: center;
+  animation: hookLifecycle 5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.hookGlass::after {
+  content: '';
+  position: absolute;
+  inset: -20% -60%;
+  background: linear-gradient(112deg, transparent 36%, rgba(255, 255, 255, 0.22) 50%, transparent 64%);
+  transform: translateX(-60%);
+  animation: hookShimmer 2.6s ease-in-out 0.45s 1 forwards;
+  pointer-events: none;
+}
+.hookEyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 700 9.5px/1 ui-monospace, SFMono-Regular, monospace;
+  letter-spacing: 0.26em;
+  color: rgba(255, 255, 255, 0.78);
+  text-transform: uppercase;
+}
+.hookAccent {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ff1683;
+  box-shadow: 0 0 10px #ff1683;
+}
+.hookText {
+  font: 800 clamp(17px, 2.7dvh, 25px)/1.12 system-ui, -apple-system, sans-serif;
+  letter-spacing: -0.03em;
+  color: #fff;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.45);
+}
+@keyframes hookLifecycle {
+  0% { opacity: 0; transform: translateY(14px) scale(0.93); filter: blur(10px); }
+  8% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+  86% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+  100% { opacity: 0; transform: translateY(-10px) scale(0.97); filter: blur(8px); }
+}
+@keyframes hookShimmer {
+  0% { transform: translateX(-60%); }
+  100% { transform: translateX(60%); }
+}
 .livePill {
   position: fixed;
   right: 16px;

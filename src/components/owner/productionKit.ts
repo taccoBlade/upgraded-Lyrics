@@ -135,6 +135,15 @@ export const STORY_POLL_IDEAS = [
   'ATLAS world vote: RISO light mode or NOIR dark mode?',
 ];
 
+export const VIDEO_HOOK_PRESETS = [
+  'pov: spotify could never',
+  'wait till the chorus hits',
+  'your phone screen vs mine',
+  'spotify lyrics were boring so I built this',
+  'sound on. give it 5 seconds.',
+  'stop scrolling when this line drops',
+];
+
 export function buildYouTubePack(songTitle: string, artist: string, themeName: string) {
   const cleanTitle = songTitle || 'Visualizer Session';
   const who = artist ? ` — ${artist}` : '';

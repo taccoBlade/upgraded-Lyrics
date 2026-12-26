@@ -7,6 +7,7 @@ import {
   Copy,
   Download,
   Share2,
+  Shuffle,
   Square,
   Upload,
   Video,
@@ -26,6 +27,7 @@ import {
   EXCEL_HANDOVER_PROMPT,
   REDDIT_DRAFTS,
   STORY_POLL_IDEAS,
+  VIDEO_HOOK_PRESETS,
   buildYouTubePack,
   type DurationPreset,
   type PlatformPreset,
@@ -42,6 +44,7 @@ type CsvSong = {
   startLabel: string;
   durationSec: number;
   themes: string;
+  hook?: string;
   fullPost: string;
   done?: boolean;
 };
@@ -50,6 +53,7 @@ type LiveCaptureState = {
   active: boolean;
   phase: 'loading' | 'preroll' | 'recording';
   label: string;
+  hookText?: string;
   stop: () => void;
 };
 
@@ -123,6 +127,7 @@ function parseCsvSongs(text: string): CsvSong[] {
         startLabel,
         durationSec: Math.max(5, Number(get('duration_sec')) || 15),
         themes: get('themes') || get('theme') || '',
+        hook: get('ig_hook') || '',
         fullPost,
       };
     })
@@ -335,22 +340,35 @@ export function OwnerCreative() {
     if (panel === 'cinema' && dialog.current && !dialog.current.open) dialog.current.showModal();
   }, [panel]);
 
-  // Minimal floating status/stop pill while cueing or recording live tab with audio.
+  // Minimal floating status/stop pill + optional 5s frosted-glass on-video hook baked into capture.
   if (liveState?.active && id && owner === id) {
     return (
-      <button
-        type="button"
-        className={styles.livePill}
-        onClick={liveState.stop}
-        aria-label={liveState.phase === 'recording' ? 'Stop recording' : 'Cancel auto-cue'}
-      >
-        <span
-          className={`${styles.liveDot} ${liveState.phase === 'recording' ? '' : styles.liveDotCue}`}
-          aria-hidden="true"
-        />
-        <span>{liveState.label}</span>
-        {liveState.phase === 'recording' ? <Square size={12} fill="currentColor" /> : <X size={13} />}
-      </button>
+      <>
+        {liveState.phase === 'recording' && liveState.hookText && (
+          <div className={styles.hookOverlayWrap} aria-hidden="true">
+            <div className={styles.hookGlass}>
+              <span className={styles.hookEyebrow}>
+                <span className={styles.hookAccent} />
+                GATEKEEP.
+              </span>
+              <span className={styles.hookText}>{liveState.hookText}</span>
+            </div>
+          </div>
+        )}
+        <button
+          type="button"
+          className={styles.livePill}
+          onClick={liveState.stop}
+          aria-label={liveState.phase === 'recording' ? 'Stop recording' : 'Cancel auto-cue'}
+        >
+          <span
+            className={`${styles.liveDot} ${liveState.phase === 'recording' ? '' : styles.liveDotCue}`}
+            aria-hidden="true"
+          />
+          <span>{liveState.label}</span>
+          {liveState.phase === 'recording' ? <Square size={12} fill="currentColor" /> : <X size={13} />}
+        </button>
+      </>
     );
   }
 
@@ -381,13 +399,13 @@ export function OwnerCreative() {
           native={native}
           pendingClip={pendingClip}
           onClearPending={() => setPendingClip(null)}
-          onLiveStart={(stop, phase, label) => {
+          onLiveStart={(stop, phase, label, hookText) => {
             liveStopRef.current = stop;
-            setLiveState({ active: true, phase, label, stop });
+            setLiveState({ active: true, phase, label, hookText, stop });
             close();
           }}
-          onLiveStatus={(phase, label) => {
-            setLiveState((prev) => (prev ? { ...prev, phase, label } : prev));
+          onLiveStatus={(phase, label, hookText) => {
+            setLiveState((prev) => (prev ? { ...prev, phase, label, hookText } : prev));
           }}
           onLiveFinish={(file, hasAudio, autoDownloaded) => {
             liveStopRef.current = null;
@@ -453,8 +471,8 @@ function Cinema({
   native: boolean;
   pendingClip: { file: File; hasAudio: boolean; autoDownloaded: boolean } | null;
   onClearPending: () => void;
-  onLiveStart: (stop: () => void, phase: LiveCaptureState['phase'], label: string) => void;
-  onLiveStatus: (phase: LiveCaptureState['phase'], label: string) => void;
+  onLiveStart: (stop: () => void, phase: LiveCaptureState['phase'], label: string, hookText?: string) => void;
+  onLiveStatus: (phase: LiveCaptureState['phase'], label: string, hookText?: string) => void;
   onLiveFinish: (file: File, hasAudio: boolean, autoDownloaded: boolean) => void;
   onLiveCancel: () => void;
   onLiveError: (msg: string) => void;
@@ -474,6 +492,9 @@ function Cinema({
   const [autoCueCsv, setAutoCueCsv] = useState(true);
   const [autoCrop916, setAutoCrop916] = useState(true);
   const [autoDownload, setAutoDownload] = useState(true);
+  const [showHook, setShowHook] = useState(true);
+  const [hookDraft, setHookDraft] = useState('');
+  const [hookPresetIdx, setHookPresetIdx] = useState(0);
   const [audio, setAudio] = useState(true);
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
@@ -708,6 +729,9 @@ function Cinema({
             ? 30
             : null;
     const rawStartSec = selectedSong && !isFull ? songStartSec(selectedSong) : 0;
+    const resolvedHook = showHook
+      ? (hookDraft.trim() || selectedSong?.hook?.trim() || VIDEO_HOOK_PRESETS[hookPresetIdx % VIDEO_HOOK_PRESETS.length])
+      : undefined;
     const ext = mimeType.startsWith('video/mp4') ? 'mp4' : 'webm';
     const platTag = platform === 'ig' ? 'ig-reel' : platform === 'youtube' ? 'youtube' : 'reddit';
     const initialThemeName = lockedTheme ? getThemeMeta(lockedTheme)?.name || lockedTheme : activeThemeName;
@@ -800,7 +824,7 @@ function Cinema({
         usePlayerStore.getState().setVisualizerMode(lockedTheme);
       }
       recorder.start(1000);
-      onLiveStatus('recording', limitSec !== null ? `REC 0:00 / ${fmtElapsed(limitSec)}` : 'REC 0:00');
+      onLiveStatus('recording', limitSec !== null ? `REC 0:00 / ${fmtElapsed(limitSec)}` : 'REC 0:00', resolvedHook);
       if (tickTimer) clearInterval(tickTimer);
       tickTimer = setInterval(() => {
         if (stopped) return;
@@ -809,7 +833,8 @@ function Cinema({
           'recording',
           limitSec !== null
             ? `REC ${fmtElapsed(elapsedSec)} / ${fmtElapsed(limitSec)}`
-            : `REC ${fmtElapsed(elapsedSec)}`
+            : `REC ${fmtElapsed(elapsedSec)}`,
+          elapsedSec < 5.2 ? resolvedHook : undefined
         );
         const s = usePlayerStore.getState();
         if (limitSec !== null && elapsedSec >= limitSec) {
@@ -825,12 +850,12 @@ function Cinema({
     }
 
     if (!selectedSong) {
-      onLiveStart(() => stopAll(false), 'recording', limitSec !== null ? `REC 0:00 / ${fmtElapsed(limitSec)}` : 'REC 0:00');
+      onLiveStart(() => stopAll(false), 'recording', limitSec !== null ? `REC 0:00 / ${fmtElapsed(limitSec)}` : 'REC 0:00', resolvedHook);
       beginRecording();
       return;
     }
 
-    onLiveStart(() => stopAll(phase !== 'recording'), 'loading', `Loading ${selectedSong.title}…`);
+    onLiveStart(() => stopAll(phase !== 'recording'), 'loading', `Loading ${selectedSong.title}…`, resolvedHook);
 
     // Auto-load the selected CSV song, start 3s before start_sec, then record for duration needed.
     try {
@@ -1164,6 +1189,37 @@ function Cinema({
                   />
                   Auto-download
                 </label>
+              </div>
+
+              <div className={styles.hookControls}>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={showHook}
+                    onChange={(e) => setShowHook(e.target.checked)}
+                  />
+                  5s hook
+                </label>
+                <input
+                  type="text"
+                  className={styles.hookInput}
+                  disabled={!showHook}
+                  value={hookDraft}
+                  placeholder={activeCsvSong?.hook || VIDEO_HOOK_PRESETS[hookPresetIdx % VIDEO_HOOK_PRESETS.length]}
+                  onChange={(e) => setHookDraft(e.target.value)}
+                  aria-label="Opening 5-second video hook"
+                />
+                <button
+                  type="button"
+                  disabled={!showHook}
+                  aria-label="Shuffle hook line"
+                  onClick={() => {
+                    setHookDraft('');
+                    setHookPresetIdx((i) => (i + 1) % VIDEO_HOOK_PRESETS.length);
+                  }}
+                >
+                  <Shuffle size={14} />
+                </button>
               </div>
 
               {canLiveTab && (
