@@ -262,7 +262,7 @@ export function AtlasTopSpecimen({ world, className = '' }: { world: AtlasWorldI
       <div className="flex items-center gap-2">
         <span className="inline-block w-2 h-2 rounded-full" style={{ backgroundColor: spec.accent }} />
         <span className="font-bold">{spec.label}</span>
-        <span style={{ color: spec.inkMuted }}>//</span>
+        <span style={{ color: spec.inkMuted }}>{'//'}</span>
         <span style={{ color: spec.inkMuted }}>{spec.vibe}</span>
       </div>
     </div>
