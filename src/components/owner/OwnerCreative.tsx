@@ -623,16 +623,23 @@ function Cinema({
       return;
     }
 
-    // Optional live 9:16 center-crop for IG Reels when recording from a landscape desktop tab.
-    let recordStream = displayStream;
-    let cropRaf = 0;
-    let cropVideo: HTMLVideoElement | null = null;
-    let cropStream: MediaStream | null = null;
+    // Clean recording stage: hide HUD & snap #lyrics-viewport to true 9:16 portrait when capturing IG Reels.
+    const prevHudVisible = usePlayerStore.getState().isHudVisible;
     const rawVideoTrack = displayStream.getVideoTracks()[0];
     const vSettings = rawVideoTrack?.getSettings();
     const srcW = vSettings?.width ?? 0;
     const srcH = vSettings?.height ?? 0;
     const shouldCrop = platform === 'ig' && autoCrop916 && srcW > 0 && srcH > 0 && srcW / srcH > 0.72;
+    const rootEl = document.documentElement;
+    rootEl.dataset.cinemaRecording = '1';
+    if (shouldCrop) rootEl.dataset.cinemaCrop = '9x16';
+    usePlayerStore.getState().setIsHudVisible(false);
+    window.dispatchEvent(new Event('resize'));
+
+    let recordStream = displayStream;
+    let cropRaf = 0;
+    let cropVideo: HTMLVideoElement | null = null;
+    let cropStream: MediaStream | null = null;
 
     if (shouldCrop) {
       const cropCanvas = document.createElement('canvas');
@@ -648,9 +655,35 @@ function Cinema({
         if (!cropVideo || !ctx) return;
         const vw = cropVideo.videoWidth || srcW;
         const vh = cropVideo.videoHeight || srcH;
-        const cropW = Math.min(vw, (vh * 9) / 16);
-        const sx = Math.max(0, (vw - cropW) / 2);
-        ctx.drawImage(cropVideo, sx, 0, cropW, vh, 0, 0, 1080, 1920);
+        const stage = document.getElementById('lyrics-viewport');
+        let sx = 0;
+        let sy = 0;
+        let sw = vw;
+        let sh = vh;
+        if (stage && window.innerWidth > 0 && window.innerHeight > 0) {
+          const rect = stage.getBoundingClientRect();
+          const scaleX = vw / window.innerWidth;
+          const scaleY = vh / window.innerHeight;
+          sx = Math.max(0, Math.round(rect.left * scaleX));
+          sy = Math.max(0, Math.round(rect.top * scaleY));
+          sw = Math.max(1, Math.min(vw - sx, Math.round(rect.width * scaleX)));
+          sh = Math.max(1, Math.min(vh - sy, Math.round(rect.height * scaleY)));
+        }
+        // Cover-fit exact stage rect into 1080x1920 with zero black bars or cropped lyrics.
+        const targetAspect = 1080 / 1920;
+        const srcAspect = sw / sh;
+        if (srcAspect > targetAspect) {
+          const nextW = sh * targetAspect;
+          sx += (sw - nextW) / 2;
+          sw = nextW;
+        } else if (srcAspect < targetAspect) {
+          const nextH = sw / targetAspect;
+          sy += (sh - nextH) / 2;
+          sh = nextH;
+        }
+        ctx.fillStyle = '#050608';
+        ctx.fillRect(0, 0, 1080, 1920);
+        ctx.drawImage(cropVideo, sx, sy, sw, sh, 0, 0, 1080, 1920);
         cropRaf = requestAnimationFrame(drawCrop);
       };
       drawCrop();
@@ -664,6 +697,7 @@ function Cinema({
     const chunks: BlobPart[] = [];
     const selectedSong = autoCueCsv ? csvSongs[csvIdx] : undefined;
     const cues = selectedSong ? parseThemeCues(selectedSong.themes) : [];
+    const lockedTheme = cues[0]?.mode ?? null;
     const isFull = durationPreset === 'full';
     const limitSec =
       durationPreset === 'csv' && selectedSong
@@ -676,7 +710,7 @@ function Cinema({
     const rawStartSec = selectedSong && !isFull ? songStartSec(selectedSong) : 0;
     const ext = mimeType.startsWith('video/mp4') ? 'mp4' : 'webm';
     const platTag = platform === 'ig' ? 'ig-reel' : platform === 'youtube' ? 'youtube' : 'reddit';
-    const initialThemeName = cues[0] ? getThemeMeta(cues[0].mode)?.name || cues[0].mode : activeThemeName;
+    const initialThemeName = lockedTheme ? getThemeMeta(lockedTheme)?.name || lockedTheme : activeThemeName;
     const labelName = selectedSong?.title || trackTitle || 'gatekeep';
     const fileName = `${slugFile(labelName)}-${slugFile(initialThemeName)}-${platTag}.${ext}`;
 
@@ -700,6 +734,10 @@ function Cinema({
       }
       cropStream?.getTracks().forEach((t) => t.stop());
       displayStream.getTracks().forEach((t) => t.stop());
+      delete rootEl.dataset.cinemaRecording;
+      delete rootEl.dataset.cinemaCrop;
+      usePlayerStore.getState().setIsHudVisible(prevHudVisible);
+      window.dispatchEvent(new Event('resize'));
     }
 
     function stopAll(isCancel = false) {
@@ -731,6 +769,7 @@ function Cinema({
       loadAbort.abort();
       if (tickTimer) clearInterval(tickTimer);
       cleanupMedia();
+      usePlayerStore.getState().setIsPlaying(false);
       if (!chunks.length) {
         onLiveError('No video data was captured.');
         return;
@@ -751,16 +790,14 @@ function Cinema({
 
     let recStartWall = 0;
     let startTrackId = usePlayerStore.getState().currentTrack.id;
-    let nextCueIdx = cues.length > 0 && cues[0].offsetSec <= 0 ? 1 : 0;
 
     function beginRecording() {
       if (stopped || phase === 'recording') return;
       phase = 'recording';
       recStartWall = performance.now();
       startTrackId = usePlayerStore.getState().currentTrack.id;
-      if (cues.length > 0 && cues[0].offsetSec <= 0) {
-        usePlayerStore.getState().setVisualizerMode(cues[0].mode);
-        nextCueIdx = 1;
+      if (lockedTheme) {
+        usePlayerStore.getState().setVisualizerMode(lockedTheme);
       }
       recorder.start(1000);
       onLiveStatus('recording', limitSec !== null ? `REC 0:00 / ${fmtElapsed(limitSec)}` : 'REC 0:00');
@@ -768,10 +805,6 @@ function Cinema({
       tickTimer = setInterval(() => {
         if (stopped) return;
         const elapsedSec = (performance.now() - recStartWall) / 1000;
-        while (nextCueIdx < cues.length && elapsedSec >= cues[nextCueIdx].offsetSec) {
-          usePlayerStore.getState().setVisualizerMode(cues[nextCueIdx].mode);
-          nextCueIdx++;
-        }
         onLiveStatus(
           'recording',
           limitSec !== null
@@ -802,7 +835,7 @@ function Cinema({
     // Auto-load the selected CSV song, start 3s before start_sec, then record for duration needed.
     try {
       const store = usePlayerStore.getState();
-      if (cues.length > 0 && cues[0].offsetSec <= 0) store.setVisualizerMode(cues[0].mode);
+      if (lockedTheme) store.setVisualizerMode(lockedTheme);
 
       let targetTrackId = store.currentTrack.id;
       const alreadyLoaded = Boolean(targetTrackId && matchesSong(store.currentTrack, selectedSong));
@@ -1145,10 +1178,14 @@ function Cinema({
                   </button>
                   <p className={styles.hint}>
                     {autoCueCsv && activeCsvSong
-                      ? durationPreset === 'full'
-                        ? `Auto-loads "${activeCsvSong.title}" at 0:00 → records full song & auto-saves.`
-                        : `Auto-loads "${activeCsvSong.title}" at ${fmtSec(Math.max(0, songStartSec(activeCsvSong) - PRE_ROLL_SEC))} (3s pre-roll) → records from ${fmtSec(songStartSec(activeCsvSong))}${durationPreset === 'manual' ? ' until stop' : ` for ${durationPreset === 'csv' ? activeCsvSong.durationSec : durationPreset}s`} & auto-saves.`
-                      : 'Pick This Tab + check Also share tab audio. 12 Mbps HD + 192 kbps real music; auto-saves on stop.'}
+                      ? (() => {
+                          const firstCue = parseThemeCues(activeCsvSong.themes)[0];
+                          const themeLabel = firstCue ? getThemeMeta(firstCue.mode)?.name || firstCue.mode : activeThemeName;
+                          return durationPreset === 'full'
+                            ? `Loads "${activeCsvSong.title}" at 0:00 · Theme: ${themeLabel} (locked) · full song → saves & pauses.`
+                            : `Loads "${activeCsvSong.title}" at ${fmtSec(Math.max(0, songStartSec(activeCsvSong) - PRE_ROLL_SEC))} (3s pre-roll) · Theme: ${themeLabel} (locked) · records from ${fmtSec(songStartSec(activeCsvSong))}${durationPreset === 'manual' ? ' until stop' : ` for ${durationPreset === 'csv' ? activeCsvSong.durationSec : durationPreset}s`} → saves & pauses.`;
+                        })()
+                      : `Theme: ${activeThemeName} (locked) · hides HUD & pauses automatically when saved.`}
                   </p>
                 </>
               )}

@@ -214,8 +214,9 @@ export function AtlasTheme({ lyrics: propLyrics, className = '' }: VisualizerThe
     const canvas = canvasRef.current;
     if (!canvas) return;
     const updateSize = () => {
-      const w = Math.max(1, window.innerWidth);
-      const h = Math.max(1, window.innerHeight);
+      const rect = canvas.parentElement?.getBoundingClientRect();
+      const w = Math.max(1, Math.round(rect?.width || window.innerWidth));
+      const h = Math.max(1, Math.round(rect?.height || window.innerHeight));
       const dpr = Math.min(window.devicePixelRatio || 1, lite ? 1 : 2);
       sizeRef.current = { w, h };
       canvas.width = Math.round(w * dpr);
