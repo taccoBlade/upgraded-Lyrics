@@ -1214,12 +1214,30 @@ function Cinema({
                   disabled={!showHook}
                   aria-label="Shuffle hook line"
                   onClick={() => {
-                    setHookDraft('');
-                    setHookPresetIdx((i) => (i + 1) % VIDEO_HOOK_PRESETS.length);
+                    const nextIdx = (hookPresetIdx + 1) % VIDEO_HOOK_PRESETS.length;
+                    setHookPresetIdx(nextIdx);
+                    setHookDraft(VIDEO_HOOK_PRESETS[nextIdx]);
                   }}
                 >
                   <Shuffle size={14} />
                 </button>
+                <select
+                  className={styles.hookSelect}
+                  disabled={!showHook}
+                  value={hookPresetIdx}
+                  aria-label="Choose from 50 hook presets"
+                  onChange={(e) => {
+                    const nextIdx = Number(e.target.value);
+                    setHookPresetIdx(nextIdx);
+                    setHookDraft(VIDEO_HOOK_PRESETS[nextIdx]);
+                  }}
+                >
+                  {VIDEO_HOOK_PRESETS.map((line, i) => (
+                    <option key={line} value={i}>
+                      {i + 1}. {line}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               {canLiveTab && (
