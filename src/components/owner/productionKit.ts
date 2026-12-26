@@ -14,12 +14,26 @@ Songs (30 total: 15 Global + 15 India):
 Exact Live Theme Names (use ONLY these 13):
 STELLAR, JS TERMINAL, THERMAL, EDITORIAL, VOID, VINYL, TYPEWRITER, CRAFT WORLD, FLORA, DEPTH, LEFT ON READ, PUNK, ATLAS
 
+Single-Theme Rule (ONE theme per song — NEVER switch themes mid-clip):
+Pick the ONE theme that best fits each song's mood and genre:
+- Breakup / 2am / texting / sad indie -> LEFT ON READ
+- Pop-punk / alt-rock / skate / chaotic / rebellious -> PUNK
+- Poetic / romantic / Hindi love / acoustic ballad -> FLORA
+- Phonk / gym / hard beat drop / aggressive hip-hop -> THERMAL
+- Coder / synth / cyber / dark electronic -> JS TERMINAL
+- Indie / city-pop / cinematic / design-nerd / versatile -> ATLAS
+- Dreamy / night drive / cosmic / atmospheric -> STELLAR or DEPTH
+- Minimal / raw / emotional vocal spotlight -> VOID
+- Classic album / retro / warm soulful -> VINYL or TYPEWRITER
+- Bold editorial / hip-hop anthem / sharp typography -> EDITORIAL
+- Nostalgic / lo-fi / cozy / playful -> CRAFT WORLD
+
 Exact Columns (in order):
-id, region, title, artist, start_sec, duration_sec (10-14s), themes (pipe-delimited offsetSec:THEME starting at 0:), spray (yes/no), audio_file (blank), ig_audio_start (m:ss.s), ig_hook (3-9 words), ig_caption (2 short human lines, conversation starter, no em dashes), ig_hashtags (EXACTLY 5 hashtags starting with #), ig_full_post (caption + blank line + 5 hashtags), pinned_comment (natural 1-liner: Made in Gatekeep, free web + Android, link in bio), plus Excel tracking columns: status (TODO), views, shares, saves, notes.
+id, region, title, artist, start_sec, duration_sec (10-15s), theme (ONE exact theme name from the 13 above, locked for the entire video), spray (yes/no), audio_file (blank), ig_audio_start (m:ss.s), ig_hook (3-9 words anticipation hook for the first 5s blurred glass pill, no em dashes), ig_caption (2 short human lines, conversation starter, no em dashes), ig_hashtags (EXACTLY 5 hashtags starting with #), ig_full_post (caption + blank line + 5 hashtags), pinned_comment (natural 1-liner: Made in Gatekeep, free web + Android, link in bio), plus Excel tracking columns: status (TODO), views, shares, saves, notes.
 
-Validate before finishing: exactly 30 rows (15 global, 15 india), unique ids, valid theme names starting at 0:, exactly 5 hashtags per row, real LRCLIB timestamps, and confirm the .xlsx opens cleanly.
+Validate before finishing: exactly 30 rows (15 global, 15 india), unique ids, ONE valid theme name per row (no pipe-delimited multi-theme cues), exactly 5 hashtags per row, real LRCLIB timestamps, and confirm the .xlsx opens cleanly.
 
-Recording handover: Open Gatekeep (owner login) -> Profile/Settings -> Gatekeep Cinema -> Queue -> Load Song CSV -> pick a song row -> Record tab -> choose IG Reel / YouTube / Reddit -> Record Live Tab (HD + Audio) with "This Tab" + "Also share tab audio" checked -> clip auto-downloads -> check it off -> copy caption/Reddit post from Queue or Promote.`;
+Recording handover: Open Gatekeep (owner login) -> Profile/Settings -> Gatekeep Cinema -> Queue -> Load Song CSV -> pick a song row -> Record selected -> pick IG Reel (9:16) / YouTube (16:9) / Reddit (30s) -> Record Live Tab (HD + Audio) with "This Tab" + "Also share tab audio" checked. Cinema auto-loads the song, locks its single theme, starts 3s before start_sec, shows the 5s frosted-glass ig_hook at recording start, records for duration_sec, auto-downloads, and pauses playback automatically. Check it off in Queue and copy the caption/Reddit post from Queue or Promote.`;
 
 export type RedditDraft = {
   id: string;

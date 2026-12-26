@@ -1367,7 +1367,11 @@ function Cinema({
                   </strong>
                   <span>
                     {activeCsvSong.artist} · {activeCsvSong.startLabel}
-                    {activeCsvSong.themes ? ` · ${activeCsvSong.themes}` : ''}
+                    {(() => {
+                      const first = parseThemeCues(activeCsvSong.themes)[0];
+                      const label = first ? getThemeMeta(first.mode)?.name || first.mode : activeCsvSong.themes;
+                      return label ? ` · ${label} (locked)` : '';
+                    })()}
                   </span>
                 </div>
               )}
