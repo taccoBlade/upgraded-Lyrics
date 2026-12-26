@@ -15,11 +15,11 @@ import {
 import { accountsEnabled } from '@/lib/account/client';
 import { useIdentity } from '@/lib/account/session';
 import { OWNER_EMAIL } from '@/lib/account/ownerAuth';
-import { getThemeMeta } from '@/components/visualizer/themes/ThemeRegistry';
-import { usePlayerStore } from '@/stores/usePlayerStore';
+import { ALL_VISUALIZER_THEMES, getThemeMeta } from '@/components/visualizer/themes/ThemeRegistry';
+import { usePlayerStore, type VisualizerMode } from '@/stores/usePlayerStore';
 import { computeLineWordTimings } from '@/lib/wordSyncEngine';
 import { getLyricAnalyser } from '@/lib/audioAnalysis';
-import { youtubeVideoId } from '@/lib/youtubeMusic';
+import { getMusicPage, youtubeVideoId } from '@/lib/youtubeMusic';
 import { checkCreative, creativeToken, nativeCreative, postNative, useCreative } from './creativeAccess';
 import {
   CREATOR_DM_TEMPLATE,
@@ -38,12 +38,22 @@ type CsvSong = {
   id: string;
   title: string;
   artist: string;
+  startSec?: number;
   startLabel: string;
   durationSec: number;
   themes: string;
   fullPost: string;
   done?: boolean;
 };
+
+type LiveCaptureState = {
+  active: boolean;
+  phase: 'loading' | 'preroll' | 'recording';
+  label: string;
+  stop: () => void;
+};
+
+const PRE_ROLL_SEC = 3;
 
 const CHECKLIST_STORAGE_KEY = 'gatekeep.cinema-checklist.v1';
 
@@ -92,7 +102,7 @@ function parseCsvSongs(text: string): CsvSong[] {
   const headers = records[0].map((h) => h.toLowerCase().replace(/\s+/g, '_'));
   return records
     .slice(1)
-    .map((cells, idx) => {
+    .map((cells, idx): CsvSong | null => {
       const get = (k: string) => {
         const i = headers.indexOf(k);
         return i >= 0 ? (cells[i] ?? '') : '';
@@ -102,17 +112,88 @@ function parseCsvSongs(text: string): CsvSong[] {
       const caption = get('ig_caption');
       const hashtags = get('ig_hashtags');
       const fullPost = get('ig_full_post') || [caption, hashtags].filter(Boolean).join('\n\n');
+      const rawStartSec = Number(get('start_sec'));
+      const startLabel = get('ig_audio_start') || (Number.isFinite(rawStartSec) && get('start_sec') ? `${rawStartSec}s` : '0:00');
+      const startSec = get('start_sec') && Number.isFinite(rawStartSec) ? Math.max(0, rawStartSec) : parseTimeLabel(startLabel);
       return {
         id: get('id') || `song-${idx + 1}`,
         title,
         artist: get('artist'),
-        startLabel: get('ig_audio_start') || (get('start_sec') ? `${get('start_sec')}s` : '0:00'),
+        startSec,
+        startLabel,
         durationSec: Math.max(5, Number(get('duration_sec')) || 15),
         themes: get('themes') || get('theme') || '',
         fullPost,
       };
     })
     .filter((s): s is CsvSong => s !== null);
+}
+
+function parseTimeLabel(label: string): number {
+  const clean = (label || '').trim().replace(/s$/i, '');
+  if (!clean) return 0;
+  if (clean.includes(':')) {
+    const parts = clean.split(':').map((p) => Number(p));
+    if (parts.some((n) => !Number.isFinite(n))) return 0;
+    return Math.max(0, parts.reduce((acc, n) => acc * 60 + n, 0));
+  }
+  const n = Number(clean);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+function songStartSec(song?: CsvSong): number {
+  if (!song) return 0;
+  if (typeof song.startSec === 'number' && Number.isFinite(song.startSec)) return Math.max(0, song.startSec);
+  return parseTimeLabel(song.startLabel);
+}
+
+function parseThemeCues(raw: string): Array<{ offsetSec: number; mode: VisualizerMode }> {
+  if (!raw?.trim()) return [];
+  const resolveMode = (name: string): VisualizerMode | null => {
+    const needle = name.trim().toLowerCase();
+    const match = ALL_VISUALIZER_THEMES.find(
+      (t) => t.name.toLowerCase() === needle || t.id.toLowerCase() === needle
+    );
+    return match ? match.id : null;
+  };
+  const cues: Array<{ offsetSec: number; mode: VisualizerMode }> = [];
+  for (const part of raw.split('|')) {
+    const colon = part.indexOf(':');
+    if (colon < 0) {
+      const mode = resolveMode(part);
+      if (mode) cues.push({ offsetSec: 0, mode });
+      continue;
+    }
+    const offsetSec = Number(part.slice(0, colon).trim());
+    const mode = resolveMode(part.slice(colon + 1));
+    if (Number.isFinite(offsetSec) && offsetSec >= 0 && mode) {
+      cues.push({ offsetSec, mode });
+    }
+  }
+  return cues.sort((a, b) => a.offsetSec - b.offsetSec);
+}
+
+function fmtSec(sec: number) {
+  const clamped = Math.max(0, sec);
+  const m = Math.floor(clamped / 60);
+  const rem = clamped - m * 60;
+  const s = rem < 10 ? `0${rem.toFixed(rem % 1 === 0 ? 0 : 1)}` : rem.toFixed(rem % 1 === 0 ? 0 : 1);
+  return `${m}:${s}`;
+}
+
+function normMatch(value: string) {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, '');
+}
+
+function matchesSong(track: { title: string; artist: string }, song: CsvSong) {
+  const tt = normMatch(track.title);
+  const st = normMatch(song.title);
+  if (!tt || !st) return false;
+  const titleOk = tt === st || tt.includes(st) || st.includes(tt);
+  if (!song.artist) return titleOk;
+  const ta = normMatch(track.artist);
+  const sa = normMatch(song.artist);
+  return titleOk && (!ta || ta.includes(sa) || sa.includes(ta));
 }
 
 function slugFile(name: string) {
@@ -157,7 +238,7 @@ export function OwnerCreative() {
   const { owner, panel } = useCreative();
   const [native, setNative] = useState(false);
   const [message, setMessage] = useState('');
-  const [liveState, setLiveState] = useState<{ active: boolean; elapsedSec: number; stop: () => void } | null>(null);
+  const [liveState, setLiveState] = useState<LiveCaptureState | null>(null);
   const liveStopRef = useRef<(() => void) | null>(null);
   const [pendingClip, setPendingClip] = useState<{ file: File; hasAudio: boolean; autoDownloaded: boolean } | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -254,18 +335,21 @@ export function OwnerCreative() {
     if (panel === 'cinema' && dialog.current && !dialog.current.open) dialog.current.showModal();
   }, [panel]);
 
-  // Minimal floating stop pill while recording live tab with audio (keeps stage clean!).
+  // Minimal floating status/stop pill while cueing or recording live tab with audio.
   if (liveState?.active && id && owner === id) {
     return (
       <button
         type="button"
         className={styles.livePill}
         onClick={liveState.stop}
-        aria-label="Stop recording"
+        aria-label={liveState.phase === 'recording' ? 'Stop recording' : 'Cancel auto-cue'}
       >
-        <span className={styles.liveDot} aria-hidden="true" />
-        <span>REC {fmtElapsed(liveState.elapsedSec)}</span>
-        <Square size={12} fill="currentColor" />
+        <span
+          className={`${styles.liveDot} ${liveState.phase === 'recording' ? '' : styles.liveDotCue}`}
+          aria-hidden="true"
+        />
+        <span>{liveState.label}</span>
+        {liveState.phase === 'recording' ? <Square size={12} fill="currentColor" /> : <X size={13} />}
       </button>
     );
   }
@@ -297,18 +381,23 @@ export function OwnerCreative() {
           native={native}
           pendingClip={pendingClip}
           onClearPending={() => setPendingClip(null)}
-          onLiveStart={(stop) => {
+          onLiveStart={(stop, phase, label) => {
             liveStopRef.current = stop;
-            setLiveState({ active: true, elapsedSec: 0, stop });
+            setLiveState({ active: true, phase, label, stop });
             close();
           }}
-          onLiveTick={(elapsedSec) => {
-            setLiveState((prev) => (prev ? { ...prev, elapsedSec } : prev));
+          onLiveStatus={(phase, label) => {
+            setLiveState((prev) => (prev ? { ...prev, phase, label } : prev));
           }}
           onLiveFinish={(file, hasAudio, autoDownloaded) => {
             liveStopRef.current = null;
             setLiveState(null);
             setPendingClip({ file, hasAudio, autoDownloaded });
+            useCreative.setState({ panel: 'cinema' });
+          }}
+          onLiveCancel={() => {
+            liveStopRef.current = null;
+            setLiveState(null);
             useCreative.setState({ panel: 'cinema' });
           }}
           onLiveError={(msg) => {
@@ -355,17 +444,19 @@ function Cinema({
   pendingClip,
   onClearPending,
   onLiveStart,
-  onLiveTick,
+  onLiveStatus,
   onLiveFinish,
+  onLiveCancel,
   onLiveError,
 }: {
   id: string;
   native: boolean;
   pendingClip: { file: File; hasAudio: boolean; autoDownloaded: boolean } | null;
   onClearPending: () => void;
-  onLiveStart: (stop: () => void) => void;
-  onLiveTick: (elapsedSec: number) => void;
+  onLiveStart: (stop: () => void, phase: LiveCaptureState['phase'], label: string) => void;
+  onLiveStatus: (phase: LiveCaptureState['phase'], label: string) => void;
   onLiveFinish: (file: File, hasAudio: boolean, autoDownloaded: boolean) => void;
+  onLiveCancel: () => void;
   onLiveError: (msg: string) => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -380,6 +471,7 @@ function Cinema({
   const [seconds, setSeconds] = useState<number | null>(null);
   const [platform, setPlatform] = useState<PlatformPreset>('ig');
   const [durationPreset, setDurationPreset] = useState<DurationPreset>('15');
+  const [autoCueCsv, setAutoCueCsv] = useState(true);
   const [autoCrop916, setAutoCrop916] = useState(true);
   const [autoDownload, setAutoDownload] = useState(true);
   const [audio, setAudio] = useState(true);
@@ -414,7 +506,7 @@ function Cinema({
   const selectPlatform = (next: PlatformPreset) => {
     setPlatform(next);
     if (next === 'ig') {
-      setDurationPreset('15');
+      setDurationPreset(csvSongs[csvIdx] ? 'csv' : '15');
       setAutoCrop916(true);
     } else if (next === 'youtube') {
       setDurationPreset('full');
@@ -570,13 +662,23 @@ function Cinema({
     }
 
     const chunks: BlobPart[] = [];
-    const startTrackId = usePlayerStore.getState().currentTrack.id;
-    const startWall = performance.now();
-    const limitSec = durationPreset === '15' ? 15 : durationPreset === '30' ? 30 : null;
+    const selectedSong = autoCueCsv ? csvSongs[csvIdx] : undefined;
+    const cues = selectedSong ? parseThemeCues(selectedSong.themes) : [];
+    const isFull = durationPreset === 'full';
+    const limitSec =
+      durationPreset === 'csv' && selectedSong
+        ? selectedSong.durationSec
+        : durationPreset === '15'
+          ? 15
+          : durationPreset === '30'
+            ? 30
+            : null;
+    const rawStartSec = selectedSong && !isFull ? songStartSec(selectedSong) : 0;
     const ext = mimeType.startsWith('video/mp4') ? 'mp4' : 'webm';
     const platTag = platform === 'ig' ? 'ig-reel' : platform === 'youtube' ? 'youtube' : 'reddit';
-    const labelName = csvSongs[csvIdx]?.title || trackTitle || 'gatekeep';
-    const fileName = `${slugFile(labelName)}-${slugFile(activeThemeName)}-${platTag}.${ext}`;
+    const initialThemeName = cues[0] ? getThemeMeta(cues[0].mode)?.name || cues[0].mode : activeThemeName;
+    const labelName = selectedSong?.title || trackTitle || 'gatekeep';
+    const fileName = `${slugFile(labelName)}-${slugFile(initialThemeName)}-${platTag}.${ext}`;
 
     const recorder = new MediaRecorder(recordStream, {
       mimeType,
@@ -584,8 +686,10 @@ function Cinema({
       ...(hasAudio ? { audioBitsPerSecond: 192_000 } : {}),
     });
 
+    const loadAbort = new AbortController();
     let stopped = false;
-    let tickTimer: ReturnType<typeof setInterval>;
+    let phase: LiveCaptureState['phase'] = selectedSong ? 'loading' : 'recording';
+    let tickTimer: ReturnType<typeof setInterval> | undefined;
 
     function cleanupMedia() {
       cancelAnimationFrame(cropRaf);
@@ -598,28 +702,34 @@ function Cinema({
       displayStream.getTracks().forEach((t) => t.stop());
     }
 
-    function stopAll() {
+    function stopAll(isCancel = false) {
       if (stopped) return;
       stopped = true;
-      clearInterval(tickTimer);
+      loadAbort.abort();
+      if (tickTimer) clearInterval(tickTimer);
       try {
-        if (recorder.state !== 'inactive') {
+        if (phase === 'recording' && recorder.state !== 'inactive') {
           recorder.stop();
           return;
         }
       } catch {}
       cleanupMedia();
+      if (isCancel) onLiveCancel();
     }
 
     recorder.ondataavailable = (e) => {
       if (e.data.size > 0) chunks.push(e.data);
     };
     recorder.onerror = () => {
-      stopAll();
+      loadAbort.abort();
+      if (tickTimer) clearInterval(tickTimer);
+      cleanupMedia();
+      stopped = true;
       onLiveError('Live recording failed while encoding.');
     };
     recorder.onstop = () => {
-      clearInterval(tickTimer);
+      loadAbort.abort();
+      if (tickTimer) clearInterval(tickTimer);
       cleanupMedia();
       if (!chunks.length) {
         onLiveError('No video data was captured.');
@@ -637,24 +747,156 @@ function Cinema({
       onLiveFinish(file, hasAudio, didDownload);
     };
 
-    rawVideoTrack?.addEventListener('ended', stopAll, { once: true });
-    recorder.start(1000);
-    onLiveStart(stopAll);
+    rawVideoTrack?.addEventListener('ended', () => stopAll(phase !== 'recording'), { once: true });
 
-    tickTimer = setInterval(() => {
-      const elapsedSec = (performance.now() - startWall) / 1000;
-      onLiveTick(elapsedSec);
-      const s = usePlayerStore.getState();
-      if (limitSec !== null && elapsedSec >= limitSec) {
-        stopAll();
-        return;
+    let recStartWall = 0;
+    let startTrackId = usePlayerStore.getState().currentTrack.id;
+    let nextCueIdx = cues.length > 0 && cues[0].offsetSec <= 0 ? 1 : 0;
+
+    function beginRecording() {
+      if (stopped || phase === 'recording') return;
+      phase = 'recording';
+      recStartWall = performance.now();
+      startTrackId = usePlayerStore.getState().currentTrack.id;
+      if (cues.length > 0 && cues[0].offsetSec <= 0) {
+        usePlayerStore.getState().setVisualizerMode(cues[0].mode);
+        nextCueIdx = 1;
       }
-      if (durationPreset === 'full' && elapsedSec > 3) {
-        const trackChanged = Boolean(startTrackId && s.currentTrack.id && s.currentTrack.id !== startTrackId);
-        const trackEnded = s.durationMs > 0 && s.currentTimeMs >= s.durationMs - 400;
-        if (trackChanged || trackEnded) stopAll();
+      recorder.start(1000);
+      onLiveStatus('recording', limitSec !== null ? `REC 0:00 / ${fmtElapsed(limitSec)}` : 'REC 0:00');
+      if (tickTimer) clearInterval(tickTimer);
+      tickTimer = setInterval(() => {
+        if (stopped) return;
+        const elapsedSec = (performance.now() - recStartWall) / 1000;
+        while (nextCueIdx < cues.length && elapsedSec >= cues[nextCueIdx].offsetSec) {
+          usePlayerStore.getState().setVisualizerMode(cues[nextCueIdx].mode);
+          nextCueIdx++;
+        }
+        onLiveStatus(
+          'recording',
+          limitSec !== null
+            ? `REC ${fmtElapsed(elapsedSec)} / ${fmtElapsed(limitSec)}`
+            : `REC ${fmtElapsed(elapsedSec)}`
+        );
+        const s = usePlayerStore.getState();
+        if (limitSec !== null && elapsedSec >= limitSec) {
+          stopAll(false);
+          return;
+        }
+        if (isFull && elapsedSec > 3) {
+          const trackChanged = Boolean(startTrackId && s.currentTrack.id && s.currentTrack.id !== startTrackId);
+          const trackEnded = s.durationMs > 0 && s.currentTimeMs >= s.durationMs - 400;
+          if (trackChanged || trackEnded) stopAll(false);
+        }
+      }, 100);
+    }
+
+    if (!selectedSong) {
+      onLiveStart(() => stopAll(false), 'recording', limitSec !== null ? `REC 0:00 / ${fmtElapsed(limitSec)}` : 'REC 0:00');
+      beginRecording();
+      return;
+    }
+
+    onLiveStart(() => stopAll(phase !== 'recording'), 'loading', `Loading ${selectedSong.title}…`);
+
+    // Auto-load the selected CSV song, start 3s before start_sec, then record for duration needed.
+    try {
+      const store = usePlayerStore.getState();
+      if (cues.length > 0 && cues[0].offsetSec <= 0) store.setVisualizerMode(cues[0].mode);
+
+      let targetTrackId = store.currentTrack.id;
+      const alreadyLoaded = Boolean(targetTrackId && matchesSong(store.currentTrack, selectedSong));
+      let effectiveStartSec = rawStartSec;
+
+      if (!alreadyLoaded) {
+        const query = `${selectedSong.title} ${selectedSong.artist}`.trim();
+        const page = await getMusicPage({ q: query }, loadAbort.signal);
+        if (stopped) return;
+        const match = page.tracks.find((t) => matchesSong(t, selectedSong)) ?? page.tracks[0];
+        if (!match) {
+          stopAll(false);
+          onLiveError(`Could not find "${selectedSong.title}" in catalog. Play it manually and try again.`);
+          return;
+        }
+        targetTrackId = match.id;
+        if (match.durationMs > 0 && effectiveStartSec > 0) {
+          effectiveStartSec = Math.min(effectiveStartSec, Math.max(0, match.durationMs / 1000 - 2));
+        }
+        store.clearQueue();
+        store.playGatekeepTrack(match);
+      } else {
+        if (store.durationMs > 0 && effectiveStartSec > 0) {
+          effectiveStartSec = Math.min(effectiveStartSec, Math.max(0, store.durationMs / 1000 - 2));
+        }
+        if (!store.isPlaying) store.setIsPlaying(true);
       }
-    }, 250);
+
+      const preRollSec = isFull ? 0 : Math.max(0, effectiveStartSec - PRE_ROLL_SEC);
+      const preRollMs = Math.round(preRollSec * 1000);
+      usePlayerStore.getState().seekTo(preRollMs);
+
+      const loadStartWall = performance.now();
+      let preRollStartWall = 0;
+      let reSeeked = false;
+
+      tickTimer = setInterval(() => {
+        if (stopped) return;
+        const s = usePlayerStore.getState();
+        const waitedMs = performance.now() - loadStartWall;
+
+        if (phase === 'loading') {
+          if (waitedMs > 25_000) {
+            stopAll(false);
+            onLiveError(`"${selectedSong.title}" took too long to load. Try again.`);
+            return;
+          }
+          const nearPreRoll =
+            preRollMs <= 0
+              ? s.currentTimeMs <= 3000
+              : s.currentTimeMs >= Math.max(0, preRollMs - 1500) && s.currentTimeMs <= preRollMs + 2500;
+          if (
+            !reSeeked &&
+            !s.isBuffering &&
+            s.seekTarget === null &&
+            s.currentTrack.id === targetTrackId &&
+            !nearPreRoll &&
+            waitedMs > 1200
+          ) {
+            reSeeked = true;
+            s.seekTo(preRollMs);
+            return;
+          }
+          const trackReady =
+            s.currentTrack.id === targetTrackId &&
+            s.isPlaying &&
+            !s.isBuffering &&
+            s.seekTarget === null &&
+            nearPreRoll;
+          if (!trackReady) return;
+
+          if (isFull || effectiveStartSec <= 0.1 || preRollSec >= effectiveStartSec) {
+            beginRecording();
+            return;
+          }
+          phase = 'preroll';
+          preRollStartWall = performance.now();
+        }
+
+        if (phase === 'preroll') {
+          const remaining = Math.max(0, effectiveStartSec - s.currentTimeMs / 1000);
+          onLiveStatus('preroll', `CUE ${remaining.toFixed(1)}s · ${selectedSong.title}`);
+          const preRollElapsed = performance.now() - preRollStartWall;
+          if (s.currentTimeMs >= effectiveStartSec * 1000 - 80 || preRollElapsed > 4500) {
+            beginRecording();
+          }
+        }
+      }, 100);
+    } catch {
+      if (!stopped) {
+        stopAll(false);
+        onLiveError(`Could not load "${selectedSong.title}". Play it manually or check music access.`);
+      }
+    }
   }
 
   function captureCanvas() {
@@ -842,6 +1084,7 @@ function Cinema({
 
               <div className={styles.presets} role="group" aria-label="Recording duration">
                 {([
+                  ...(activeCsvSong ? ([['csv', `CSV · ${activeCsvSong.durationSec}s`]] as const) : []),
                   ['15', '15s'],
                   ['30', '30s'],
                   ['full', 'Full song'],
@@ -860,6 +1103,16 @@ function Cinema({
               </div>
 
               <div className={styles.checksRow}>
+                {activeCsvSong && (
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={autoCueCsv}
+                      onChange={(e) => setAutoCueCsv(e.target.checked)}
+                    />
+                    Auto-cue CSV
+                  </label>
+                )}
                 {platform === 'ig' && (
                   <label>
                     <input
@@ -891,8 +1144,11 @@ function Cinema({
                     Record {platform === 'ig' ? 'IG Reel' : platform === 'youtube' ? 'YouTube Full' : 'Reddit Clip'} (HD + Audio)
                   </button>
                   <p className={styles.hint}>
-                    Pick <strong>This Tab</strong> + check <strong>Also share tab audio</strong>. 12 Mbps HD + 192 kbps
-                    real music; auto-saves on stop.
+                    {autoCueCsv && activeCsvSong
+                      ? durationPreset === 'full'
+                        ? `Auto-loads "${activeCsvSong.title}" at 0:00 → records full song & auto-saves.`
+                        : `Auto-loads "${activeCsvSong.title}" at ${fmtSec(Math.max(0, songStartSec(activeCsvSong) - PRE_ROLL_SEC))} (3s pre-roll) → records from ${fmtSec(songStartSec(activeCsvSong))}${durationPreset === 'manual' ? ' until stop' : ` for ${durationPreset === 'csv' ? activeCsvSong.durationSec : durationPreset}s`} & auto-saves.`
+                      : 'Pick This Tab + check Also share tab audio. 12 Mbps HD + 192 kbps real music; auto-saves on stop.'}
                   </p>
                 </>
               )}
@@ -1056,7 +1312,14 @@ function Cinema({
                   <ChevronLeft size={15} />
                   Prev
                 </button>
-                <button type="button" className={styles.primary} onClick={() => setTab('record')}>
+                <button
+                  type="button"
+                  className={styles.primary}
+                  onClick={() => {
+                    if (platform !== 'youtube') setDurationPreset('csv');
+                    setTab('record');
+                  }}
+                >
                   Record selected
                 </button>
                 <button

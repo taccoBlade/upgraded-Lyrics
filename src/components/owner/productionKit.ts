@@ -1,5 +1,5 @@
 export type PlatformPreset = 'ig' | 'youtube' | 'reddit';
-export type DurationPreset = '15' | '30' | 'full' | 'manual';
+export type DurationPreset = 'csv' | '15' | '30' | 'full' | 'manual';
 
 export const EXCEL_HANDOVER_PROMPT = `You are building a content & recording pack for GATEKEEP. (https://gatekeep.saumya.space) — a visual synced-lyric player & DJ companion (web + Android, connects with Spotify or local files). Position it strictly as a visual lyric player & DJ companion, never piracy or unreleased downloads.
 
