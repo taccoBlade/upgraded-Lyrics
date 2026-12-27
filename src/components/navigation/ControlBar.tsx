@@ -1,6 +1,7 @@
 'use client';
 
 import { selectOwnerTheme } from '@/components/owner/OwnerThemes';
+import { useOwnerHideMode } from '@/components/owner/creativeAccess';
 import { FloraTrim } from '@/components/visualizer/themes/FloraTakeoverOverlay';
 
 import React, { useState, useEffect, useRef } from 'react';
@@ -58,6 +59,7 @@ export function ControlBar() {
   const isHudVisible = usePlayerStore((s) => s.isHudVisible);
   const isHudDimmed = usePlayerStore((s) => s.isHudDimmed);
   const toggleSearchDrawer = usePlayerStore((s) => s.toggleSearchDrawer);
+  const hideMode = useOwnerHideMode();
 
   // Theme unlocking
   const isThemeUnlocked = useThemeUnlockStore((s) => s.isThemeUnlocked);
@@ -256,6 +258,7 @@ export function ControlBar() {
         </div>
 
         {/* CENTER TOP: Unified Desktop Navigation Capsule (UNRELEASED · THEME · MUSIC) + Mobile Theme Capsule */}
+        {!hideMode && (
         <div
           data-flora-hud="top-pill"
           className={`pointer-events-auto absolute left-1/2 -translate-x-1/2 top-2.5 sm:top-3 z-50 transition-all duration-500 ease-out ${
@@ -319,8 +322,10 @@ export function ControlBar() {
             <InteractiveThemeCapsule />
           </div>
         </div>
+        )}
 
         {/* TOP RIGHT: Single Profile Avatar OR Live Clock when HUD is hidden */}
+        {!hideMode && (
         <div
           className={`pointer-events-auto flex items-center gap-1.5 sm:gap-2 transition-opacity duration-500 ease-out ${
             isHudVisible && isHudDimmed ? 'opacity-25 hover:opacity-100 focus-within:opacity-100' : 'opacity-100'
@@ -357,6 +362,7 @@ export function ControlBar() {
             )}
           </AnimatePresence>
         </div>
+        )}
       </header>
 
       {/* Floating Dynamic Sync Offset Toast */}
@@ -388,6 +394,7 @@ export function ControlBar() {
       </AnimatePresence>
 
       {/* Floating Bottom-Left Keyboard Shortcut Trigger (Large Desktop only so landscape phones stay clean) */}
+      {!hideMode && (
       <div className={`hidden lg:block fixed bottom-3 left-6 z-30 pointer-events-auto transition-all duration-500 ease-out ${
         isHudVisible
           ? isHudDimmed
@@ -409,9 +416,10 @@ export function ControlBar() {
           <span className="text-neutral-500 group-hover:text-neutral-300 transition-colors">?</span>
         </button>
       </div>
+      )}
 
       {/* Floating Bottom-Right Minimal Bento Up Next (Desktop) */}
-      <UpNextBento />
+      {!hideMode && <UpNextBento />}
 
       {/* Keyboard Shortcuts Overlay Modal */}
       <KeyboardShortcutOverlay

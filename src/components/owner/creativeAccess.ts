@@ -8,9 +8,39 @@ import { OWNER_EMAIL } from '@/lib/account/ownerAuth';
 type CreativeState = {
   owner: string | null;
   panel: 'cinema' | null;
+  hideMode: boolean;
 };
 
-export const useCreative = create<CreativeState>(() => ({ owner: null, panel: null }));
+export const useCreative = create<CreativeState>(() => ({ owner: null, panel: null, hideMode: false }));
+
+export function useOwnerHideMode() {
+  return useCreative((s) => Boolean(s.owner && s.hideMode));
+}
+
+export const HIDE_MODE_TAP_TARGET = 5;
+export const HIDE_MODE_TAP_WINDOW_MS = 1800;
+
+export function recordCenterHideTap(
+  state: { count: number; lastAt: number },
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  nowMs: number,
+): { count: number; lastAt: number; unlock: boolean } {
+  const inCenter =
+    width > 0 &&
+    height > 0 &&
+    x >= width * 0.28 &&
+    x <= width * 0.72 &&
+    y >= height * 0.28 &&
+    y <= height * 0.72;
+  if (!inCenter) return { count: 0, lastAt: 0, unlock: false };
+  const withinWindow = state.lastAt > 0 && nowMs - state.lastAt <= HIDE_MODE_TAP_WINDOW_MS;
+  const count = withinWindow ? state.count + 1 : 1;
+  if (count >= HIDE_MODE_TAP_TARGET) return { count: 0, lastAt: 0, unlock: true };
+  return { count, lastAt: nowMs, unlock: false };
+}
 
 export function primaryUserId(state: ReturnType<typeof useIdentity.getState>) {
   const user = state.user;

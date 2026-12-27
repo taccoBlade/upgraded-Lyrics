@@ -2,6 +2,7 @@
 
 import { OwnerThemeLoader, OwnerThemeStage, useOwnerCollection } from '@/components/owner/OwnerThemes';
 import { OwnerCreative } from '@/components/owner/OwnerCreative';
+import { useOwnerHideMode } from '@/components/owner/creativeAccess';
 import { MotionConfig } from 'framer-motion';
 import { useLiteMode } from '@/lib/lightGraphics';
 import { PlayerInstallHint } from '@/components/pwa/InstallPromptButton';
@@ -66,6 +67,7 @@ function PlayerHome({ owner }: { owner: string }) {
   const privateStage = collection?.selection && !isMomentsDrawerOpen;
   const canUseTheMoment = useAccountFeatureAccess('theMoment');
   const canUseVaultLibrary = useAccountFeatureAccess('vaultLibrary');
+  const hideMode = useOwnerHideMode();
 
   useEffect(() => {
     if (trial) {
@@ -141,6 +143,7 @@ function PlayerHome({ owner }: { owner: string }) {
         </MotionConfig>
 
         {/* Minimal Desktop Footer Info (mobile/landscape accesses legal links cleanly inside Profile -> Support) */}
+        {!hideMode && (
         <footer
           className={`hidden lg:flex fixed bottom-3 left-[6.5rem] max-xl:bottom-10 max-xl:left-6 z-20 pointer-events-auto h-5 items-center gap-2.5 text-[10px] leading-none font-mono tracking-widest uppercase transition-all duration-500 ease-out ${
             isHudVisible
@@ -164,6 +167,7 @@ function PlayerHome({ owner }: { owner: string }) {
             Privacy
           </Link>
         </footer>
+        )}
 
         {/* Background Audio Engine & Modals */}
         <HudActivityController />

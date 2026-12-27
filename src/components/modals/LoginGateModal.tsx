@@ -12,6 +12,7 @@ import {
   Database,
   Download,
   ExternalLink,
+  EyeOff,
   HelpCircle,
   ListMusic,
   LogIn,
@@ -183,6 +184,8 @@ export function LoginGateModal() {
 
   useEffect(() => {
     const show = () => {
+      const creativeState = useCreative.getState();
+      if (creativeState.owner && creativeState.hideMode) return;
       setView('profile');
       setSearchQuery('');
       setOpen(true);
@@ -581,6 +584,21 @@ export function LoginGateModal() {
                           <span className={styles.rowTitle}>Gatekeep Cinema</span>
                         </span>
                         <ChevronRight size={15} />
+                      </button>
+                    )}
+                    {creative && matchesFilter('hide mode artist preview clean screen record') && (
+                      <button type="button" className={styles.listRow} onClick={() => {
+                        setOpen(false);
+                        useCreative.setState({ hideMode: true });
+                      }}>
+                        <span className={styles.rowLeft}>
+                          <span className={styles.rowIcon}><EyeOff size={17} /></span>
+                          <span className={styles.rowTextWrap}>
+                            <span className={styles.rowTitle}>Hide Mode</span>
+                            <span className={styles.actionMeta}>Hide profile &amp; extra controls · tap center 5× to exit</span>
+                          </span>
+                        </span>
+                        <ChevronRight size={15} className="text-neutral-500" />
                       </button>
                     )}
                     {matchesFilter('lite mode motion graphics') && (

@@ -200,5 +200,49 @@ suite('Incursion theme',()=>{
     }
     expect(seen.size).toBe(7);
   });
+  test('Owner hide mode unlocks strictly after 5 consecutive center taps within window',async()=>{
+    const { outputFiles } = await build({
+      entryPoints: ['src/components/owner/creativeAccess.ts'],
+      platform: 'node', format: 'esm', bundle: true, write: false,
+      plugins: [{
+        name: 'stub-hide-deps',
+        setup(builder) {
+          builder.onResolve({ filter: /^@\/lib\/account\// }, (args) => ({ path: args.path, namespace: 'stub' }));
+          builder.onLoad({ filter: /.*/, namespace: 'stub' }, ({ path }) => ({
+            contents: path.endsWith('ownerAuth')
+              ? 'export const OWNER_EMAIL="owner@example.com";'
+              : path.endsWith('client')
+                ? 'export const accountClient=()=>({});'
+                : 'export const useIdentity=()=>null;',
+          }));
+        },
+      }],
+    });
+    const { recordCenterHideTap, HIDE_MODE_TAP_WINDOW_MS } = await import(
+      'data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64')
+    );
+    let s = { count: 0, lastAt: 0 };
+    for (let i = 1; i <= 4; i++) {
+      s = recordCenterHideTap(s, 500, 500, 1000, 1000, i * 200);
+      expect(s.unlock).toBe(false);
+      expect(s.count).toBe(i);
+    }
+    // Edge tap resets streak
+    s = recordCenterHideTap(s, 40, 500, 1000, 1000, 900);
+    expect(s.count).toBe(0);
+    expect(s.unlock).toBe(false);
+    // Timeout resets streak to 1
+    s = recordCenterHideTap(s, 500, 500, 1000, 1000, 1000);
+    s = recordCenterHideTap(s, 500, 500, 1000, 1000, 1000 + HIDE_MODE_TAP_WINDOW_MS + 1);
+    expect(s.count).toBe(1);
+    // Four more timely center taps unlock on tap 5
+    for (let i = 1; i <= 3; i++) {
+      s = recordCenterHideTap(s, 500, 500, 1000, 1000, 3000 + i * 250);
+      expect(s.unlock).toBe(false);
+    }
+    const unlocked = recordCenterHideTap(s, 500, 500, 1000, 1000, 4000);
+    expect(unlocked.unlock).toBe(true);
+    expect(unlocked.count).toBe(0);
+  });
 });
 

@@ -4,7 +4,8 @@ import { lazy, Suspense, useEffect } from 'react';
 import { accountsEnabled } from '@/lib/account/client';
 import { useIdentity } from '@/lib/account/session';
 import { OWNER_EMAIL } from '@/lib/account/ownerAuth';
-import { checkCreative, creativeToken, nativeCreative, postNative, useCreative } from './creativeAccess';
+import { triggerHaptic } from '@/lib/haptics';
+import { checkCreative, creativeToken, nativeCreative, postNative, recordCenterHideTap, useCreative } from './creativeAccess';
 
 const CinemaStudio = lazy(() => import('./CinemaStudio'));
 
@@ -46,7 +47,7 @@ export function OwnerCreative() {
   const ready = useIdentity(s => s.ready);
   const id = ready && user?.email?.trim().toLowerCase() === OWNER_EMAIL ? user.id : null;
   const isSignedIn = Boolean(user);
-  const { owner, panel } = useCreative();
+  const { owner, panel, hideMode } = useCreative();
 
   // Primary owner verification strictly for Gatekeep Cinema.
   useEffect(() => {
@@ -54,7 +55,7 @@ export function OwnerCreative() {
     const bridge = nativeCreative();
     function lockCinema() {
       const currPanel = useCreative.getState().panel;
-      useCreative.setState({ owner: null, panel: currPanel === 'cinema' ? null : currPanel });
+      useCreative.setState({ owner: null, panel: currPanel === 'cinema' ? null : currPanel, hideMode: false });
     }
     if (!id) {
       lockCinema();
@@ -103,6 +104,26 @@ export function OwnerCreative() {
       postNative(useIdentity.getState().user ? 'lock' : accountsEnabled ? 'logout' : 'lock');
     };
   }, [id, ready, isSignedIn]);
+
+  // Capture-phase 5-tap unlock in the viewport center so themes can keep receiving drags/clicks.
+  useEffect(() => {
+    if (!hideMode || !id || owner !== id) return;
+    let taps = { count: 0, lastAt: 0 };
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.target instanceof Element && e.target.closest('button, a, input, select, textarea, dialog, [role="slider"]')) {
+        taps = { count: 0, lastAt: 0 };
+        return;
+      }
+      const next = recordCenterHideTap(taps, e.clientX, e.clientY, window.innerWidth, window.innerHeight, Date.now());
+      taps = { count: next.count, lastAt: next.lastAt };
+      if (next.unlock) {
+        triggerHaptic('medium');
+        useCreative.setState({ hideMode: false });
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDown, { capture: true, passive: true });
+    return () => window.removeEventListener('pointerdown', onPointerDown, { capture: true });
+  }, [hideMode, id, owner]);
 
   if (panel !== 'cinema' || !id || owner !== id) return null;
   return (

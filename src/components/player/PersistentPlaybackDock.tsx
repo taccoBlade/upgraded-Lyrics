@@ -1,6 +1,7 @@
 'use client';
 
 import { FloraTrim } from '@/components/visualizer/themes/FloraTakeoverOverlay';
+import { useOwnerHideMode } from '@/components/owner/creativeAccess';
 
 import { youtubeVideoId } from '@/lib/youtubeMusic';
 import React, { useState, useRef, useEffect } from 'react';
@@ -495,6 +496,7 @@ function MixToggleButton() {
 
 export function PersistentPlaybackDock() {
   const lite = useLiteMode();
+  const hideMode = useOwnerHideMode();
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const durationMs = usePlayerStore((s) => s.durationMs || s.currentTrack.durationMs || 1000);
   const durationSec = Math.floor(durationMs / 1000);
@@ -594,6 +596,12 @@ export function PersistentPlaybackDock() {
   const [syncQuery, setSyncQuery] = useState('');
   const overflowRef = useRef<HTMLDivElement | null>(null);
   const syncRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!hideMode) return;
+    setIsOverflowOpen(false);
+    setIsSyncOpen(false);
+  }, [hideMode]);
 
   // Close overflow / sync popovers on click outside or Escape
   useEffect(() => {
@@ -739,7 +747,7 @@ export function PersistentPlaybackDock() {
     <>
       <SleepController />
       <DevicePlayback />
-      {isHudVisible && isUnsentMobileLayout && (
+      {isHudVisible && !hideMode && isUnsentMobileLayout && (
         <div className="sm:hidden fixed top-[3.35rem] right-3 z-30 pointer-events-none">
           {mobileNavButtons}
         </div>
@@ -749,7 +757,7 @@ export function PersistentPlaybackDock() {
         className="fixed inset-x-0 z-30 pointer-events-none flex flex-col items-center gap-1.5 transition-all duration-500 ease-out bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:bottom-6"
       >
         {/* Mobile-only compact two-section pill centered above the dock (auto-hides during playback) */}
-        {isHudVisible && !isUnsentMobileLayout && (
+        {isHudVisible && !hideMode && !isUnsentMobileLayout && (
           <div className="sm:hidden w-[calc(100%-1.5rem)] max-w-[640px] flex justify-center pointer-events-none">
             {mobileNavButtons}
           </div>
@@ -844,7 +852,7 @@ export function PersistentPlaybackDock() {
                   </span>
                 </div>
               </button>
-              <VolumeControl idle />
+              {!hideMode && <VolumeControl idle />}
             </motion.div>
           ) : (
             /* Active Playback Dock State */
@@ -885,7 +893,7 @@ export function PersistentPlaybackDock() {
                         hoverTimeMs={hoverTimeMs}
                       />
                     )}
-                    <FlowTimelineLayer durationMs={durationMs} />
+                    {!hideMode && <FlowTimelineLayer durationMs={durationMs} />}
                   </div>
 
                   {/* Time Preview Tooltip */}
@@ -973,10 +981,12 @@ export function PersistentPlaybackDock() {
 
                     {/* Controls Container */}
                     <div className={dockStyles.controlsCluster}>
-                      <div className={dockStyles.leftUtilityGroup}>
-                        <SleepButton />
-                        <MixToggleButton />
-                      </div>
+                      {!hideMode && (
+                        <div className={dockStyles.leftUtilityGroup}>
+                          <SleepButton />
+                          <MixToggleButton />
+                        </div>
+                      )}
                       {/* Transport Controls (Centered on Mobile / First on Desktop) */}
                       <div className={`${dockStyles.transportGroup} sm:order-1`}>
                         <button
@@ -1022,11 +1032,13 @@ export function PersistentPlaybackDock() {
                         </div>
 
                         {/* Volume Slider & Mute Toggle */}
+                        {!hideMode && (
                         <div className="shrink-0">
                           <VolumeControl />
                         </div>
+                        )}
 
-                        {lyrics.length > 0 && (
+                        {!hideMode && lyrics.length > 0 && (
                           <div ref={syncRef} className="absolute right-0 bottom-full">
                             {isSyncOpen && (
                               <div
@@ -1117,6 +1129,7 @@ export function PersistentPlaybackDock() {
                           </div>
                         )}
 
+                        {!hideMode && (
                         <div ref={overflowRef} className={dockStyles.overflowBtnWrap}>
                           <button
                             type="button"
@@ -1194,6 +1207,7 @@ export function PersistentPlaybackDock() {
                             </div>
                           )}
                         </div>
+                        )}
                       </div>
                     </div>
                 </div>
