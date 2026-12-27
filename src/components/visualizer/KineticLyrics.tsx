@@ -21,7 +21,6 @@ const TypeGardenTheme = React.lazy(() => import('./themes/TypeGardenTheme').then
 import { DepthFlowTheme } from './themes/DepthFlowTheme';
 const UnsentTheme = React.lazy(() => import('./themes/UnsentTheme').then(module => ({ default: module.UnsentTheme })));
 const VandalTheme = React.lazy(() => import('./themes/VandalTheme').then(module => ({ default: module.VandalTheme })));
-const AtlasTheme = React.lazy(() => import('./themes/AtlasTheme').then(module => ({ default: module.AtlasTheme })));
 const CinematicOglStage = React.lazy(() => import('./director/CinematicOglStage').then(module => ({ default: module.CinematicOglStage })));
 import { VocalAnticipationCue } from './VocalAnticipationCue';
 import { FlowWorldStageOverlay } from './flow/FlowWorldStageOverlay';
@@ -218,7 +217,6 @@ export function KineticLyrics({
             {activeMode === 'depth-flow' && <DepthFlowTheme lyrics={lyrics} />}
             {activeMode === 'unsent' && <UnsentTheme lyrics={lyrics} />}
             {activeMode === 'vandal' && <VandalTheme lyrics={lyrics} />}
-            {activeMode === 'atlas' && <AtlasTheme lyrics={lyrics} />}
             </React.Suspense>
           </motion.div>
         </AnimatePresence>

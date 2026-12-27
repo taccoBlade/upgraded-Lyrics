@@ -8,8 +8,9 @@ import { computeLineWordTimings, resolveWordSyncState } from '@/lib/wordSyncEngi
 import { findActiveLineIndex, usePlayerStore } from '@/stores/usePlayerStore';
 import { isCurrentOwner, loadOwnerModule, primaryUserId, useCreative } from './creativeAccess';
 import { OwnerLiveTheme } from './OwnerLiveTheme';
+import { OwnerWorldsTheme } from './OwnerWorldsTheme';
 
-type Theme = { id: string; name: string; thumbnail: string; live?: boolean };
+type Theme = { id: string; name: string; thumbnail: string; live?: boolean; asset?: 'worlds' };
 type Renderer = {
   themes: Theme[];
   mount: (canvas: HTMLCanvasElement, theme: string, input: {
@@ -79,6 +80,9 @@ export function OwnerThemeLoader() {
 }
 
 export function OwnerThemeStage({ collection }: { collection: Collection }) {
+  if (collection.selection?.asset === 'worlds') {
+    return <OwnerWorldsTheme owner={collection.owner} theme={collection.selection} onUnavailable={clearSelection} />;
+  }
   if (collection.selection?.live) {
     return <OwnerLiveTheme owner={collection.owner} theme={collection.selection} onUnavailable={clearSelection} />;
   }

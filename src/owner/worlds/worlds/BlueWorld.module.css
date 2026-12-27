@@ -1,0 +1,147 @@
+.stage {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background-color: #061d3a;
+  color: #eaf4ff;
+  user-select: none;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.plate {
+  position: absolute;
+  inset: -2%;
+  width: 104%;
+  height: 104%;
+  object-fit: cover;
+  opacity: 0.78;
+  pointer-events: none;
+}
+
+.gridMesh {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(234, 244, 255, 0.1) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(234, 244, 255, 0.1) 1px, transparent 1px),
+    linear-gradient(rgba(68, 229, 255, 0.24) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(68, 229, 255, 0.24) 1px, transparent 1px);
+  background-size: 24px 24px, 24px 24px, 120px 120px, 120px 120px;
+}
+
+.canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 5;
+  pointer-events: none;
+}
+
+/* Full-viewport CAD crosshair tracking user mouse! */
+.crossX,
+.crossY {
+  position: fixed;
+  pointer-events: none;
+  z-index: 7;
+  background: rgba(68, 229, 255, 0.32);
+}
+.crossX { left: 0; right: 0; height: 1px; top: var(--cad-y, 50%); }
+.crossY { top: 0; bottom: 0; width: 1px; left: var(--cad-x, 50%); }
+
+/* Giant circular cyanotype aperture reticle at top-right */
+.lensCircle {
+  position: fixed;
+  right: 52px;
+  top: 96px;
+  width: clamp(160px, 22vw, 250px);
+  height: clamp(160px, 22vw, 250px);
+  border-radius: 50%;
+  overflow: hidden;
+  border: 2px solid #44e5ff;
+  box-shadow: 0 0 0 14px rgba(68, 229, 255, 0.08), 0 0 0 28px rgba(234, 244, 255, 0.05);
+  z-index: 8;
+  pointer-events: none;
+}
+
+/* Top-left architectural title spec lyrics! */
+.specPanel {
+  position: fixed;
+  left: 48px;
+  top: 92px;
+  max-width: 58vw;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  pointer-events: none;
+}
+
+.hudLine {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-family: 'Space Mono', monospace;
+  font-size: 9px;
+  letter-spacing: 0.2em;
+  color: #44e5ff;
+  border-bottom: 1px solid rgba(68, 229, 255, 0.55);
+  padding-bottom: 6px;
+  margin-bottom: 16px;
+}
+
+.prevSpec {
+  font-family: 'Space Mono', monospace;
+  font-size: clamp(0.7rem, 1.1vw, 0.86rem);
+  color: rgba(137, 184, 223, 0.58);
+  margin-bottom: 14px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wordRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.28em 0.34em;
+}
+
+.word {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  transition: transform 90ms ease, background-color 90ms ease, color 90ms ease;
+}
+
+.wordNode {
+  font-family: 'Space Mono', monospace;
+  font-weight: 700;
+  padding: 0.1em 0.24em;
+  border: 1px solid rgba(234, 244, 255, 0.35);
+  color: #eaf4ff;
+}
+
+.wordHero {
+  font-family: 'Space Grotesk', 'Archivo', sans-serif;
+  font-weight: 700;
+  text-transform: uppercase;
+  font-size: 1.54em;
+  padding: 0.12em 0.28em;
+  margin: 0.12em 0.28em;
+  background: #44e5ff;
+  color: #061d3a;
+  border: 2px solid #eaf4ff;
+}
+
+@media (max-width: 900px) {
+  .crossX, .crossY { display: none; }
+  .lensCircle { width: 92px; height: 92px; right: 18px; top: 76px; }
+  .specPanel { left: 20px; right: 20px; top: auto; bottom: 156px; max-width: none; }
+  .wordHero { font-size: 1.24em; margin: 0.08em 0.16em; }
+}

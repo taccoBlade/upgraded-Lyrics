@@ -54,8 +54,7 @@ export type VisualizerMode =
   | 'type-garden'
   | 'depth-flow'
   | 'unsent'
-  | 'vandal'
-  | 'atlas';
+  | 'vandal';
 
 export const THEME_MODES: VisualizerMode[] = [
   'constellation',
@@ -70,7 +69,6 @@ export const THEME_MODES: VisualizerMode[] = [
   'depth-flow',
   'unsent',
   'vandal',
-  'atlas',
 ];
 
 export const TESTING_THEME_MODES: VisualizerMode[] = [];

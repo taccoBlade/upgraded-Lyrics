@@ -1,3 +1,4 @@
+import { AtlasTheme } from '@/owner/worlds/AtlasTheme';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { SessionProvider } from 'next-auth/react';
@@ -21,13 +22,13 @@ const engine = EngineOrchestrator.getInstance();
 let raf = 0;
 const player = usePlayerStore.getState;
 const stage = {
-  load(track: Track, mode: VisualizerMode, startMs: number) {
+  load(track: Track, mode: VisualizerMode | 'atlas', startMs: number) {
     cancelAnimationFrame(raf);
     const { lyrics, ...metadata } = track;
     usePlayerStore.setState({
       currentTrack: { ...metadata, palette: ['#0A0B10', '#1B1C21', '#F3EDE3', '#FF1683'] },
       lyrics, lyricsStatus: 'loaded', currentTimeMs: -1, durationMs: track.durationMs,
-      isPlaying: true, isBuffering: false, isHudVisible: false, syncOffsetMs: 0, visualizerMode: mode,
+      isPlaying: true, isBuffering: false, isHudVisible: false, syncOffsetMs: 0, visualizerMode: mode === 'atlas' ? 'void' : mode,
     });
     engine.syncCore.loadLyrics(lyrics, track.durationMs);
     player().setCurrentTimeMs(startMs);
@@ -39,7 +40,7 @@ const stage = {
           <main className="relative min-h-screen w-full overflow-hidden bg-[#050608] text-white">
             <ThemeBackgroundCover />
             <section id="lyrics-viewport" className="fixed inset-0 z-10 flex items-center justify-center">
-              <KineticLyrics mode={mode} />
+              {mode === 'atlas' ? <AtlasTheme lyrics={lyrics} /> : <KineticLyrics mode={mode} />}
             </section>
           </main>
         </ThemeTransitionOrchestrator>

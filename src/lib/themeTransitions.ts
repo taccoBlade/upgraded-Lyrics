@@ -115,13 +115,6 @@ export const THEME_COVER_TRANSITIONS: Record<VisualizerMode, ThemeCoverTransitio
     dockVariant: 'default',
     accentColor: '#FF1E8A',
   },
-  atlas: {
-    exitDurationMs: 280,
-    enterDurationMs: 440,
-    bgBehavior: 'none',
-    dockVariant: 'default',
-    accentColor: '#FF3B2F',
-  },
 };
 
 /**

@@ -29,7 +29,7 @@ export async function creativeToken(id: string) {
   return session.access_token;
 }
 
-type CreativeAsset = 'themes' | 'live' | 'studio';
+type CreativeAsset = 'themes' | 'live' | 'studio' | 'worlds';
 
 export async function checkCreative(id: string, method: 'GET' | 'POST', signal?: AbortSignal, asset?: CreativeAsset) {
   const token = await creativeToken(id);

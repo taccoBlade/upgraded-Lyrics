@@ -1,0 +1,144 @@
+.stage {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: linear-gradient(180deg, #1b0f1b 0%, #3a1a28 48%, #703531 82%, #1d0e15 100%);
+  color: #f6e3ce;
+  user-select: none;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+/* The album art literally dissolves into a glowing sunset halo in the sky! */
+.sunsetSun {
+  position: fixed;
+  left: 50%;
+  top: 42%;
+  width: clamp(320px, 46vw, 560px);
+  height: clamp(320px, 46vw, 560px);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  overflow: hidden;
+  box-shadow:
+    0 0 90px rgba(255, 158, 94, 0.55),
+    0 0 200px rgba(255, 118, 76, 0.35),
+    inset 0 0 60px rgba(255, 158, 94, 0.55);
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0.72;
+}
+
+.horizonGlow {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 56%;
+  height: 44%;
+  background: linear-gradient(180deg, rgba(255, 158, 94, 0.16) 0%, rgba(22, 10, 18, 0.92) 70%);
+  border-top: 1px solid rgba(255, 158, 94, 0.38);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.grain {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+  opacity: 0.18;
+  mix-blend-mode: soft-light;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='d'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23d)'/%3E%3C/svg%3E");
+}
+
+/* Centered floating romantic cinema poetry */
+.skyStage {
+  position: relative;
+  z-index: 10;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 88px 40px 140px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.filmStamp {
+  font-family: 'Courier Prime', monospace;
+  font-size: 9px;
+  letter-spacing: 0.34em;
+  color: rgba(255, 224, 194, 0.72);
+  margin-bottom: 18px;
+  text-transform: uppercase;
+}
+
+.prevSoft {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-style: italic;
+  font-size: clamp(0.9rem, 1.5vw, 1.15rem);
+  color: rgba(246, 227, 206, 0.44);
+  margin-bottom: 14px;
+  max-width: 78vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wordRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.16em 0.3em;
+  max-width: 86vw;
+}
+
+.word {
+  position: relative;
+  display: inline-flex;
+  font-family: 'Playfair Display', Georgia, serif;
+  line-height: 1.06;
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), color 260ms ease, text-shadow 260ms ease, opacity 260ms ease;
+}
+
+.wordHero {
+  font-style: italic;
+  font-weight: 700;
+  font-size: 1.62em;
+  margin: 0 0.12em;
+  color: #fff2e2;
+  text-shadow: 0 0 42px rgba(255, 158, 94, 0.85), 0 4px 24px rgba(26, 10, 18, 0.75);
+}
+
+.nextSoft {
+  font-family: 'Courier Prime', monospace;
+  font-size: clamp(0.72rem, 1.1vw, 0.88rem);
+  color: rgba(246, 227, 206, 0.42);
+  margin-top: 22px;
+  max-width: 76vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  letter-spacing: 0.08em;
+}
+
+@media (max-width: 900px) {
+  .sunsetSun { width: 280px; height: 280px; }
+  .skyStage { padding: 80px 20px 150px; }
+  .wordHero { font-size: 1.28em; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .word { transition: none; }
+}

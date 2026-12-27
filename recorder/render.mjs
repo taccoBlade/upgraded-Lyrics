@@ -12,7 +12,7 @@ export async function stageBundle() {
     fs.readFile('src/app/globals.css','utf8'),
     build({
       entryPoints: ['recorder/stage.tsx'], bundle:true, write:false, jsx:'automatic', outdir:'recorder/output',
-      minify:true, loader:{'.css':'local-css'}, define:{'process.env.NODE_ENV':'"production"'},
+      minify:true, loader:{'.css':'local-css','.jpg':'dataurl'}, define:{'process.env.NODE_ENV':'"production"'},
       external:['crypto','/fonts/*','/themes/*'], banner:{js:'window.process={env:{}};'},
     }),
   ]);

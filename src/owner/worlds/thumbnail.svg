@@ -16,6 +16,6 @@
   <circle cx="294" cy="48" r="10" fill="#E62429" />
   <!-- Center title band -->
   <rect x="56" y="76" width="212" height="54" fill="#0A0A0C" fill-opacity="0.86" stroke="#F2EAD8" stroke-width="2" />
-  <text x="162" y="112" text-anchor="middle" font-family="Arial Black, sans-serif" font-style="italic" font-weight="900" font-size="34" letter-spacing="4" fill="#F2EAD8">ATLAS</text>
+  <text x="162" y="112" text-anchor="middle" font-family="Arial Black, sans-serif" font-style="italic" font-weight="900" font-size="30" letter-spacing="3" fill="#F2EAD8">WORLDS</text>
   <text x="162" y="146" text-anchor="middle" font-family="monospace" font-weight="700" font-size="9" letter-spacing="2.4" fill="#FFFFFF" opacity="0.9">6 WORLDS · 1 STAGE</text>
 </svg>
