@@ -1,6 +1,5 @@
 import React from 'react';
-import { AtlasTheme } from './AtlasTheme';
-import { useAtlasWorldStore } from './atlasWorldStore';
+import { EgyptTheme } from './EgyptTheme';
 
 export interface OwnerWorldsHostApi {
   React: typeof import('react');
@@ -30,17 +29,12 @@ export function mountWorlds(host: HTMLElement, api: OwnerWorldsHostApi): () => v
   styleEl.textContent = (globalThis.__gkOwnerWorldsStyles ?? []).join('\n');
   document.head.appendChild(styleEl);
 
-  const syncWorldAttr = (w: string) => {
-    document.documentElement.dataset.ownerWorld = w;
-  };
-  syncWorldAttr(useAtlasWorldStore.getState().activeWorld);
-  const unsubWorld = useAtlasWorldStore.subscribe((s) => syncWorldAttr(s.activeWorld));
+  document.documentElement.dataset.ownerWorld = 'egypt';
 
   const root = api.createRoot(host);
-  root.render(React.createElement(AtlasTheme));
+  root.render(React.createElement(EgyptTheme));
 
   return () => {
-    unsubWorld();
     delete document.documentElement.dataset.ownerWorld;
     root.unmount();
     styleEl.remove();
