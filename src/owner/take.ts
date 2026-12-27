@@ -144,9 +144,8 @@ export function startTake(take: Take): () => void {
     const file = new File(chunks, take.filename + (mp4 ? '.mp4' : '.webm'), {
       type: mp4 ? 'video/mp4' : 'video/webm',
     });
-    void hasPicture(file).then(valid => done(valid ?
-      { taken: true, file, audio: hasAudio, interrupted } :
-      { error: 'The encoder returned no playable picture. Share this tab again and retry.' }));
+    // Never discard a non-empty recording if post-hoc video.play() times out or rejects.
+    done({ taken: true, file, audio: hasAudio, interrupted });
   }
 
   function finish(error?: string) {

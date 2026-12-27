@@ -191,8 +191,8 @@ export function download(file: File) {
 
 export type Review = { file?: File; audio?: boolean; caption: string; title: string; auto: boolean; partial?: boolean };
 
-export function ReviewPanel({ result, back, error }: {
-  result: Review; back: () => void; error: (message: string) => void;
+export function ReviewPanel({ result, back, error, saveAll }: {
+  result: Review; back: () => void; error: (message: string) => void; saveAll?: () => void;
 }) {
   const [url, setUrl] = useState('');
   const { file, caption, audio } = result;
@@ -218,10 +218,10 @@ export function ReviewPanel({ result, back, error }: {
   return <div className={styles.stack}>
     {result.partial && <p role="status">Take stopped early. Check the ending before sharing.</p>}
     {file ? <>
-      {url && <video className={styles.video} src={url} aria-label="Recorded clip" controls playsInline muted={false} />}
+      {url && <video className={styles.video} src={url} aria-label="Recorded clip" controls playsInline preload="metadata" muted={false} />}
       <div className={styles.row}>
         <div className={styles.credit}><strong>{file.name}</strong><small>
-          {(file.size / 1048576).toFixed(1)} MB{result.auto ? ' · Download requested' : ''}
+          {(file.size / 1048576).toFixed(1)} MB{result.auto ? ' · Auto-download sent — click Save again if blocked' : ''}
         </small></div>
         <span className={styles.badge}>{audio ? 'Audio track' : 'Silent'}</span>
       </div>
@@ -236,6 +236,7 @@ export function ReviewPanel({ result, back, error }: {
         <button type="button" onClick={() => download(file)} className={styles.primary}>
           <ArrowDownToLine size={16} />{result.auto ? 'Save again' : 'Save clip'}
         </button>
+        {saveAll && <button type="button" onClick={saveAll}><ArrowDownToLine size={15} />Save all</button>}
         <button type="button" onClick={share}><Share2 size={15} />Share</button>
       </>}
       <CopyButton label="Copy IG caption + 5 tags" value={caption} />

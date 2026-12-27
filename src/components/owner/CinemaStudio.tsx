@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Aperture, Dices, Film, Italic, LockKeyhole, Monitor, Shuffle, Smartphone, Square, X } from 'lucide-react';
+import { Aperture, ArrowDownToLine, Dices, Film, Italic, LockKeyhole, Monitor, Shuffle, Smartphone, Square, X } from 'lucide-react';
 import { getMusicPage } from '@/lib/youtubeMusic';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useSpotifyStore } from '@/stores/useSpotifyStore';
@@ -233,10 +233,10 @@ export default function CinemaStudio({ id, requestTab, encode }: Props) {
         if (message) setError(message);
         if (next) select(next);
         if (collected.length) {
-          // Keep earlier unsaved files available for review until Cinema closes.
-          const saved = takes.filter(t => t.file && !t.auto);
-          setTakes([...saved, ...collected]);
-          setTakeIndex(saved.length + collected.length - 1);
+          // Keep earlier file takes available in this session even if auto-download was requested.
+          const kept = takes.filter(t => t.file);
+          setTakes([...kept, ...collected]);
+          setTakeIndex(kept.length + collected.length - 1);
           setReview(true);
         } else if (batch) setTab('Queue');
       },
@@ -281,7 +281,15 @@ export default function CinemaStudio({ id, requestTab, encode }: Props) {
               <small>Take {takeIndex + 1} / {takes.length}</small>
               <button disabled={takeIndex === takes.length - 1} onClick={() => setTakeIndex(i => i + 1)}>Next</button>
             </div>}
-            <ReviewPanel key={takeIndex} result={last} error={setError} back={() => { setReview(false); setError(''); }} />
+            <ReviewPanel
+              key={takeIndex}
+              result={last}
+              error={setError}
+              back={() => { setReview(false); setError(''); }}
+              saveAll={takes.filter(t => t.file).length > 1 ? () => {
+                takes.forEach(t => { if (t.file) download(t.file); });
+              } : undefined}
+            />
           </> :
           <>
             <div className={styles.console}>
@@ -306,6 +314,7 @@ export default function CinemaStudio({ id, requestTab, encode }: Props) {
                   <Toggle label="Auto-cue CSV" value={autoCue} set={changeCue} />
                   {!mobile && <Toggle label="Auto-download" value={autoDownload} set={setAutoDownload} />}
                   {last && <button type="button" onClick={() => setReview(true)}><Film size={14} />Last take</button>}
+                  {last?.file && <button type="button" onClick={() => download(last.file!)}><ArrowDownToLine size={14} />Save clip</button>}
                 </div>
               </div>
               <div className={styles.controls}>
