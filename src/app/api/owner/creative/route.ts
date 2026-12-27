@@ -18,6 +18,7 @@ export async function POST(request: Request) {
   if (denied) return denied;
   const asset = new URL(request.url).searchParams.get('asset');
   const file = asset === 'themes' ? 'generated/themes.mjs'
+    : asset === 'studio' ? 'generated/studio.mjs'
     : asset === 'live' ? 'generated/live.mjs' : 'cinema.mjs';
   const renderer = await readFile(path.join(process.cwd(), 'src/owner', file), 'utf8');
   return new Response(renderer, { headers: { ...headers, 'Content-Type': 'text/javascript; charset=utf-8' } });

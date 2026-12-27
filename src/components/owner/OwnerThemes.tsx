@@ -22,13 +22,17 @@ type Renderer = {
   }) => () => void;
 };
 type Collection = { owner: string; renderer: Renderer; selection: Theme | null };
-const useCollection = create<{ collection: Collection | null }>(() => ({ collection: null }));
+const useCollection = create<{ collection: Collection | null; suspended: boolean }>(() => ({ collection: null, suspended: false }));
+// A CSV take uses a public theme temporarily. Keep the owner's saved selection intact.
+export function suspendOwnerTheme(suspended: boolean) {
+  useCollection.setState({ suspended });
+}
 const storageKey = (id: string) => 'gatekeep.private-theme.' + id;
 
 export function useOwnerCollection() {
   const owner = useCreative(s => s.owner);
   const id = useIdentity(primaryUserId);
-  const collection = useCollection(s => s.collection);
+  const collection = useCollection(s => s.suspended ? null : s.collection);
   return owner && owner === id && collection?.owner === owner ? collection : null;
 }
 

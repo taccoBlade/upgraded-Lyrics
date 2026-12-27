@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gatekeep Cinema · Desktop</title>
+<style>
+*{box-sizing:border-box} :root{color-scheme:dark;--bone:#f3ede3;--line:#ffffff1f}
+body{margin:auto;max-width:1050px;padding:clamp(12px,4vw,44px);background:#0a0b10;color:var(--bone);font:14px/1.5 system-ui,sans-serif}
+h1{font-size:clamp(25px,5vw,40px);letter-spacing:-.045em;line-height:1;margin:8px 0}
+h2,small,legend{font:600 10px/1.5 ui-monospace,monospace;letter-spacing:.19em;text-transform:uppercase;color:#c5bbaa}
+header,.row{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+header,section{padding-block:18px;border-bottom:1px solid var(--line)}
+p,output{color:#c5bbaa;font-size:13px;overflow-wrap:anywhere}
+button,a,label.file,select,input{display:inline-flex;align-items:center;min-width:0;min-height:40px;padding:0 14px;border-radius:22px;cursor:pointer;font:600 13px system-ui;border:1px solid var(--line);background:#1b1c21;color:var(--bone);text-decoration:none}
+input[type=number],select{display:block;width:100%;margin-top:4px}
+input[type=checkbox]{min-height:18px;accent-color:var(--bone);vertical-align:middle}
+:is(button,a,label.file,select):hover{border-color:var(--bone)}
+button:disabled{cursor:default;opacity:.4}button.primary{background:var(--bone);color:#101116}
+:focus-visible{outline:2px solid var(--bone);outline-offset:2px}
+[hidden]{display:none!important}.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(146px,1fr));gap:15px;margin:16px 0}
+label,td{color:#c5bbaa;font-size:13px}progress{width:100%;accent-color:var(--bone);height:8px;margin:16px 0}
+table{width:100%;border-collapse:collapse;text-align:left}td,th{padding:10px;border-bottom:1px solid var(--line);white-space:nowrap}
+#queue{overflow:auto;max-height:280px}#clips{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px;margin-top:20px}
+video{width:100%;max-height:320px;display:block;margin-bottom:10px}
+#clips a{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-block:10px}
+body[data-live] #status::before{content:'● ';color:#ff1683}
+</style>
+</head>
+<body>
+<header><div><small>Production house · Desktop</small><h1>Gatekeep Cinema</h1></div>
+<form method="post" action="/logout"><button>Sign out</button></form></header>
+<section>
+<div class="row">
+<label class="file" for="upload" tabindex="0">Load CSV<input id="upload" hidden type="file" accept=".csv"></label>
+<button id="sample">Use 30-song pack</button>
+<a href="/api/sample-csv" download="gatekeep.csv">Sample CSV</a>
+<button id="excel" disabled>Save tracker</button>
+</div>
+<p id="count">Import songs with one locked theme each.</p>
+<div id="queue"></div>
+</section>
+<section>
+<h2>Capture</h2>
+<div class="fields">
+<label>Format<select id="format"><option value="both">Both formats</option><option>9:16</option><option>16:9</option></select></label>
+<label>Export rate<select id="fps"><option value="30">30 fps</option><option value="60">60 fps</option></select></label>
+<label>Opening text<select id="treatment"><option>Gold</option><option>White</option><option>Ink</option><option>Glass</option><option value="">Off</option></select></label>
+</div>
+<div class="row">
+<label><input id="headed" type="checkbox" checked> Show Chrome</label>
+<label><input id="full" type="checkbox"> Full song in landscape</label>
+<label><input id="auto" type="checkbox" checked> Auto-download ZIP</label>
+</div>
+<p>1.000× real time. For sound, place your audio in recorder/audio and set audio_file to the filename. Leave it blank for silent clips.</p>
+</section>
+<section>
+<h2>Edit · seconds per clip</h2>
+<div class="fields">
+<label>Trim start<input type="number" id="trimIn" value="0" min="0" step=".05"></label>
+<label>Trim end<input type="number" id="trimOut" value="0" min="0" step=".05"></label>
+<label>Fade in<input type="number" id="fadeIn" value="0" min="0" step=".05"></label>
+<label>Fade out<input type="number" id="fadeOut" value="0" min="0" step=".05"></label>
+</div>
+<div class="row">
+<button id="start" class="primary" disabled>Record batch</button>
+<button id="stop" disabled>Stop</button>
+<button id="edit" disabled>Re-cut last batch</button>
+<a id="zip" hidden download>Save ZIP</a>
+</div>
+<progress id="progress" max="1" value="0"></progress>
+<output id="status" aria-live="polite">Ready</output>
+</section>
+<div id="clips"></div>
+<script type="module">
+const el=id=>document.getElementById(id);
+let csv='', timer, lastExport, armed=false;
+async function request(url, body) {
+  const res=await fetch('/api/'+url,body===undefined?{}:{method:'POST',body});
+  if (res.status===401 || res.status===403) location.reload();
+  if (!res.ok) throw Error((await res.json()).error);
+  return res;
+}
+function message(e){el('status').textContent=e.message;}
+function task(action){return async()=>{try{await action();}catch(e){message(e);}}}
+async function upload(text){
+  const {songs}=await (await request('parse-csv',text)).json();
+  csv=text;
+  el('count').textContent=songs.length+' songs';
+  const table=document.createElement('table');
+  for(const values of [['Title','Artist','Theme','Start','Length','Audio'],...songs.map(s=>[s.title,s.artist,s.theme,s.startSec+'s',s.durationSec+'s',s.audioFile||'Silent'])]){
+    const row=table.insertRow();
+    for(const value of values)row.insertCell().textContent=value;
+  }
+  el('queue').replaceChildren(table);
+  el('excel').disabled=false;
+  await poll();
+}
+el('upload').parentElement.onkeydown=e=>{if(['Enter',' '].includes(e.key))el('upload').click();};
+el('upload').onchange=task(async()=>{const file=el('upload').files[0];if(file)await upload(await file.text());});
+el('sample').onclick=task(async()=>upload(await (await request('sample-csv')).text()));
+el('excel').onclick=task(async()=>{
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(await (await request('excel',csv)).blob());
+  a.download='content-tracker.xlsx';a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+});
+for(const action of ['start','edit']) el(action).onclick=task(async()=>{
+  const options={csv,format:el('format').value,treatment:el('treatment').value,fps:Number(el('fps').value),
+    headed:el('headed').checked,fullYoutube:el('full').checked};
+  for(const name of ['trimIn','trimOut','fadeIn','fadeOut']) options[name]=Number(el(name).value);
+  await request(action,JSON.stringify(options));
+  armed=true;
+  await poll();
+});
+el('stop').onclick=task(()=>request('stop',''));
+async function poll(){
+  clearTimeout(timer);
+  const st=await (await request('status')).json();
+  el('status').textContent=st.ffmpeg?st.summary:'FFmpeg unavailable. Set FFMPEG_PATH and restart.';
+  document.body.toggleAttribute('data-live',st.running);
+  el('start').disabled=!csv||st.running||!st.ffmpeg;
+  el('stop').disabled=!st.running;el('edit').disabled=st.running||!st.canEdit;
+  el('progress').value=st.progress;
+  el('zip').hidden=!st.jobId;
+  if(st.running){timer=setTimeout(task(poll),1800);return;}
+  if(st.jobId && lastExport!==st.jobId){
+    lastExport=st.jobId;
+    el('zip').href='/api/zip?job='+st.jobId;
+    if(armed && el('auto').checked && !st.failed)el('zip').click();
+    armed=false;
+    el('clips').replaceChildren(...st.files.map(f=>{
+      const card=document.createElement('div'),video=document.createElement('video'),link=document.createElement('a');
+      video.controls=true;video.preload='none';video.src=f.url;
+      link.href=f.url;link.download=f.name.split('/').pop();link.textContent=link.download+(f.audio?'':' · Silent');
+      card.append(video,link);return card;
+    }));
+  }
+}
+await task(poll)();
+</script>
+</body></html>

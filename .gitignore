@@ -35,6 +35,8 @@ scratch/
 # Local media scratch downloads
 lv_0_*.mp4
 brag-output/
+/recorder/output/
+/recorder/audio/
 
 # BLA hardening artifacts
 .blarc

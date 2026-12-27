@@ -7,6 +7,7 @@ export async function buildOwnerThemes(outdir = 'src/owner/generated') {
     entryPoints: {
       themes: 'src/owner/reading-room.mjs',
       live: 'src/owner/incursion/stage.ts',
+      studio: 'src/owner/take.ts',
     },
     outdir,
     outExtension: { '.js': '.mjs' },

@@ -42,7 +42,7 @@ import {
 import { mergeGuestLibrary, exportAccountData } from '@/lib/account/librarySync';
 import { useLibraryStore } from '@/stores/useLibraryStore';
 import { useLiteMode, setLiteMode } from '@/lib/lightGraphics';
-import { useCreative } from '@/components/owner/creativeAccess';
+import { primaryUserId, useCreative } from '@/components/owner/creativeAccess';
 import { saveTheme } from '@/lib/account/themes';
 import { getThemeMeta } from '@/components/visualizer/themes/ThemeRegistry';
 import {
@@ -153,7 +153,8 @@ export function LoginGateModal() {
   const setVisualizerMode = usePlayerStore((s) => s.setVisualizerMode);
   const preferredPlaybackSource = usePlayerStore((s) => s.preferredPlaybackSource);
   const setPreferredPlaybackSource = usePlayerStore((s) => s.setPreferredPlaybackSource);
-  const creative = useCreative(state => !!user && state.owner === user.id);
+  const primary = useIdentity(primaryUserId);
+  const creative = useCreative(state => !!primary && state.owner === primary);
   const lite = useLiteMode();
   const isSnowVisible = usePlayerStore((s) => s.isSnowVisible);
   const toggleSnow = usePlayerStore((s) => s.toggleSnow);
