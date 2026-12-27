@@ -101,7 +101,6 @@ function PlayerHome({ owner }: { owner: string }) {
     'depth-flow',
     'unsent',
     'vandal',
-    'atlas',
   ].includes(visualizerMode);
 
   // Player centered when stopped or no track playing
@@ -114,7 +113,7 @@ function PlayerHome({ owner }: { owner: string }) {
         {!privateStage && <ThemeBackgroundCover />}
 
         {/* Subtle Seasonal Winter Snowfall */}
-        {!lite && !privateStage && visualizerMode !== 'type-garden' && visualizerMode !== 'vandal' && visualizerMode !== 'atlas' && <SeasonalSnow />}
+        {!lite && !privateStage && visualizerMode !== 'type-garden' && visualizerMode !== 'vandal' && <SeasonalSnow />}
 
         {/* Global Clean Top Navigation */}
         <MotionConfig reducedMotion={lite ? 'always' : 'user'}>

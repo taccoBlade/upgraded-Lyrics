@@ -1,5 +1,5 @@
 import { suite, test, expect } from '../helpers/test-harness.mjs';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { build } from 'esbuild';
 import { readCue, choreography, chooseWorld, HandoffTiming, skipCue, skipMs, leadMs } from '../../src/owner/incursion/direction.ts';
 import { reviewArmedMix } from '../../src/engine/flow/liveMix.ts';
@@ -17,19 +17,36 @@ const at = (time,flow=idle) => readCue('a',time,184000,flow);
 suite('Incursion theme',()=>{
   test('Private scenes cannot be restored or auditioned through the public visualizer',()=>{
     expect(getThemeMeta('incursion')).toBe(undefined);
+    expect(getThemeMeta('worlds')).toBe(undefined);
+    expect(getThemeMeta('atlas')).toBe(undefined);
     expect(THEME_MODES.includes('incursion')).toBe(false);
+    expect(THEME_MODES.includes('worlds')).toBe(false);
+    expect(THEME_MODES.includes('atlas')).toBe(false);
     expect(ALL_THEME_MODES.includes('incursion')).toBe(false);
+    expect(ALL_THEME_MODES.includes('worlds')).toBe(false);
+    expect(ALL_THEME_MODES.includes('atlas')).toBe(false);
     const { visualizerMode, auditionOriginMode, setVisualizerMode, startAuditionTheme }=usePlayerStore.getState();
     try {
       setVisualizerMode('incursion');
       expect(usePlayerStore.getState().visualizerMode).toBe('constellation');
+      setVisualizerMode('worlds');
+      expect(usePlayerStore.getState().visualizerMode).toBe('constellation');
       startAuditionTheme('incursion');
+      expect(usePlayerStore.getState().visualizerMode).toBe('constellation');
+      startAuditionTheme('worlds');
       expect(usePlayerStore.getState().visualizerMode).toBe('constellation');
     } finally {
       usePlayerStore.setState({visualizerMode,auditionOriginMode});
     }
     expect(existsSync('public/themes/previews/incursion.webp')).toBe(false);
+    expect(existsSync('public/themes/previews/atlas.svg')).toBe(false);
     expect(existsSync('public/themes/incursion') ? readdirSync('public/themes/incursion').length : 0).toBe(0);
+    expect(existsSync('public/themes/atlas') ? readdirSync('public/themes/atlas').length : 0).toBe(0);
+    const catalogSrc = readFileSync('src/owner/reading-room.mjs', 'utf8');
+    expect(catalogSrc.includes("id: 'incursion'")).toBe(true);
+    expect(catalogSrc.includes("id: 'worlds'")).toBe(true);
+    expect(catalogSrc.includes("const paper = 'marginalia'")).toBe(false);
+    expect(catalogSrc.includes("const stack = 'afterimage'")).toBe(false);
   });
 
   test('Catalog and live module require the confirmed primary account before reading any files',async()=>{
@@ -60,7 +77,7 @@ suite('Incursion theme',()=>{
       }}],
     });
     const {POST,reads}=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].contents).toString('base64'));
-    for(const asset of ['themes','live']) {
+    for(const asset of ['themes','live','worlds']) {
       const call=who=>POST(new Request('https://example.invalid/api/owner/creative?asset='+asset,{
         method:'POST',headers:who?{Authorization:'Bearer '+who+'_local_test_session_1234'}:{},
       }));

@@ -227,25 +227,6 @@ export const THEME_FLOW_DIRECTORS: Readonly<Record<string, ThemeFlowDirectorSpec
       { id: 'warning-tape-slam', label: 'Hazard Tape Slam', cameraDirection: 'vertical', maskAngleDeg: -4, warpBias: 0.86 },
     ],
   },
-  atlas: {
-    themeId: 'atlas',
-    displayName: 'ATLAS',
-    visualDna: 'Six strict 3-ink adaptive print & cinema worlds: RISO, NOIR, BLUE, ACID, DUSK & KINO.',
-    accentColor: '#FF3B2F',
-    artworkStyle: 'world-press-plate',
-    lyricStyle: 'world-press-shift',
-    environmentStyle: 'atlas-shutter-wipe',
-    manualSkipMs: 1_200,
-    departureWindowMs: 4_800,
-    arrivalWindowMs: 2_000,
-    mobileBudgetMode: 'single-canvas',
-    reducedMotionMode: 'opacity-crossdissolve',
-    variants: [
-      { id: 'press-sheet-wipe', label: 'Press Sheet Wipe', cameraDirection: 'lateral', maskAngleDeg: -6, warpBias: 0.9 },
-      { id: 'drum-registration-slip', label: 'Drum Registration Slip', cameraDirection: 'outward', maskAngleDeg: 10, warpBias: 0.84 },
-      { id: 'reel-cut-shutter', label: 'Reel Cut Shutter', cameraDirection: 'vertical', maskAngleDeg: 0, warpBias: 0.95 },
-    ],
-  },
 });
 
 export function getThemeFlowDirector(themeId: string): ThemeFlowDirectorSpec {

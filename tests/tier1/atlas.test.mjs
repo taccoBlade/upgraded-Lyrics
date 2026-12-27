@@ -15,11 +15,10 @@ import {
   spawnAtlasInteractiveMark,
   stepAtlasCanvasState,
   triggerAtlasFlash,
-} from '../../src/components/visualizer/themes/atlasModel.ts';
+} from '../../src/owner/worlds/atlasModel.ts';
 import { getThemeMeta } from '../../src/components/visualizer/themes/ThemeRegistry.ts';
-import { getThemeFlowDirector } from '../../src/engine/flow/index.ts';
 
-suite('Tier 1: ATLAS Multi-World Adaptive Theme', () => {
+suite('Tier 1: WORLDS Owner-Only 6-World Theme', () => {
   test('All 6 worlds have distinct identities, strict 3-ink definitions and light/dark contrast', () => {
     expect(ATLAS_WORLD_ORDER).toHaveLength(6);
     const grounds = new Set();
@@ -78,13 +77,16 @@ suite('Tier 1: ATLAS Multi-World Adaptive Theme', () => {
     expect(formatAtlasTime(125000)).toBe('02:05');
   });
 
-  test('Theme registry, preview asset and FLOW director are wired cleanly', () => {
-    const meta = getThemeMeta('atlas');
-    expect(meta?.name).toBe('ATLAS');
-    expect(meta?.accentColor).toBe('#FF3B2F');
-    expect(fs.existsSync(path.join(process.cwd(), 'public/themes/previews/atlas.svg'))).toBe(true);
-    const director = getThemeFlowDirector('atlas');
-    expect(director.themeId).toBe('atlas');
-    expect(director.variants.length).toBe(3);
+  test('WORLDS is owner-only with private source, plates, thumbnail and zero public exposure', () => {
+    expect(getThemeMeta('atlas')).toBe(undefined);
+    expect(getThemeMeta('worlds')).toBe(undefined);
+    expect(fs.existsSync(path.join(process.cwd(), 'public/themes/previews/atlas.svg'))).toBe(false);
+    expect(fs.existsSync(path.join(process.cwd(), 'public/themes/atlas'))).toBe(false);
+    expect(fs.existsSync(path.join(process.cwd(), 'src/owner/worlds/thumbnail.svg'))).toBe(true);
+    for (const file of ['RisoWorld.tsx', 'NoirWorld.tsx', 'BlueWorld.tsx', 'AcidWorld.tsx', 'DuskWorld.tsx', 'KinoWorld.tsx']) {
+      expect(fs.existsSync(path.join(process.cwd(), 'src/owner/worlds/worlds', file))).toBe(true);
+    }
+    expect(fs.existsSync(path.join(process.cwd(), 'src/owner/worlds/plates/noir-glass.jpg'))).toBe(true);
+    expect(fs.existsSync(path.join(process.cwd(), 'src/owner/worlds/plates/blue-draft.jpg'))).toBe(true);
   });
 });

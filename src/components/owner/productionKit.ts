@@ -11,8 +11,8 @@ Songs (30 total: 15 Global + 15 India):
 - Pick 15 trending Global Instagram Reels songs + 15 trending India (Bollywood, Punjabi, Hindi Indie, Desi) Reels songs for the current month/year.
 - Verify real synced lyric timestamps against https://lrclib.net/api/search?q=<title>+<artist> before picking start_sec (0.3-1.0s before the chorus/hook hits). Never guess timestamps.
 
-Exact Live Theme Names (use ONLY these 13):
-STELLAR, JS TERMINAL, THERMAL, EDITORIAL, VOID, VINYL, TYPEWRITER, CRAFT WORLD, FLORA, DEPTH, LEFT ON READ, PUNK, ATLAS
+Exact Live Theme Names (use ONLY these 12):
+STELLAR, JS TERMINAL, THERMAL, EDITORIAL, VOID, VINYL, TYPEWRITER, CRAFT WORLD, FLORA, DEPTH, LEFT ON READ, PUNK
 
 Single-Theme Rule (ONE theme per song — NEVER switch themes mid-clip):
 Pick the ONE theme that best fits each song's mood and genre:
@@ -21,7 +21,6 @@ Pick the ONE theme that best fits each song's mood and genre:
 - Poetic / romantic / Hindi love / acoustic ballad -> FLORA
 - Phonk / gym / hard beat drop / aggressive hip-hop -> THERMAL
 - Coder / synth / cyber / dark electronic -> JS TERMINAL
-- Indie / city-pop / cinematic / design-nerd / versatile -> ATLAS
 - Dreamy / night drive / cosmic / atmospheric -> STELLAR or DEPTH
 - Minimal / raw / emotional vocal spotlight -> VOID
 - Classic album / retro / warm soulful -> VINYL or TYPEWRITER
@@ -29,7 +28,7 @@ Pick the ONE theme that best fits each song's mood and genre:
 - Nostalgic / lo-fi / cozy / playful -> CRAFT WORLD
 
 Exact Columns (in order):
-id, region, title, artist, start_sec, duration_sec (10-15s), theme (ONE exact theme name from the 13 above, locked for the entire video), spray (yes/no), audio_file (blank), ig_audio_start (m:ss.s), ig_hook (3-9 words anticipation hook for the first 5s blurred glass pill, no em dashes), ig_caption (2 short human lines, conversation starter, no em dashes), ig_hashtags (EXACTLY 5 hashtags starting with #), ig_full_post (caption + blank line + 5 hashtags), pinned_comment (natural 1-liner: Made in Gatekeep, free web + Android, link in bio), plus Excel tracking columns: status (TODO), views, shares, saves, notes.
+id, region, title, artist, start_sec, duration_sec (10-15s), theme (ONE exact theme name from the 12 above, locked for the entire video), spray (yes/no), audio_file (blank), ig_audio_start (m:ss.s), ig_hook (3-9 words anticipation hook for the first 5s blurred glass pill, no em dashes), ig_caption (2 short human lines, conversation starter, no em dashes), ig_hashtags (EXACTLY 5 hashtags starting with #), ig_full_post (caption + blank line + 5 hashtags), pinned_comment (natural 1-liner: Made in Gatekeep, free web + Android, link in bio), plus Excel tracking columns: status (TODO), views, shares, saves, notes.
 
 Validate before finishing: exactly 30 rows (15 global, 15 india), unique ids, ONE valid theme name per row (no pipe-delimited multi-theme cues), exactly 5 hashtags per row, real LRCLIB timestamps, and confirm the .xlsx opens cleanly.
 
@@ -55,9 +54,8 @@ export const REDDIT_DRAFTS: RedditDraft[] = [
 
 So I built Gatekeep (free, web + Android) — a visual lyric player and DJ companion that plugs into Spotify or local files and switches the whole visual world live without interrupting playback.
 
-13 live themes right now:
+12 live themes right now:
 - PUNK: strict 3-ink pop-punk zine (black, bone, hot pink) where you can drag to spray paint ink and drips live
-- ATLAS: 6 morphing editorial worlds (RISO, NOIR, BLUE, ACID, DUSK, KINO)
 - LEFT ON READ: turns songs and pauses into a 2 AM text thread
 - FLORA: crimson roses blooming around Playfair serif lyrics
 - THERMAL: real-time WebGL heat-vision shader
@@ -67,7 +65,7 @@ Live link: https://gatekeep.saumya.space
 
 Looking for brutal feedback:
 1. Which theme grabs you first (and which feels weakest)?
-2. Is a 13-theme picker overwhelming, or should new users start with 4-5 picks?`,
+2. Is a 12-theme picker overwhelming, or should new users start with 4-5 picks?`,
     firstComment: `Stack + honest trade-offs:
 - Built with Next.js 15, React 19, TypeScript, Tailwind, Framer Motion, Zustand, Canvas2D, WebGL2 shaders, plus an Android wrapper.
 - Web works with no account needed; Spotify control requires your own Spotify setup/Premium (API limit, not mine).
@@ -100,7 +98,7 @@ Be harsh:
     sub: 'r/webdev',
     timing: 'Day 10 · Showoff Saturday only',
     title:
-      'Showoff Saturday: 13 real-time lyric visualizers (Canvas2D ink drips, WebGL heat-vision shader, 3D sleeve) running behind one persistent audio player',
+      'Showoff Saturday: 12 real-time lyric visualizers (Canvas2D ink drips, WebGL heat-vision shader, 3D sleeve) running behind one persistent audio player',
     body: `The hardest part of building Gatekeep (https://gatekeep.saumya.space) wasn't the visual themes — it was making sure switching between WebGL2 shaders, heavy Canvas2D loops, and CSS 3D layouts never glitches audio or drops word-level sync.
 
 Key details:
@@ -118,11 +116,11 @@ Limitations: heavy shaders tax low-end Android (lite mode toggle included); Spot
     sub: 'r/androidapps',
     timing: 'Day 13 · Use [DEV] flair',
     title:
-      '[DEV] Gatekeep — Free visual lyric player & DJ companion (13 live themes, Spotify or local files, web + Android)',
+      '[DEV] Gatekeep — Free visual lyric player & DJ companion (12 live themes, Spotify or local files, web + Android)',
     body: `I built Gatekeep because I wanted full-screen synced lyrics that feel alive on a desk or dock instead of plain scrolling text.
 
 What works right now:
-- 13 live themes (PUNK graffiti zine, ATLAS 6-world press, LEFT ON READ 2 AM texts, FLORA, THERMAL, JS TERMINAL, VINYL, EDITORIAL, TYPEWRITER, CRAFT WORLD, STELLAR, VOID, DEPTH)
+- 12 live themes (PUNK graffiti zine, LEFT ON READ 2 AM texts, FLORA, THERMAL, JS TERMINAL, VINYL, EDITORIAL, TYPEWRITER, CRAFT WORLD, STELLAR, VOID, DEPTH)
 - Spotify sync or local audio files
 - Lock-screen media controls, queue, repeat modes, DJ Mix transitions
 - Free, no ads, web + Android APK
@@ -146,7 +144,7 @@ export const STORY_POLL_IDEAS = [
   'Keep PUNK 3-ink raw or add custom ink colors?',
   'LEFT ON READ or FLORA for late-night songs?',
   'Drop a song + vibe — I will reply with a Reel in Gatekeep',
-  'ATLAS world vote: RISO light mode or NOIR dark mode?',
+  'Which vibe next: dark cinema or bright risograph zine?',
 ];
 
 export const VIDEO_HOOK_PRESETS = [

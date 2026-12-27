@@ -2,8 +2,6 @@
 
 import { selectOwnerTheme } from '@/components/owner/OwnerThemes';
 import { FloraTrim } from '@/components/visualizer/themes/FloraTakeoverOverlay';
-import { AtlasLogoBadge } from '@/components/visualizer/themes/AtlasSvgProps';
-import { useAtlasWorldStore } from '@/components/visualizer/themes/atlasWorldStore';
 
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -51,7 +49,6 @@ const HudClock = React.memo(function HudClock() {
 
 export function ControlBar() {
   const visualizerMode = usePlayerStore((s) => s.visualizerMode);
-  const atlasWorld = useAtlasWorldStore((s) => s.activeWorld);
   const setVisualizerMode = usePlayerStore((s) => s.setVisualizerMode);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
   const toggleHud = usePlayerStore((s) => s.toggleHud);
@@ -252,8 +249,6 @@ export function ControlBar() {
                 <span className="text-[12px] sm:text-[14px]">GATEKEEP</span>
                 <span className="text-[#FF1683] text-[15px] sm:text-[17px] leading-none ml-[1px]">.</span>
               </span>
-            ) : visualizerMode === 'atlas' ? (
-              <AtlasLogoBadge world={atlasWorld} />
             ) : (
               <span className="relative winter-frost-logo text-[11px] sm:text-xs font-mono font-bold tracking-[0.25em] text-white leading-none">GATEKEEP.<FloraTrim part="logo" /></span>
             )}

@@ -29,7 +29,7 @@ export async function creativeToken(id: string) {
   return session.access_token;
 }
 
-export async function checkCreative(id: string, method: 'GET' | 'POST', signal?: AbortSignal, asset?: 'themes' | 'live') {
+export async function checkCreative(id: string, method: 'GET' | 'POST', signal?: AbortSignal, asset?: 'themes' | 'live' | 'worlds') {
   const token = await creativeToken(id);
   const response = await fetch(asset ? '/api/owner/creative?asset=' + asset : '/api/owner/creative', {
     method, signal, cache: 'no-store', redirect: 'error', headers: { Authorization: 'Bearer ' + token },
@@ -42,7 +42,7 @@ export async function checkCreative(id: string, method: 'GET' | 'POST', signal?:
   return response;
 }
 
-export async function loadOwnerModule<T>(id: string, asset: 'themes' | 'live', signal: AbortSignal): Promise<T> {
+export async function loadOwnerModule<T>(id: string, asset: 'themes' | 'live' | 'worlds', signal: AbortSignal): Promise<T> {
   const response = await checkCreative(id, 'POST', signal, asset);
   const blob = await response.blob();
   if (signal.aborted || !isCurrentOwner(id)) throw new Error('Owner session changed.');

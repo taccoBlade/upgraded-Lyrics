@@ -165,17 +165,6 @@ export function FlowWorldStageOverlay({ mode }: FlowWorldStageOverlayProps) {
         />
       )}
 
-      {envStyle === 'atlas-shutter-wipe' && (
-        <div
-          ref={sweepRef}
-          className="absolute inset-y-0 left-1/2 w-[38vw] -skew-x-6"
-          style={{
-            background:
-              'linear-gradient(90deg, transparent 0%, rgba(255,59,47,0.34) 40%, rgba(242,234,216,0.24) 60%, transparent 100%)',
-          }}
-        />
-      )}
-
       {(envStyle === 'dusk-mist' ||
         envStyle === 'optical-haze' ||
         envStyle === 'amber-spotlight' ||

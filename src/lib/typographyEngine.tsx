@@ -229,19 +229,6 @@ export const THEME_TYPOGRAPHY_CONFIG: Partial<Record<VisualizerMode, ThemeTypogr
     textTransform: 'uppercase',
     description: 'Hot-pink graffiti, ransom cutouts & pop-punk zine chaos',
   },
-  atlas: {
-    id: 'atlas',
-    name: 'ATLAS',
-    lyricsFont: 'Bowlby One SC',
-    metadataFont: 'Space Mono',
-    fontWeight: 700,
-    fontStyle: 'normal',
-    letterSpacing: '-0.015em',
-    wordSpacing: '0.03em',
-    lineHeight: '1.08',
-    textTransform: 'none',
-    description: 'Adaptive 6-world editorial stage spanning RISO, NOIR, BLUE, ACID, DUSK & KINO',
-  },
 };
 
 export const SCRIPT_REGEX_MAP: Array<[SupportedScript, RegExp]> = [
