@@ -47,6 +47,10 @@ suite('Incursion theme',()=>{
     expect(catalogSrc.includes("id: 'worlds'")).toBe(true);
     expect(catalogSrc.includes("const paper = 'marginalia'")).toBe(false);
     expect(catalogSrc.includes("const stack = 'afterimage'")).toBe(false);
+    const worldsHostSrc = readFileSync('src/components/owner/OwnerWorldsTheme.tsx', 'utf8');
+    const apiInitIdx = worldsHostSrc.indexOf('__gkOwnerWorlds = api');
+    const loadIdx = worldsHostSrc.indexOf("loadOwnerModule<WorldsModule>(owner, 'worlds'");
+    expect(apiInitIdx > 0 && loadIdx > apiInitIdx).toBe(true);
   });
 
   test('Catalog and live module require the confirmed primary account before reading any files',async()=>{

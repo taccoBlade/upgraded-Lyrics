@@ -26,21 +26,25 @@ export function OwnerWorldsTheme({ owner, theme, onUnavailable }: {
     const { signal } = controller;
     let dispose: (() => void) | undefined;
 
+    const api = {
+      React,
+      createRoot,
+      usePlayerStore,
+      useLiteMode,
+      useReducedMotion,
+      useThemeLifecycle,
+      computeLineWordTimings,
+      resolveWordSyncState,
+      subscribeFlowVisualFrame,
+      useThemeTransition,
+      createZustand: create,
+    };
+    // Private worlds.mjs calls create() at module evaluation time, before mountWorlds runs.
+    (globalThis as { __gkOwnerWorlds?: typeof api }).__gkOwnerWorlds = api;
+
     void loadOwnerModule<WorldsModule>(owner, 'worlds', signal).then((mod) => {
       if (signal.aborted || !host.current || !isCurrentOwner(owner)) return;
-      dispose = mod.mountWorlds(host.current, {
-        React,
-        createRoot,
-        usePlayerStore,
-        useLiteMode,
-        useReducedMotion,
-        useThemeLifecycle,
-        computeLineWordTimings,
-        resolveWordSyncState,
-        subscribeFlowVisualFrame,
-        useThemeTransition,
-        createZustand: create,
-      });
+      dispose = mod.mountWorlds(host.current, api);
     }).catch(() => {
       if (!signal.aborted && isCurrentOwner(owner)) onUnavailable();
     });
