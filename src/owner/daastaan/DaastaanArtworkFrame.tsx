@@ -182,7 +182,7 @@ export const DaastaanArtworkFrame = React.memo(function DaastaanArtworkFrame({
               />
             ) : (
               <div className={styles.frameFallback}>
-                <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" className="opacity-65" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.65 }} aria-hidden="true">
                   <circle cx="12" cy="12" r="10" />
                   <path d="M6 12c0-1.7.7-3.2 1.8-4.2" />
                   <circle cx="12" cy="12" r="2" />

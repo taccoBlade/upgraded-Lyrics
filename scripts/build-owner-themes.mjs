@@ -13,11 +13,11 @@ function scopedCssModulesPlugin(stylesGlobal = '__gkOwnerWorldsStyles') {
         const raw = await fs.readFile(args.path, 'utf8');
         const hash = crypto.createHash('sha1').update(args.path).digest('hex').slice(0, 6);
         const mapping = {};
-        const scoped = raw.replace(/\.([a-zA-Z_][a-zA-Z0-9_-]*)(?![^{}]*\})/g, (match, cls) => {
-          // Avoid rewriting decimal numbers or keyframes
-          const key = cls;
+        const scoped = raw.replace(/\/\*[\s\S]*?\*\/|\.([a-zA-Z_][a-zA-Z0-9_-]*)(?![^{}]*\})/g, (match, cls) => {
+          // Leave CSS comments untouched so prose like "e.g." is never rewritten or mapped.
+          if (!cls) return match;
           const out = `ow_${hash}_${cls}`;
-          mapping[key] = out;
+          mapping[cls] = out;
           return `.${out}`;
         });
         const contents = `
@@ -45,6 +45,7 @@ function ownerWorldsHostShimPlugin(hostGlobal = '__gkOwnerWorlds', extraShims = 
       export const Fragment = Symbol.for('react.fragment');
       export const useState = (...a) => api().useState(...a);
       export const useEffect = (...a) => api().useEffect(...a);
+      export const useLayoutEffect = (...a) => api().useLayoutEffect(...a);
       export const useMemo = (...a) => api().useMemo(...a);
       export const useRef = (...a) => api().useRef(...a);
       export const useCallback = (...a) => api().useCallback(...a);

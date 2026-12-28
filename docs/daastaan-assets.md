@@ -25,7 +25,7 @@ Editable Blender source file (stored outside `public/`, **0 bytes** downloaded b
 **DAASTAAN is strictly owner-only.** None of its plates, preview thumbnail, shaders, or scoped CSS are placed in `public/` or public Next.js client chunks. `scripts/build-owner-themes.mjs` bundles them as base64 `data:` URLs inside gitignored `src/owner/generated/`:
 
 - `src/owner/generated/themes.mjs` — `88,866 B` (86.8 KiB) private catalog containing `INCURSION`, `EGYPT`, and `DAASTAAN` thumbnails
-- `src/owner/generated/daastaan.mjs` — `394,503 B` (385.3 KiB) private renderer (`ogl`, shader, model, scoped CSS, owner-only chrome CSS, and all 6 WebP plates)
+- `src/owner/generated/daastaan.mjs` — `394,695 B` (385.4 KiB) private renderer (`ogl`, shader, model, scoped CSS, owner-only chrome CSS, and all 6 WebP plates)
 - Both are served exclusively by `POST /api/owner/creative?asset=themes|daastaan` after server-side primary-owner verification (`requireOwner(request, true)`, returning `Cache-Control: private, no-store`, or `401`/`403` for non-owners, secondary accounts, unconfirmed, or anonymous sessions).
 
 | Asset | Resolution | Raw WebP Size | Uncompressed RGBA GPU VRAM | Uploaded to GPU When |

@@ -283,10 +283,10 @@ export function DaastaanTheme({
   const syncTransitionSelection = useCallback((incomingIdHint?: string) => {
     const storeState = usePlayerStore.getState();
     const livePlan = storeState.flowLiveTelemetry.plan;
-    const outgoingId = storeState.currentTrack.id || track.id;
+    const outgoingId = livePlan?.outgoingTrackId || track.id || storeState.currentTrack.id;
     const incomingId = livePlan?.incomingTrackId || incomingIdHint || '';
     const pairKey = `${outgoingId}->${incomingId}`;
-    if (!incomingId || pairKey === lastPickedPairRef.current) return;
+    if (!incomingId || incomingId === outgoingId || pairKey === lastPickedPairRef.current) return;
     lastPickedPairRef.current = pairKey;
 
     const queue = storeState.queue;
@@ -427,7 +427,7 @@ export function DaastaanTheme({
       u.isPlaying = snap.isPlaying;
       u.isPortrait = isPortrait;
       u.bassEnergy = snap.pulse?.bass ?? 0;
-      u.outgoingArtUrl = track.albumArt || '';
+      if (!u.transitionActive) u.outgoingArtUrl = track.albumArt || '';
       if (snap.isPlaying && durationMs > 0) {
         const ratio = Math.max(0, Math.min(1, snap.timeMs / durationMs));
         if (ratio > maxPlayedRatioRef.current) maxPlayedRatioRef.current = ratio;

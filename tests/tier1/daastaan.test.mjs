@@ -291,11 +291,21 @@ suite('Tier 1: DAASTAAN — Flagship Cinematic Indian Palace Theme', () => {
     const apiInitIdx = hostSrc.indexOf('__gkOwnerDaastaan = api');
     const loadIdx = hostSrc.indexOf("loadOwnerModule<DaastaanModule>(owner, 'daastaan'");
     expect(apiInitIdx > 0 && loadIdx > apiInitIdx).toBe(true);
+    // Must render DaastaanStage in the host React tree so live TransitionContext propagates (no detached createRoot)
+    expect(hostSrc.includes('createRoot')).toBe(false);
+    expect(hostSrc).toContain('mod.DaastaanStage');
 
     const entrySrc = fs.readFileSync(path.join(process.cwd(), 'src/owner/daastaan/entry.tsx'), 'utf8');
+    expect(entrySrc).toContain("export function DaastaanStage()");
     expect(entrySrc).toContain("document.documentElement.dataset.ownerTheme = 'daastaan'");
     expect(entrySrc).toContain("delete document.documentElement.dataset.ownerTheme");
     expect(entrySrc).toContain('styleEl.remove()');
+    expect(entrySrc).toContain("html[data-owner-theme='daastaan'] [aria-label='Playback dock'] > div {");
+    expect(entrySrc.includes("[aria-label='Playback dock'] > div > div")).toBe(false);
+
+    const daastaanBuildSrc = fs.readFileSync(path.join(process.cwd(), 'scripts/build-owner-themes.mjs'), 'utf8');
+    expect(daastaanBuildSrc).toContain('if (!cls) return match;');
+    expect(daastaanBuildSrc).toContain('export const useLayoutEffect');
 
     expect(fs.existsSync(path.join(process.cwd(), 'scripts/blender/build_daastaan_assets.py'))).toBe(true);
     for (const rel of [
@@ -327,6 +337,10 @@ suite('Tier 1: DAASTAAN — Flagship Cinematic Indian Palace Theme', () => {
     // Private owner stage must NOT gate FLOW on frame.activeThemeId === 'daastaan'
     expect(themeSrc.includes("frame.activeThemeId === 'daastaan'")).toBe(false);
     expect(themeSrc.includes('/themes/daastaan/')).toBe(false);
+    // Keep Song A outgoing identity & art during manual skip / FLOW arriving settle
+    expect(themeSrc).toContain('livePlan?.outgoingTrackId || track.id || storeState.currentTrack.id');
+    expect(themeSrc).toContain('incomingId === outgoingId');
+    expect(themeSrc).toContain('if (!u.transitionActive) u.outgoingArtUrl = track.albumArt');
 
     const canvasSrc = fs.readFileSync(path.join(process.cwd(), 'src/owner/daastaan/DaastaanCanvas.tsx'), 'utf8');
     expect(canvasSrc).toContain('setContextEpoch');
@@ -355,6 +369,8 @@ suite('Tier 1: DAASTAAN — Flagship Cinematic Indian Palace Theme', () => {
     const blenderSrc = fs.readFileSync(path.join(process.cwd(), 'scripts/blender/build_daastaan_assets.py'), 'utf8');
     expect(blenderSrc).toContain('def add_teardrop_flame');
     expect(blenderSrc.includes('nmap.inputs["Scale"].default_value = (1.6, 5.2, 1.0)')).toBe(false);
+    expect(blenderSrc.includes('public/themes/daastaan')).toBe(false);
+    expect(blenderSrc.includes('public/themes/previews/daastaan')).toBe(false);
 
     const globalsSrc = fs.readFileSync(path.join(process.cwd(), 'src/app/globals.css'), 'utf8');
     expect(globalsSrc.toLowerCase().includes('daastaan')).toBe(false);

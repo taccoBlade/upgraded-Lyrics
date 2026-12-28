@@ -1,7 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
-import { createRoot } from 'react-dom/client';
+import React, { useEffect, useState } from 'react';
 import { useReducedMotion } from 'framer-motion';
 import { create } from 'zustand';
 import { usePlayerStore } from '@/stores/usePlayerStore';
@@ -21,16 +20,14 @@ export function OwnerDaastaanTheme({ owner, theme, onUnavailable }: {
   theme: { id: string; name: string };
   onUnavailable: () => void;
 }) {
-  const host = useRef<HTMLDivElement>(null);
+  const [Stage, setStage] = useState<React.ComponentType | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    let dispose: (() => void) | undefined;
 
     const api = {
       React,
-      createRoot,
       usePlayerStore,
       useLiteMode,
       useReducedMotion,
@@ -46,25 +43,27 @@ export function OwnerDaastaanTheme({ owner, theme, onUnavailable }: {
     // Initialize host bridge before evaluating private daastaan.mjs.
     (globalThis as { __gkOwnerDaastaan?: typeof api }).__gkOwnerDaastaan = api;
 
+    // Render DaastaanStage inside the host React tree so live TransitionContext propagates.
     void loadOwnerModule<DaastaanModule>(owner, 'daastaan', signal).then((mod) => {
-      if (signal.aborted || !host.current || !isCurrentOwner(owner)) return;
-      dispose = mod.mountDaastaan(host.current, api);
+      if (signal.aborted || !isCurrentOwner(owner)) return;
+      setStage(() => mod.DaastaanStage);
     }).catch(() => {
       if (!signal.aborted && isCurrentOwner(owner)) onUnavailable();
     });
 
     return () => {
       controller.abort();
-      dispose?.();
+      setStage(null);
     };
   }, [owner, theme.id, onUnavailable]);
 
   return (
     <div
-      ref={host}
       className="fixed inset-0 overflow-hidden bg-[#0b1020]"
       data-owner-theme={theme.id}
       aria-label={theme.name}
-    />
+    >
+      {Stage ? <Stage /> : null}
+    </div>
   );
 }

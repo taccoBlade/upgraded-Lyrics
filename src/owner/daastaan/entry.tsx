@@ -1,9 +1,9 @@
-import React from 'react';
+import React, { useLayoutEffect } from 'react';
 import { DaastaanTheme } from './DaastaanTheme';
 
 export interface OwnerDaastaanHostApi {
   React: typeof import('react');
-  createRoot: typeof import('react-dom/client').createRoot;
+  createRoot?: typeof import('react-dom/client').createRoot;
   usePlayerStore: typeof import('@/stores/usePlayerStore').usePlayerStore;
   useLiteMode: typeof import('@/lib/lightGraphics').useLiteMode;
   useReducedMotion: typeof import('framer-motion').useReducedMotion;
@@ -39,7 +39,7 @@ html[data-owner-theme='daastaan'] .cover-progress {
   background: linear-gradient(90deg, #8b6633 0%, #c89b54 55%, #f0d7a2 100%);
   box-shadow: 0 0 10px rgba(226, 190, 126, 0.55);
 }
-html[data-owner-theme='daastaan'] [aria-label='Playback dock'] > div > div {
+html[data-owner-theme='daastaan'] [aria-label='Playback dock'] > div {
   border-color: rgba(200, 155, 84, 0.28);
 }
 html[data-owner-theme='daastaan'] [aria-label='Playback dock'] .tabular-nums {
@@ -54,9 +54,7 @@ html[data-owner-theme='daastaan'] .cover-play {
 }
 `;
 
-export function mountDaastaan(host: HTMLElement, api: OwnerDaastaanHostApi): () => void {
-  globalThis.__gkOwnerDaastaan = api;
-
+function attachDaastaanAssets(): () => void {
   const styleEl = document.createElement('style');
   styleEl.dataset.ownerDaastaan = '1';
   styleEl.textContent = [...(globalThis.__gkOwnerDaastaanStyles ?? []), DAASTAAN_CHROME_CSS].join('\n');
@@ -64,12 +62,27 @@ export function mountDaastaan(host: HTMLElement, api: OwnerDaastaanHostApi): () 
 
   document.documentElement.dataset.ownerTheme = 'daastaan';
 
+  return () => {
+    delete document.documentElement.dataset.ownerTheme;
+    styleEl.remove();
+  };
+}
+
+export function DaastaanStage() {
+  useLayoutEffect(attachDaastaanAssets, []);
+  return React.createElement(DaastaanTheme);
+}
+
+export function mountDaastaan(host: HTMLElement, api: OwnerDaastaanHostApi): () => void {
+  globalThis.__gkOwnerDaastaan = api;
+  const detach = attachDaastaanAssets();
+  if (!api.createRoot) return detach;
+
   const root = api.createRoot(host);
   root.render(React.createElement(DaastaanTheme));
 
   return () => {
-    delete document.documentElement.dataset.ownerTheme;
     root.unmount();
-    styleEl.remove();
+    detach();
   };
 }

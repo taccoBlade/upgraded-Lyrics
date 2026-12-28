@@ -6,7 +6,7 @@ generates a mathematically exact antialiased 8-fold SDF jaali rosette mask,
 and renders the Udaipur/Pichola-inspired secret MEHFIL lakeside city vista.
 
 Usage (headless):
-  blender --background --python scripts/blender/build_daastaan_assets.py -- --out public/themes/daastaan --blend assets/blender/daastaan_courtyard.blend
+  blender --background --python scripts/blender/build_daastaan_assets.py -- --out assets/blender/renders --preview assets/blender/renders/daastaan-preview.png --blend assets/blender/daastaan_courtyard.blend
 """
 
 import os
@@ -34,8 +34,8 @@ def get_arg(flag, default):
             return argv[idx + 1]
     return default
 
-OUT_DIR = os.path.abspath(get_arg("--out", "public/themes/daastaan"))
-PREVIEW_OUT = os.path.abspath(get_arg("--preview", "public/themes/previews/daastaan.png"))
+OUT_DIR = os.path.abspath(get_arg("--out", "assets/blender/renders"))
+PREVIEW_OUT = os.path.abspath(get_arg("--preview", "assets/blender/renders/daastaan-preview.png"))
 BLEND_OUT = os.path.abspath(get_arg("--blend", "assets/blender/daastaan_courtyard.blend"))
 SAMPLES = int(get_arg("--samples", "64"))
 MEHFIL_SAMPLES = int(get_arg("--mehfil-samples", "64"))
