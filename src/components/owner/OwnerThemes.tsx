@@ -9,8 +9,9 @@ import { findActiveLineIndex, usePlayerStore } from '@/stores/usePlayerStore';
 import { isCurrentOwner, loadOwnerModule, primaryUserId, useCreative } from './creativeAccess';
 import { OwnerLiveTheme } from './OwnerLiveTheme';
 import { OwnerWorldsTheme } from './OwnerWorldsTheme';
+import { OwnerDaastaanTheme } from './OwnerDaastaanTheme';
 
-type Theme = { id: string; name: string; thumbnail: string; live?: boolean; asset?: 'worlds' };
+type Theme = { id: string; name: string; thumbnail: string; live?: boolean; asset?: 'worlds' | 'daastaan' };
 type Renderer = {
   themes: Theme[];
   mount: (canvas: HTMLCanvasElement, theme: string, input: {
@@ -80,6 +81,9 @@ export function OwnerThemeLoader() {
 }
 
 export function OwnerThemeStage({ collection }: { collection: Collection }) {
+  if (collection.selection?.asset === 'daastaan') {
+    return <OwnerDaastaanTheme owner={collection.owner} theme={collection.selection} onUnavailable={clearSelection} />;
+  }
   if (collection.selection?.asset === 'worlds') {
     return <OwnerWorldsTheme owner={collection.owner} theme={collection.selection} onUnavailable={clearSelection} />;
   }

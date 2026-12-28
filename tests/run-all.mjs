@@ -87,6 +87,7 @@ async function loadSuites() {
       import('./tier1/f107_flow_cinematic_visual_director.test.mjs'),
       import('./tier1/incursion.test.mjs'),
       import('./tier1/vandal.test.mjs'),
+      import('./tier1/daastaan.test.mjs'),
       import('./tier1/atlas.test.mjs'),
       import('./tier1/f108_open_bpm_duration_match.test.mjs'),
       import('./tier1/f109_android_living_wallpaper_widget.test.mjs'),

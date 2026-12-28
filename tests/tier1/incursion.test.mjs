@@ -19,38 +19,52 @@ suite('Incursion theme',()=>{
     expect(getThemeMeta('incursion')).toBe(undefined);
     expect(getThemeMeta('worlds')).toBe(undefined);
     expect(getThemeMeta('atlas')).toBe(undefined);
+    expect(getThemeMeta('daastaan')).toBe(undefined);
     expect(THEME_MODES.includes('incursion')).toBe(false);
     expect(THEME_MODES.includes('worlds')).toBe(false);
     expect(THEME_MODES.includes('atlas')).toBe(false);
+    expect(THEME_MODES.includes('daastaan')).toBe(false);
     expect(ALL_THEME_MODES.includes('incursion')).toBe(false);
     expect(ALL_THEME_MODES.includes('worlds')).toBe(false);
     expect(ALL_THEME_MODES.includes('atlas')).toBe(false);
+    expect(ALL_THEME_MODES.includes('daastaan')).toBe(false);
     const { visualizerMode, auditionOriginMode, setVisualizerMode, startAuditionTheme }=usePlayerStore.getState();
     try {
       setVisualizerMode('incursion');
       expect(usePlayerStore.getState().visualizerMode).toBe('constellation');
       setVisualizerMode('worlds');
       expect(usePlayerStore.getState().visualizerMode).toBe('constellation');
+      setVisualizerMode('daastaan');
+      expect(usePlayerStore.getState().visualizerMode).toBe('constellation');
       startAuditionTheme('incursion');
       expect(usePlayerStore.getState().visualizerMode).toBe('constellation');
       startAuditionTheme('worlds');
+      expect(usePlayerStore.getState().visualizerMode).toBe('constellation');
+      startAuditionTheme('daastaan');
       expect(usePlayerStore.getState().visualizerMode).toBe('constellation');
     } finally {
       usePlayerStore.setState({visualizerMode,auditionOriginMode});
     }
     expect(existsSync('public/themes/previews/incursion.webp')).toBe(false);
     expect(existsSync('public/themes/previews/atlas.svg')).toBe(false);
+    expect(existsSync('public/themes/previews/daastaan.webp')).toBe(false);
     expect(existsSync('public/themes/incursion') ? readdirSync('public/themes/incursion').length : 0).toBe(0);
     expect(existsSync('public/themes/atlas') ? readdirSync('public/themes/atlas').length : 0).toBe(0);
+    expect(existsSync('public/themes/daastaan') ? readdirSync('public/themes/daastaan').length : 0).toBe(0);
     const catalogSrc = readFileSync('src/owner/reading-room.mjs', 'utf8');
     expect(catalogSrc.includes("id: 'incursion'")).toBe(true);
     expect(catalogSrc.includes("id: 'worlds'")).toBe(true);
+    expect(catalogSrc.includes("id: 'daastaan'")).toBe(true);
     expect(catalogSrc.includes("const paper = 'marginalia'")).toBe(false);
     expect(catalogSrc.includes("const stack = 'afterimage'")).toBe(false);
     const worldsHostSrc = readFileSync('src/components/owner/OwnerWorldsTheme.tsx', 'utf8');
     const apiInitIdx = worldsHostSrc.indexOf('__gkOwnerWorlds = api');
     const loadIdx = worldsHostSrc.indexOf("loadOwnerModule<WorldsModule>(owner, 'worlds'");
     expect(apiInitIdx > 0 && loadIdx > apiInitIdx).toBe(true);
+    const daastaanHostSrc = readFileSync('src/components/owner/OwnerDaastaanTheme.tsx', 'utf8');
+    const daastaanApiIdx = daastaanHostSrc.indexOf('__gkOwnerDaastaan = api');
+    const daastaanLoadIdx = daastaanHostSrc.indexOf("loadOwnerModule<DaastaanModule>(owner, 'daastaan'");
+    expect(daastaanApiIdx > 0 && daastaanLoadIdx > daastaanApiIdx).toBe(true);
   });
 
   test('Catalog and live module require the confirmed primary account before reading any files',async()=>{
@@ -81,7 +95,7 @@ suite('Incursion theme',()=>{
       }}],
     });
     const {POST,reads}=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].contents).toString('base64'));
-    for(const asset of ['themes','live','worlds']) {
+    for(const asset of ['themes','live','worlds','daastaan']) {
       const call=who=>POST(new Request('https://example.invalid/api/owner/creative?asset='+asset,{
         method:'POST',headers:who?{Authorization:'Bearer '+who+'_local_test_session_1234'}:{},
       }));

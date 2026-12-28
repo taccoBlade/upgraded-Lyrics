@@ -1,0 +1,642 @@
+/* DAASTAAN — Flagship Cinematic Indian Palace Courtyard Theme */
+
+.root,
+.root *,
+.root *::before,
+.root *::after {
+  box-sizing: border-box;
+}
+
+.root {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  overflow: hidden;
+  background: #0b1020;
+  color: #ede4d3;
+  user-select: none;
+}
+
+.fallbackBackdrop {
+  position: absolute;
+  inset: 0;
+  background-position: center center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  filter: saturate(0.98) brightness(0.95);
+  transition: opacity 1100ms ease;
+}
+
+.fallbackBackdropMehfil {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.fallbackBackdropMehfilActive {
+  opacity: 1;
+}
+
+.canvasHost {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* Focused soft central scrim preserving carved sandstone, jaali light & pool reflections */
+.readabilityVeil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 46% 32% at 54% 48%, rgba(5, 8, 16, 0.44) 0%, rgba(5, 8, 16, 0.16) 62%, transparent 100%),
+    linear-gradient(180deg, rgba(5, 8, 16, 0.30) 0%, transparent 22%, transparent 78%, rgba(5, 8, 16, 0.50) 100%);
+  transition: opacity 700ms ease;
+}
+
+.readabilityVeilInstrumental {
+  opacity: 0.22;
+}
+
+/* Stage grid: artwork sits left, lyrics sit centered inside the serene rear archway */
+.stageGrid {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  grid-template-columns: minmax(180px, 240px) minmax(0, 1fr) minmax(32px, 140px);
+  align-items: center;
+  gap: clamp(16px, 3vw, 44px);
+  padding: clamp(68px, 10vh, 104px) clamp(24px, 4.5vw, 72px) clamp(112px, 14vh, 148px);
+  pointer-events: none;
+}
+
+.artworkSlot {
+  justify-self: start;
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  transition: transform 900ms cubic-bezier(0.22, 1, 0.36, 1), opacity 800ms ease;
+}
+
+.artworkSlotInstrumental {
+  opacity: 0.68;
+  transform: translate3d(-8px, 18px, 0) scale(0.92);
+}
+
+.artworkSlotMehfil {
+  opacity: 0;
+  transform: translate3d(-16px, 10px, 0) scale(0.88);
+}
+
+/* Engraved Antique Brass Miniature Painting Frame */
+.brassFrame {
+  position: relative;
+  width: clamp(168px, 17.5vw, 232px);
+  aspect-ratio: 1 / 1;
+  padding: 10px;
+  background: linear-gradient(
+    145deg,
+    #3d2b16 0%,
+    #9f783d 18%,
+    #624623 42%,
+    #c89b54 64%,
+    #4b3519 88%,
+    #2e2010 100%
+  );
+  border-radius: 3px;
+  box-shadow:
+    0 24px 52px rgba(0, 0, 0, 0.72),
+    0 8px 18px rgba(0, 0, 0, 0.56),
+    inset 0 1px 0 rgba(255, 232, 184, 0.42),
+    inset 0 -1px 0 rgba(24, 15, 6, 0.85);
+  overflow: visible;
+  transform-origin: center center;
+  will-change: transform, opacity, filter;
+}
+
+.brassInnerRim {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: 4px;
+  background: #140f0b;
+  border: 1px solid rgba(226, 190, 126, 0.38);
+  box-shadow: inset 0 0 14px rgba(0, 0, 0, 0.85);
+  overflow: hidden;
+}
+
+.artworkViewport {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #0d0f18;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.artworkImg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  /* Zero destructive filters on the actual album artwork */
+  transition: opacity 500ms ease, transform 700ms cubic-bezier(0.22, 1, 0.36, 1), filter 500ms ease;
+}
+
+.artworkImgContain {
+  object-fit: contain;
+  background: #0b0d14;
+}
+
+.artworkSheen {
+  position: absolute;
+  inset: -20%;
+  pointer-events: none;
+  background: linear-gradient(
+    118deg,
+    transparent 34%,
+    rgba(242, 206, 138, 0.14) 48%,
+    rgba(255, 240, 205, 0.05) 54%,
+    transparent 64%
+  );
+  mix-blend-mode: screen;
+  transform: translate3d(var(--daastaan-sheen-x, -18%), 0, 0);
+  will-change: transform;
+}
+
+.artworkDispersion {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: var(--daastaan-art-fx, 0);
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(200, 155, 84, 0.28) 0%,
+    rgba(78, 22, 33, 0.24) 55%,
+    rgba(10, 14, 24, 0.72) 100%
+  );
+  mix-blend-mode: soft-light;
+}
+
+.frameSvgOverlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.frameFallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  color: rgba(226, 190, 126, 0.65);
+  background: radial-gradient(circle at 50% 42%, #241b17 0%, #0d0f18 100%);
+  text-align: center;
+  padding: 12px;
+}
+
+.artworkCaption {
+  max-width: clamp(168px, 18vw, 232px);
+  text-align: center;
+  font-family: 'Cormorant Garamond', 'Playfair Display', Georgia, serif;
+  pointer-events: none;
+}
+
+.artworkTitle {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: rgba(237, 228, 211, 0.88);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.artworkArtist {
+  margin-top: 2px;
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(226, 190, 126, 0.88);
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.92);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Central Editorial Lyrics Stage */
+.lyricsStage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  width: 100%;
+  max-width: 780px;
+  justify-self: center;
+  padding: 0 12px;
+  min-height: 220px;
+  transition: opacity 720ms ease, transform 900ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lyricsStageHidden {
+  opacity: 0;
+  transform: translate3d(0, 10px, 0);
+}
+
+.incomingGroup {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  transition: opacity 640ms ease, transform 760ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.incomingGroupHidden {
+  opacity: 0;
+  transform: translate3d(0, 8px, 0);
+}
+
+.prevLine {
+  max-width: 92%;
+  margin-bottom: clamp(12px, 2vh, 22px);
+  font-size: clamp(1rem, 1.8vw, 1.4rem);
+  font-weight: 400;
+  color: rgba(237, 228, 211, 0.52);
+  filter: blur(0.3px);
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.92), 0 0 8px rgba(0, 0, 0, 0.72);
+  transition: opacity 420ms ease, transform 650ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform: translate3d(0, -4px, 0);
+}
+
+.prevLineHidden {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 110ms ease, visibility 0ms linear 110ms;
+  pointer-events: none;
+}
+
+.activeLineWrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+}
+
+.activeLine {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: 0.28em;
+  row-gap: 0.14em;
+  font-size: clamp(1.85rem, 4.1vw, 3.65rem);
+  font-weight: 600;
+  color: #ede4d3;
+  text-shadow:
+    0 3px 22px rgba(0, 0, 0, 0.88),
+    0 0 18px rgba(200, 155, 84, 0.14);
+  transition: opacity 420ms ease, transform 480ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+.activeLineRtl {
+  direction: rtl;
+  font-size: clamp(1.7rem, 3.5vw, 3.1rem);
+  font-weight: 500;
+  column-gap: 0.4em;
+}
+
+.activeLineIndic {
+  font-size: clamp(1.65rem, 3.4vw, 3.05rem);
+  font-weight: 600;
+  column-gap: 0.32em;
+}
+
+.word {
+  position: relative;
+  display: inline-block;
+  color: rgba(237, 228, 211, 0.88);
+  padding-top: 0.14em;
+  padding-bottom: 0.18em;
+  will-change: opacity, transform;
+  transform: translate3d(0, var(--daastaan-wy, 0px), 0);
+}
+
+.wordIndic {
+  padding-top: 0.24em;
+  padding-bottom: 0.26em;
+}
+
+.wordRtl {
+  padding-top: 0.30em;
+  padding-bottom: 0.38em;
+}
+
+.word[data-state='active'] {
+  color: transparent;
+  background-image: linear-gradient(
+    90deg,
+    #f0ce8c 0%,
+    #f8e6be var(--daastaan-ink, 50%),
+    rgba(237, 228, 211, 0.62) calc(var(--daastaan-ink, 50%) + 16%),
+    rgba(237, 228, 211, 0.62) 100%
+  );
+  background-clip: text;
+  -webkit-background-clip: text;
+}
+
+.wordRtl[data-state='active'] {
+  background-image: linear-gradient(
+    270deg,
+    #f0ce8c 0%,
+    #f8e6be var(--daastaan-ink, 50%),
+    rgba(237, 228, 211, 0.62) calc(var(--daastaan-ink, 50%) + 16%),
+    rgba(237, 228, 211, 0.62) 100%
+  );
+}
+
+.wordPast {
+  color: #ede4d3;
+  background-image: none;
+}
+
+.wordFuture {
+  color: rgba(237, 228, 211, 0.60);
+  background-image: none;
+}
+
+.flourish {
+  width: min(190px, 46vw);
+  height: 12px;
+  margin-top: clamp(12px, 1.8vh, 18px);
+  opacity: 0.62;
+}
+
+.nextLine {
+  max-width: 88%;
+  margin-top: clamp(10px, 1.8vh, 20px);
+  font-size: clamp(0.98rem, 1.65vw, 1.28rem);
+  font-weight: 400;
+  color: rgba(205, 194, 174, 0.56);
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.94), 0 0 10px rgba(0, 0, 0, 0.76);
+  transition: opacity 520ms ease;
+}
+
+/* Outgoing ghost lyric dissolving into fine ink slightly above incoming lyrics (never stacks colliding) */
+.outgoingDissolve {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  pointer-events: none;
+  font-size: clamp(1.55rem, 3.2vw, 2.85rem);
+  font-weight: 500;
+  color: rgba(237, 228, 211, 0.82);
+  text-shadow: 0 4px 20px rgba(0, 0, 0, 0.88);
+  opacity: 0;
+  will-change: opacity, transform, filter;
+}
+
+.outgoingDissolveOffset {
+  align-items: flex-start;
+  padding-top: 0;
+  margin-top: -1.1em;
+}
+
+/* Subtle architectural handmade fibrous deckle-edged manuscript wash — never opaque */
+.manuscriptWash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  opacity: 0;
+  background:
+    radial-gradient(ellipse 42% 36% at 18% 22%, rgba(92, 62, 36, 0.24) 0%, rgba(92, 62, 36, 0.0) 72%),
+    radial-gradient(ellipse 46% 38% at 84% 78%, rgba(84, 54, 30, 0.22) 0%, rgba(84, 54, 30, 0.0) 74%),
+    radial-gradient(ellipse 68% 58% at 52% 48%, rgba(224, 200, 158, 0.19) 0%, rgba(154, 118, 76, 0.11) 58%, rgba(26, 17, 11, 0.42) 100%);
+  box-shadow:
+    inset 0 0 90px 18px rgba(32, 20, 12, 0.48),
+    inset 0 0 24px 2px rgba(212, 180, 128, 0.18);
+  mix-blend-mode: soft-light;
+  will-change: opacity;
+}
+
+/* Subtle antique corner brass filigree framing the window softly */
+.cornerMark {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  pointer-events: none;
+  opacity: 0.26;
+  z-index: 5;
+  transition: opacity 900ms ease;
+}
+
+.cornerMarkMehfil {
+  opacity: 0;
+}
+
+.cornerTL { top: 54px; left: 22px; }
+.cornerTR { top: 54px; right: 22px; transform: scaleX(-1); }
+.cornerBL { bottom: 108px; left: 22px; transform: scaleY(-1); }
+.cornerBR { bottom: 108px; right: 22px; transform: scale(-1, -1); }
+
+/* Dedicated Portrait Architecture (phones + portrait tablets 320px through 960px portrait) */
+@media (max-width: 767px), (max-width: 960px) and (orientation: portrait) {
+  .readabilityVeil {
+    background:
+      radial-gradient(ellipse 84% 38% at 50% 52%, rgba(5, 8, 16, 0.56) 0%, rgba(5, 8, 16, 0.24) 64%, transparent 100%),
+      linear-gradient(180deg, rgba(5, 8, 16, 0.32) 0%, transparent 24%, transparent 74%, rgba(5, 8, 16, 0.56) 100%);
+  }
+
+  .stageGrid {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+    align-content: start;
+    justify-items: center;
+    gap: clamp(14px, 2.8vh, 26px);
+    padding: calc(64px + env(safe-area-inset-top, 0px)) 18px calc(138px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .artworkSlot {
+    justify-self: center;
+    align-self: end;
+    margin-top: clamp(4px, 2vh, 18px);
+    gap: 8px;
+  }
+
+  .brassFrame {
+    width: clamp(120px, 34vw, 168px);
+    padding: 8px;
+  }
+
+  .artworkCaption {
+    max-width: 220px;
+  }
+
+  .artworkTitle {
+    font-size: 12px;
+  }
+
+  .artworkArtist {
+    font-size: 9.5px;
+  }
+
+  .lyricsStage {
+    align-self: center;
+    min-height: 160px;
+    padding: 0 4px;
+    margin-top: -12px;
+  }
+
+  .activeLine {
+    font-size: clamp(1.5rem, 6.9vw, 2.25rem);
+  }
+
+  .activeLineRtl,
+  .activeLineIndic {
+    font-size: clamp(1.38rem, 6.1vw, 2.0rem);
+  }
+
+  .prevLine {
+    font-size: clamp(0.92rem, 4vw, 1.1rem);
+    margin-bottom: 10px;
+  }
+
+  .nextLine {
+    font-size: clamp(0.88rem, 3.8vw, 1.05rem);
+    margin-top: 10px;
+  }
+
+  .cornerMark {
+    display: none;
+  }
+}
+
+/* Very compact 320px portrait safeguard */
+@media (max-width: 360px) {
+  .brassFrame {
+    width: 96px;
+    padding: 6px;
+  }
+
+  .stageGrid {
+    gap: 10px;
+    padding: calc(52px + env(safe-area-inset-top, 0px)) 12px calc(128px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .lyricsStage {
+    margin-top: 2px;
+    min-height: 120px;
+  }
+
+  .prevLine {
+    font-size: 0.84rem;
+    margin-bottom: 6px;
+  }
+
+  .activeLine {
+    font-size: 1.32rem;
+  }
+
+  .nextLine {
+    font-size: 0.82rem;
+    margin-top: 6px;
+  }
+}
+
+/* Landscape Phone Architecture (e.g., 844x390, 667x375) — zero dock collision */
+@media (max-height: 480px) and (min-width: 560px) {
+  .stageGrid {
+    grid-template-columns: 128px minmax(0, 1fr) 16px;
+    gap: 18px;
+    padding: 36px 28px 82px;
+  }
+
+  .brassFrame {
+    width: 112px;
+    padding: 6px;
+  }
+
+  .artworkCaption {
+    max-width: 124px;
+  }
+
+  .artworkTitle {
+    font-size: 11px;
+  }
+
+  .artworkArtist {
+    font-size: 8.5px;
+  }
+
+  .lyricsStage {
+    min-height: 110px;
+  }
+
+  .prevLine {
+    font-size: 0.84rem;
+    margin-bottom: 6px;
+  }
+
+  .activeLine {
+    font-size: clamp(1.32rem, 3.1vw, 1.95rem);
+  }
+
+  .activeLineRtl,
+  .activeLineIndic {
+    font-size: clamp(1.24rem, 2.8vw, 1.8rem);
+  }
+
+  .activeLineWrap {
+    gap: 8px;
+  }
+
+  .flourish {
+    margin-top: 4px;
+    margin-bottom: 4px;
+    flex-shrink: 0;
+  }
+
+  .nextLine {
+    font-size: 0.82rem;
+    margin-top: 10px;
+  }
+
+  .cornerMark {
+    display: none;
+  }
+}
+
+/* Reduced motion honors user setting serenely */
+@media (prefers-reduced-motion: reduce) {
+  .artworkSlot,
+  .lyricsStage,
+  .prevLine,
+  .activeLine,
+  .artworkImg,
+  .readabilityVeil {
+    transition: opacity 260ms ease !important;
+  }
+  .artworkSheen {
+    display: none;
+  }
+}

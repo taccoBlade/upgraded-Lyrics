@@ -3,11 +3,11 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { build } from 'esbuild';
 
-// Tiny esbuild plugin to scope *.module.css cleanly inside the private owner bundle
-// and inject styles via globalThis.__gkOwnerWorldsStyles when mounted.
-function scopedCssModulesPlugin() {
+// Tiny esbuild plugin to scope *.module.css cleanly inside a private owner bundle
+// and inject styles via globalThis[stylesGlobal] when mounted.
+function scopedCssModulesPlugin(stylesGlobal = '__gkOwnerWorldsStyles') {
   return {
-    name: 'owner-scoped-css-modules',
+    name: `owner-scoped-css-modules-${stylesGlobal}`,
     setup(builder) {
       builder.onLoad({ filter: /\.module\.css$/ }, async (args) => {
         const raw = await fs.readFile(args.path, 'utf8');
@@ -21,7 +21,7 @@ function scopedCssModulesPlugin() {
           return `.${out}`;
         });
         const contents = `
-          const styles = (globalThis.__gkOwnerWorldsStyles ??= []);
+          const styles = (globalThis.${stylesGlobal} ??= []);
           const css = ${JSON.stringify(scoped)};
           if (!styles.includes(css)) styles.push(css);
           export default ${JSON.stringify(mapping)};
@@ -32,12 +32,13 @@ function scopedCssModulesPlugin() {
   };
 }
 
-// Host-shim plugin so WORLDS reuses Gatekeep's live React, store, FrameBus & hooks
+// Host-shim plugin so private owner themes reuse Gatekeep's live React, store, FrameBus & hooks
 // without duplicating React inside a blob: ESM or leaking code to public chunks.
-function ownerWorldsHostShimPlugin() {
+function ownerWorldsHostShimPlugin(hostGlobal = '__gkOwnerWorlds', extraShims = {}) {
+  const g = `globalThis.${hostGlobal}`;
   const shims = {
     react: `
-      const api = () => globalThis.__gkOwnerWorlds.React;
+      const api = () => ${g}.React;
       const R = new Proxy({}, { get: (_, k) => api()[k] });
       export default R;
       export const createElement = (...a) => api().createElement(...a);
@@ -49,7 +50,7 @@ function ownerWorldsHostShimPlugin() {
       export const useCallback = (...a) => api().useCallback(...a);
     `,
     'react/jsx-runtime': `
-      const api = () => globalThis.__gkOwnerWorlds.React;
+      const api = () => ${g}.React;
       export const Fragment = Symbol.for('react.fragment');
       export function jsx(type, props, key) {
         const next = key !== undefined ? { ...props, key } : props;
@@ -59,31 +60,38 @@ function ownerWorldsHostShimPlugin() {
       export const jsxDEV = jsx;
     `,
     zustand: `
-      export const create = (...a) => globalThis.__gkOwnerWorlds.createZustand(...a);
+      export const create = (...a) => ${g}.createZustand(...a);
     `,
     'framer-motion': `
-      export const useReducedMotion = () => globalThis.__gkOwnerWorlds.useReducedMotion();
+      export const useReducedMotion = () => ${g}.useReducedMotion();
     `,
     '@/stores/usePlayerStore': `
-      export const usePlayerStore = (...a) => globalThis.__gkOwnerWorlds.usePlayerStore(...a);
+      export const usePlayerStore = Object.assign(
+        (...a) => ${g}.usePlayerStore(...a),
+        {
+          getState: () => ${g}.usePlayerStore.getState(),
+          subscribe: (...a) => ${g}.usePlayerStore.subscribe(...a),
+        }
+      );
     `,
     '@/lib/lightGraphics': `
-      export const useLiteMode = () => globalThis.__gkOwnerWorlds.useLiteMode();
+      export const useLiteMode = () => ${g}.useLiteMode();
     `,
     '@/hooks/useThemeLifecycle': `
-      export const useThemeLifecycle = (...a) => globalThis.__gkOwnerWorlds.useThemeLifecycle(...a);
+      export const useThemeLifecycle = (...a) => ${g}.useThemeLifecycle(...a);
     `,
     '@/lib/wordSyncEngine': `
-      export const computeLineWordTimings = (...a) => globalThis.__gkOwnerWorlds.computeLineWordTimings(...a);
-      export const resolveWordSyncState = (...a) => globalThis.__gkOwnerWorlds.resolveWordSyncState(...a);
+      export const computeLineWordTimings = (...a) => ${g}.computeLineWordTimings(...a);
+      export const resolveWordSyncState = (...a) => ${g}.resolveWordSyncState(...a);
     `,
     '@/components/visualizer/ThemeTransitionOrchestrator': `
-      export const subscribeFlowVisualFrame = (...a) => globalThis.__gkOwnerWorlds.subscribeFlowVisualFrame(...a);
-      export const useThemeTransition = (...a) => globalThis.__gkOwnerWorlds.useThemeTransition(...a);
+      export const subscribeFlowVisualFrame = (...a) => ${g}.subscribeFlowVisualFrame(...a);
+      export const useThemeTransition = (...a) => ${g}.useThemeTransition(...a);
     `,
+    ...extraShims,
   };
   return {
-    name: 'owner-worlds-host-shims',
+    name: `owner-host-shims-${hostGlobal}`,
     setup(builder) {
       builder.onResolve({ filter: /.*/ }, (args) => {
         if (Object.prototype.hasOwnProperty.call(shims, args.path)) {
@@ -128,5 +136,23 @@ export async function buildOwnerThemes(outdir = 'src/owner/generated') {
       worlds: path.join('src/owner/worlds/entry.tsx'),
     },
     plugins: [ownerWorldsHostShimPlugin(), scopedCssModulesPlugin()],
+  });
+  await build({
+    ...shared,
+    jsx: 'automatic',
+    entryPoints: {
+      daastaan: path.join('src/owner/daastaan/entry.tsx'),
+    },
+    plugins: [
+      ownerWorldsHostShimPlugin('__gkOwnerDaastaan', {
+        '@/engine/moments': `
+          export const runTrackMomentAnalysis = (...a) => globalThis.__gkOwnerDaastaan.runTrackMomentAnalysis(...a);
+        `,
+        '@/engine/hiddenWorlds': `
+          export const resolveHiddenWorldScene = (...a) => globalThis.__gkOwnerDaastaan.resolveHiddenWorldScene(...a);
+        `,
+      }),
+      scopedCssModulesPlugin('__gkOwnerDaastaanStyles'),
+    ],
   });
 }
